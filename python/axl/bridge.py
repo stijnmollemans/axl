@@ -13,7 +13,7 @@ ToolHost is the shared core: an AXL tool server with discover / describe / call,
 checks and an audit log. Use it directly to give a Python device or service an AXL face.
 
 Command line (python -m axl.bridge --help):
-    keygen, issue, expose-mcp, serve-mcp, audit-verify
+    keygen, issue, approve, expose-mcp, serve-mcp, audit-verify
 
 AXL was conceived by Stijn Mollemans. See NOTICE.
 """
@@ -112,18 +112,28 @@ def verify_audit(path):
 class Pins:
     """Approved description hashes per tool, optionally saved to a JSON file.
 
-    tofu=True pins a tool the first time it is seen (trust on first use). With tofu=False
-    every tool must be approved explicitly (approve() or a pins file written by a human)."""
+    Strict by default: every tool must be approved by a person before first use
+    (`python -m axl.bridge approve`, approve(), or a pins file). tofu=True pins a tool the
+    first time it is seen (trust on first use); only for low-risk, non-financial set-ups."""
 
-    def __init__(self, path=None, tofu=True):
+    def __init__(self, path=None, tofu=False):
         self.path, self.tofu = path, tofu
-        self._pins = {}
-        if path and os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
+        self._pins, self._mtime = {}, None
+        self._reload()
+
+    def _reload(self):
+        """Pick up approvals written by `python -m axl.bridge approve` while we run."""
+        if not self.path or not os.path.exists(self.path):
+            return
+        mtime = os.stat(self.path).st_mtime_ns
+        if mtime != self._mtime:
+            with open(self.path, encoding="utf-8") as f:
                 self._pins = json.load(f)
+            self._mtime = mtime
 
     def check(self, name, h):
         """Return None if allowed, else a reason ('unapproved' or 'changed')."""
+        self._reload()
         hexh = h.hex()
         known = self._pins.get(name)
         if known is None:
@@ -133,13 +143,19 @@ class Pins:
             return None
         return None if known == hexh else "changed"
 
+    def get(self, name):
+        self._reload()
+        return self._pins.get(name)
+
     def approve(self, name, h):
+        self._reload()  # never overwrite approvals another process just wrote
         self._pins[name] = h.hex()
         if self.path:
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self._pins, f, indent=1, sort_keys=True)
             os.replace(tmp, self.path)
+            self._mtime = os.stat(self.path).st_mtime_ns
 
 
 # ---- AXL tool server core -------------------------------------------------------
@@ -149,9 +165,9 @@ class ToolFailure(Exception):
 
 
 class _Tool:
-    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None):
+    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None, public=False):
         self.name, self.doc, self.json_schema, self.handler = name, doc, json_schema, handler
-        self.untrusted_doc = untrusted_doc
+        self.untrusted_doc, self.public = untrusted_doc, public
         self.mini, self.exact = to_mini(json_schema)
         self.hash = describe_hash(name, doc, json_schema)
         self.blocked = blocked
@@ -170,6 +186,10 @@ class ToolHost:
     signer: this host's Ed25519 identity (tokens with rsc must name it).
     root:   Ed25519 public key of the owner who issues capabilities.
     Handlers receive plain JSON arguments and return a JSON value (or raise ToolFailure).
+
+    discover and describe show a tool only to a peer whose capability covers it (ops call,
+    discover or describe on a matching target). Tools added with public=True are listed
+    without a capability (calling them still needs one).
     """
 
     def __init__(self, signer, root, audit=None, name="axl-host"):
@@ -177,10 +197,41 @@ class ToolHost:
         self.tools = {}
         self._lock = threading.Lock()
 
-    def add_tool(self, name, doc, schema, handler, untrusted_doc=False):
+    def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False):
         js = parse(schema) if isinstance(schema, str) else schema
         with self._lock:
-            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc)
+            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public)
+
+    SEE_OPS = ("call", "discover", "describe")
+
+    def _visible(self, conn, cap):
+        """Return (tools this peer may see, error text or None)."""
+        tools = [t for t in self.tools.values() if not t.blocked]
+        public = [t for t in tools if t.public]
+        if cap is None:
+            return public, None if public else ("discover needs a capability: send cap "
+                                                "{\"chain\": [tokens]} or {\"h\": hash}")
+        try:
+            chain = self._chain(conn, cap)
+            ops = [o for o in decode(chain[-1]).get("ops", []) if o in self.SEE_OPS]
+        except (TokenError, m.AXLError, ValueError) as e:
+            return public, str(e)
+        seen, err = [], None
+        for t in tools:
+            if t.public:
+                seen.append(t)
+                continue
+            for op in ops[:1]:  # one verification per tool: the leaf's first seeing verb
+                try:
+                    verify_chain(chain, self.root, conn.peer_key, op, t.name, verifier=self.signer.public)
+                    seen.append(t)
+                except TokenError as e:
+                    err = str(e)
+        if any(not t.public for t in seen):
+            self._cache(conn)[token_hash(chain[-1])] = chain
+        elif err is None and not ops:
+            err = "capability grants none of call, discover, describe"
+        return seen, (err if not seen else None)
 
     # per-connection capability cache: token hash -> verified chain
     @staticmethod
@@ -195,8 +246,11 @@ class ToolHost:
         op, mid = msg["op"], msg["id"]
         try:
             if op == "discover":
+                tools, err = self._visible(conn, msg.get("cap"))
+                if err:
+                    return _error(mid, "denied", err)
                 items = []
-                for t in self.tools.values():
+                for t in tools:
                     it = {"name": t.name, "kind": "tool", "doc": t.doc_value(), "hash": _b64(t.hash),
                           "schema": t.mini, "cap": "call"}
                     if not t.exact:
@@ -205,6 +259,9 @@ class ToolHost:
                 return {"v": 1, "op": "result", "id": mid, "res": {"items": items}}
             if op == "describe":
                 t = self._tool(msg.get("to"))
+                tools, err = self._visible(conn, msg.get("cap"))
+                if t not in tools:
+                    raise LookupError(f"no tool named {t.name!r}")  # do not reveal hidden tools
                 return {"v": 1, "op": "result", "id": mid, "res": {
                     "name": t.name, "kind": "tool", "doc": t.doc_value(), "hash": _b64(t.hash),
                     "schema": t.mini, "exact": t.exact, "jsonschema": json_to_axl(t.json_schema)}}
@@ -222,10 +279,12 @@ class ToolHost:
         return self.tools[name]
 
     def _call(self, conn, msg):
-        mid, t = msg["id"], self._tool(msg.get("to"))
+        mid, name = msg["id"], msg.get("to")
+        if not isinstance(name, str):
+            return _error(mid, "not_found", "call needs a tool name in 'to'")
         args = msg.get("args", {})
         peer = conn.peer_key
-        log = {"peer": _b64(peer) if peer else None, "tool": t.name, "args": args}
+        log = {"peer": _b64(peer) if peer else None, "tool": name, "args": args}
         untrusted_in = _has_untrusted(args)
         plain = axl_to_json(args)
         if untrusted_in:
@@ -237,15 +296,19 @@ class ToolHost:
                 self.audit.record(**log, outcome=code, msg=text)
             return _error(mid, code, text)
 
-        if t.blocked:
-            return deny("changed", f"tool '{t.name}' is blocked ({t.blocked}): its description or "
-                                   "schema changed and must be re-approved")
+        # capability first: a peer without rights learns nothing, not even whether the tool exists
         try:
             chain = self._chain(conn, msg.get("cap"))
-            verify_chain(chain, self.root, peer, "call", t.name, plain, verifier=self.signer.public)
+            verify_chain(chain, self.root, peer, "call", name, plain, verifier=self.signer.public)
         except (TokenError, m.AXLError) as e:
             return deny("denied", str(e))
         self._cache(conn)[token_hash(chain[-1])] = chain
+        t = self.tools.get(name)
+        if t is None:
+            return deny("not_found", f"no tool named {name!r}")
+        if t.blocked:
+            return deny("changed", f"tool '{t.name}' is blocked ({t.blocked}): a person must approve "
+                                   "its description and schema first (python -m axl.bridge approve)")
         try:
             validate(plain, t.json_schema, "args")
         except SchemaError as e:
@@ -333,6 +396,9 @@ class McpGateway(ToolHost):
     def handle(self, conn, msg):
         if self.client.tools_changed.is_set():
             self.refresh()
+        for t in list(self.tools.values()):
+            if t.blocked:  # approvals can arrive while the gateway runs
+                t.blocked = self.pins.check(t.name, t.hash)
         return super().handle(conn, msg)
 
     def _forward(self, mcp_name):
@@ -406,39 +472,59 @@ class DeviceBridge:
         self._map = {}
         self._fetched = 0
 
+    def survey(self):
+        """Every tool the bridge's capabilities reveal, with its pin status (does not pin).
+
+        Returns dicts with full, mcp_name, doc, schema, hash, mini, peer, target and status:
+        None (approved), "unapproved" or "changed"."""
+        found = []
+        for alias, peer in self.peers.items():
+            seen = set()
+            for chain in peer.tokens:  # discover needs a capability; each token may reveal other tools
+                cap = {"chain": [_b64(t) for t in chain]}
+                try:
+                    reply = peer.request({"v": 1, "op": "discover", "id": 0, "cap": cap})
+                except Exception as e:
+                    print(f"axl-bridge: {alias} unreachable: {e}", file=sys.stderr)
+                    break
+                if reply["op"] != "result" or not isinstance(reply.get("res"), dict):
+                    print(f"axl-bridge: {alias} refused discover: {reply.get('err')}", file=sys.stderr)
+                    continue
+                for item in reply["res"].get("items", []):
+                    if not isinstance(item, dict) or item.get("kind") != "tool" or \
+                            not isinstance(item.get("name"), str) or item["name"] in seen:
+                        continue
+                    full = f"{alias}.{item['name']}"
+                    if not any(fnmatch.fnmatchcase(full, p) for p in self.allow):
+                        continue
+                    entry = self._describe(peer, item, cap)
+                    if entry is None:
+                        continue
+                    seen.add(item["name"])
+                    known = self.pins.get(full)
+                    status = None if known == entry["hash"].hex() else ("unapproved" if known is None else "changed")
+                    found.append(dict(entry, peer=peer, target=item["name"], full=full, status=status,
+                                      mini=item.get("schema", ""),
+                                      mcp_name=_MCP_NAME.sub("_", f"{alias}__{item['name']}")[:64]))
+        return found
+
     def _discover(self):
         mapping = {}
-        for alias, peer in self.peers.items():
-            try:
-                reply = peer.request({"v": 1, "op": "discover", "id": 0})
-            except Exception as e:
-                print(f"axl-bridge: {alias} unreachable: {e}", file=sys.stderr)
+        for e in self.survey():
+            reason = self.pins.check(e["full"], e["hash"])  # pins on first sight only with tofu=True
+            if reason:
+                print(f"axl-bridge: {e['full']} hidden ({reason}); approve it with "
+                      "'python -m axl.bridge approve'", file=sys.stderr)
                 continue
-            if reply["op"] != "result" or not isinstance(reply.get("res"), dict):
-                continue
-            for item in reply["res"].get("items", []):
-                if not isinstance(item, dict) or item.get("kind") != "tool" or not isinstance(item.get("name"), str):
-                    continue
-                full = f"{alias}.{item['name']}"
-                if not any(fnmatch.fnmatchcase(full, p) for p in self.allow):
-                    continue
-                entry = self._describe(peer, item)
-                if entry is None:
-                    continue
-                reason = self.pins.check(full, entry["hash"])
-                if reason:
-                    print(f"axl-bridge: {full} hidden ({reason}); re-approve to expose it", file=sys.stderr)
-                    continue
-                mcp_name = _MCP_NAME.sub("_", f"{alias}__{item['name']}")[:64]
-                mapping[mcp_name] = dict(entry, peer=peer, target=item["name"], full=full)
+            mapping[e["mcp_name"]] = e
         self._map, self._fetched = mapping, time.time()
 
-    def _describe(self, peer, item):
+    def _describe(self, peer, item, cap):
         doc = item.get("doc", "")
         doc_text = doc["$untrusted"] if isinstance(doc, dict) and "$untrusted" in doc else str(doc)
         js = None
         try:
-            d = peer.request({"v": 1, "op": "describe", "id": 0, "to": item["name"]})
+            d = peer.request({"v": 1, "op": "describe", "id": 0, "to": item["name"], "cap": cap})
             if d["op"] == "result" and isinstance(d["res"].get("jsonschema"), dict):
                 js = axl_to_json(d["res"]["jsonschema"])
         except Exception:
@@ -546,14 +632,15 @@ def _cmd_expose(a):
     client = McpClient(a.command)
     client.initialize()
     gw = McpGateway(client, signer, m.b64d(a.owner_pub), prefix=a.prefix,
-                    pins=Pins(a.pins, tofu=not a.strict), audit=audit)
+                    pins=Pins(a.pins, tofu=a.tofu), audit=audit)
     host, port = _hostport(a.listen)
     srv = Server(host, port, signer, static, gw.handle, pattern=a.pattern)
     print(f"AXL gateway for MCP server on {srv.address[0]}:{srv.address[1]} ({a.pattern}); "
           f"static key {m.b64e(static.public)}; tools: {', '.join(gw.tools)}", file=sys.stderr)
     blocked = [n for n, t in gw.tools.items() if t.blocked]
     if blocked:
-        print(f"blocked until approved: {', '.join(blocked)}", file=sys.stderr)
+        print(f"blocked until a person approves them (python -m axl.bridge approve --pins {a.pins} "
+              f"--prefix '{a.prefix}' -- ...): {', '.join(blocked)}", file=sys.stderr)
     try:
         client.proc.wait()
     except KeyboardInterrupt:
@@ -561,7 +648,7 @@ def _cmd_expose(a):
     srv.close()
 
 
-def _cmd_serve_mcp(a):
+def _peers_from_args(a):
     from .link import connect
     signer, static = _load_key(a.key)
     tokens = {}
@@ -580,9 +667,49 @@ def _cmd_serve_mcp(a):
         expect = m.b64d(pin) if pin else None
         peers.append(Peer(alias, lambda h=host, p=port, e=expect: connect(h, p, signer, static, expect_peer=e),
                           tokens.get(alias, [])))
-    bridge = DeviceBridge(peers, allow=a.allow or ["*"], pins=Pins(a.pins, tofu=not a.strict),
+    return peers
+
+
+def _cmd_serve_mcp(a):
+    bridge = DeviceBridge(_peers_from_args(a), allow=a.allow or ["*"], pins=Pins(a.pins, tofu=a.tofu),
                           audit=AuditLog(a.audit) if a.audit else None)
     bridge.server().serve_stdio()
+
+
+def _cmd_approve(a):
+    """Show each tool that is not yet approved (or changed) and let a person approve it."""
+    pins = Pins(a.pins)
+    client = None
+    if a.command:
+        client = McpClient(a.command)
+        client.initialize()
+        gw = McpGateway(client, Signer(), b"\0" * 32, prefix=a.prefix, pins=pins)
+        todo = [{"full": t.name, "doc": t.doc, "mini": t.mini, "hash": t.hash, "status": t.blocked}
+                for t in gw.tools.values()]
+    elif a.peer and a.key:
+        todo = DeviceBridge(_peers_from_args(a), allow=a.allow or ["*"], pins=pins).survey()
+    else:
+        sys.exit("approve needs either -- <mcp server command>, or --key and --peer (AXL devices)")
+    approved = 0
+    for e in todo:
+        if e["status"] is None:
+            continue
+        print(f"\n{e['full']}  [{e['status']}]\n  description: {e['doc']}\n  schema:      {e['mini']}\n"
+              f"  hash:        {e['hash'].hex()}")
+        if a.all or e["full"] in (a.tool or []):
+            ok = True
+        elif a.tool:
+            ok = False
+        else:
+            ok = input("  approve? [y/N] ").strip().lower() in ("y", "yes", "j", "ja")
+        if ok:
+            pins.approve(e["full"], e["hash"])
+            approved += 1
+            print("  approved")
+    print(f"\n{approved} tool(s) approved, {sum(1 for e in todo if e['status'] is None)} already approved; "
+          f"pins in {a.pins}")
+    if client:
+        client.close()
 
 
 def _cmd_audit(a):
@@ -612,8 +739,9 @@ def main(argv=None):
     s.add_argument("--listen", default="127.0.0.1:7400")
     s.add_argument("--prefix", default="")
     s.add_argument("--pattern", default="XX", choices=["XX", "IK"])
-    s.add_argument("--pins")
-    s.add_argument("--strict", action="store_true", help="no trust-on-first-use: approve every tool")
+    s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
+    s.add_argument("--tofu", action="store_true",
+                   help="trust on first use instead of approval by a person (not for finance/legal)")
     s.add_argument("--audit")
     s.add_argument("command", nargs=argparse.REMAINDER, help="-- mcp server command")
     s.set_defaults(fn=_cmd_expose)
@@ -622,10 +750,22 @@ def main(argv=None):
     s.add_argument("--peer", action="append", required=True, help="alias=host:port[@ed25519_pub]")
     s.add_argument("--token", action="append", help="alias=token_file[,delegated_token_file...]")
     s.add_argument("--allow", action="append", help='glob over "alias.tool", e.g. "arm.*"')
-    s.add_argument("--pins")
-    s.add_argument("--strict", action="store_true")
+    s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
+    s.add_argument("--tofu", action="store_true",
+                   help="trust on first use instead of approval by a person (not for finance/legal)")
     s.add_argument("--audit")
     s.set_defaults(fn=_cmd_serve_mcp)
+    s = sub.add_parser("approve", help="review tools and approve them (writes the pins file)")
+    s.add_argument("--pins", default="axl-pins.json")
+    s.add_argument("--prefix", default="", help="same prefix as expose-mcp")
+    s.add_argument("--key", help="bridge key file (AXL devices)")
+    s.add_argument("--peer", action="append", help="alias=host:port[@ed25519_pub] (AXL devices)")
+    s.add_argument("--token", action="append", help="alias=token_file[,...] (AXL devices)")
+    s.add_argument("--allow", action="append")
+    s.add_argument("--tool", action="append", help="approve only this tool (no prompt)")
+    s.add_argument("--all", action="store_true", help="approve every listed tool without prompting")
+    s.add_argument("command", nargs=argparse.REMAINDER, help="-- mcp server command (MCP tools)")
+    s.set_defaults(fn=_cmd_approve)
     s = sub.add_parser("audit-verify", help="check an audit log's hash chain")
     s.add_argument("file")
     s.set_defaults(fn=_cmd_audit)

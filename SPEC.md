@@ -77,7 +77,7 @@ Rules:
 | Code | Verb | Purpose | Nano |
 | --- | --- | --- | --- |
 | 0 | `hello` | Identity proof bound to the channel (§5.3), profile, versions | yes (as responder) |
-| 1 | `discover` | List tools, resources and topics with their hashes | yes |
+| 1 | `discover` | List the tools, resources and topics the caller's capability covers, with their hashes | yes |
 | 2 | `describe` | Full schema and examples for one item | optional |
 | 3 | `call` | Run a tool or read a resource | yes |
 | 4 | `result` | Success, same `id` | yes |
@@ -126,7 +126,8 @@ version; there is no downgrade path.
 
 **Early data (0-RTT).** A payload in the first message of `IK`, `KK`, `K` or `N` can be replayed by
 an attacker who records it. Receivers MUST accept only `hello` and `discover` there. Anything that
-changes state is sent after the handshake. One-way `K`/`N` sensor reports MUST carry a monotonic
+changes state is sent after the handshake. A `discover` in early data comes before `hello`, so no
+capability can be bound to it: it lists public items only (§5.4). One-way `K`/`N` sensor reports MUST carry a monotonic
 counter in `meta.seq` that the receiver checks.
 
 **Datagram mode.** On lossy or reordering links (UDP, LoRa, sound) each packet is
@@ -175,7 +176,13 @@ the handshake. Combined with `IK`/`KK` (known keys) this gives mutual authentica
 ### 5.4 Prompt-injection defences
 
 - Every `discover` item carries the hash of its description. Clients pin it on approval and refuse
-  when it changes until a human or policy re-approves (defends against "rug pulls").
+  when it changes until a human or policy re-approves (defends against "rug pulls"). Approval by a
+  person before first use is the default; trust on first use is an explicit opt-in and SHOULD NOT be
+  used for finance, legal or safety-relevant tools.
+- `discover` and `describe` MUST show an item only to a peer whose capability (`cap`) covers it:
+  a verified chain whose leaf allows `call`, `discover` or `describe` on a matching `to`. Items the
+  owner marks public are listed without a capability. A `call` without a valid capability is answered
+  `denied` before the target is looked up, so a peer without rights cannot learn which tools exist.
 - Free text from outside MUST be wrapped as untrusted. Agent runtimes MUST NOT present untrusted
   text to the model as instructions.
 
@@ -185,8 +192,9 @@ the handshake. Combined with `IK`/`KK` (known keys) this gives mutual authentica
    key, or an acoustic beacon.
 2. **Handshake** (§5.1). A known static key enables `IK`.
 3. **hello** (§5.3).
-4. **discover**: items with `name`, `kind` (tool/resource/topic), short `doc` (untrusted), `hash`,
-   required `cap` scope, and `ttl` seconds for caching.
+4. **discover** with the caller's `cap`: items with `name`, `kind` (tool/resource/topic), short `doc`
+   (untrusted), `hash`, required `cap` scope, and `ttl` seconds for caching. Only items the capability
+   covers are listed (§5.4).
 5. **describe** on request. Nano devices MAY put schemas directly in `discover`.
 
 ## 7. Transport bindings
@@ -265,7 +273,10 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
 - The item `hash` is BLAKE2s over the canonical JSON (sorted keys, no spaces, UTF-8) of
   `{"name", "doc", "schema"}`, where `schema` is the JSON Schema (for a notation-only device: the
   JSON Schema the notation maps to). Bridges MUST recompute it, refuse items whose hash does not
-  match, and pin it (§5.4).
+  match, and pin it (§5.4). A tool is usable only after a person approved its hash, unless the bridge
+  was explicitly started in trust-on-first-use mode.
+- A bridge sends its capability with `discover` and `describe`; with several tokens it discovers once
+  per token and merges the results.
 - A bridge MUST check the capability and the JSON Schema before forwarding a call, and MUST wrap
   MCP descriptions and text results as untrusted. MCP `structuredContent` maps to `res.data`, text
   content to `res.text`, and `isError` to error code `tool_error`.
@@ -280,4 +291,3 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
 - Should the acoustic `NN` mode always require `hello` identity proof?
 - Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
 - A2A bridge.
-- Should `discover` require a capability, so that tool names stay private?

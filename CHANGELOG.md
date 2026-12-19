@@ -13,6 +13,20 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - CI for Linux (x86-64, ARM64), macOS, Windows (MSVC x64/ARM64, MinGW), QEMU cross targets
   (RISC-V, ARMv7, i686, ppc64le, s390x, Cortex-M4/M0) and ESP32 builds.
 
+## [0.3.0] — 2026-12-19
+
+### Security
+- `discover` and `describe` now require a capability and list only the tools it covers
+  (ops `call`, `discover` or `describe`). Public tools are opt-in (`public=True`). A `call` without
+  rights is answered `denied` before the tool is looked up, so tool names do not leak.
+- Approval by a person before first use is now the default (`Pins(tofu=False)`); trust on first use
+  needs `--tofu`. New command `python -m axl.bridge approve` to review and approve tools; running
+  gateways and bridges pick up new approvals without a restart.
+- SPEC §5.1, §5.4, §6 and §13 updated accordingly.
+
+### Changed (breaking)
+- `discover` without `cap` returns `denied` (or only public items). `--strict` is replaced by `--tofu`.
+
 ## [0.2.0] — 2026-12-19
 
 ### Added
