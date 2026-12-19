@@ -38,7 +38,7 @@ but "how long must what I send stay secret?".
 | Handshake computing time (both sides, laptop) | 0.5 ms | 0.8 ms | 1.2 ms |
 | One right (capability token) | 195 bytes | 195 bytes | 7,466 bytes |
 | Messages after the handshake | same size and speed | same | same |
-| Runs on the smallest chips (Nano, 38 kB) | Yes | No | No |
+| Runs on the smallest chips (Nano, 40 kB) | Yes | No | No |
 | In the C core for chips | Yes | Yes, on chips with about 20 kB of free memory | Not yet |
 | Extra pre-shared key for chips that cannot do more | Yes | Not needed | Not needed |
 | Works over LoRa, sound, single UDP packets | Yes | Only after a handshake over a stream link | Only after a handshake over a stream link |

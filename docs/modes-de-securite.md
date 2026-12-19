@@ -39,7 +39,7 @@ j'envoie doit-il rester secret ? ».
 | Temps de calcul de la poignée de main (deux côtés, portable) | 0,5 ms | 0,8 ms | 1,2 ms |
 | Un droit (jeton de capacité) | 195 octets | 195 octets | 7 466 octets |
 | Messages après la poignée de main | même taille et même vitesse | idem | idem |
-| Fonctionne sur les plus petites puces (Nano, 38 ko) | Oui | Non | Non |
+| Fonctionne sur les plus petites puces (Nano, 40 ko) | Oui | Non | Non |
 | Dans le noyau C pour les puces | Oui | Oui, sur les puces qui ont environ 20 ko de mémoire libre | Pas encore |
 | Clé prépartagée en plus, pour les puces qui ne peuvent pas faire plus | Oui | Inutile | Inutile |
 | Fonctionne sur LoRa, par le son, en paquets UDP isolés | Oui | Seulement après une poignée de main sur une liaison en flux | Seulement après une poignée de main sur une liaison en flux |

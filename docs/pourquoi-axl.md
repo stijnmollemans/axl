@@ -17,7 +17,7 @@ donne à un message trois formes exactes :
 
 Le binaire et le JSON se convertissent l'un dans l'autre sans perte. La phrase sert à lire et à
 approuver. Tout modèle qui lit du JSON parle AXL après avoir lu l'[introduction](../PRIMER.md)
-(environ 800 tokens) ; une puce de 38 ko parle la forme binaire ; une personne lit la phrase.
+(environ 800 tokens) ; une puce de 40 ko parle la forme binaire ; une personne lit la phrase.
 
 ## D'où vient le gain
 
@@ -60,7 +60,7 @@ paiements.
 
 Les frigos d'un supermarché transmettent leurs températures pour le registre de sécurité
 alimentaire ; les rayons transmettent leur stock. Une puce de quelques euros fait tourner le
-profil AXL Nano (38 ko de flash, ~6 ko de RAM mesurés) et envoie des rapports chiffrés à sens
+profil AXL Nano (40 ko de flash, ~6 ko de RAM mesurés) et envoie des rapports chiffrés à sens
 unique (Noise K) avec un compteur : une mesure rejouée ou falsifiée est donc rejetée. Un agent
 lit le registre avec une capacité qui permet seulement de lire les mesures, jamais de les
 modifier.

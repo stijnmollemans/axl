@@ -38,7 +38,7 @@ nu een kwantumcomputer?" maar "hoe lang moet wat ik verstuur geheim blijven?".
 | Rekentijd van de handshake (beide kanten, laptop) | 0,5 ms | 0,8 ms | 1,2 ms |
 | Eén recht (capability-token) | 195 bytes | 195 bytes | 7.466 bytes |
 | Berichten na de handshake | zelfde grootte en snelheid | zelfde | zelfde |
-| Draait op de kleinste chips (Nano, 38 kB) | Ja | Nee | Nee |
+| Draait op de kleinste chips (Nano, 40 kB) | Ja | Nee | Nee |
 | In de C-kern voor chips | Ja | Ja, op chips met ongeveer 20 kB vrij geheugen | Nog niet |
 | Extra vooraf gedeelde sleutel voor chips die niet meer kunnen | Ja | Niet nodig | Niet nodig |
 | Werkt over LoRa, geluid, losse UDP-pakketten | Ja | Alleen na een handshake over een stream-verbinding | Alleen na een handshake over een stream-verbinding |

@@ -60,7 +60,7 @@ De Python-referentie vraagt Python 3.9 of later; op een oude computer gebruik je
 ## Groep 2: chips die te klein zijn
 
 De cryptografie van AXL (X25519, Ed25519, ChaCha20-Poly1305, BLAKE2s) is licht voor een
-32-bitchip: het Nano-profiel past in 39 kB op een Cortex-M4. Op een 8-bitchip moet hetzelfde rekenwerk acht bits
+32-bitchip: het Nano-profiel past in 40 kB op een Cortex-M4. Op een 8-bitchip moet hetzelfde rekenwerk acht bits
 per keer gebeuren. Gemeten op een gesimuleerde ATmega1284P op 16 MHz (`make -C c avr-measure`,
 draait mee in de automatische controles):
 
@@ -125,7 +125,7 @@ Wat de adapter kan zijn:
 
 - Een Raspberry Pi, een mini-pc of een oude pc met Python: [`python/axl/legacy.py`](../python/axl/legacy.py)
   (alleen de standaardbibliotheek; `pyserial` voor een echte seriële poort).
-- Een 32-bitmicrocontroller met de C-kern (Nano-profiel, 39 kB) en een seriële poort. De C-kern
+- Een 32-bitmicrocontroller met de C-kern (Nano-profiel, 40 kB) en een seriële poort. De C-kern
   is klaar; een Modbus-master in C is nog niet geschreven.
 
 Protocollen die de adapter vandaag spreekt:

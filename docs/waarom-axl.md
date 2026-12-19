@@ -17,7 +17,7 @@ bericht drie exacte vormen:
 
 Binair en JSON zetten zich zonder verlies in elkaar om. De zin is om te lezen en goed te keuren.
 Elk model dat JSON leest, spreekt AXL na het lezen van de [primer](../PRIMER.md) (zo'n 800
-tokens); een chip van 38 kB spreekt de binaire vorm; een mens leest de zin.
+tokens); een chip van 40 kB spreekt de binaire vorm; een mens leest de zin.
 
 ## Waar de winst vandaan komt
 
@@ -60,7 +60,7 @@ voorbereiden.
 ### 2. Koelketen en voorraad in winkels (IoT, administratie)
 
 Koelingen in een supermarkt melden temperaturen voor het voedselveiligheidslogboek; rekken melden
-voorraad. Een chip van enkele euro's draait het AXL Nano-profiel (gemeten 38 kB flash, ~6 kB RAM)
+voorraad. Een chip van enkele euro's draait het AXL Nano-profiel (gemeten 40 kB flash, ~6 kB RAM)
 en stuurt eenrichtingsrapporten (Noise K) met een teller, zodat een herhaalde of vervalste meting
 geweigerd wordt. Een agent leest het logboek met een bevoegdheid die alleen mag lezen.
 

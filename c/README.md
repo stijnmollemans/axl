@@ -91,20 +91,21 @@ Nano firmware (the lamp example's device side: KK responder, hello, token verifi
 
 | Target | Flash | Static RAM | Peak stack (approx.) |
 | --- | --- | --- | --- |
-| Cortex-M4 | 39.0 kB | 2.7 kB | ~4 kB |
-| Cortex-M0 | 48.3 kB | 2.7 kB | ~4 kB |
+| Cortex-M4 | 40.1 kB | 2.7 kB | ~4 kB |
+| Cortex-M0 | 49.3 kB | 2.7 kB | ~4 kB |
 
-Measured by the CI job "microcontrollers" after audit round 2 (GCC 14.2, built with
-`-DAXL_NO_TEST_HOOKS`); it prints the current figures on every push. The checks of round 2 cost
-0.7 kB of flash on Cortex-M4 and 1.6 kB on Cortex-M0, which is now 0.3 kB above the provisional
-48 kB Nano target. The device keeps a second transport state so that a new handshake replaces the
+Measured by the CI job "microcontrollers" for v0.6.0 (GCC 14.2, built with
+`-DAXL_NO_TEST_HOOKS`, without the hybrid handshakes); it prints the current figures on every push.
+The checks of audit round 2 cost 0.7 kB of flash on Cortex-M4 and 1.6 kB on Cortex-M0; the
+pre-shared key patterns, reopening and the checks of the audit on compaction cost another 1.0 kB.
+Cortex-M0 is now 1.3 kB above the provisional 48 kB Nano target. The device keeps a second transport state so that a new handshake replaces the
 running session only after its `hello` is verified. The stack figure is the worst case of
 `nano_device_handle` (decoding a message and verifying a three-token chain, about 3.9 kB by static
 analysis): reserve 6 kB of stack on a classic device, and 24 kB where the hybrid handshake runs
 (see "Security modes in the C core").
 
 So the Nano target in the spec (48 kB flash, 8 kB RAM) holds on Cortex-M4 and for RAM; Cortex-M0
-(no Thumb-2) is just above it. Most of the flash is Ed25519: a device that signs `hello` needs
+(no Thumb-2) is 1.3 kB above it. Most of the flash is Ed25519: a device that signs `hello` needs
 both signing and verification.
 
 ## Security modes in the C core

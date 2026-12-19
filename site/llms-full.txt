@@ -714,7 +714,7 @@ Measured with the reference (laptop): 0.25 ms of CPU for both sides together, ag
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
 | Pico | 8-bit chip, 32 kB flash, 2 kB RAM, behind a gateway (measured: 24.8 kB and 1.4 kB on an ATmega328P, simulated) | call, result, error; an installed key instead of a handshake (§5.7); no tokens, no floats | 128 B |
-| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 39 kB and ~7 kB on Cortex-M4; 48.3 kB on Cortex-M0) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
+| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 40.1 kB and ~7 kB on Cortex-M4; 49.3 kB on Cortex-M0) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
 | Core | Linux device, gateway, app | all verbs except delegate; all patterns; `hybrid` or `pq` recommended for long-lived data (§5.5) | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
@@ -996,7 +996,7 @@ characters escaped.
 
 ## 16. Open questions
 
-- Validate the Nano limits on real hardware (ESP32, RP2040). The flash target was raised from 32 kB to 48 kB on 2026-12-19 after the C core measured 38 kB.
+- Validate the Nano limits on real hardware (ESP32, RP2040). The flash target was raised from 32 kB to 48 kB on 2026-12-19 after the C core measured 38 kB; with the checks of the audits and the pre-shared key patterns it is 40.1 kB on Cortex-M4 and 49.3 kB on Cortex-M0 (v0.6.0), 1.3 kB above the target on the M0.
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Sound (§8): tests on real loudspeakers, microphones and rooms; a narrow-band profile for telephone lines; a C example on ESP32 and RP2040; a test against a running Gibberlink agent (the translator follows the published demo source).

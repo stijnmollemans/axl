@@ -17,7 +17,7 @@ three exact forms:
 
 Binary and JSON convert into each other without loss. The sentence is for reading and approving.
 Any model that reads JSON can speak AXL after reading the [primer](../PRIMER.md) (about 800
-tokens); a 38 kB chip speaks the binary form; a person reads the sentence.
+tokens); a 40 kB chip speaks the binary form; a person reads the sentence.
 
 ## Where the gain comes from
 
@@ -54,7 +54,7 @@ communication, book them and prepare payments.
 ### 2. Cold chain and stock in shops (IoT, administration)
 
 Fridges in a supermarket report temperatures for the food-safety log; shelves report stock. A
-chip of a few euros runs the AXL Nano profile (38 kB flash, ~6 kB RAM measured) and sends one-way
+chip of a few euros runs the AXL Nano profile (40 kB flash, ~6 kB RAM measured) and sends one-way
 encrypted reports (Noise K) with a counter, so a replayed or forged reading is rejected. An agent
 reads the log with a capability that can only read, never change, the readings.
 
