@@ -2,51 +2,61 @@
  "gdpr": {
   "ask": {
    "en": "Customer C-778 has asked which data we hold about her. Can you get her name, email address and notes from the CRM? Nothing more than that.",
-   "nl": "Klant C-778 vraagt welke gegevens we over haar bewaren. Kan je haar naam, e-mailadres en notities uit het CRM halen? Meer dan dat niet."
+   "nl": "Klant C-778 vraagt welke gegevens we over haar bewaren. Kan je haar naam, e-mailadres en notities uit het CRM halen? Meer dan dat niet.",
+   "fr": "La cliente C-778 demande quelles données nous conservons à son sujet. Peux-tu sortir du CRM son nom, son adresse e-mail et ses notes ? Rien de plus."
   },
   "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":4,\n \"to\":\"crm.person\",\n \"args\":{\"id\":\"C-778\"},\n \"meta\":{\"pick\":[\"name\",\"email\",\"notes\"]}}",
   "hex": "a6 00 01 01 03 02 04 03 6a 63 72 6d 2e 70 65 72 73 6f 6e 05 a1 62 69 64 65 43 2d 37 37 38 08 a1 64 70 69 63 6b 83 64 6e 61 6d 65 65 65 6d 61 69 6c 65 6e 6f 74 65 73",
   "en": "Call crm.person with id = C-778 (return only name, email, notes) (#4).",
-  "nl": "Roep crm.person aan met id = C-778 (geef enkel name, email, notes terug) (#4)."
+  "nl": "Roep crm.person aan met id = C-778 (geef enkel name, email, notes terug) (#4).",
+  "fr": "Appelle crm.person avec id = C-778 (ne renvoie que name, email, notes) (#4)."
  },
  "book": {
   "ask": {
    "en": "Book invoice 2026-0412 for me: 1,210 euro at 21% VAT. Make sure it doesn't end up in the books twice.",
-   "nl": "Boek factuur 2026-0412 even in: 1.210 euro aan 21 % btw. Let op dat ze niet twee keer in de boekhouding komt."
+   "nl": "Boek factuur 2026-0412 even in: 1.210 euro aan 21 % btw. Let op dat ze niet twee keer in de boekhouding komt.",
+   "fr": "Enregistre la facture 2026-0412 : 1 210 euros à 21 % de TVA. Veille à ce qu'elle n'entre pas deux fois dans la comptabilité."
   },
   "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":7,\n \"to\":\"ledger.book\",\n \"args\":{\"nr\":\"2026-0412\",\"amount\":1210.0,\"vat_rate\":21},\n \"meta\":{\"idem\":\"2026-0412\"}}",
   "hex": "a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b 05 a3 62 6e 72 69 32 30 32 36 2d 30 34 31 32 66 61 6d 6f 75 6e 74 f9 64 ba 68 76 61 74 5f 72 61 74 65 15 08 a1 64 69 64 65 6d 69 32 30 32 36 2d 30 34 31 32",
   "en": "Call ledger.book with nr = 2026-0412, amount = 1210.0, vat_rate = 21 (at most once, key 2026-0412) (#7).",
-  "nl": "Roep ledger.book aan met nr = 2026-0412, amount = 1210.0, vat_rate = 21 (hooguit één keer, sleutel 2026-0412) (#7)."
+  "nl": "Roep ledger.book aan met nr = 2026-0412, amount = 1210.0, vat_rate = 21 (hooguit één keer, sleutel 2026-0412) (#7).",
+  "fr": "Appelle ledger.book avec nr = 2026-0412, amount = 1210.0, vat_rate = 21 (une seule fois au plus, clé 2026-0412) (#7)."
  },
  "lamp": {
   "ask": {
    "en": "Turn the lamp on, at about 40 percent.",
-   "nl": "Zet de lamp aan, op zo'n 40 procent."
+   "nl": "Zet de lamp aan, op zo'n 40 procent.",
+   "fr": "Allume la lampe, à environ 40 pour cent."
   },
   "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":8,\n \"to\":\"lamp.set\",\n \"args\":{\"on\":true,\"pct\":40}}",
   "hex": "a5 00 01 01 03 02 08 03 68 6c 61 6d 70 2e 73 65 74 05 a2 62 6f 6e f5 63 70 63 74 18 28",
   "en": "Call lamp.set with on = true, pct = 40 (#8).",
-  "nl": "Roep lamp.set aan met on = waar, pct = 40 (#8)."
+  "nl": "Roep lamp.set aan met on = waar, pct = 40 (#8).",
+  "fr": "Appelle lamp.set avec on = vrai, pct = 40 (#8)."
  },
  "night": {
   "ask": {
    "en": "We're off to bed. Turn off the lights in the living room and the kitchen, set the heating to 17.5 degrees and tell me if everything is fine.",
-   "nl": "We gaan slapen. Doe het licht uit in de woonkamer en de keuken, zet de verwarming op 17,5 graden en laat weten of alles in orde is."
+   "nl": "We gaan slapen. Doe het licht uit in de woonkamer en de keuken, zet de verwarming op 17,5 graden en laat weten of alles in orde is.",
+   "fr": "On va se coucher. Éteins la lumière du salon et de la cuisine, mets le chauffage à 17,5 degrés et dis-moi si tout est en ordre."
   },
   "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":9,\n \"to\":\"axl.plan\",\n \"args\":{\"steps\":[{\"to\":\"ha.home.light_set\",\"args\":{\"room\":\"living\",\"on\":false}},{\"to\":\"ha.home.light_set\",\"args\":{\"room\":\"kitchen\",\"on\":false}},{\"to\":\"ha.home.climate_set\",\"args\":{\"temperature\":17.5}},{\"to\":\"ha.home.state\",\"as\":\"st\"}],\"return\":{\"state\":\"@st.text\"}}}",
   "hex": "a5 00 01 01 03 02 09 03 68 61 78 6c 2e 70 6c 61 6e 05 a2 65 73 74 65 70 73 84 a2 62 74 6f 71 68 61 2e 68 6f 6d 65 2e 6c 69 67 68 74 5f 73 65 74 64 61 72 67 73 a2 62 6f 6e f4 64 72 6f 6f 6d 66 6c 69 76 69 6e 67 a2 62 74 6f 71 68 61 2e 68 6f 6d 65 2e 6c 69 67 68 74 5f 73 65 74 64 61 72 67 73 a2 62 6f 6e f4 64 72 6f 6f 6d 67 6b 69 74 63 68 65 6e a2 62 74 6f 73 68 61 2e 68 6f 6d 65 2e 63 6c 69 6d 61 74 65 5f 73 65 74 64 61 72 67 73 a1 6b 74 65 6d 70 65 72 61 74 75 72 65 f9 4c 60 a2 62 61 73 62 73 74 62 74 6f 6d 68 61 2e 68 6f 6d 65 2e 73 74 61 74 65 66 72 65 74 75 72 6e a1 65 73 74 61 74 65 68 40 73 74 2e 74 65 78 74",
   "en": "Run a plan of 4 step(s): ha.home.light_set(room = living, on = false) → ha.home.light_set(room = kitchen, on = false) → ha.home.climate_set(temperature = 17.5) → ha.home.state (#9).",
-  "nl": "Voer een plan van 4 stap(pen) uit: ha.home.light_set(room = living, on = onwaar) → ha.home.light_set(room = kitchen, on = onwaar) → ha.home.climate_set(temperature = 17.5) → ha.home.state (#9)."
+  "nl": "Voer een plan van 4 stap(pen) uit: ha.home.light_set(room = living, on = onwaar) → ha.home.light_set(room = kitchen, on = onwaar) → ha.home.climate_set(temperature = 17.5) → ha.home.state (#9).",
+  "fr": "Exécute un plan de 4 étape(s) : ha.home.light_set(room = living, on = faux) → ha.home.light_set(room = kitchen, on = faux) → ha.home.climate_set(temperature = 17.5) → ha.home.state (#9)."
  },
  "water": {
   "ask": {
    "en": "Plot 2 is too dry. Give it 20 minutes of water, and only once, even if the connection drops.",
-   "nl": "Perceel 2 staat te droog. Geef het 20 minuten water, en maar één keer, ook als de verbinding wegvalt."
+   "nl": "Perceel 2 staat te droog. Geef het 20 minuten water, en maar één keer, ook als de verbinding wegvalt.",
+   "fr": "La parcelle 2 est trop sèche. Donne-lui 20 minutes d'eau, et une seule fois, même si la connexion tombe."
   },
   "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":3,\n \"to\":\"valve.open\",\n \"args\":{\"plot\":2,\"min\":20},\n \"meta\":{\"idem\":\"plot2-am\"}}",
   "hex": "a6 00 01 01 03 02 03 03 6a 76 61 6c 76 65 2e 6f 70 65 6e 05 a2 63 6d 69 6e 14 64 70 6c 6f 74 02 08 a1 64 69 64 65 6d 68 70 6c 6f 74 32 2d 61 6d",
   "en": "Call valve.open with plot = 2, min = 20 (at most once, key plot2-am) (#3).",
-  "nl": "Roep valve.open aan met plot = 2, min = 20 (hooguit één keer, sleutel plot2-am) (#3)."
+  "nl": "Roep valve.open aan met plot = 2, min = 20 (hooguit één keer, sleutel plot2-am) (#3).",
+  "fr": "Appelle valve.open avec plot = 2, min = 20 (une seule fois au plus, clé plot2-am) (#3)."
  }
 }

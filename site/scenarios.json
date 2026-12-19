@@ -447,8 +447,60 @@
      true
     ]
    ]
+  },
+  {
+   "id": "quantum",
+   "numbers": {
+    "handshake_bytes": {
+     "classic": 192,
+     "hybrid": 2480,
+     "pq": 9520
+    },
+    "handshake_ms": {
+     "classic": 0.62,
+     "hybrid": 0.72,
+     "pq": 0.82
+    },
+    "right_bytes": {
+     "classic": 195,
+     "hybrid": 195,
+     "pq": 7466
+    },
+    "mode_mismatches_refused": 6,
+    "filed": 3
+   },
+   "checks": [
+    [
+     "the same filing works in all three modes: classic, hybrid and post-quantum",
+     true
+    ],
+    [
+     "a peer set to another mode never gets a channel (6 of 6 combinations refused): no downgrade",
+     true
+    ],
+    [
+     "hybrid adds ML-KEM-768 to X25519 for about 2.3 kB once per connection",
+     true
+    ],
+    [
+     "on the post-quantum channel a right without the ML-DSA signature is refused",
+     true
+    ],
+    [
+     "a right forged with the office's Ed25519 key alone (what a quantum computer could do) is refused",
+     true
+    ],
+    [
+     "limits still hold in the post-quantum mode: 30 years is outside the signed 7 to 10",
+     true
+    ],
+    [
+     "the advice follows the case: EU guidance and 10 years give hybrid, post-quantum-only rules give post-quantum, a Nano chip stays classic",
+     true
+    ]
+   ]
   }
  ],
- "checks": 80,
- "passed": 80
+ "checks": 87,
+ "passed": 87
 }

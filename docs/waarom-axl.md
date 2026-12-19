@@ -1,7 +1,8 @@
 # Waarom AXL: praktische toepassingen en wat ze opleveren
 
 Bedacht door **Stijn Mollemans**. Cijfers uit [`bench/`](../bench/README.md), reproduceerbaar.
-English version: [why-axl.md](why-axl.md).
+English version: [why-axl.md](why-axl.md). Version française : [pourquoi-axl.md](pourquoi-axl.md).
+Kiezen tussen post-quantum en hybride: [beveiligingsmodi.md](beveiligingsmodi.md).
 
 ## AXL is een tolk
 
@@ -102,8 +103,21 @@ de testsuite, met gesimuleerde achterliggende systemen ([scenarios.md](scenarios
 - **IT-beheer**: een agent ziet en gebruikt alleen staging; een plan dat productie raakt, faalt in
   de proefrun; een gestarte hulpagent krijgt minder dan zijn ouder.
 
+### 7. Gegevens die lang geheim moeten blijven
+
+Jaarrekeningen, contracten of zorgdossiers moeten jarenlang geheim blijven. Wie het verkeer
+vandaag opneemt, kan het ontcijferen op de dag dat er een kwantumcomputer bestaat. Met AXL kiest
+u per verbinding: klassiek, hybride (X25519 en ML-KEM-768 samen) of post-quantum (ML-KEM-1024 en
+ML-DSA-87). Een kanaal openen kost 468 bytes in klassiek, 2.756 in hybride en 24.264 in
+post-quantum; daarna zijn de berichten even groot. Hoe u kiest:
+[beveiligingsmodi.md](beveiligingsmodi.md).
+
+![Bytes om een kanaal te openen per beveiligingsmodus](img/bytes-security.svg)
+
 ## Wat AXL niet is
 
 - Geen vervanging van MCP of A2A: AXL overbrugt ze en voegt een veilige, compacte laag toe.
 - Geen manier om ruwe "gedachten" tussen modellen uit te wisselen: AXL blijft leesbaar.
-- Nog niet geaudit: experimenteel, niet voor veiligheidskritische toepassingen.
+- Niet door een derde geaudit: er zijn twee interne, AI-ondersteunde audits gebeurd
+  ([rapporten](audits/)), geen onafhankelijke externe audit. Experimenteel, niet voor
+  veiligheidskritische toepassingen.

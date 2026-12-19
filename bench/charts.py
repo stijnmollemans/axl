@@ -101,8 +101,8 @@ def charts(r):
             "Bytes to open a channel in each security mode",
             "XX handshake and both proofs of identity, once per connection (lower is better).",
             [("Classic: X25519", sec["classic"]["channel_bytes"], True),
-             ("Hybrid: X25519 + ML-KEM-768", sec["hybrid"]["channel_bytes"], True),
-             ("Post-quantum: ML-KEM-1024, ML-DSA-87", sec["pq"]["channel_bytes"], True)], "B",
+             ("Hybrid: X25519, ML-KEM-768", sec["hybrid"]["channel_bytes"], True),
+             ("Post-quantum: ML-KEM-1024", sec["pq"]["channel_bytes"], True)], "B",
             note="Messages after the handshake are the same size in all three modes.")
     yield "sound", bar_chart(
         "Seconds to send one sensor request over sound",
