@@ -76,6 +76,9 @@ def encode(obj):
     if isinstance(obj, (list, tuple)):
         return _head(4, len(obj)) + b"".join(encode(v) for v in obj)
     if isinstance(obj, dict):
+        for k in obj:
+            if isinstance(k, (bool, float)) or not isinstance(k, (int, str, bytes)):
+                raise CBORError("map keys must be int, text or bytes")
         items = sorted((encode(k), encode(v)) for k, v in obj.items())
         for a, b in zip(items, items[1:]):
             if a[0] == b[0]:
@@ -140,8 +143,8 @@ class _Reader:
                 if last is not None and kb <= last:
                     raise CBORError("map keys not in canonical order or duplicated")
                 last = kb
-                if isinstance(k, (list, dict, Tag)):
-                    raise CBORError("unsupported map key type")
+                if isinstance(k, (bool, float, list, dict, Tag)) or k is None:
+                    raise CBORError("map keys must be int, text or bytes")
                 out[k] = self.item(depth + 1)
             return out
         if major == 6:

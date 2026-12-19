@@ -9,15 +9,19 @@ Text form:   a JSON object with short names, readable and writable by any LLM.
 
 Text conventions (all reversible):
     bytes      "b64:<base64url, no padding>"
-    time       "t:<RFC 3339 UTC>"           (CBOR tag 1, epoch seconds)
-    untrusted  {"$untrusted": "<text>"}     (CBOR tag UNTRUSTED_TAG)
-A real string that starts with "b64:", "t:" or "~" is written with a leading "~".
+    time       "t:<RFC 3339 UTC, whole seconds>"   (CBOR tag 1, integer epoch seconds)
+    untrusted  {"$untrusted": "<text>"}            (CBOR tag UNTRUSTED_TAG)
+    escape     a string value, or a map key, that starts with "b64:", "t:", "$" or "~"
+               is written with one extra leading "~".
+Value rules: nested map keys are text; floats are finite (no NaN or Infinity).
 """
 import base64
+import binascii
 import json
+import math
 from datetime import datetime, timezone
 
-from .cbor import Tag, decode, encode
+from .cbor import CBORError, Tag, decode, encode
 
 VERSION = 1
 UNTRUSTED_TAG = 41800  # provisional, first-come-first-served IANA range; not registered
@@ -35,78 +39,127 @@ REQUIRED = {
     "error": ("err",), "describe": ("to",), "delegate": ("cap",),
 }
 
-PROFILE_LIMITS = {"nano": 256, "core": 64 * 1024, "full": 16 * 1024 * 1024}
+# Maximum plaintext size so that message + 16-byte AEAD tag fits a 65535-byte Noise message.
+MAX_PLAINTEXT = 65535 - 16
+PROFILE_LIMITS = {"nano": 512, "core": MAX_PLAINTEXT, "full": MAX_PLAINTEXT}
+MAX_TIME = 253402300799  # 9999-12-31T23:59:59Z
+
+_ESCAPE_VALUE = ("~", "b64:", "t:")
+_ESCAPE_KEY = ("~", "$")
 
 
 class AXLError(ValueError):
     pass
 
 
-def _b64e(b):
+def _is_int(x):
+    return type(x) is int
+
+
+def b64e(b):
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 
-def _b64d(s):
-    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+def b64d(s):
+    """Strict base64url without padding: rejects foreign characters and non-canonical input."""
+    if not isinstance(s, str) or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" for c in s):
+        raise AXLError("bytes must be base64url without padding")
+    if len(s) % 4 == 1:
+        raise AXLError("invalid base64url length")
+    try:
+        out = base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+    except (binascii.Error, ValueError) as e:
+        raise AXLError("invalid base64url") from e
+    if b64e(out) != s:
+        raise AXLError("non-canonical base64url")
+    return out
+
+
+# kept for backward compatibility with 0.1.0 callers
+_b64e, _b64d = b64e, b64d
 
 
 def _time_to_text(epoch):
-    dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
-    s = dt.isoformat(timespec="seconds" if float(epoch).is_integer() else "milliseconds")
-    return "t:" + s.replace("+00:00", "Z")
+    if not _is_int(epoch) or not 0 <= epoch <= MAX_TIME:
+        raise AXLError("time must be whole epoch seconds between 1970 and 9999")
+    return "t:" + datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _text_to_time(s):
-    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        raise AXLError("time must carry a timezone")
-    ts = dt.timestamp()
-    return int(ts) if ts.is_integer() else ts
+    try:
+        dt = datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError as e:
+        raise AXLError("time must look like t:2026-12-19T00:00:00Z (UTC, whole seconds)") from e
+    return int(dt.timestamp())
+
+
+def _check_float(x):
+    if not math.isfinite(x):
+        raise AXLError("NaN and Infinity are not allowed")
 
 
 # ---- value conversion -------------------------------------------------------
 
-def _to_wire(v):
+def _to_wire(v, depth=0):
+    if depth > 12:
+        raise AXLError("value nested too deep")
     if isinstance(v, str):
         if v.startswith("~"):
             return v[1:]
         if v.startswith("b64:"):
-            return _b64d(v[4:])
+            return b64d(v[4:])
         if v.startswith("t:"):
             return Tag(1, _text_to_time(v[2:]))
         return v
+    if isinstance(v, float):
+        _check_float(v)
+        return v
+    if v is None or isinstance(v, (bool, int)):
+        return v
     if isinstance(v, list):
-        return [_to_wire(x) for x in v]
+        return [_to_wire(x, depth + 1) for x in v]
     if isinstance(v, dict):
         if len(v) == 1 and "$untrusted" in v:
             if not isinstance(v["$untrusted"], str):
                 raise AXLError("$untrusted must hold text")
             return Tag(UNTRUSTED_TAG, v["$untrusted"])
-        return {k: _to_wire(x) for k, x in v.items()}
-    return v
+        out = {}
+        for k, x in v.items():
+            if not isinstance(k, str):
+                raise AXLError("map keys must be text")
+            if k.startswith("$"):
+                raise AXLError(f"map key {k!r} is reserved; write '~{k}' for a literal key")
+            out[k[1:] if k.startswith("~") else k] = _to_wire(x, depth + 1)
+        return out
+    raise AXLError(f"unsupported value type {type(v).__name__}")
 
 
 def _to_text(v):
     if isinstance(v, bytes):
-        return "b64:" + _b64e(v)
+        return "b64:" + b64e(v)
     if isinstance(v, str):
-        return "~" + v if v.startswith(("~", "b64:", "t:")) else v
+        return "~" + v if v.startswith(_ESCAPE_VALUE) else v
+    if isinstance(v, float):
+        _check_float(v)
+        return v
+    if v is None or isinstance(v, (bool, int)):
+        return v
     if isinstance(v, Tag):
-        if v.tag == 1 and isinstance(v.value, (int, float)):
+        if v.tag == 1:
             return _time_to_text(v.value)
         if v.tag == UNTRUSTED_TAG and isinstance(v.value, str):
             return {"$untrusted": v.value}
-        raise AXLError(f"unknown tag {v.tag}")
+        raise AXLError(f"unknown or malformed tag {v.tag}")
     if isinstance(v, list):
         return [_to_text(x) for x in v]
     if isinstance(v, dict):
         out = {}
         for k, x in v.items():
-            if not isinstance(k, (str, int)):
-                raise AXLError("map keys must be text or integers")
-            out[k if isinstance(k, str) else str(k)] = _to_text(x)
+            if not isinstance(k, str):
+                raise AXLError("nested map keys must be text")
+            out["~" + k if k.startswith(_ESCAPE_KEY) else k] = _to_text(x)
         return out
-    return v
+    raise AXLError(f"unsupported value type {type(v).__name__}")
 
 
 # ---- validation -------------------------------------------------------------
@@ -118,23 +171,31 @@ def validate(msg):
     unknown = [k for k in msg if k not in KEY]
     if unknown:
         raise AXLError(f"unknown field(s) {unknown}; put extensions in 'ext'")
-    if msg.get("v") != VERSION:
+    if not (_is_int(msg.get("v")) and msg["v"] == VERSION):
         raise AXLError(f"unsupported version {msg.get('v')!r}; supported: [{VERSION}]")
     op = msg.get("op")
-    if op not in OP_CODE:
+    if not isinstance(op, str) or op not in OP_CODE:
         raise AXLError(f"unknown op {op!r}; expected one of {OPS}")
-    if not isinstance(msg.get("id"), int) or isinstance(msg.get("id"), bool) or msg["id"] < 0:
-        raise AXLError("id must be a non-negative integer")
+    if not (_is_int(msg.get("id")) and 0 <= msg["id"] < 2**64):
+        raise AXLError("id must be an integer between 0 and 2^64-1")
     for f in REQUIRED.get(op, ()):
         if f not in msg:
             raise AXLError(f"op '{op}' requires field '{f}'")
-    if "to" in msg and not isinstance(msg["to"], (str, int)):
-        raise AXLError("to must be text (or an integer from the agreed dictionary)")
-    for f in ("args", "meta", "ext", "err"):
+    if "to" in msg and not (isinstance(msg["to"], str) or (_is_int(msg["to"]) and msg["to"] >= 0)):
+        raise AXLError("to must be text (or a non-negative integer from the agreed dictionary)")
+    for f in ("args", "meta", "ext", "err", "cap"):
         if f in msg and not isinstance(msg[f], dict):
             raise AXLError(f"{f} must be an object")
-    if op == "error" and not {"code", "msg"} <= set(msg["err"]):
-        raise AXLError("err needs 'code' and 'msg'")
+    if "err" in msg:
+        e = msg["err"]
+        if not (isinstance(e.get("code"), str) and isinstance(e.get("msg"), (str, dict))):
+            raise AXLError("err needs text 'code' and 'msg'")
+    if "cap" in msg:
+        c = msg["cap"]
+        if not ((set(c) == {"chain"} and isinstance(c["chain"], list) and c["chain"]
+                 and all(isinstance(t, str) for t in c["chain"]))
+                or (set(c) == {"h"} and isinstance(c["h"], str))):
+            raise AXLError("cap must be {\"chain\": [tokens]} or {\"h\": hash}")
     return msg
 
 
@@ -146,11 +207,14 @@ def to_binary(msg, profile="full"):
     for name, value in msg.items():
         if name == "op":
             wire[KEY[name]] = OP_CODE[value]
-        elif name in ("v", "id"):
+        elif name in ("v", "id") or (name == "to" and _is_int(value)):
             wire[KEY[name]] = value
         else:
             wire[KEY[name]] = _to_wire(value)
-    data = encode(wire)
+    try:
+        data = encode(wire)
+    except CBORError as e:
+        raise AXLError(str(e)) from e
     if len(data) > PROFILE_LIMITS[profile]:
         raise AXLError(f"message is {len(data)} bytes; profile '{profile}' allows {PROFILE_LIMITS[profile]}")
     return data
@@ -159,30 +223,49 @@ def to_binary(msg, profile="full"):
 def from_binary(data, profile="full"):
     if len(data) > PROFILE_LIMITS[profile]:
         raise AXLError("message exceeds profile limit")
-    wire = decode(data)
+    try:
+        wire = decode(data)
+    except CBORError as e:
+        raise AXLError(f"malformed CBOR: {e}") from e
     if not isinstance(wire, dict):
         raise AXLError("message must be a map")
     msg = {}
     for k, value in wire.items():
-        if not isinstance(k, int) or k not in NAME:
-            if isinstance(k, int) and k >= 24:
+        if not _is_int(k) or k not in NAME:
+            if _is_int(k) and k >= 24:
                 continue  # optional future field: ignore
             raise AXLError(f"unknown core key {k!r}")
         name = NAME[k]
         if name == "op":
-            if not isinstance(value, int) or value >= len(OPS):
+            if not (_is_int(value) and 0 <= value < len(OPS)):
                 raise AXLError("bad op code")
             msg[name] = OPS[value]
-        elif name in ("v", "id"):
+        elif name in ("v", "id") or (name == "to" and _is_int(value)):
             msg[name] = value
         else:
             msg[name] = _to_text(value)
     return validate(msg)
 
 
+def _no_duplicates(pairs):
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise AXLError(f"duplicate key {k!r}")
+        out[k] = v
+    return out
+
+
 def parse_text(s):
-    return validate(json.loads(s))
+    try:
+        msg = json.loads(s, object_pairs_hook=_no_duplicates,
+                         parse_constant=lambda c: (_ for _ in ()).throw(AXLError(f"{c} is not allowed")))
+    except json.JSONDecodeError as e:
+        raise AXLError(f"invalid JSON: {e}") from e
+    validate(msg)
+    _to_wire({k: v for k, v in msg.items() if k not in ("v", "op", "id")})  # checks values
+    return msg
 
 
 def dump_text(msg):
-    return json.dumps(msg, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(msg, separators=(",", ":"), ensure_ascii=False, allow_nan=False)

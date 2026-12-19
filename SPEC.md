@@ -1,6 +1,6 @@
 # AXL — Agent eXchange Language — Specification v0.1 (draft)
 
-Originated by **Stijn Mollemans**. Status: experimental draft, 2026-12-19. Licensed CC BY 4.0.
+Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review. Licensed CC BY 4.0.
 
 AXL is one compact, always-encrypted message language that an AI agent, a server and a
 32 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
@@ -59,9 +59,17 @@ Rules:
 | bytes | byte string | `"b64:<base64url without padding>"` |
 | time | tag 1 (epoch seconds) | `"t:2026-12-19T00:00:00Z"` |
 | untrusted text | tag 41800 *(provisional, unregistered)* around a text string | `{"$untrusted": "..."}` |
-| literal string starting with `b64:`, `t:` or `~` | text string | same string prefixed with `~` |
+| literal string value starting with `b64:`, `t:` or `~` | text string | same string prefixed with `~` |
+| literal map key starting with `$` or `~` | text key | same key prefixed with `~` |
 
-- Maximum message size per profile: Nano 256 B, Core 64 KiB, Full 16 MiB *(provisional)*.
+- Time is whole epoch seconds (1970 to 9999). Sub-second values are sent as plain numbers.
+- Map keys inside values MUST be text. Floats MUST be finite (no NaN or Infinity).
+- In text form, map keys starting with `$` are reserved; only `{"$untrusted": ...}` is defined.
+- Text form MUST NOT contain duplicate keys. Base64url MUST be canonical (no padding, no foreign characters).
+- Conversion binary → text → binary is byte-identical. Text that uses unneeded escapes is normalised.
+- Maximum plaintext size per profile: Nano 512 B *(provisional)*, Core and Full 65519 B (a Noise
+  message is at most 65535 bytes including the 16-byte tag). Larger payloads are streamed as
+  resources (future extension).
 - Public keys and hashes are bytes. `axl1…` base32 is a display format for humans only.
 
 ## 4. Verbs
@@ -103,6 +111,17 @@ Every connection starts with a Noise handshake (Noise Protocol Framework rev 34)
 After the handshake each transport message carries a 16-byte tag. A new suite means a new major
 version; there is no downgrade path.
 
+**Early data (0-RTT).** A payload in the first message of `IK`, `KK`, `K` or `N` can be replayed by
+an attacker who records it. Receivers MUST accept only `hello` and `discover` there. Anything that
+changes state is sent after the handshake. One-way `K`/`N` sensor reports MUST carry a monotonic
+counter in `meta.seq` that the receiver checks.
+
+**Datagram mode.** On lossy or reordering links (UDP, LoRa, sound) each packet is
+`counter (8 bytes, big-endian) || ciphertext`, and the counter is the AEAD nonce. The receiver keeps
+a sliding window of at least 2048 counters (as in WireGuard and RFC 6479) and rejects replays and
+packets older than the window. Only packets that authenticate move the window. Stream links
+(TCP, WebSocket, stdio) use implicit Noise nonces.
+
 ### 5.2 Capability tokens
 
 A token is a deterministic CBOR map signed with Ed25519:
@@ -116,18 +135,29 @@ A token is a deterministic CBOR map signed with Ed25519:
 | `lim` | Argument bounds: `{"pct": [0, 60]}` |
 | `nbf`, `exp` | Validity window (epoch seconds) |
 | `prf` | BLAKE2s hash of the parent token (delegation) |
+| `rsc` | Optional: Ed25519 key of the one device or service the token is for (prevents use at another device of the same owner) |
+| `nce` | Random nonce (12 bytes), makes every token unique |
 | `sig` | Signature by `iss` over the map without `sig` |
 
 A verifier checks the chain from its trusted root: each token's `iss` equals the previous `aud`,
-`prf` matches, and `ops`, `to`, `lim` and `exp` only narrow. The leaf's `aud` MUST equal the peer's
+`prf` matches, `ops`, `to`, `lim` and `exp` only narrow, and `rsc` is kept. Verifiers MUST check
+the schema of every token (key lengths, types, known verbs) and treat any malformed token as
+invalid. A chain holds at most 8 tokens. A limited argument that is absent is allowed; a present
+one MUST be a number (not a boolean) inside the bounds. The leaf's `aud` MUST equal the peer's
 key proven in `hello`. After a chain has been verified in a session, the client MAY send only
 `{"h": BLAKE2s(leaf)}`, which saves ~170 bytes per call.
 
 ### 5.3 Channel binding (anti man-in-the-middle)
 
 After the handshake each side sends `hello` with `ext.key` = its Ed25519 public key and `ext.sig` =
-an Ed25519 signature over the Noise handshake hash. The hash is unique per channel, so a relayed
-or replayed `hello` fails. Combined with `IK`/`KK` (known keys) this gives mutual authentication.
+an Ed25519 signature over
+
+    "AXL/1 hello" || role ("I" or "R") || Noise handshake hash || sender's Noise static key (or 32 zero bytes)
+
+The handshake hash is unique per channel, so a relayed or replayed `hello` fails. The role byte
+stops a `hello` from being reflected back to its sender, and receivers MUST also reject a `hello`
+carrying their own key. The Noise static key ties the Ed25519 identity to the key authenticated in
+the handshake. Combined with `IK`/`KK` (known keys) this gives mutual authentication.
 
 ### 5.4 Prompt-injection defences
 
@@ -150,22 +180,22 @@ or replayed `hello` fails. Combined with `IK`/`KK` (known keys) this gives mutua
 
 | Binding | Framing | Use |
 | --- | --- | --- |
-| UDP | one message per datagram, ≤ 1232 bytes *(provisional)* | IoT, LAN |
+| UDP | datagram mode (§5.1), one message per datagram, ≤ 1232 bytes *(provisional)* | IoT, LAN |
 | TCP / QUIC | 2-byte big-endian length prefix | servers, agents |
 | WebSocket | one binary frame per message | browsers |
 | HTTP | `POST /.well-known/axl`, `application/axl+cbor` | behind web servers |
 | stdio | length prefix (binary) or one JSON line (text, local only) | local agents and tools |
 | Serial (UART, BLE, LoRa) | COBS + CRC-16 | microcontrollers |
-| Sound (ggwave) | one message per sound packet | AI-to-AI over phone or speaker |
+| Sound (ggwave) | datagram mode, one message per sound packet | AI-to-AI over phone or speaker |
 | MQTT / CoAP bridge | AXL message as payload | existing IoT networks |
 
 ### Profiles
 
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
-| Nano | microcontroller, ~32 kB flash, ~8 kB RAM *(provisional)* | discover, call, result, error, hello; Noise KK/IK/N; token verification | 256 B |
-| Core | Linux device, gateway, app | all verbs except delegate; all patterns | 64 KiB |
-| Full | server, AI agent | everything, text form, MCP and A2A bridges | 16 MiB |
+| Nano | microcontroller, ~32 kB flash, ~8 kB RAM *(provisional)* | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
+| Core | Linux device, gateway, app | all verbs except delegate; all patterns | 65519 B |
+| Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
 ## 8. AI-to-AI mode (Gibberlink style)
 
@@ -207,10 +237,16 @@ a5 00 01 01 03 02 08 03 68 6c 61 6d 70 2e 73 65 74 05 a2 62 6f 6e f5 63 70 63 74
 The first example is 48 bytes as compact JSON and 86 bytes as an equivalent MCP `tools/call`.
 These bytes are checked by the reference test suite.
 
-## 12. Open questions
+## 12. Focus
+
+AXL targets repetitive work where time savings and certainty matter most: robotics and machines,
+and white-collar processes such as administration, finance and legal. Every action is signed,
+scoped by a capability and loggable in text form, so it can be audited afterwards.
+
+## 13. Open questions
 
 - Validate Nano limits on ESP32 / RP2040 with a C implementation.
 - Register a CBOR tag for untrusted text with IANA.
 - Should the acoustic `NN` mode always require `hello` identity proof?
-- Review macaroons and UCAN for token design.
+- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
 - MCP and A2A bridges.

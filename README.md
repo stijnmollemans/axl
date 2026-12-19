@@ -26,8 +26,8 @@ tools or capabilities. AXL is one thin language on proven building blocks for bo
 | [SPEC.md](SPEC.md) | Specification v0.1 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
-| `python/tests/` | 55 tests, including RFC 8949 vectors and interop with the independent `noiseprotocol` library |
-| `python/examples/lamp_demo.py` | An agent controls a lamp over UDP: Noise IK, capability check, token-hash caching |
+| `python/tests/` | 101 tests, including RFC 8949 vectors, interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/examples/lamp_demo.py` | An agent controls a lamp over UDP: Noise IK, datagram mode, mutual hello, device-bound capability, token-hash caching |
 
 ## Try it
 
@@ -41,19 +41,26 @@ PYTHONPATH=. python examples/lamp_demo.py
 Demo output:
 
 ```
-agent -> lamp {"on":true,"pct":40}     245 bytes on the wire | lamp says: {"on":true,"pct":40}
-agent -> lamp {"pct":90}                79 bytes on the wire | lamp says: {"msg":"argument 'pct'=90 outside [0, 60]","code":"denied"}
-agent -> lamp {"pct":10}                78 bytes on the wire | lamp says: {"on":true,"pct":10}
+agent -> lamp {"on":true,"pct":40}     308 bytes on the wire | lamp says: {"on":true,"pct":40}
+agent -> lamp {"pct":90}                87 bytes on the wire | lamp says: {"msg":"argument 'pct'=90 outside [0, 60]","code":"denied"}
+agent -> lamp {"pct":10}                86 bytes on the wire | lamp says: {"on":true,"pct":10}
 ```
 
 The first call carries the full capability token; later calls send only its 32-byte hash.
+Each UDP packet carries an 8-byte counter so lost or reordered packets do not break the channel.
+
+## Focus
+
+Repetitive work where time savings and certainty matter: robotics and machines, and white-collar
+processes such as administration, finance and legal.
 
 ## Roadmap
 
-1. C implementation for the Nano profile (ESP32, RP2040) and size measurements
-2. Bridges: MCP ⇄ AXL and A2A ⇄ AXL
-3. Acoustic binding on ggwave (Gibberlink-style AI-to-AI mode)
-4. Security review of the Noise and token code
+1. C implementation for the Nano profile, portable to ARM and non-ARM, Windows and Linux, with size measurements
+2. Fortran binding and assembly hot paths per architecture
+3. Bridges: MCP ⇄ AXL and A2A ⇄ AXL
+4. Acoustic binding on ggwave (Gibberlink-style AI-to-AI mode)
+5. External security audit
 
 ## Credit and license
 

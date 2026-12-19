@@ -39,7 +39,7 @@ def test_text_form_parses():
     assert parse_text('{"v":1,"op":"call","id":7,"to":"temp","args":{}}')["to"] == "temp"
 
 def test_nano_profile_limit():
-    big = {"v": 1, "op": "call", "id": 1, "to": "x", "args": {"d": "a" * 300}}
+    big = {"v": 1, "op": "call", "id": 1, "to": "x", "args": {"d": "a" * 600}}
     with pytest.raises(AXLError, match="nano"):
         to_binary(big, profile="nano")
 

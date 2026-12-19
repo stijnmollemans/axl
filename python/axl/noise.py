@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives import serialization
 
 SUITE = "25519_ChaChaPoly_BLAKE2s"
 DHLEN, HASHLEN, BLOCKLEN = 32, 32, 64
+MAX_MESSAGE = 65535
 MAX_NONCE = 2**64 - 1
 
 # pre-messages, then message patterns
@@ -41,7 +42,10 @@ class KeyPair:
                                       serialization.NoEncryption())
 
     def dh(self, public):
-        return self._sk.exchange(X25519PublicKey.from_public_bytes(public))
+        try:
+            return self._sk.exchange(X25519PublicKey.from_public_bytes(bytes(public)))
+        except ValueError as e:  # wrong length or low-order point (all-zero shared secret)
+            raise NoiseError("invalid public key") from e
 
 
 def _hash(data):
@@ -126,6 +130,14 @@ class Handshake:
     def __init__(self, pattern, initiator, s=None, rs=None, prologue=b"AXL/1", _e=None):
         if pattern not in PATTERNS:
             raise NoiseError(f"unsupported pattern {pattern}")
+        pre_i, pre_r, _ = PATTERNS[pattern]
+        need_s = (pre_i if initiator else pre_r) or any("s" in m for i_, m in enumerate(PATTERNS[pattern][2]) if (i_ % 2 == 0) == initiator)
+        need_rs = pre_r if initiator else pre_i
+        if need_s and s is None:
+            raise NoiseError(f"pattern {pattern} needs our static key")
+        if need_rs and rs is None:
+            raise NoiseError(f"pattern {pattern} needs the remote static key")
+        self.failed = False
         self.pattern, self.initiator = pattern, initiator
         self.s, self.rs, self.e, self.re = s, rs, None, None
         self._fixed_e = _e  # test vectors only
@@ -160,8 +172,17 @@ class Handshake:
         return mine.dh(theirs)
 
     def write(self, payload=b""):
+        if self.failed:
+            raise NoiseError("handshake failed earlier; start a new one")
         if self.complete or not self._my_turn():
             raise NoiseError("not our turn to write")
+        try:
+            return self._write(payload)
+        except Exception:
+            self.failed = True
+            raise
+
+    def _write(self, payload):
         out = b""
         for t in self.msgs[self.step]:
             if t == "e":
@@ -173,13 +194,28 @@ class Handshake:
             else:
                 self.ss.mix_key(self._dh(t))
         out += self.ss.encrypt_and_hash(payload)
+        if len(out) > MAX_MESSAGE:
+            raise NoiseError("handshake message exceeds 65535 bytes")
         self._advance()
         return out
 
     def read(self, message):
+        if self.failed:
+            raise NoiseError("handshake failed earlier; start a new one")
         if self.complete or self._my_turn():
             raise NoiseError("not our turn to read")
-        message = bytes(message)
+        if len(message) > MAX_MESSAGE:
+            raise NoiseError("handshake message exceeds 65535 bytes")
+        try:
+            return self._read(bytes(message))
+        except NoiseError:
+            self.failed = True
+            raise
+        except Exception as e:
+            self.failed = True
+            raise NoiseError(f"malformed handshake message: {e}") from e
+
+    def _read(self, message):
         i = 0
         for t in self.msgs[self.step]:
             if t == "e":
@@ -190,6 +226,8 @@ class Handshake:
                 self.ss.mix_hash(self.re)
             elif t == "s":
                 n = DHLEN + (16 if self.ss.cs.k else 0)
+                if len(message) < i + n:
+                    raise NoiseError("truncated handshake message")
                 self.rs = self.ss.decrypt_and_hash(message[i:i + n])
                 i += n
             else:
@@ -203,20 +241,107 @@ class Handshake:
         if self.step == len(self.msgs):
             c1, c2 = self.ss.split()
             send, recv = (c1, c2) if self.initiator else (c2, c1)
-            self.result = Transport(send, recv, self.ss.h, self.rs, one_way=len(self.msgs) == 1)
+            self.result = Transport(send, recv, self.ss.h, self.rs, one_way=len(self.msgs) == 1,
+                                    initiator=self.initiator,
+                                    local_static=self.s.public if self.s else None)
 
 
 class Transport:
-    """Encrypted channel after the handshake. Every message carries a 16-byte tag."""
+    """Encrypted stream channel after the handshake (TCP, WebSocket, stdio, serial).
 
-    def __init__(self, send, recv, handshake_hash, remote_static, one_way=False):
+    Messages must arrive in order and without loss; every message carries a 16-byte tag.
+    For UDP and other lossy links use datagram() instead.
+    """
+
+    def __init__(self, send, recv, handshake_hash, remote_static, one_way=False,
+                 initiator=True, local_static=None):
         self._send, self._recv = send, recv
         self.handshake_hash = handshake_hash
         self.remote_static = remote_static
+        self.local_static = local_static
+        self.initiator = initiator
         self.one_way = one_way
 
     def encrypt(self, plaintext):
+        if self.one_way and not self.initiator:
+            raise NoiseError("one-way pattern: the responder cannot send")
+        if len(plaintext) + 16 > MAX_MESSAGE:
+            raise NoiseError("transport message exceeds 65535 bytes")
         return self._send.encrypt(b"", plaintext)
 
     def decrypt(self, ciphertext):
+        if self.one_way and self.initiator:
+            raise NoiseError("one-way pattern: the initiator cannot receive")
+        if len(ciphertext) > MAX_MESSAGE:
+            raise NoiseError("transport message exceeds 65535 bytes")
         return self._recv.decrypt(b"", bytes(ciphertext))
+
+    def datagram(self, window=2048):
+        """Switch to datagram mode (UDP, LoRa, sound): explicit 8-byte counter + replay window."""
+        return DatagramTransport(self, window)
+
+
+class DatagramTransport:
+    """Datagram channel: each packet = 8-byte big-endian counter || ciphertext.
+
+    The counter is the AEAD nonce, so packets may be lost or reordered. A sliding
+    window (as in WireGuard and RFC 6479) rejects replays and packets that are too old.
+    """
+
+    def __init__(self, stream, window):
+        self.s = stream
+        self.window = window
+        self._send_n = 0
+        self._max = -1
+        self._bits = 0  # bit i set = counter (max - i) seen
+
+    @property
+    def handshake_hash(self):
+        return self.s.handshake_hash
+
+    @property
+    def remote_static(self):
+        return self.s.remote_static
+
+    @property
+    def local_static(self):
+        return self.s.local_static
+
+    @property
+    def initiator(self):
+        return self.s.initiator
+
+    def encrypt(self, plaintext):
+        if self.s.one_way and not self.s.initiator:
+            raise NoiseError("one-way pattern: the responder cannot send")
+        if self._send_n >= MAX_NONCE:
+            raise NoiseError("nonce exhausted; rekey with a new handshake")
+        if len(plaintext) + 24 > MAX_MESSAGE:
+            raise NoiseError("datagram exceeds 65535 bytes")
+        n = self._send_n
+        self._send_n += 1
+        nonce = b"\x00" * 4 + n.to_bytes(8, "little")
+        return n.to_bytes(8, "big") + ChaCha20Poly1305(self.s._send.k).encrypt(nonce, plaintext, b"")
+
+    def decrypt(self, packet):
+        packet = bytes(packet)
+        if len(packet) < 24 or len(packet) > MAX_MESSAGE:
+            raise NoiseError("bad datagram length")
+        n = int.from_bytes(packet[:8], "big")
+        if n >= MAX_NONCE:
+            raise NoiseError("bad counter")
+        if n <= self._max and (self._max - n >= self.window or self._bits >> (self._max - n) & 1):
+            raise NoiseError("replayed or too old datagram")
+        nonce = b"\x00" * 4 + n.to_bytes(8, "little")
+        try:
+            pt = ChaCha20Poly1305(self.s._recv.k).decrypt(nonce, packet[8:], b"")
+        except Exception as e:
+            raise NoiseError("decryption failed") from e
+        # only authenticated packets move the window
+        if n > self._max:
+            shift = n - self._max
+            self._bits = ((self._bits << shift) | 1) & ((1 << self.window) - 1) if shift < self.window else 1
+            self._max = n
+        else:
+            self._bits |= 1 << (self._max - n)
+        return pt
