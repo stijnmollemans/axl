@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   static-c:
     name: static analysis (C)
@@ -23,7 +27,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tools
         run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
       - name: cppcheck
@@ -54,7 +58,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: ASan + UBSan (gcc and clang)
         if: matrix.san == 'address+undefined'
         run: |
@@ -73,8 +77,8 @@ jobs:
       matrix:
         target: [cbor, msg, token, token_signed, noise]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Seed corpus from the Python reference
@@ -94,7 +98,7 @@ jobs:
             -artifact_prefix=crashes/ fuzz/corpus/${{ matrix.target }}
       - name: Keep crashing inputs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: crash-${{ matrix.target }}
           path: c/crashes/
@@ -103,8 +107,8 @@ jobs:
     name: static analysis and audit tests (Python)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install
