@@ -893,7 +893,9 @@ def _peers_from_args(a):
         expect = m.b64d(pin) if pin else None
         if expect is None:  # audit P11: without a pin anyone on the path can pose as the device
             print(f"axl-bridge: WARNING: peer {alias} is not pinned; its identity is not checked", file=sys.stderr)
-        peers.append(Peer(alias, lambda h=host, p=port, e=expect: connect(h, p, signer, static, expect_peer=e),
+        pat = getattr(a, "pattern", "XX")
+        peers.append(Peer(alias, lambda h=host, p=port, e=expect, pt=pat: connect(h, p, signer, static, pattern=pt,
+                                                                               expect_peer=e),
                           tokens.get(alias, [])))
     return peers
 
@@ -985,7 +987,8 @@ def main(argv=None):
     s.add_argument("--owner-pub", required=True, help="Ed25519 key that issues capabilities")
     s.add_argument("--listen", default="127.0.0.1:7400")
     s.add_argument("--prefix", default="")
-    s.add_argument("--pattern", default="XX", choices=["XX", "IK"])
+    s.add_argument("--pattern", default="XX", choices=["XX", "IK", "XXhfs", "IKhfs"],
+                   help="*hfs = post-quantum hybrid X25519 + ML-KEM-768 (SPEC 5.5)")
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
     s.add_argument("--tofu", action="store_true",
                    help="trust on first use instead of approval by a person (not for finance/legal)")
@@ -997,6 +1000,8 @@ def main(argv=None):
     s.add_argument("--peer", action="append", required=True, help="alias=host:port[@ed25519_pub]")
     s.add_argument("--insecure-no-pin", action="store_true",
                    help="allow --peer without @ed25519_pub (lab only: no protection against impersonation)")
+    s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs"],
+                   help="handshake with the devices; XXhfs = post-quantum hybrid (SPEC 5.5)")
     s.add_argument("--token", action="append", help="alias=token_file[,delegated_token_file...]")
     s.add_argument("--allow", action="append", help='glob over "alias.tool", e.g. "arm.*"')
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
@@ -1010,6 +1015,7 @@ def main(argv=None):
     s.add_argument("--key", help="bridge key file (AXL devices)")
     s.add_argument("--peer", action="append", help="alias=host:port[@ed25519_pub] (AXL devices)")
     s.add_argument("--insecure-no-pin", action="store_true", help="allow --peer without a pin (lab only)")
+    s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs"], help="handshake with the devices")
     s.add_argument("--token", action="append", help="alias=token_file[,...] (AXL devices)")
     s.add_argument("--allow", action="append")
     s.add_argument("--tool", action="append", help="approve only this tool (no prompt)")

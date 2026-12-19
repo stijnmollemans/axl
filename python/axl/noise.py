@@ -1,7 +1,11 @@
 """Noise Protocol Framework (rev 34) subset for AXL v1.
 
 Fixed suite: 25519_ChaChaPoly_BLAKE2s. Patterns: NN, KK, IK, XX, N, K.
-Only primitives from the `cryptography` package and hashlib are used.
+Optional post-quantum hybrid forward secrecy (SPEC §5.5): NNhfs, XXhfs, IKhfs, KKhfs add an
+ephemeral ML-KEM-768 exchange (FIPS 203) to the X25519 exchanges, following the Noise "hfs"
+extension (tokens e1 and ekem1). Suite name 25519+MLKEM768_ChaChaPoly_BLAKE2s.
+Only primitives from the `cryptography` package (ML-KEM needs version 48 or later) and hashlib
+are used.
 """
 import hashlib
 import hmac
@@ -23,7 +27,41 @@ PATTERNS = {
     "KK": (["s"], ["s"], [["e", "es", "ss"], ["e", "ee", "se"]]),
     "IK": ([], ["s"], [["e", "es", "s", "ss"], ["e", "ee", "se"]]),
     "XX": ([], [], [["e"], ["e", "ee", "s", "es"], ["s", "se"]]),
+    # hybrid forward secrecy: e1 = ephemeral ML-KEM public key, ekem1 = encapsulation to it.
+    # e1 follows the first DH of its message when there is one, so it is encrypted (Noise HFS).
+    "NNhfs": ([], [], [["e", "e1"], ["e", "ee", "ekem1"]]),
+    "XXhfs": ([], [], [["e", "e1"], ["e", "ee", "ekem1", "s", "es"], ["s", "se"]]),
+    "IKhfs": ([], ["s"], [["e", "es", "e1", "s", "ss"], ["e", "ee", "ekem1", "se"]]),
+    "KKhfs": (["s"], ["s"], [["e", "es", "e1", "ss"], ["e", "ee", "ekem1", "se"]]),
 }
+SUITE_HFS = "25519+MLKEM768_ChaChaPoly_BLAKE2s"
+KEM_PUBLEN, KEM_CTLEN = 1184, 1088  # ML-KEM-768 (FIPS 203)
+
+
+_MLKEM = None
+
+
+def _mlkem():
+    """The ML-KEM module of `cryptography`, checked once (it needs version 48 or later and a
+    backend with ML-KEM, which the official wheels have)."""
+    global _MLKEM
+    if _MLKEM is None:
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mlkem
+            mlkem.MLKEM768PrivateKey.generate()
+        except Exception as e:  # pragma: no cover - depends on the installed cryptography
+            raise NoiseError("hybrid (hfs) patterns need cryptography >= 48 with ML-KEM support") from e
+        _MLKEM = mlkem
+    return _MLKEM
+
+
+def hybrid_available():
+    """True if the post-quantum hybrid (hfs) patterns can be used here."""
+    try:
+        _mlkem()
+        return True
+    except NoiseError:
+        return False
 
 
 class NoiseError(Exception):
@@ -141,7 +179,11 @@ class Handshake:
         self.pattern, self.initiator = pattern, initiator
         self.s, self.rs, self.e, self.re = s, rs, None, None
         self._fixed_e = _e  # test vectors only
-        self.ss = SymmetricState(f"Noise_{pattern}_{SUITE}")
+        self.hfs = pattern.endswith("hfs")
+        self.e1, self.re1 = None, None  # our ML-KEM private key, their ML-KEM public key
+        if self.hfs:
+            _mlkem()  # fail early if ML-KEM is unavailable
+        self.ss = SymmetricState(f"Noise_{pattern}_{SUITE_HFS if self.hfs else SUITE}")
         self.ss.mix_hash(prologue)
         pre_i, pre_r, self.msgs = PATTERNS[pattern]
         for token in pre_i:
@@ -191,6 +233,13 @@ class Handshake:
                 self.ss.mix_hash(self.e.public)
             elif t == "s":
                 out += self.ss.encrypt_and_hash(self.s.public)
+            elif t == "e1":
+                self.e1 = _mlkem().MLKEM768PrivateKey.generate()
+                out += self.ss.encrypt_and_hash(self.e1.public_key().public_bytes_raw())
+            elif t == "ekem1":
+                shared, ct = self.re1.encapsulate()
+                out += self.ss.encrypt_and_hash(ct)
+                self.ss.mix_key(shared)
             else:
                 self.ss.mix_key(self._dh(t))
         out += self.ss.encrypt_and_hash(payload)
@@ -230,6 +279,19 @@ class Handshake:
                     raise NoiseError("truncated handshake message")
                 self.rs = self.ss.decrypt_and_hash(message[i:i + n])
                 i += n
+            elif t in ("e1", "ekem1"):
+                n = (KEM_PUBLEN if t == "e1" else KEM_CTLEN) + (16 if self.ss.cs.k else 0)
+                if len(message) < i + n:
+                    raise NoiseError("truncated handshake message")
+                data = self.ss.decrypt_and_hash(message[i:i + n])
+                i += n
+                if t == "e1":
+                    self.re1 = _mlkem().MLKEM768PublicKey.from_public_bytes(data)  # checks the key (FIPS 203)
+                else:
+                    if self.e1 is None:
+                        raise NoiseError("missing ML-KEM key for ekem1")
+                    self.ss.mix_key(self.e1.decapsulate(data))
+                    self.e1 = None  # used once
             else:
                 self.ss.mix_key(self._dh(t))
         payload = self.ss.decrypt_and_hash(message[i:])

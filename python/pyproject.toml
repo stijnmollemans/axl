@@ -9,6 +9,7 @@ dependencies = ["cryptography>=42"]
 
 [project.optional-dependencies]
 test = ["pytest", "noiseprotocol==0.3.1", "mcp"]
+pq = ["cryptography>=48"]  # post-quantum hybrid handshake (SPEC 5.5)
 
 [build-system]
 requires = ["setuptools>=69"]

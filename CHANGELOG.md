@@ -14,6 +14,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - New CI: libFuzzer targets (`c/fuzz/`), ASan/UBSan/MSan, cppcheck, clang-tidy, GCC `-fanalyzer`,
   Bandit, pip-audit, CodeQL and OpenSSF Scorecard.
 
+### Added
+- Post-quantum hybrid handshake (SPEC §5.5, `docs/post-quantum-2026-12-19.md`): Noise patterns
+  `XXhfs`, `IKhfs`, `KKhfs`, `NNhfs` add ML-KEM-768 (FIPS 203) to X25519, in the Python reference,
+  the TCP link and the bridge CLI (`--pattern XXhfs`). Optional extra `axl-proto[pq]`. Not in Nano.
+
 ### Changed
 - `serve-mcp`/`approve` refuse `--peer` without an `@ed25519_pub` pin unless `--insecure-no-pin`.
 - `A2aServer(public_skills=False)` by default; `A2aClient(allow_cross_origin=False)` by default.

@@ -16,7 +16,7 @@ from . import message as m
 from .noise import Handshake, KeyPair, NoiseError
 from .session import Session, frame
 
-PATTERNS = ("XX", "IK", "KK", "NN")
+PATTERNS = ("XX", "IK", "KK", "NN", "XXhfs", "IKhfs", "KKhfs", "NNhfs")  # *hfs: post-quantum hybrid
 MAX_FRAME = 0xFFFF
 MAX_CONNECTIONS = 256   # Server default: concurrent connections (each has one thread)
 
@@ -106,8 +106,9 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     sock = socket.create_connection((host, port), timeout=timeout)
     try:
         static = static or KeyPair()
-        hs = Handshake(pattern, True, s=None if pattern == "NN" else static,
-                       rs=remote_static if pattern in ("IK", "KK") else None)
+        base = pattern.removesuffix("hfs")
+        hs = Handshake(pattern, True, s=None if base == "NN" else static,
+                       rs=remote_static if base in ("IK", "KK") else None)
         sess = Session(_handshake(sock, hs), signer, profile)
         conn = Connection(sock, sess)
         conn.send(sess.hello())
@@ -124,8 +125,9 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
     """Run the responder side of a handshake on an accepted socket."""
     deadline = time.monotonic() + timeout  # handshake + hello must finish within `timeout`
     sock.settimeout(timeout)
-    hs = Handshake(pattern, False, s=None if pattern == "NN" else static,
-                   rs=remote_static if pattern == "KK" else None)
+    base = pattern.removesuffix("hfs")
+    hs = Handshake(pattern, False, s=None if base == "NN" else static,
+                   rs=remote_static if base == "KK" else None)
     sess = Session(_handshake(sock, hs, deadline), signer, profile)
     conn = Connection(sock, sess)
     sess.accept_hello(sess.open(recv_frame(sock, deadline)))

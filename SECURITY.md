@@ -40,7 +40,8 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 
 ## Security design summary
 
-- Noise `25519_ChaChaPoly_BLAKE2s`, one fixed suite, no downgrade
+- Noise `25519_ChaChaPoly_BLAKE2s`, one fixed suite, no downgrade; optional post-quantum hybrid
+  (X25519 + ML-KEM-768, `*hfs` patterns) for Core and Full
 - Channel-bound, role-bound `hello` against man-in-the-middle and reflection
 - Datagram mode with explicit counters and a replay window
 - Early data limited to `hello` and `discover`

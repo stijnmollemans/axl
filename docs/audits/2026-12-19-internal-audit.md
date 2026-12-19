@@ -138,7 +138,7 @@ git push origin audit-2026-12-19
 - Fuzzing ran minutes, not days; no formal verification; no side-channel measurement (timing, power)
   on real hardware.
 - The protocol design itself (SPEC) was reviewed for consistency, not proven (no ProVerif/Tamarin model).
-- Post-quantum security: see the separate evaluation, SPEC §16.
+- Post-quantum security was out of scope for the code review; it was evaluated right after and added as an optional hybrid handshake: [post-quantum evaluation](../post-quantum-2026-12-19.md), SPEC §5.5.
 
 ## Getting an external audit
 
