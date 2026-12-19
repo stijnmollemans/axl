@@ -1,0 +1,45 @@
+name: A2A bridge interop
+
+on:
+  push:
+    paths: ["python/axl/a2a.py", "python/axl/bridge.py", "python/tests/test_a2a.py",
+            "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml"]
+  pull_request:
+    paths: ["python/axl/a2a.py", "python/axl/bridge.py", "python/tests/test_a2a.py",
+            "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  interop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install the official A2A SDK
+        run: pip install cryptography pytest noiseprotocol==0.3.1 "a2a-sdk[http-server]==1.4.1" uvicorn
+      - name: Test (interop tests must run, not skip)
+        working-directory: python
+        env:
+          PYTHONPATH: .
+        run: python -m pytest -q -rs tests/test_a2a.py
+      - name: Check no interop test was skipped
+        working-directory: python
+        env:
+          PYTHONPATH: .
+        shell: bash
+        run: |
+          out=$(python -m pytest -q -rs tests/test_a2a.py -k official 2>&1); echo "$out"
+          echo "$out" | grep -q "2 passed" && ! echo "$out" | grep -q skipped
+      - name: Demo
+        working-directory: python
+        env:
+          PYTHONPATH: .
+        run: python examples/a2a_bridge_demo.py

@@ -12,6 +12,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Fortran 2008 binding (`c/fortran`), assembly hot paths for x86-64, AArch64, RISC-V 64 and Cortex-M3+.
 - CI for Linux (x86-64, ARM64), macOS, Windows (MSVC x64/ARM64, MinGW), QEMU cross targets
   (RISC-V, ARMv7, i686, ppc64le, s390x, Cortex-M4/M0) and ESP32 builds.
+- A2A ⇄ AXL bridge (`python/axl/a2a.py`, `docs/a2a-bridge.md`, SPEC §14): A2A v1.0 JSON-RPC client,
+  gateway (A2A skills as AXL tools) and server (AXL tools as an A2A agent with Agent Card). Interop
+  tests with the official `a2a-sdk` 1.4.1 in both directions; CI workflow `a2a.yml`.
+
+### Changed
+- Nano profile flash target raised from 32 kB to 48 kB (measured: 38 kB on Cortex-M4).
 
 ## [0.2.0] — 2026-12-19
 

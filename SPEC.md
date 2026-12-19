@@ -3,7 +3,7 @@
 Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review. Licensed CC BY 4.0.
 
 AXL is one compact, always-encrypted message language that an AI agent, a server and a
-32 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
+48 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
 other system — computers, IoT, websites, other models — without loss and without
 man-in-the-middle attacks.
 
@@ -206,7 +206,7 @@ the handshake. Combined with `IK`/`KK` (known keys) this gives mutual authentica
 
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
-| Nano | microcontroller, ~32 kB flash, ~8 kB RAM *(provisional)* | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
+| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 38 kB and ~6 kB on Cortex-M4) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
 | Core | Linux device, gateway, app | all verbs except delegate; all patterns | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
@@ -272,12 +272,30 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
 - Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`.
 - Plain JSON values are converted to text form with the `~` escape (§3), so they arrive unchanged.
 
-## 14. Open questions
+## 14. A2A bridge
 
-- Nano limits: the C core (c/README.md) measures 38 kB flash and about 6 kB RAM (static + stack) for a complete device on Cortex-M4. RAM fits the 8 kB target; flash exceeds 32 kB because the device both signs (hello) and verifies (tokens) with Ed25519. Raise the target to 48 kB, or allow Nano devices without their own hello signature? Hardware validation on ESP32 / RP2040 still to do.
+A bridge exposes A2A v1.0 agents (JSON-RPC binding) as AXL tools and AXL tools as an A2A agent
+(reference: `docs/a2a-bridge.md`).
+
+- Names: skill `s` of A2A agent alias `a` behind prefix `p.` is AXL tool `p.a.s`, with arguments
+  `{text?, data?, task_id?, context_id?}`; `p.a.task` reads or cancels a task. AXL tools offered
+  over A2A use the MCP names of §13 as skill ids.
+- A gateway MUST check the capability and the schema before contacting the A2A agent, MUST pin a
+  hash of each skill's name, description and examples, and MUST wrap skill descriptions, status
+  messages and text artifacts as untrusted. Task states map to their lowercase short name
+  (`TASK_STATE_INPUT_REQUIRED` → `input_required`); `FAILED` and `REJECTED` map to `tool_error`
+  without the remote text.
+- An A2A server MUST require `A2A-Version` 1.x and an authenticated caller, MUST map each caller to
+  an allow-list of skills, and MUST NOT call a device for a skill outside that list (task state
+  `REJECTED`). The AXL token on the device stays the final check.
+- A2A transport security is TLS. AXL's end-to-end guarantees hold only between the bridge and AXL peers.
+
+## 15. Open questions
+
+- Validate the Nano limits on real hardware (ESP32, RP2040). The flash target was raised from 32 kB to 48 kB on 2026-12-19 after the C core measured 38 kB.
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Should the acoustic `NN` mode always require `hello` identity proof?
 - Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
-- A2A bridge.
+- A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
 - Should `discover` require a capability, so that tool names stay private?
