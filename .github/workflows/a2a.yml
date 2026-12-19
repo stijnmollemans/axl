@@ -2,6 +2,7 @@ name: A2A bridge interop
 
 on:
   push:
+    branches: [main]
     paths: ["python/axl/a2a.py", "python/axl/bridge.py", "python/tests/test_a2a.py",
             "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml"]
   pull_request:
@@ -11,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   interop:
     strategy:
@@ -19,8 +24,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install the official A2A SDK
