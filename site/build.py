@@ -21,16 +21,41 @@ sys.path.insert(0, os.path.join(ROOT, "python"))
 from axl import message as m  # noqa: E402
 from axl.explain import explain  # noqa: E402
 
+# The examples at the top of the page, in tab order. "ask" is how a person would put it to their
+# assistant today; the three forms below it are generated from the message itself.
 EXAMPLES = {
+    "gdpr": {"v": 1, "op": "call", "id": 4, "to": "crm.person", "args": {"id": "C-778"},
+             "meta": {"pick": ["name", "email", "notes"]}},
     "book": {"v": 1, "op": "call", "id": 7, "to": "ledger.book",
              "args": {"nr": "2026-0412", "amount": 1210.0, "vat_rate": 21}, "meta": {"idem": "2026-0412"}},
     "lamp": {"v": 1, "op": "call", "id": 8, "to": "lamp.set", "args": {"on": True, "pct": 40}},
-    "deny": {"v": 1, "op": "error", "id": 5,
-             "err": {"code": "denied", "msg": "argument 'amount'=9000 outside [0, 5000]"}},
-    "plan": {"v": 1, "op": "call", "id": 3, "to": "axl.plan", "meta": {"idem": "2026-11"}, "args": {
-        "steps": [{"to": "inv.list", "args": {"period": "2026-11"}, "as": "inv"},
-                  {"to": "ledger.book", "each": "@inv.items", "args": {"nr": "@item.nr", "amount": "@item.net"}}],
-        "return": {"count": "@inv.count"}}},
+    "night": {"v": 1, "op": "call", "id": 9, "to": "axl.plan", "args": {
+        "steps": [{"to": "ha.home.light_set", "args": {"room": "living", "on": False}},
+                  {"to": "ha.home.light_set", "args": {"room": "kitchen", "on": False}},
+                  {"to": "ha.home.climate_set", "args": {"temperature": 17.5}},
+                  {"to": "ha.home.state", "as": "st"}],
+        "return": {"state": "@st.text"}}},
+    "water": {"v": 1, "op": "call", "id": 3, "to": "valve.open", "args": {"plot": 2, "min": 20},
+              "meta": {"idem": "plot2-am"}},
+}
+ASK = {
+    "gdpr": {"en": "Customer C-778 has asked which data we hold about her. Can you get her name, email "
+                   "address and notes from the CRM? Nothing more than that.",
+             "nl": "Klant C-778 vraagt welke gegevens we over haar bewaren. Kan je haar naam, e-mailadres en "
+                   "notities uit het CRM halen? Meer dan dat niet."},
+    "book": {"en": "Book invoice 2026-0412 for me: 1,210 euro at 21% VAT. Make sure it doesn't end up in "
+                   "the books twice.",
+             "nl": "Boek factuur 2026-0412 even in: 1.210 euro aan 21 % btw. Let op dat ze niet twee keer in "
+                   "de boekhouding komt."},
+    "lamp": {"en": "Turn the lamp on, at about 40 percent.",
+             "nl": "Zet de lamp aan, op zo'n 40 procent."},
+    "night": {"en": "We're off to bed. Turn off the lights in the living room and the kitchen, set the "
+                    "heating to 17.5 degrees and tell me if everything is fine.",
+              "nl": "We gaan slapen. Doe het licht uit in de woonkamer en de keuken, zet de verwarming op "
+                    "17,5 graden en laat weten of alles in orde is."},
+    "water": {"en": "Plot 2 is too dry. Give it 20 minutes of water, and only once, even if the connection drops.",
+              "nl": "Perceel 2 staat te droog. Geef het 20 minuten water, en maar één keer, ook als de "
+                    "verbinding wegvalt."},
 }
 
 
@@ -45,7 +70,7 @@ def main():
     for k, msg in EXAMPLES.items():
         m.validate(msg)
         assert m.from_binary(m.to_binary(msg)) == m.parse_text(m.dump_text(msg))
-        forms[k] = {"ai": pretty(msg), "hex": m.to_binary(msg).hex(" "),
+        forms[k] = {"ask": ASK[k], "ai": pretty(msg), "hex": m.to_binary(msg).hex(" "),
                     "en": explain(msg, "en"), "nl": explain(msg, "nl")}
     with open(os.path.join(HERE, "forms.json"), "w", encoding="utf-8") as f:
         json.dump(forms, f, ensure_ascii=False, indent=1)

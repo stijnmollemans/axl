@@ -81,6 +81,9 @@ h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.6px;line-height:1.15;margin
 .forms .what{font-size:13px;color:var(--ink-2);margin-bottom:12px}
 .forms pre{margin:0;white-space:pre-wrap;word-break:break-word;font:13px/1.55 var(--mono);background:var(--surface-2);padding:14px;border-radius:10px;color:var(--ink)}
 .forms .sentence{font:15px/1.55 system-ui;background:var(--surface-2);padding:14px;border-radius:10px}
+.forms .sentence.ask{font-size:16px;background:var(--accent-soft);color:var(--ink)}
+.forms .what.check{margin-top:16px}
+.forms .sentence.exact{font-size:13.5px;color:var(--ink-2)}
 .arrowrow{display:flex;justify-content:space-between;color:var(--ink-2);font-size:13px;margin-top:10px;padding:0 6px}
 .msgpick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .msgpick button{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 13px;border-radius:999px;font:500 14px system-ui;cursor:pointer}
@@ -161,17 +164,20 @@ footer b{color:var(--ink)}
 
 <section id="interpreter"><div class="wrap">
   <h2><span lang="en">One message, three exact forms</span><span lang="nl">Eén bericht, drie exacte vormen</span></h2>
-  <p class="sub"><span lang="en">People read sentences, AIs read JSON, machines read bytes. AXL converts between them without loss, so the person who approves, the model that decides and the device that acts all see the same thing.</span><span lang="nl">Mensen lezen zinnen, AI's lezen JSON, machines lezen bytes. AXL zet ze zonder verlies in elkaar om, zodat de mens die goedkeurt, het model dat beslist en het toestel dat uitvoert hetzelfde zien.</span></p>
+  <p class="sub"><span lang="en">You ask in your own words. The AI writes that as one AXL message, which has three exact forms: a sentence for people, JSON for AIs and bytes for machines. AXL converts between them without loss, so the person who approves, the model that decides and the device that acts all see the same thing.</span><span lang="nl">U vraagt het in uw eigen woorden. De AI schrijft dat als één AXL-bericht, dat drie exacte vormen heeft: een zin voor mensen, JSON voor AI's en bytes voor machines. AXL zet ze zonder verlies in elkaar om, zodat de mens die goedkeurt, het model dat beslist en het toestel dat uitvoert hetzelfde zien.</span></p>
   <div class="msgpick" role="group" aria-label="Example message">
-    <button type="button" data-msg="book" aria-pressed="true"><span lang="en">Book an invoice</span><span lang="nl">Factuur boeken</span></button>
+    <button type="button" data-msg="gdpr" aria-pressed="true"><span lang="en">GDPR access request</span><span lang="nl">AVG-inzageverzoek</span></button>
+    <button type="button" data-msg="book" aria-pressed="false"><span lang="en">Book an invoice</span><span lang="nl">Factuur boeken</span></button>
     <button type="button" data-msg="lamp" aria-pressed="false"><span lang="en">Dim a lamp</span><span lang="nl">Lamp dimmen</span></button>
-    <button type="button" data-msg="deny" aria-pressed="false"><span lang="en">A refusal</span><span lang="nl">Een weigering</span></button>
-    <button type="button" data-msg="plan" aria-pressed="false"><span lang="en">A plan</span><span lang="nl">Een plan</span></button>
+    <button type="button" data-msg="night" aria-pressed="false"><span lang="en">Evening routine at home</span><span lang="nl">Avondroutine thuis</span></button>
+    <button type="button" data-msg="water" aria-pressed="false"><span lang="en">Water a field</span><span lang="nl">Veld beregenen</span></button>
   </div>
   <div class="forms">
     <div><div class="who"><span class="dot">👤</span><span lang="en">Person</span><span lang="nl">Mens</span></div>
-      <div class="what"><span lang="en">Sentence form · for approving and auditing</span><span lang="nl">Zinsvorm · om goed te keuren en te auditen</span></div>
-      <div class="sentence" id="f-person"></div></div>
+      <div class="what"><span lang="en">Asks in their own words</span><span lang="nl">Vraagt het in eigen woorden</span></div>
+      <div class="sentence ask" id="f-ask"></div>
+      <div class="what check"><span lang="en">Gets the exact sentence back · for approving and auditing</span><span lang="nl">Krijgt de exacte zin terug · om goed te keuren en te auditen</span></div>
+      <div class="sentence exact" id="f-person"></div></div>
     <div><div class="who"><span class="dot">✦</span>AI</div>
       <div class="what"><span lang="en">JSON text form · any model can write it</span><span lang="nl">JSON-tekstvorm · elk model kan dit schrijven</span></div>
       <pre id="f-ai"></pre></div>
@@ -179,7 +185,7 @@ footer b{color:var(--ink)}
       <div class="what" id="f-bytes-label"></div>
       <pre id="f-machine"></pre></div>
   </div>
-  <div class="arrowrow"><span>⇄ <span lang="en">rendered by</span><span lang="nl">gemaakt door</span> <code>axl.explain</code></span><span>⇄ <span lang="en">lossless, then encrypted with Noise</span><span lang="nl">verliesloos, daarna versleuteld met Noise</span></span></div>
+  <div class="arrowrow"><span>⇄ <span lang="en">exact sentence rendered by</span><span lang="nl">exacte zin gemaakt door</span> <code>axl.explain</code></span><span>⇄ <span lang="en">lossless, then encrypted with Noise</span><span lang="nl">verliesloos, daarna versleuteld met Noise</span></span></div>
 </div></section>
 
 <section id="gains"><div class="wrap">
@@ -355,10 +361,11 @@ cd ../c && make test                          # the C core for chips</span></pre
 
   // the three forms, generated from python/axl by site/build.py
   var MSG=null;
-  var cur='book';
+  var cur='gdpr';
   function render(){
     if(!MSG)return;
     var m=MSG[cur], l=root.getAttribute('data-lang')||'en';
+    document.getElementById('f-ask').textContent='\u201C'+m.ask[l]+'\u201D';
     document.getElementById('f-person').textContent=m[l];
     document.getElementById('f-ai').textContent=m.ai;
     var hex=m.hex, n=hex?hex.split(' ').length:null;
