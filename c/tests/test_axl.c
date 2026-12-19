@@ -120,6 +120,15 @@ static int run_handshake(const vec_noise *v, axl_handshake *hi, axl_handshake *h
     CHECK(axl_hs_init(hr, v->pattern, 0, v->use_sr ? &sr : NULL, v->pre_i ? si.pub : NULL) == AXL_OK);
     axl_hs_fixed_ephemeral(hi, &ei);
     axl_hs_fixed_ephemeral(hr, &er);
+    if (v->psk.n) {
+        CHECK(axl_hs_set_psk(hi, v->psk.p) == AXL_OK && axl_hs_set_psk(hr, v->psk.p) == AXL_OK);
+    } else {
+        CHECK(axl_hs_set_psk(hi, v->si.p) == AXL_E_ARG); /* not a psk pattern */
+    }
+    if (v->kem_seed.n) {
+        CHECK(axl_hs_fixed_kem(hi, v->kem_seed.p, v->kem_m.p) == AXL_OK);
+        CHECK(axl_hs_fixed_kem(hr, v->kem_seed.p, v->kem_m.p) == AXL_OK);
+    }
     for (int s = 0; s < v->nhs; s++) {
         axl_handshake *a = (s % 2 == 0) ? hi : hr, *b = (s % 2 == 0) ? hr : hi;
         size_t n, pn;
@@ -143,6 +152,10 @@ static void test_noise(void)
         axl_transport ti, tr;
         axl_datagram di, dr;
         size_t n, pn;
+        if (v->kem_seed.n && !axl_hybrid_available()) { /* built without AXL_HYBRID */
+            CHECK(axl_hs_init(&hi, v->pattern, 1, NULL, NULL) == AXL_E_UNSUPPORTED);
+            continue;
+        }
         if (!run_handshake(v, &hi, &hr, 1)) continue;
         CHECK(axl_hs_split(&hi, &ti) == AXL_OK && axl_hs_split(&hr, &tr) == AXL_OK);
         CHECK(axl_hs_split(&hi, &ti) == AXL_E_STATE);
@@ -192,6 +205,108 @@ static void test_noise(void)
             CHECK(axl_dg_decrypt(&dr, pk[1], pkn[1], buf2, sizeof buf2, &pn) == AXL_E_REPLAY);
             CHECK(axl_tr_encrypt(&ti, (const uint8_t *)"x", 1, buf, sizeof buf, &n) == AXL_E_STATE);
         }
+    }
+}
+
+/* One handshake with fresh random keys; returns 1 if both sides end with the same keys. */
+static int live_handshake(int pattern, const uint8_t *psk_i, const uint8_t *psk_r, int damage_step, size_t damage_at)
+{
+    static uint8_t m[3000], pl[64];
+    axl_handshake hi, hr;
+    axl_transport ti, tr;
+    axl_keypair si, sr;
+    size_t n, pn;
+    if (axl_keypair_generate(&si) || axl_keypair_generate(&sr)) return -1;
+    if (axl_hs_init(&hi, pattern, 1, &si, sr.pub) || axl_hs_init(&hr, pattern, 0, &sr, si.pub)) return -1;
+    if (psk_i) axl_hs_set_psk(&hi, psk_i);
+    if (psk_r) axl_hs_set_psk(&hr, psk_r);
+    for (int s = 0; !axl_hs_done(&hi) || !axl_hs_done(&hr); s++) {
+        axl_handshake *a = (s % 2 == 0) ? &hi : &hr, *b = (s % 2 == 0) ? &hr : &hi;
+        int rc = axl_hs_write(a, (const uint8_t *)"hi", 2, m, sizeof m, &n);
+        if (rc) return rc;
+        if (s == damage_step && damage_at < n) m[damage_at] ^= 0x10;
+        rc = axl_hs_read(b, m, n, pl, sizeof pl, &pn);
+        if (rc) return rc;
+        if (pn != 2 || pl[0] != 'h') return -1;
+    }
+    if (axl_hs_split(&hi, &ti) || axl_hs_split(&hr, &tr)) return -1;
+    if (axl_tr_encrypt(&ti, (const uint8_t *)"ok", 2, m, sizeof m, &n)) return -1;
+    return axl_tr_decrypt(&tr, m, n, pl, sizeof pl, &pn) == AXL_OK && pn == 2 ? 1 : 0;
+}
+
+/* Pre-shared key and hybrid patterns: what the vectors cannot show. */
+static void test_psk_and_hybrid(void)
+{
+    static const int PSK[6] = {AXL_NOISE_NPSK0, AXL_NOISE_KPSK0, AXL_NOISE_NNPSK0, AXL_NOISE_KKPSK0,
+                               AXL_NOISE_IKPSK2, AXL_NOISE_XXPSK3};
+    static const int HFS[4] = {AXL_NOISE_NNHFS, AXL_NOISE_KKHFS, AXL_NOISE_IKHFS, AXL_NOISE_XXHFS};
+    uint8_t k1[32], k2[32], rs[32], coins[64];
+    size_t n, pn;
+    memset(k1, 0x11, 32); memset(k2, 0x22, 32); memset(coins, 0x33, 64);
+    for (int i = 0; i < 6; i++) {
+        CHECK(live_handshake(PSK[i], k1, k1, -1, 0) == 1);
+        /* another key on one side: the handshake fails, or (one-way patterns end after one
+         * message) no later than the first message */
+        CHECK(live_handshake(PSK[i], k1, k2, -1, 0) != 1);
+        /* no key set: refused before anything is sent or accepted */
+        CHECK(live_handshake(PSK[i], NULL, k1, -1, 0) == AXL_E_STATE);
+        CHECK(live_handshake(PSK[i], k1, NULL, -1, 0) == AXL_E_STATE || i >= 4);
+    }
+    CHECK(live_handshake(AXL_NOISE_IKPSK2, k1, NULL, -1, 0) == AXL_E_STATE);
+    CHECK(live_handshake(AXL_NOISE_XXPSK3, k1, NULL, -1, 0) == AXL_E_STATE);
+    {   /* XXpsk3: the responder picks the key once it knows who is calling */
+        axl_handshake hi, hr;
+        axl_keypair si, sr;
+        CHECK(axl_keypair_generate(&si) == AXL_OK && axl_keypair_generate(&sr) == AXL_OK);
+        CHECK(axl_hs_init(&hi, AXL_NOISE_XXPSK3, 1, &si, NULL) == AXL_OK);
+        CHECK(axl_hs_init(&hr, AXL_NOISE_XXPSK3, 0, &sr, NULL) == AXL_OK);
+        CHECK(axl_hs_set_psk(&hi, k2) == AXL_OK);
+        CHECK(axl_hs_remote_static(&hr, rs) == AXL_E_STATE);
+        /* 16 bytes more than XX: the (empty) payload of the first message is now encrypted */
+        CHECK(axl_hs_write(&hi, 0, 0, buf, sizeof buf, &n) == AXL_OK && n == 48);
+        CHECK(axl_hs_read(&hr, buf, n, buf2, sizeof buf2, &pn) == AXL_OK);
+        CHECK(axl_hs_write(&hr, 0, 0, buf, sizeof buf, &n) == AXL_OK && n == 96);
+        CHECK(axl_hs_read(&hi, buf, n, buf2, sizeof buf2, &pn) == AXL_OK);
+        CHECK(axl_hs_write(&hi, 0, 0, buf, sizeof buf, &n) == AXL_OK && n == 64); /* same size as XX */
+        /* the key is mixed in at the end of the message, after the static key has been read */
+        CHECK(axl_hs_read(&hr, buf, n, buf2, sizeof buf2, &pn) == AXL_E_STATE);
+        CHECK(axl_hs_set_psk(&hr, k2) == AXL_E_STATE); /* a failed handshake stays failed */
+    }
+    if (!axl_hybrid_available()) {
+        axl_handshake hs;
+        for (int i = 0; i < 4; i++) CHECK(axl_hs_init(&hs, HFS[i], 1, NULL, NULL) == AXL_E_UNSUPPORTED);
+        CHECK(axl_hs_fixed_kem(&hs, coins, k1) == AXL_E_UNSUPPORTED);
+        return;
+    }
+    for (int i = 0; i < 4; i++) {
+        CHECK(live_handshake(HFS[i], NULL, NULL, -1, 0) == 1);
+        /* one flipped bit in the ML-KEM public key (first message) or in the ciphertext (second) */
+        CHECK(live_handshake(HFS[i], NULL, NULL, 0, 600) < 0);
+        CHECK(live_handshake(HFS[i], NULL, NULL, 1, 600) < 0);
+        CHECK(live_handshake(HFS[i], k1, k1, -1, 0) == 1); /* set_psk is refused, the handshake is unaffected */
+    }
+    {   /* NNhfs sends the ML-KEM public key in clear: a key with a coefficient >= q is refused
+         * (FIPS 203 modulus check), and nothing is encapsulated to it */
+        axl_handshake hi, hr;
+        CHECK(axl_hs_init(&hi, AXL_NOISE_NNHFS, 1, NULL, NULL) == AXL_OK);
+        CHECK(axl_hs_init(&hr, AXL_NOISE_NNHFS, 0, NULL, NULL) == AXL_OK);
+        CHECK(axl_hs_write(&hi, 0, 0, buf, sizeof buf, &n) == AXL_OK && n == 32 + AXL_MLKEM_PUB);
+        buf[32] = 0xFF; buf[33] |= 0x0F; /* first coefficient = 4095 */
+        CHECK(axl_hs_read(&hr, buf, n, buf2, sizeof buf2, &pn) == AXL_E_KEY);
+        CHECK(axl_hs_write(&hr, 0, 0, buf, sizeof buf, &n) == AXL_E_STATE);
+    }
+    {   /* sizes: XXhfs = 1216, 1200, 64 bytes; too small a buffer is an error, not an overflow */
+        axl_handshake hi, hr;
+        axl_keypair si, sr;
+        CHECK(axl_keypair_generate(&si) == AXL_OK && axl_keypair_generate(&sr) == AXL_OK);
+        CHECK(axl_hs_init(&hi, AXL_NOISE_XXHFS, 1, &si, NULL) == AXL_OK);
+        CHECK(axl_hs_init(&hr, AXL_NOISE_XXHFS, 0, &sr, NULL) == AXL_OK);
+        CHECK(axl_hs_write(&hi, 0, 0, buf, 1215, &n) == AXL_E_SPACE);
+        CHECK(axl_hs_init(&hi, AXL_NOISE_XXHFS, 1, &si, NULL) == AXL_OK);
+        CHECK(axl_hs_write(&hi, 0, 0, buf, sizeof buf, &n) == AXL_OK && n == 1216);
+        CHECK(axl_hs_read(&hr, buf, n, buf2, sizeof buf2, &pn) == AXL_OK);
+        CHECK(axl_hs_write(&hr, 0, 0, buf, sizeof buf, &n) == AXL_OK && n == 32 + 1088 + 16 + 48 + 16);
+        CHECK(axl_hs_read(&hi, buf, n - 1, buf2, sizeof buf2, &pn) != AXL_OK); /* truncated */
     }
 }
 
@@ -588,6 +703,7 @@ int main(void)
     test_token_issue();
     test_hot_paths();
     test_misc();
+    test_psk_and_hybrid(); /* after test_misc: it registers the random source on bare metal */
     test_audit_2026_12_19();
     test_audit_round2();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",

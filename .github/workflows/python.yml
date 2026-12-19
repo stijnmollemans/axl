@@ -30,7 +30,7 @@ jobs:
       - name: Install
         working-directory: python
         run: |
-          pip install cryptography pytest noiseprotocol==0.3.1
+          pip install cryptography pytest noiseprotocol==0.3.1 kyber-py==1.2.0
           pip install mcp || echo "official MCP SDK unavailable here; interop tests will be skipped"
       - name: Build the ggwave modem for the sound tests
         if: runner.os != 'Windows'

@@ -16,17 +16,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     axl_set_random(fixed_rng, 0);
     memset(sk, 7, 32); axl_keypair_from_private(&s, sk);
     memset(sk, 9, 32); axl_keypair_from_private(&peer, sk);
-    int pattern = data[0] % 6;
-    int mode = (data[0] / 6) % 3;
+    int pattern = data[0] % AXL_PATTERN_COUNT; /* classic, pre-shared key and hybrid patterns */
+    int mode = (data[0] / AXL_PATTERN_COUNT) % 3;
     data++; size--;
     if (mode == 0) {
-        /* responder reading message 1 */
+        /* responder reading message 1, then answering it (hybrid: encapsulates to the sender's key) */
         if (axl_hs_init(&hs, pattern, 0, &s, peer.pub) != AXL_OK) return 0;
-        (void)axl_hs_read(&hs, data, size, buf, sizeof buf, &outn);
-        (void)axl_hs_read(&hs, data, size, buf, sizeof buf, &outn); /* must be a state error */
+        (void)axl_hs_set_psk(&hs, sk);
+        if (axl_hs_read(&hs, data, size, buf, sizeof buf, &outn) == AXL_OK && !axl_hs_done(&hs))
+            (void)axl_hs_write(&hs, 0, 0, buf, sizeof buf, &outn);
+        (void)axl_hs_read(&hs, data, size, buf, sizeof buf, &outn); /* never two reads in a row */
     } else if (mode == 1) {
         /* initiator reading message 2 after writing message 1 */
         if (axl_hs_init(&hs, pattern, 1, &s, peer.pub) != AXL_OK) return 0;
+        (void)axl_hs_set_psk(&hs, sk);
         if (axl_hs_write(&hs, 0, 0, buf, sizeof buf, &outn) != AXL_OK) return 0;
         if (!axl_hs_done(&hs)) (void)axl_hs_read(&hs, data, size, buf, sizeof buf, &outn);
     } else {

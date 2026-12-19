@@ -1,5 +1,8 @@
 /* Noise Protocol Framework (revision 34) subset for AXL v1:
  * suite 25519_ChaChaPoly_BLAKE2s, prologue "AXL/1", patterns N K NN KK IK XX,
+ * the same with a pre-shared key (Npsk0 Kpsk0 NNpsk0 KKpsk0 IKpsk2 XXpsk3, Noise section 9)
+ * and, with AXL_HYBRID, the hybrid patterns NNhfs KKhfs IKhfs XXhfs (X25519 + ML-KEM-768,
+ * Noise "hfs" extension, suite 25519+MLKEM768_ChaChaPoly_BLAKE2s);
  * stream transport and datagram transport (8-byte counter + replay window).
  * Mirrors python/axl/noise.py. Originated by Stijn Mollemans. Apache-2.0. */
 #include "axl_internal.h"
@@ -8,25 +11,39 @@
 
 #define MAX_NONCE 0xFFFFFFFFFFFFFFFFull /* 2^64-1 is reserved */
 
-enum { T_END = 0, T_E, T_S, T_EE, T_ES, T_SE, T_SS };
+enum { T_END = 0, T_E, T_S, T_EE, T_ES, T_SE, T_SS, T_PSK, T_E1, T_EKEM1 };
+enum { F_PSK = 1, F_HFS = 2 };
 
 typedef struct {
     const char *name;
-    uint8_t pre_i, pre_r, nmsg;
+    uint8_t pre_i, pre_r, nmsg, flags;
     uint8_t msg[3][5];
 } pattern_t;
 
-static const pattern_t PAT[6] = {
-    {"N", 0, 1, 1, {{T_E, T_ES}}},
-    {"K", 1, 1, 1, {{T_E, T_ES, T_SS}}},
-    {"NN", 0, 0, 2, {{T_E}, {T_E, T_EE}}},
-    {"KK", 1, 1, 2, {{T_E, T_ES, T_SS}, {T_E, T_EE, T_SE}}},
-    {"IK", 0, 1, 2, {{T_E, T_ES, T_S, T_SS}, {T_E, T_EE, T_SE}}},
-    {"XX", 0, 0, 3, {{T_E}, {T_E, T_EE, T_S, T_ES}, {T_S, T_SE}}},
+static const pattern_t PAT[AXL_PATTERN_COUNT] = {
+    {"N", 0, 1, 1, 0, {{T_E, T_ES}}},
+    {"K", 1, 1, 1, 0, {{T_E, T_ES, T_SS}}},
+    {"NN", 0, 0, 2, 0, {{T_E}, {T_E, T_EE}}},
+    {"KK", 1, 1, 2, 0, {{T_E, T_ES, T_SS}, {T_E, T_EE, T_SE}}},
+    {"IK", 0, 1, 2, 0, {{T_E, T_ES, T_S, T_SS}, {T_E, T_EE, T_SE}}},
+    {"XX", 0, 0, 3, 0, {{T_E}, {T_E, T_EE, T_S, T_ES}, {T_S, T_SE}}},
+    /* pre-shared key: psk = MixKeyAndHash(psk), and every e is also mixed into the key */
+    {"Npsk0", 0, 1, 1, F_PSK, {{T_PSK, T_E, T_ES}}},
+    {"Kpsk0", 1, 1, 1, F_PSK, {{T_PSK, T_E, T_ES, T_SS}}},
+    {"NNpsk0", 0, 0, 2, F_PSK, {{T_PSK, T_E}, {T_E, T_EE}}},
+    {"KKpsk0", 1, 1, 2, F_PSK, {{T_PSK, T_E, T_ES, T_SS}, {T_E, T_EE, T_SE}}},
+    {"IKpsk2", 0, 1, 2, F_PSK, {{T_E, T_ES, T_S, T_SS}, {T_E, T_EE, T_SE, T_PSK}}},
+    {"XXpsk3", 0, 0, 3, F_PSK, {{T_E}, {T_E, T_EE, T_S, T_ES}, {T_S, T_SE, T_PSK}}},
+    /* hybrid: e1 = one-time ML-KEM-768 public key, ekem1 = encapsulation to it */
+    {"NNhfs", 0, 0, 2, F_HFS, {{T_E, T_E1}, {T_E, T_EE, T_EKEM1}}},
+    {"KKhfs", 1, 1, 2, F_HFS, {{T_E, T_ES, T_E1, T_SS}, {T_E, T_EE, T_EKEM1, T_SE}}},
+    {"IKhfs", 0, 1, 2, F_HFS, {{T_E, T_ES, T_E1, T_S, T_SS}, {T_E, T_EE, T_EKEM1, T_SE}}},
+    {"XXhfs", 0, 0, 3, F_HFS, {{T_E, T_E1}, {T_E, T_EE, T_EKEM1, T_S, T_ES}, {T_S, T_SE}}},
 };
 
 static const char PROLOGUE[] = "AXL/1";
 static const char SUITE[] = "_25519_ChaChaPoly_BLAKE2s";
+static const char SUITE_HFS[] = "_25519+MLKEM768_ChaChaPoly_BLAKE2s";
 
 /* Do [a, a+an) and [b, b+bn) share a byte? Compared as integers, so a huge
  * length cannot wrap a pointer (audit round 2, R-C3). */
@@ -56,6 +73,24 @@ static void hkdf2(const uint8_t ck[32], const uint8_t *ikm, size_t n, uint8_t o1
     axl_hmac_blake2s(o1, temp, &one, 1, 0, 0);
     axl_hmac_blake2s(o2, temp, o1, 32, &two, 1);
     axl_wipe(temp, sizeof temp);
+}
+
+/* Noise MixKeyAndHash (section 5.2): three HKDF outputs */
+static void mix_key_and_hash(axl_handshake *hs, const uint8_t ikm[32])
+{
+    uint8_t temp[32], o1[32], o2[32], one = 1, two = 2, three = 3;
+    axl_hmac_blake2s(temp, hs->ck, ikm, 32, 0, 0);
+    axl_hmac_blake2s(o1, temp, &one, 1, 0, 0);
+    axl_hmac_blake2s(o2, temp, o1, 32, &two, 1);
+    memcpy(hs->ck, o1, 32);
+    axl_hmac_blake2s(o1, temp, o2, 32, &three, 1); /* o1 = third output: the key */
+    mix_hash(hs, o2, 32);
+    memcpy(hs->cs.k, o1, 32);
+    hs->cs.n = 0;
+    hs->cs.has_k = 1;
+    axl_wipe(temp, sizeof temp);
+    axl_wipe(o1, sizeof o1);
+    axl_wipe(o2, sizeof o2);
 }
 
 static void mix_key(axl_handshake *hs, const uint8_t ikm[32])
@@ -121,10 +156,13 @@ static int pattern_needs_s(const pattern_t *p, int initiator)
 int axl_hs_init(axl_handshake *hs, int pattern, int initiator, const axl_keypair *s, const uint8_t *rs)
 {
     const pattern_t *p;
-    char name[40];
+    char name[56];
     size_t nl;
-    if (!hs || pattern < 0 || pattern > 5) return AXL_E_ARG;
+    if (!hs || pattern < 0 || pattern >= AXL_PATTERN_COUNT) return AXL_E_ARG;
     p = &PAT[pattern];
+#ifndef AXL_HYBRID
+    if (p->flags & F_HFS) return AXL_E_UNSUPPORTED;
+#endif
     memset(hs, 0, sizeof *hs);
     if (pattern_needs_s(p, initiator) && !s) return AXL_E_ARG;
     if ((initiator ? p->pre_r : p->pre_i) && !rs) return AXL_E_ARG;
@@ -134,7 +172,8 @@ int axl_hs_init(axl_handshake *hs, int pattern, int initiator, const axl_keypair
     if (rs) { memcpy(hs->rs, rs, 32); hs->has_rs = 1; }
     memcpy(name, "Noise_", 6); nl = 6; /* NOLINT(bugprone-not-null-terminated-result): length-counted */
     memcpy(name + nl, p->name, strlen(p->name)); nl += strlen(p->name);
-    memcpy(name + nl, SUITE, sizeof SUITE - 1); nl += sizeof SUITE - 1;
+    if (p->flags & F_HFS) { memcpy(name + nl, SUITE_HFS, sizeof SUITE_HFS - 1); nl += sizeof SUITE_HFS - 1; }
+    else { memcpy(name + nl, SUITE, sizeof SUITE - 1); nl += sizeof SUITE - 1; }
     if (nl <= 32) {
         memset(hs->h, 0, 32);
         memcpy(hs->h, name, nl);
@@ -154,6 +193,50 @@ void axl_hs_fixed_ephemeral(axl_handshake *hs, const axl_keypair *e)
 {
     hs->fixed = *e;
     hs->fixed_e = 1;
+}
+#endif
+
+int axl_hs_set_psk(axl_handshake *hs, const uint8_t psk[AXL_PSK_LEN])
+{
+    if (!hs || !psk) return AXL_E_ARG;
+    if (hs->failed || hs->done || hs->pattern >= AXL_PATTERN_COUNT) return AXL_E_STATE;
+    if (!(PAT[hs->pattern].flags & F_PSK)) return AXL_E_ARG;
+    memcpy(hs->psk, psk, AXL_PSK_LEN);
+    hs->has_psk = 1;
+    return AXL_OK;
+}
+
+int axl_hs_remote_static(const axl_handshake *hs, uint8_t rs[32])
+{
+    if (!hs || !rs) return AXL_E_ARG;
+    if (!hs->has_rs) return AXL_E_STATE;
+    memcpy(rs, hs->rs, 32);
+    return AXL_OK;
+}
+
+int axl_hybrid_available(void)
+{
+#ifdef AXL_HYBRID
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+#ifndef AXL_NO_TEST_HOOKS
+/* Test vectors only. */
+int axl_hs_fixed_kem(axl_handshake *hs, const uint8_t seed[64], const uint8_t m[32])
+{
+#ifdef AXL_HYBRID
+    if (!hs || !seed || !m) return AXL_E_ARG;
+    memcpy(hs->kem_coins, seed, 64);
+    memcpy(hs->kem_coins + 64, m, 32);
+    hs->fixed_kem = 1;
+    return AXL_OK;
+#else
+    (void)hs; (void)seed; (void)m;
+    return AXL_E_UNSUPPORTED;
+#endif
 }
 #endif
 
@@ -203,9 +286,10 @@ static int hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
                     uint8_t *out, size_t cap, size_t *out_len)
 {
     const uint8_t *toks = PAT[hs->pattern].msg[hs->step];
+    const int psk_mode = PAT[hs->pattern].flags & F_PSK;
     size_t off = 0, n;
     int rc;
-    /* worst case: e(32) + s(48) + payload + 16 */
+    /* worst case: e(32) + s(48) + payload + 16, plus e1 (1200) or ekem1 (1104) in the hybrid patterns */
     for (int t = 0; t < 5 && toks[t]; t++) {
         switch (toks[t]) {
         case T_E:
@@ -218,6 +302,7 @@ static int hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
             hs->has_e = 1;
             memcpy(out + off, hs->e.pub, 32);
             mix_hash(hs, hs->e.pub, 32);
+            if (psk_mode) mix_key(hs, hs->e.pub);
             off += 32;
             break;
         case T_S:
@@ -225,6 +310,51 @@ static int hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
             if ((rc = encrypt_and_hash(hs, hs->s.pub, 32, out + off, &n))) return rc;
             off += n;
             break;
+        case T_PSK:
+            if (!hs->has_psk) return AXL_E_STATE;
+            mix_key_and_hash(hs, hs->psk);
+            break;
+#ifdef AXL_HYBRID
+        case T_E1: {
+            uint8_t seed[64];
+            if (cap - off < AXL_MLKEM_PUB + (hs->cs.has_k ? 16u : 0u)) return AXL_E_SPACE;
+#ifndef AXL_NO_TEST_HOOKS
+            if (hs->fixed_kem) memcpy(seed, hs->kem_coins, 64);
+            else
+#endif
+            if ((rc = axl_random(seed, 64))) return rc;
+            rc = axl_mlkem_keypair(out + off, hs->kem.sk, seed); /* public key straight into the message */
+            axl_wipe(seed, sizeof seed);
+            if (rc) return rc;
+            hs->has_kem = 1;
+            if ((rc = encrypt_and_hash(hs, out + off, AXL_MLKEM_PUB, out + off, &n))) return rc;
+            off += n;
+            break;
+        }
+        case T_EKEM1: {
+            uint8_t m[32], ss[32];
+            if (hs->has_kem != 2) return AXL_E_NOISE;
+            if (cap - off < AXL_MLKEM_CT + (hs->cs.has_k ? 16u : 0u)) return AXL_E_SPACE;
+#ifndef AXL_NO_TEST_HOOKS
+            if (hs->fixed_kem) memcpy(m, hs->kem_coins + 64, 32);
+            else
+#endif
+            if ((rc = axl_random(m, 32))) return rc;
+            rc = axl_mlkem_encaps(out + off, ss, hs->kem.re1, m);
+            axl_wipe(m, sizeof m);
+            if (rc == AXL_OK) rc = encrypt_and_hash(hs, out + off, AXL_MLKEM_CT, out + off, &n);
+            if (rc == AXL_OK) mix_key(hs, ss);
+            axl_wipe(ss, sizeof ss);
+            if (rc) return rc;
+            hs->has_kem = 0;
+            off += n;
+            break;
+        }
+#else
+        case T_E1:
+        case T_EKEM1:
+            return AXL_E_UNSUPPORTED;
+#endif
         default:
             if ((rc = do_dh(hs, toks[t]))) return rc;
         }
@@ -256,6 +386,7 @@ static int hs_read(axl_handshake *hs, const uint8_t *msg, size_t len,
                    uint8_t *payload, size_t cap, size_t *plen)
 {
     const uint8_t *toks = PAT[hs->pattern].msg[hs->step];
+    const int psk_mode = PAT[hs->pattern].flags & F_PSK;
     size_t i = 0, n;
     int rc;
     for (int t = 0; t < 5 && toks[t]; t++) {
@@ -265,8 +396,43 @@ static int hs_read(axl_handshake *hs, const uint8_t *msg, size_t len,
             memcpy(hs->re, msg + i, 32);
             hs->has_re = 1;
             mix_hash(hs, hs->re, 32);
+            if (psk_mode) mix_key(hs, hs->re);
             i += 32;
             break;
+        case T_PSK:
+            if (!hs->has_psk) return AXL_E_STATE;
+            mix_key_and_hash(hs, hs->psk);
+            break;
+#ifdef AXL_HYBRID
+        case T_E1: {
+            size_t need = AXL_MLKEM_PUB + (hs->cs.has_k ? 16u : 0u);
+            if (len - i < need) return AXL_E_NOISE;
+            if ((rc = decrypt_and_hash(hs, msg + i, need, hs->kem.re1, &n))) return rc;
+            if ((rc = axl_mlkem_check_pk(hs->kem.re1))) return rc; /* FIPS 203 modulus check */
+            hs->has_kem = 2;
+            i += need;
+            break;
+        }
+        case T_EKEM1: {
+            size_t need = AXL_MLKEM_CT + (hs->cs.has_k ? 16u : 0u);
+            uint8_t ct[AXL_MLKEM_CT], ss[32];
+            if (hs->has_kem != 1) return AXL_E_NOISE;
+            if (len - i < need) return AXL_E_NOISE;
+            if ((rc = decrypt_and_hash(hs, msg + i, need, ct, &n))) return rc;
+            rc = axl_mlkem_decaps(ss, ct, hs->kem.sk);
+            axl_wipe(hs->kem.sk, sizeof hs->kem.sk); /* used once */
+            hs->has_kem = 0;
+            if (rc == AXL_OK) mix_key(hs, ss);
+            axl_wipe(ss, sizeof ss);
+            if (rc) return rc;
+            i += need;
+            break;
+        }
+#else
+        case T_E1:
+        case T_EKEM1:
+            return AXL_E_UNSUPPORTED;
+#endif
         case T_S: {
             size_t need = 32 + (hs->cs.has_k ? 16u : 0u);
             uint8_t tmp[32];

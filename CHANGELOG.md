@@ -5,6 +5,18 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Hybrid handshake in the C core**: `NNhfs`, `KKhfs`, `IKhfs` and `XXhfs` (X25519 + ML-KEM-768),
+  byte for byte equal to the Python reference. ML-KEM comes from the vendored `mlkem-native`
+  (portable C). Built by default; `make HYBRID=0` (CMake `-DAXL_HYBRID=OFF`) leaves it out for the
+  smallest chips. Measured on a Cortex-M4 (`-Os`): about 9 kB more flash, 2.9 kB handshake state
+  and at most 17.2 kB of stack during the handshake (classic `XX`: 2.0 kB).
+- **Pre-shared key on the classic mode** (SPEC §5.5.3), in Python and C: `Npsk0`, `Kpsk0`,
+  `NNpsk0`, `KKpsk0`, `IKpsk2`, `XXpsk3`. A 32-byte key that both ends hold keeps recorded traffic
+  secret from a quantum computer on chips too small for ML-KEM, at no cost in bytes (16 for `NN`
+  and `XX`) and about 0.6 kB of flash. `link.connect(psk=)`, `Server(psk=)`, `axl_hs_set_psk`,
+  bridge `keygen-psk` and `--psk FILE`.
+- C: `axl_hybrid_available`, `axl_hs_remote_static`, error `AXL_E_UNSUPPORTED`; `make stack`
+  measures the stack and state of the handshakes (`c/bench/stack.c`).
 - AXL over sound (`python/axl/sound.py`, SPEC §8 and §8.1, guide in `docs/sound.md` and
   `docs/geluid.md`): a 16-byte beacon, Noise `NN`, `KK`, `IK` and `XX`, `hello` and messages as
   tagged ggwave transmissions of at most 140 bytes; longer messages go in equal pieces. Replayed
@@ -22,10 +34,6 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Roadmap reviewed (`docs/wiki/Roadmap.md`): order, reason and next action for every open step, a
   design for token revocation, a plan per port for phones, tablets and Macs, and routes to an
   external audit.
-
-### Changed
-- SPEC §8: the beacon is 16 bytes (was 3), `hello` is the default over sound, and the open question
-  about anonymous `NN` is settled: allowed, but without capability tokens.
 
 ### Security
 - Second internal AI-assisted audit round (`docs/audits/2026-12-19-internal-audit-round-2.md`) on the
@@ -45,6 +53,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   `docs/audits/TAGS`.
 
 ### Changed
+- SPEC §8: the beacon is 16 bytes (was 3), `hello` is the default over sound, and the open question
+  about anonymous `NN` is settled: allowed, but without capability tokens.
 - Results through `McpGateway`: text values inside `res.data` and the text of errors are now
   `{"$untrusted": ...}` (`mark_data=False` restores plain structured data for your own server).
   `A2aGateway` returns `task_id` and `context_id` marked untrusted; pass them back as they are.

@@ -522,7 +522,7 @@ def test_comparison_and_advice():
     assert security.advise(keep_years=10) == ("hybrid", ["years"])
     assert security.advise(rules="pure") == ("pq", ["rules_pure"])
     assert security.advise(no_curves=True) == ("pq", ["no_curves"])
-    assert security.advise(nano=True, rules="pure") == ("classic", ["nano"])
+    assert security.advise(nano=True, rules="pure") == ("classic", ["nano", "psk"])
     with pytest.raises(ValueError):
         security.advise(rules="other")
 
