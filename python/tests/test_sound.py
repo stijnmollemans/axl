@@ -23,15 +23,37 @@ audio = pytest.mark.skipif(not HAVE, reason="ggwave library not built (make -C c
 CALL = {"v": 1, "op": "call", "id": 1, "to": "lamp.set", "args": {"on": True}}
 
 
-def pump(a, b):
-    """Play everything each side queued to the other side, in turns. Returns the events."""
-    events, moved = [], True
+def air(dst, pcm, piece=None):
+    """One transmission through the air to a Modem, a SoundPeer or a Translator.
+
+    ggwave misses about one clean transmission in 1,700, and which one depends on the exact
+    samples (measured, see docs/sound.md). These tests use random keys, so the sender here does what
+    a real one does when nothing was heard: play it again a few milliseconds later. What the
+    protocol itself does about lost transmissions is tested separately, with retry()."""
+    modem = getattr(dst, "modem", dst)
+    hear = getattr(dst, "hear", None) or dst.feed
+    for shift in (0, 300, 500, 700):
+        before, out, data = modem.received, [], b"\x00" * (2 * shift) + pcm
+        for i in range(0, len(data), piece or len(data)):     # in pieces, as a sound card delivers it
+            out += hear(data[i:i + (piece or len(data))])
+        if modem.received > before:
+            return out
+    raise AssertionError("a transmission was lost four times in a row")
+
+
+def pump(a, b, lose=()):
+    """Play everything each side queued to the other side, in turns. Returns the events.
+    lose: numbers (from 0) of the transmissions that get lost in the room."""
+    events, moved, n = [], True, 0
     while moved:
         moved = False
         for src, dst, name in ((a, b, "b"), (b, a, "a")):
             while src.outbox:
                 moved = True
-                events += [(name,) + ev for ev in dst.hear(src.outbox.pop(0))]
+                pcm = src.outbox.pop(0)
+                if n not in lose:
+                    events += [(name,) + ev for ev in air(dst, pcm)]
+                n += 1
     return events
 
 
@@ -70,7 +92,7 @@ def test_beacon_is_sixteen_bytes_and_checked():
 
 
 def test_axl_packets_can_never_be_text():
-    for tag in (sound.TAG_BEACON, sound.TAG_HANDSHAKE, sound.TAG_LAST, sound.TAG_MORE):
+    for tag in (sound.TAG_BEACON, sound.TAG_HANDSHAKE, sound.TAG_LAST, sound.TAG_MORE, sound.TAG_FIRST):
         with pytest.raises(UnicodeDecodeError):
             bytes([tag, 0x41]).decode("utf-8")
         assert sound.is_axl(bytes([tag, 1]))
@@ -137,12 +159,7 @@ def test_modem_roundtrip(protocol):
     with sound.Modem(protocol) as tx, sound.Modem() as rx:
         for n in (33, 97, 140):
             payload = bytes([sound.TAG_HANDSHAKE]) + os.urandom(n - 1)
-            pcm = tx.encode(payload)
-            # fed in odd pieces, as a sound card would deliver it
-            got = []
-            for i in range(0, len(pcm), 3000):
-                got += rx.feed(pcm[i:i + 3000])
-            assert got == [payload]
+            assert air(rx, tx.encode(payload), piece=3000) == [payload]
         with pytest.raises(sound.SoundError):
             tx.encode(b"x" * 141)
         with pytest.raises(sound.SoundError):
@@ -153,7 +170,7 @@ def test_modem_roundtrip(protocol):
 def test_modem_limits_and_other_sample_rate():
     with sound.Modem(sample_rate=44100) as tx, sound.Modem(sample_rate=44100) as rx:
         payload = os.urandom(40)
-        assert rx.feed(tx.encode(payload)) == [payload]
+        assert air(rx, tx.encode(payload)) == [payload]
     open_now = [sound.Modem() for _ in range(4)]
     with pytest.raises(sound.SoundError):
         sound.Modem()
@@ -230,19 +247,19 @@ def test_own_echo_replay_and_damage_are_dropped(peers):
     a, b, _, _ = peers("NN")
     a.start()
     first = a.outbox[0]
-    assert [e[0] for e in a.hear(first)] == ["dropped"]          # our own handshake message, heard back
+    assert [e[0] for e in air(a, first)] == ["dropped"]          # our own handshake message, heard back
     assert [e[:2] for e in pump(a, b)] == [("b", "ready"), ("a", "ready")]
     a.send(CALL)
     pcm = a.outbox.pop(0)
-    assert [e[0] for e in a.hear(pcm)] == ["dropped"]            # our own data packet
-    assert b.hear(pcm) == [("message", CALL)]
-    assert [e[0] for e in b.hear(pcm)] == ["dropped"]            # the same recording played again
-    assert [e[0] for e in b.hear(first)] == ["dropped"]          # an old handshake message
+    assert [e[0] for e in air(a, pcm)] == ["dropped"]            # our own data packet
+    assert air(b, pcm) == [("message", CALL)]
+    assert [e[0] for e in air(b, pcm)] == ["dropped"]            # the same recording played again
+    assert [e[0] for e in air(b, first)] == ["dropped"]          # an old handshake message
     # a packet whose bytes were changed on the way
     a.send(CALL)
-    payload = bytearray(a.modem.feed(a.outbox.pop(0))[0])
+    payload = bytearray(air(a.modem, a.outbox.pop(0))[0])
     payload[20] ^= 0x01
-    assert [e[0] for e in b.hear(a.modem.encode(bytes(payload)))] == ["dropped"]
+    assert [e[0] for e in air(b, a.modem.encode(bytes(payload)))] == ["dropped"]
     a.send(CALL)                                                 # the channel still works
     assert pump(a, b) == [("b", "message", CALL)]
 
@@ -251,10 +268,10 @@ def test_own_echo_replay_and_damage_are_dropped(peers):
 def test_bad_handshake_message_fails_cleanly_and_a_new_start_works(peers):
     a, b, sa, sb = peers("XX")
     a.start()
-    b.hear(a.outbox.pop(0))
-    answer = bytearray(b.modem.feed(b.outbox.pop(0))[0])
+    air(b, a.outbox.pop(0))
+    answer = bytearray(air(b.modem, b.outbox.pop(0))[0])
     answer[40] ^= 0x01                                           # the reply is damaged on the way
-    events = a.hear(b.modem.encode(bytes(answer)))
+    events = air(a, b.modem.encode(bytes(answer)))
     assert [e[0] for e in events] == ["failed"] and not a.ready and a.session is None
     b.reset()                                                    # both sides begin again
     a.start()
@@ -263,7 +280,7 @@ def test_bad_handshake_message_fails_cleanly_and_a_new_start_works(peers):
     # a finished channel is not disturbed by a later handshake message
     other = sound.SoundPeer(Signer(), "XX", True, static=KeyPair(), modem=a.modem)
     other.start()
-    assert [e[0] for e in b.hear(other.outbox.pop(0))] == ["dropped"]
+    assert [e[0] for e in air(b, other.outbox.pop(0))] == ["dropped"]
     a.send(CALL)
     assert pump(a, b) == [("b", "message", CALL)]
 
@@ -276,26 +293,92 @@ def test_long_message_goes_in_pieces_and_a_lost_piece_costs_one_message(peers):
     big = {"v": 1, "op": "event", "id": 9, "res": {"text": "x" * 300}}
     a.send(big)
     assert len(a.outbox) == 3
-    sizes = [len(a.modem.feed(p)[0]) for p in a.outbox]
+    sizes = [len(air(a.modem, p)[0]) for p in a.outbox]
     assert min(sizes) > 100                                      # equal pieces, no short tail
     assert pump(a, b) == [("b", "message", big)]
     a.send(big)
     del a.outbox[1]                                              # the middle piece is lost in the room
     assert [e[1] for e in pump(a, b)] == ["dropped"]
+    a.send(big)
+    del a.outbox[2]                                              # now the last piece is lost
+    assert pump(a, b) == []
+    a.send(big)                                                  # the next message starts clean
+    assert pump(a, b) == [("b", "message", big)]
+    a.send(big)
+    del a.outbox[0]                                              # the first piece is lost
+    assert [e[1] for e in pump(a, b)] == ["dropped", "dropped"]
     a.send(CALL)
     assert pump(a, b) == [("b", "message", CALL)]
     with pytest.raises((sound.SoundError, m.AXLError)):
         a.send({"v": 1, "op": "event", "id": 9, "res": {"text": "x" * 600}})
 
 
+def settle(a, b, lose):
+    """Run the handshake while the transmissions in `lose` get lost; whoever waits calls retry()."""
+    events = pump(a, b, lose)
+    for _ in range(4):
+        if a.ready and b.ready:
+            break
+        assert a.retry() | b.retry()
+        events += pump(a, b)
+    return events
+
+
+@audio
+@pytest.mark.parametrize("pattern,count", [("NN", 6), ("XX", 7), ("IK", 6)])
+def test_any_lost_transmission_of_the_handshake_is_recovered_by_retry(peers, pattern, count):
+    for lost in range(count):
+        a, b, sa, sb = pair(pattern)
+        try:
+            a.start()
+            events = settle(a, b, {lost})
+            assert a.ready and b.ready, (pattern, lost, events)
+            assert a.peer_key == sb.public and b.peer_key == sa.public
+            assert [e[1] for e in events].count("ready") == 2
+            assert not a.retry() and not b.retry() and not a.outbox and not b.outbox
+            a.send(CALL)
+            assert pump(a, b) == [("b", "message", CALL)]
+        finally:
+            a.close()
+            b.close()
+
+
+@audio
+def test_retry_without_hello_and_before_start(peers):
+    a, b, _, _ = peers("NN", hello=False)
+    assert not a.retry() and not b.retry()                       # nothing was sent yet
+    a.start()
+    assert pump(a, b, {1}) == [("b", "ready", None)]             # the answer is lost
+    assert not b.retry() and a.retry()
+    events = pump(a, b)
+    assert ("a", "ready", None) in events and a.ready
+    a.send(CALL)
+    assert pump(a, b) == [("b", "message", CALL)]
+
+
+@audio
+def test_a_hello_from_someone_else_does_not_replace_the_peer(peers):
+    a, b, sa, sb = peers("NN")
+    a.start()
+    pump(a, b)
+    forged = b.session.hello()                                   # b's own hello, sent back to b
+    assert [e[1] for e in pump_one(a, b, forged)] == ["dropped"]
+    assert b.peer_key == sa.public
+
+
+def pump_one(a, b, msg):
+    a._send(msg)
+    return pump(a, b)
+
+
 @audio
 def test_beacon_and_foreign_text_are_reported(peers):
     a, b, _, _ = peers("NN")
     a.beacon()
-    assert b.hear(a.outbox.pop(0)) == [("beacon", {"v": 1, "profile": "nano"})]
-    assert b.hear(a.modem.encode(b"K7$Do you have rooms on 14 June?")) == \
+    assert air(b, a.outbox.pop(0)) == [("beacon", {"v": 1, "profile": "nano"})]
+    assert air(b, a.modem.encode(b"K7$Do you have rooms on 14 June?")) == \
         [("text", b"K7$Do you have rooms on 14 June?")]
-    assert b.hear(a.modem.encode(bytes([sound.TAG_LAST]) + os.urandom(40))) == \
+    assert air(b, a.modem.encode(bytes([sound.TAG_LAST]) + os.urandom(40))) == \
         [("dropped", "data before the handshake was finished")]
 
 
@@ -309,7 +392,7 @@ def test_noise_in_the_room():
             samples = struct.unpack(f"<{len(pcm) // 2}h", pcm)
             peak = max(abs(s) for s in samples)
             noisy = [max(-32767, min(32767, s + int(rnd.gauss(0, peak / 4)))) for s in samples]
-            assert rx.feed(struct.pack(f"<{len(noisy)}h", *noisy)) == [payload]
+            assert air(rx, struct.pack(f"<{len(noisy)}h", *noisy)) == [payload]
 
 
 @audio
@@ -319,23 +402,23 @@ def test_translator_both_directions():
         # Gibberlink -> AXL
         pcm = caller.say("Do you have rooms on 14 June?")
         assert len(pcm) == 1
-        heard = hotel.hear(pcm[0])
+        heard = air(hotel, pcm[0])
         assert heard == [{"v": 1, "op": "event", "id": 1, "to": "gibberlink",
                           "res": {"text": {"$untrusted": "Do you have rooms on 14 June?"},
                                   "from": {"$untrusted": "K7"}}}]
-        assert caller.hear(pcm[0]) == []                          # its own echo
+        assert air(caller, pcm[0]) == []                          # its own echo
         # AXL -> Gibberlink: a structured message is spoken as its sentence form
         result = {"v": 1, "op": "result", "id": 7, "res": {"rooms": 3, "price": 120}}
         said = hotel.say(result)
-        back = caller.hear(said[0])
+        back = air(caller, said[0])
         assert back[0]["res"]["text"] == {"$untrusted": "Result rooms = 3, price = 120 (#7)."}
         assert back[0]["res"]["from"] == {"$untrusted": "H1"}
         # a short sentence is padded, a long one goes in several transmissions
-        assert gl.to_text(caller.hear(hotel.say("ok")[0])[0]) == "ok"
+        assert gl.to_text(air(caller, hotel.say("ok")[0])[0]) == "ok"
         long = "Wij hebben drie kamers vrij op 14 juni. " * 8
         parts = hotel.say(long)
         assert len(parts) == 3
-        texts = [gl.to_text(msg) for p in parts for msg in caller.hear(p)]
+        texts = [gl.to_text(msg) for p in parts for msg in air(caller, p)]
         assert " ".join(texts) == long.strip()
     finally:
         hotel.close()
@@ -348,10 +431,10 @@ def test_translator_ignores_axl_packets_and_peer_passes_text_on(peers):
     t = gl.Translator(modem=b.modem, sender="H1")
     a.start()
     handshake = a.outbox[0]
-    assert t.hear_payload(a.modem.feed(handshake)[0]) is None    # an AXL packet is not a sentence
+    assert t.hear_payload(air(a.modem, handshake)[0]) is None    # an AXL packet is not a sentence
     pump(a, b)
     a.send(CALL)
-    events = b.hear(a.outbox.pop(0)) + b.hear(a.modem.encode(gl.pack("K7", "Is breakfast included?")))
+    events = air(b, a.outbox.pop(0)) + air(b, a.modem.encode(gl.pack("K7", "Is breakfast included?")))
     assert events[0] == ("message", CALL)
     kind, payload = events[1]
     assert kind == "text" and gl.unpack(payload) == ("K7", "Is breakfast included?")

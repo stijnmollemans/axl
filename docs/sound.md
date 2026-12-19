@@ -79,6 +79,12 @@ and never acted on. The beacon was made 16 bytes long with its own check. Gibber
 check: a short Gibberlink sentence can arrive as a different sentence. The translator pads its own
 short sentences to 15 bytes, and everything it receives is marked untrusted.
 
+ggwave also misses a whole transmission now and then: 10 of 17,000 packets of 33 to 140 bytes on a
+clean loop, about one in 1,700. Which one depends on the exact samples, and playing it again a few
+milliseconds later got it through in the cases we tried. `SoundPeer.retry()` does that for the
+handshake and `hello`; after that your application repeats a request that got no answer, with
+`meta.idem` when it must happen only once.
+
 In a simulation with added white noise, from 20 dB quieter than the signal to 5 dB louder, 299 of
 300 packets of 64 bytes arrived. A simulated telephone line (300 to 3,400 Hz) stopped all 40
 packets sent through it: ggwave's audible tones lie between 1.9 and 6.3 kHz. Sound over a classic phone call therefore needs another set of
@@ -124,7 +130,8 @@ a.send({"v": 1, "op": "call", "id": 1, "to": "lamp.set", "args": {"on": True}})
 ```
 
 `hear` returns events: `("beacon", info)`, `("ready", peer_key)`, `("message", msg)`,
-`("text", payload)`, `("dropped", reason)` and `("failed", reason)`. A message longer than one
+`("text", payload)`, `("dropped", reason)` and `("failed", reason)`. When the channel is not
+ready and no answer comes, call `retry()`. A message longer than one
 transmission is sent in equal pieces and joined again; the limit is 600 bytes per message.
 
 ## Not done yet

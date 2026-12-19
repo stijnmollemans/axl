@@ -84,6 +84,12 @@ eigen controle. Gibberlink heeft zo'n controle niet: een korte Gibberlink-zin ka
 zin aankomen. De vertaler vult zijn eigen korte zinnen aan tot 15 bytes, en alles wat hij ontvangt
 krijgt het merk "onbetrouwbaar".
 
+ggwave mist af en toe ook een hele uitzending: 10 van 17.000 pakketten van 33 tot 140 bytes op een
+zuivere lus, ongeveer één op 1.700. Welke hangt af van de exacte samples, en enkele milliseconden
+later opnieuw afspelen hielp in de gevallen die we probeerden. `SoundPeer.retry()` doet dat voor de
+handshake en `hello`; daarna herhaalt je toepassing een verzoek dat geen antwoord kreeg, met
+`meta.idem` als het maar één keer mag gebeuren.
+
 In een simulatie met toegevoegde witte ruis, van 20 dB stiller dan het signaal tot 5 dB luider,
 kwamen 299 van de 300 pakketten van 64 bytes aan. Een gesimuleerde telefoonlijn (300 tot 3.400 Hz)
 hield alle 40 pakketten tegen: de hoorbare tonen van ggwave liggen tussen 1,9 en 6,3 kHz. Geluid

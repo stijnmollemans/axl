@@ -18,11 +18,12 @@ One sound packet is one ggwave transmission of at most 140 bytes. Its first byte
 
     0xA1  beacon      "AXL spoken here": "AXL", version, profile, 10 check bytes (16 bytes in total)
     0xA2  handshake   one Noise handshake message
-    0xA4  data, more  a piece of an encrypted packet, more pieces follow
+    0xA5  data, first the first piece of an encrypted packet that needs several transmissions
+    0xA4  data, more  a further piece, more pieces follow
     0xA3  data, last  the last (or only) piece of an encrypted packet
 
 The encrypted packet is the datagram form of SPEC §5.1: 8-byte counter, ciphertext, 16-byte tag.
-None of the four values can start valid UTF-8, so a text application that listens on the same
+None of the five values can start valid UTF-8, so a text application that listens on the same
 tones (Gibberlink, the ggwave demos) never mistakes an AXL packet for a sentence, and AXL never
 mistakes their text for a packet: text is handed to the caller as ("text", bytes), see
 axl.gibberlink.
@@ -32,6 +33,12 @@ ggwave's own error correction is weak for short payloads: on a clean digital loo
 in three at 3 bytes on the fast protocols, none in 300 runs each at 15, 20 and 33 bytes). Handshake and data
 packets are at least 33 bytes and are checked by the encryption anyway; the beacon is made 16 bytes
 long with its own check for this reason.
+
+Now and then ggwave also misses a whole transmission, on a clean loop about one in 1,700, and
+which one depends on the exact samples. The remedy is the usual one for datagrams: when no answer
+comes, call SoundPeer.retry() during the handshake, and repeat a request yourself after it (with
+meta.idem when it must happen only once). A repeat is sent a few milliseconds later than a
+multiple of ggwave's frame, which is enough to get it through.
 
 Sound is one shared channel: two devices that play at the same time destroy both packets. The
 handshake and hello therefore take strict turns. After that the application must take turns too
@@ -53,7 +60,7 @@ from .session import Session
 SAMPLE_RATE = 48000
 FRAME = 1024                    # samples ggwave analyses at a time
 MAX_PAYLOAD = 140               # ggwave variable-length limit
-TAG_BEACON, TAG_HANDSHAKE, TAG_LAST, TAG_MORE = 0xA1, 0xA2, 0xA3, 0xA4
+TAG_BEACON, TAG_HANDSHAKE, TAG_LAST, TAG_MORE, TAG_FIRST = 0xA1, 0xA2, 0xA3, 0xA4, 0xA5
 MIN_RELIABLE = 15               # shorter payloads are sometimes decoded wrongly by ggwave (see above)
 MAX_PACKET = 600                # a reassembled encrypted packet: Nano message (512) + 24 + margin
 PROTOCOLS = {"audible-normal": 0, "audible-fast": 1, "audible-fastest": 2,
@@ -158,6 +165,7 @@ class Modem:
         # ggwave reads whole frames of 1024 samples at 48 kHz; at another rate a frame is longer or shorter
         self._chunk = 2 * max(1, round(FRAME * sample_rate / SAMPLE_RATE))
         self._rest = b""
+        self.received = 0       # transmissions decoded so far
 
     def encode(self, payload, protocol=None):
         """Audio for one transmission of 1 to 140 bytes, with a short silence after it."""
@@ -190,6 +198,7 @@ class Modem:
             if n > 0:
                 out.append(buf.raw[:n])
         self._rest = data[end:]
+        self.received += len(out)
         return out
 
     def seconds(self, pcm):
@@ -259,7 +268,7 @@ def read_beacon(payload):
 
 def is_axl(payload):
     """True if a received ggwave payload is an AXL sound packet (and not somebody's text)."""
-    return bool(payload) and payload[0] in (TAG_BEACON, TAG_HANDSHAKE, TAG_LAST, TAG_MORE)
+    return bool(payload) and payload[0] in (TAG_BEACON, TAG_HANDSHAKE, TAG_LAST, TAG_MORE, TAG_FIRST)
 
 
 class SoundPeer:
@@ -280,6 +289,8 @@ class SoundPeer:
         ("dropped", reason)                       a packet that was ignored (damaged, replayed, our own echo)
         ("failed", reason)                        the handshake broke on a bad message; the peer is back at
                                                   the beginning (the initiator calls start() again)
+
+    When an expected answer does not come within a few seconds, call retry().
 
     A finished channel stays as it is when another handshake message arrives. Call reset() to
     listen for a new handshake.
@@ -315,6 +326,9 @@ class SoundPeer:
         self._parts = b""
         self._started = False
         self._sent = set()      # handshake messages we sent, to recognise our own echo
+        self._flight = []       # the sound packets of our last handshake step, until the peer answers
+        self._last_rx = None    # the last handshake message we accepted
+        self._peer_hello = None
 
     # ---- sending ----
 
@@ -336,27 +350,50 @@ class SoundPeer:
             raise SoundError("the channel is not ready yet")
         return self._send(msg)
 
-    def _send(self, msg):
+    def retry(self):
+        """Call when the channel is not ready and no answer came: queues our last handshake step
+        again, and a new hello if ours may have been lost. Returns True if anything was queued.
+        Once the channel is ready, repeating a request is up to the application."""
+        if self.ready:
+            return False
+        queued = bool(self._flight)
+        self._queue(self._flight, again=True)
+        if self.session is not None and self._use_hello and self.initiator:
+            self._send(self.session.hello(), again=True)
+            queued = True
+        return queued
+
+    def _queue(self, payloads, again=False):
+        total = 0.0
+        for payload in payloads:
+            pcm = self.modem.encode(payload)
+            if again:   # not at the same place in ggwave's frames as the first time
+                pcm = b"\x00" * (2 * (256 + os.urandom(1)[0] * 2)) + pcm
+            self.outbox.append(pcm)
+            total += self.modem.seconds(pcm)
+        return total
+
+    def _send(self, msg, again=False):
         packet = self.session.seal(msg)
         if len(packet) > MAX_PACKET:
             raise SoundError(f"message is too long for sound ({len(packet)} bytes, limit {MAX_PACKET}): "
                              "hand off to a network link (SPEC §8)")
         # pieces of about equal size: a short last piece would be in ggwave's unreliable range
-        count, total = -(-len(packet) // (MAX_PAYLOAD - 1)), 0.0
+        count = -(-len(packet) // (MAX_PAYLOAD - 1))
         step = -(-len(packet) // count)
         chunks = [packet[i:i + step] for i in range(0, len(packet), step)]
-        for i, chunk in enumerate(chunks):
-            pcm = self.modem.encode(bytes([TAG_LAST if i == len(chunks) - 1 else TAG_MORE]) + chunk)
-            self.outbox.append(pcm)
-            total += self.modem.seconds(pcm)
-        return total
+        tags = [TAG_FIRST] + [TAG_MORE] * (count - 2) + [TAG_LAST] if count > 1 else [TAG_LAST]
+        return self._queue([bytes([tag]) + chunk for tag, chunk in zip(tags, chunks)], again)
 
     def _write_handshake(self):
-        hs = self._hs
+        hs, flight = self._hs, []
         while not hs.complete and (hs.step % 2 == 0) == hs.initiator:
             body = hs.write(b"")
             self._sent.add(body)
-            self.outbox.append(self.modem.encode(bytes([TAG_HANDSHAKE]) + body))
+            flight.append(bytes([TAG_HANDSHAKE]) + body)
+        if flight:
+            self._flight = flight
+            self._queue(flight)
         if hs.complete and self.session is None:
             self.session = Session(hs.result.datagram(window=64), self.signer, self.profile)
             if not self._use_hello:
@@ -381,14 +418,18 @@ class SoundPeer:
             return [("beacon", info)] if info else [("dropped", "damaged beacon, or one of another version")]
         if tag == TAG_HANDSHAKE:
             return self._handshake(body)
-        if tag in (TAG_MORE, TAG_LAST):
+        if tag in (TAG_FIRST, TAG_MORE, TAG_LAST):
             if self.session is None:
                 return [("dropped", "data before the handshake was finished")]
+            if tag == TAG_FIRST:
+                self._parts = b""       # whatever was left of an earlier packet is lost
+            elif tag == TAG_MORE and not self._parts:
+                return [("dropped", "piece of a packet whose beginning was not heard")]
             if len(self._parts) + len(body) > MAX_PACKET:
                 self._parts = b""
                 return [("dropped", "packet longer than the limit")]
             self._parts += body
-            if tag == TAG_MORE:
+            if tag != TAG_LAST:
                 return []
             packet, self._parts = self._parts, b""
             return self._data(packet)
@@ -398,6 +439,10 @@ class SoundPeer:
         hs = self._hs
         if body in self._sent:
             return [("dropped", "our own handshake message, heard back")]
+        if body == self._last_rx:
+            # the other side repeats itself: it did not hear our answer
+            self._queue(self._flight, again=True)
+            return [("dropped", "repeated handshake message" + ("; our answer is sent again" if self._flight else ""))]
         if hs.complete or (hs.step % 2 == 0) == hs.initiator or (self.initiator and not self._started):
             return [("dropped", "handshake message that was not expected")]
         try:
@@ -405,6 +450,7 @@ class SoundPeer:
         except (NoiseError, ValueError) as e:
             self.reset()        # a Noise handshake cannot continue after a bad message
             return [("failed", f"bad handshake message: {e}")]
+        self._last_rx, self._flight = body, []
         return self._write_handshake()
 
     def _data(self, packet):
@@ -412,6 +458,13 @@ class SoundPeer:
             msg = self.session.open(packet)
         except (NoiseError, m.AXLError, ValueError) as e:
             return [("dropped", f"packet could not be opened: {e}")]
+        self._flight = []           # the peer has our last handshake step
+        if self.ready and self._use_hello and msg["op"] == "hello":
+            # the initiator did not hear our hello and sent its own again
+            if self.initiator or msg != self._peer_hello:
+                return [("dropped", "hello that was not expected")]
+            self._send(self.session.hello(), again=True)
+            return [("dropped", "repeated hello; ours is sent again")]
         if self.ready:
             return [("message", msg)]
         try:
@@ -421,7 +474,7 @@ class SoundPeer:
         if self._expect is not None and key != self._expect:
             self.session = None     # nothing more is accepted on this channel
             return [("dropped", "peer identity does not match the pinned key")]
-        self.peer_key = key
+        self.peer_key, self._peer_hello = key, msg
         if not self.initiator:
             self._send(self.session.hello())
         self.ready = True
