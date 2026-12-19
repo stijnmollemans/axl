@@ -32,6 +32,23 @@ UNSUPPORTED_VERSION = -32022
 MAX_LINE = 16 * 1024 * 1024
 
 
+def _lines(stream, limit=MAX_LINE):
+    """Yield lines of at most `limit` bytes; a longer line is read in chunks, thrown away and
+    yielded as None, so one huge line never sits in memory as a whole (audit P8)."""
+    while True:
+        raw = stream.readline(limit + 1)
+        if not raw:
+            return
+        if len(raw) > limit and not raw.endswith(b"\n"):
+            while True:  # discard the rest of the line, chunk by chunk
+                more = stream.readline(limit)
+                if not more or more.endswith(b"\n"):
+                    break
+            yield None
+            continue
+        yield raw
+
+
 class McpError(Exception):
     def __init__(self, code, message, data=None):
         super().__init__(f"MCP error {code}: {message}")
@@ -71,21 +88,25 @@ class McpClient:
             self.proc.stdin.flush()
 
     def _read_loop(self):
-        for raw in self.proc.stdout:
-            if len(raw) > MAX_LINE:
+        for raw in _lines(self.proc.stdout):
+            if raw is None:
                 continue
             try:
                 msg = json.loads(raw)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if not isinstance(msg, dict):
                 continue
-            if "method" in msg:
-                self._on_server_message(msg)
-            elif msg.get("id") in self._waiting:
-                slot = self._waiting[msg["id"]]
-                slot["msg"] = msg
-                slot["done"].set()
+            try:  # a malformed server message must not stop the reader for good (audit P7)
+                if "method" in msg:
+                    if isinstance(msg["method"], str):
+                        self._on_server_message(msg)
+                elif isinstance(msg.get("id"), (int, str)) and msg["id"] in self._waiting:
+                    slot = self._waiting[msg["id"]]
+                    slot["msg"] = msg
+                    slot["done"].set()
+            except Exception as e:
+                print(f"axl-mcp: ignored a bad message from the server: {type(e).__name__}", file=sys.stderr)
         for slot in list(self._waiting.values()):  # server exited
             slot["done"].set()
 
@@ -301,15 +322,15 @@ class McpServer:
     def serve_stdio(self, stdin=None, stdout=None):
         stdin = stdin or sys.stdin.buffer
         stdout = stdout or sys.stdout.buffer
-        for raw in stdin:
-            if not raw.strip():
-                continue
-            if len(raw) > MAX_LINE:
+        for raw in _lines(stdin):
+            if raw is None:
                 reply = _err(None, INVALID_REQUEST, "message too large")
+            elif not raw.strip():
+                continue
             else:
                 try:
                     reply = self.handle(json.loads(raw))
-                except ValueError:
+                except (ValueError, RecursionError):
                     reply = _err(None, PARSE_ERROR, "invalid JSON")
             if reply is not None:
                 stdout.write((json.dumps(reply, separators=(",", ":"), ensure_ascii=False) + "\n").encode())

@@ -94,3 +94,12 @@ $(BUILD)/nano_lamp$(EXE): examples/nano_lamp.c $(BUILD)/libaxl.a
 example: $(BUILD)/nano_lamp$(EXE)
 	$(RUN) $(BUILD)/nano_lamp$(EXE)
 .PHONY: example
+
+# libFuzzer targets (clang only): make fuzz CC=clang; then e.g. build-fuzz/fuzz_msg fuzz/corpus/msg
+FUZZ_TARGETS := cbor msg token token_signed noise
+FUZZ_FLAGS := -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
+fuzz: $(FUZZ_TARGETS:%=build-fuzz/fuzz_%)
+build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h
+	@mkdir -p build-fuzz
+	$(CC) $(FUZZ_FLAGS) $(INC) $< $(SRC) $(TP) -o $@
+.PHONY: fuzz

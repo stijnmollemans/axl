@@ -388,6 +388,69 @@ static void test_misc(void)
     CHECK(axl_cbor_check((const uint8_t *)"\x62\xc0\x80", 3, AXL_CBOR_GENERIC) != AXL_OK);     /* overlong */
 }
 
+
+/* Audit 2026-12-19 regressions (docs/audits/2026-12-19-internal-audit.md). */
+static void test_audit_2026_12_19(void)
+{
+    axl_handshake hi, hr;
+    axl_transport ti, tr;
+    axl_datagram d1, d2, dr;
+    size_t n, n2, pn;
+    static uint8_t p1[64], p2[64];
+    const vec_noise *v = &NOISE[2]; /* NN */
+
+    /* C1: datagram mode can be entered only once per transport. A second init
+     * would restart the counter at 0 under the same key (nonce reuse). */
+    run_handshake(v, &hi, &hr, 0);
+    axl_hs_split(&hi, &ti); axl_hs_split(&hr, &tr);
+    CHECK(axl_dg_init(&d1, &ti) == AXL_OK);
+    CHECK(axl_dg_encrypt(&d1, (const uint8_t *)"PIN=1234", 8, p1, sizeof p1, &n) == AXL_OK);
+    CHECK(axl_dg_init(&d2, &ti) == AXL_E_STATE);
+    CHECK(axl_dg_init(&d1, &ti) == AXL_E_STATE);
+    /* receiver side: a second window would accept replays */
+    CHECK(axl_dg_init(&dr, &tr) == AXL_OK);
+    CHECK(axl_dg_decrypt(&dr, p1, n, buf2, sizeof buf2, &pn) == AXL_OK);
+    CHECK(axl_dg_init(&dr, &tr) == AXL_E_STATE);
+    CHECK(axl_dg_decrypt(&dr, p1, n, buf2, sizeof buf2, &pn) == AXL_E_REPLAY);
+
+    /* C2: NULL output with a non-empty datagram is refused, not written to */
+    CHECK(axl_dg_encrypt(&d1, (const uint8_t *)"abc", 3, p2, sizeof p2, &n2) == AXL_OK);
+    CHECK(axl_dg_decrypt(&dr, p2, n2, NULL, sizeof buf2, &pn) == AXL_E_SPACE);
+    CHECK(axl_dg_decrypt(&dr, p2, n2, buf2, sizeof buf2, &pn) == AXL_OK && pn == 3);
+
+    /* C3: handshake read in place (payload == msg) with the payload at an
+     * offset (after the 32-byte ephemeral key) gives the right plaintext. */
+    {
+        axl_keypair si, sr;
+        static uint8_t io[256];
+        kp(&si, v->si); kp(&sr, v->sr);
+        CHECK(axl_hs_init(&hi, AXL_NOISE_N, 1, NULL, sr.pub) == AXL_OK);
+        CHECK(axl_hs_init(&hr, AXL_NOISE_N, 0, &sr, NULL) == AXL_OK);
+        CHECK(axl_hs_write(&hi, (const uint8_t *)"in place payload, longer than one block of sixty-four bytes......", 66,
+                           io, sizeof io, &n) == AXL_OK);
+        CHECK(axl_hs_read(&hr, io, n, io, sizeof io, &pn) == AXL_OK);
+        CHECK(pn == 66 && memcmp(io, "in place payload, longer than one block of sixty-four bytes......", 66) == 0);
+    }
+
+    /* C4: a decoded message whose target is a byte string re-encodes with the
+     * same target (it used to become an empty text string). */
+    {
+        static const uint8_t in[] = {0xA4, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0x43, 'a', '.', 'b'};
+        axl_msg m, m2;
+        CHECK(axl_msg_decode(&m, in, sizeof in, AXL_NANO_MAX) == AXL_OK);
+        CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_NANO_MAX) == AXL_OK);
+        CHECK(n == sizeof in && memcmp(buf, in, n) == 0);
+        CHECK(axl_msg_decode(&m2, buf, n, AXL_NANO_MAX) == AXL_OK && m2.to_raw.n == 4);
+    }
+    /* C5: empty text from a NULL pointer is valid and not undefined behaviour */
+    {
+        axl_writer w;
+        axl_w_init(&w, buf, sizeof buf);
+        axl_w_text(&w, NULL, 0);
+        CHECK(w.err == 0 && w.len == 1 && buf[0] == 0x60);
+    }
+}
+
 int main(void)
 {
     printf("AXL C core %s, hot paths: %s\n", AXL_LIB_VERSION, axl_asm_backend());
@@ -402,6 +465,7 @@ int main(void)
     test_token_issue();
     test_hot_paths();
     test_misc();
+    test_audit_2026_12_19();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
            checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));
     return fails ? 1 : 0;

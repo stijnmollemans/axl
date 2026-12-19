@@ -215,7 +215,9 @@ class ToolHost:
                                                 "{\"chain\": [tokens]} or {\"h\": hash}")
         try:
             chain = self._chain(conn, cap)
-            ops = [o for o in decode(chain[-1]).get("ops", []) if o in self.SEE_OPS]
+            leaf = decode(chain[-1])
+            ops = leaf.get("ops") if isinstance(leaf, dict) else None
+            ops = [o for o in ops if isinstance(o, str) and o in self.SEE_OPS] if isinstance(ops, list) else []
         except (TokenError, m.AXLError, ValueError) as e:
             return public, str(e)
         seen, err = [], None
@@ -274,6 +276,9 @@ class ToolHost:
             return _error(mid, "unsupported", f"'{op}' is not supported by this host")
         except LookupError as e:
             return _error(mid, "not_found", str(e.args[0]))
+        except Exception as e:  # never let peer input kill the connection thread (audit P7)
+            print(f"axl-bridge: internal error on {op}: {type(e).__name__}: {e}", file=sys.stderr)
+            return _error(mid, "internal", type(e).__name__)
 
     def _tool(self, name):
         if not isinstance(name, str) or name not in self.tools:
@@ -286,27 +291,70 @@ class ToolHost:
         dry, idem, paths = meta.get("dry") is True, meta.get("idem"), meta.get("pick")
         if idem is not None and not (isinstance(idem, str) and 1 <= len(idem) <= IDEM_MAX_LEN):
             return _error(mid, "invalid_args", f"meta.idem must be text of 1 to {IDEM_MAX_LEN} characters")
+        pending = None
         if idem is not None and not dry:
+            # A replayed result is still a call: the capability must be valid now (audit P2c).
+            denied = self._may_call(conn, msg)
+            if denied:
+                return _error(mid, "denied", denied)
             fp = self.idem.fingerprint(msg)
-            with self._lock:
-                seen = self.idem.get(conn.peer_key, idem)
-            if seen is not None:
+            while True:
+                with self._lock:  # reserve the key atomically: one run per key (audit P2a)
+                    seen = self.idem.get(conn.peer_key, idem)
+                    if seen is None:
+                        pending = _Pending()
+                        self.idem.put(conn.peer_key, idem, fp, pending)
+                        break
                 if seen[0] != fp:
                     return _error(mid, "conflict", f"meta.idem {idem!r} was already used for a different call")
+                if isinstance(seen[1], _Pending):
+                    if not seen[1].done.wait(self.IDEM_WAIT):
+                        return _error(mid, "unavailable", f"meta.idem {idem!r}: the first call is still running")
+                    continue  # finished (stored or released): look again
                 return dict(seen[1], id=mid, meta={"replayed": True})
-        if msg.get("to") == PLAN_TOOL:
-            reply = self._plan(conn, msg, dry)
-        else:
-            reply = self._call(conn, msg, dry)
-        if paths is not None and reply["op"] == "result":
-            try:
-                reply["res"] = pick(reply["res"], paths)
-            except PlanError as e:
-                return _error(mid, "invalid_args", str(e))
-        if idem is not None and not dry and (reply["op"] == "result" or reply["err"]["code"] == "tool_error"):
-            with self._lock:  # stored: the tool ran (successfully or not); a retry must not run it again
-                self.idem.put(conn.peer_key, idem, fp, reply)
+        try:
+            if msg.get("to") == PLAN_TOOL:
+                reply = self._plan(conn, msg, dry)
+            else:
+                reply = self._call(conn, msg, dry)
+            if paths is not None and reply["op"] == "result":
+                try:
+                    reply["res"] = pick(reply["res"], paths)
+                except PlanError as e:
+                    reply = _error(mid, "invalid_args", str(e))
+        except BaseException:
+            reply = None
+            raise
+        finally:
+            if pending is not None:
+                with self._lock:
+                    ran = reply is not None and (reply["op"] == "result" or reply["err"]["code"] == "tool_error")
+                    if ran:  # stored: the tool ran (successfully or not); a retry must not run it again
+                        self.idem.put(conn.peer_key, idem, fp, reply)
+                    else:    # nothing ran: release the key so a corrected call can use it
+                        self.idem.delete(conn.peer_key, idem)
+                pending.done.set()
         return reply
+
+    IDEM_WAIT = 300  # seconds a duplicate waits for the first call with the same meta.idem
+
+    def _may_call(self, conn, msg):
+        """None if the message's capability allows calling its tool(s) now, else the reason."""
+        try:
+            chain = self._chain(conn, msg.get("cap"))
+            if msg.get("to") == PLAN_TOOL:
+                steps = check_plan(msg.get("args", {}))
+                targets = [(st["to"], strip_refs(st.get("args", {}))) for st in steps]
+            else:
+                targets = [(msg.get("to"), msg.get("args", {}))]
+            for name, args in targets:
+                if not isinstance(name, str):
+                    return "call needs a tool name in 'to'"
+                plain = _unwrap_untrusted(axl_to_json(args))
+                verify_chain(chain, self.root, conn.peer_key, "call", name, plain, verifier=self.signer.public)
+        except (TokenError, m.AXLError, PlanError) as e:
+            return str(e)
+        return None
 
     def _plan(self, conn, msg, dry):
         """Run the steps of an axl.plan call in order; every step is a full, checked call."""
@@ -445,6 +493,13 @@ def _unwrap_untrusted(v):
     if isinstance(v, list):
         return [_unwrap_untrusted(x) for x in v]
     return v
+
+
+class _Pending:
+    """Reservation of a meta.idem key while its first call runs."""
+
+    def __init__(self):
+        self.done = threading.Event()
 
 
 class _AxlValue(dict):
@@ -742,6 +797,10 @@ def _cmd_expose(a):
 
 def _peers_from_args(a):
     from .link import connect
+    for spec in a.peer:  # check pins before anything else (audit P11)
+        if "@" not in spec.partition("=")[2] and not getattr(a, "insecure_no_pin", False):
+            sys.exit(f"--peer {spec.partition('=')[0]}: no @ed25519_pub pin given; refusing an unauthenticated "
+                     "device (add the pin, or --insecure-no-pin for a lab set-up)")
     signer, static = _load_key(a.key)
     tokens = {}
     for spec in a.token or []:
@@ -757,6 +816,8 @@ def _peers_from_args(a):
         addr, _, pin = rest.partition("@")
         host, port = _hostport(addr)
         expect = m.b64d(pin) if pin else None
+        if expect is None:  # audit P11: without a pin anyone on the path can pose as the device
+            print(f"axl-bridge: WARNING: peer {alias} is not pinned; its identity is not checked", file=sys.stderr)
         peers.append(Peer(alias, lambda h=host, p=port, e=expect: connect(h, p, signer, static, expect_peer=e),
                           tokens.get(alias, [])))
     return peers
@@ -766,6 +827,23 @@ def _cmd_serve_mcp(a):
     bridge = DeviceBridge(_peers_from_args(a), allow=a.allow or ["*"], pins=Pins(a.pins, tofu=a.tofu),
                           audit=AuditLog(a.audit) if a.audit else None)
     bridge.server().serve_stdio()
+
+
+# Characters that can hide or rewrite what a person reads in a terminal: C0/C1 controls
+# (escape sequences, carriage return) and Unicode direction overrides (audit P4).
+_BIDI = set("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200e\u200f\u061c")
+
+
+def _suspicious(s):
+    s = "" if s is None else str(s)
+    return any((not c.isprintable() and c != " ") or c in _BIDI for c in s)
+
+
+def _safe(s):
+    """Text as a person must see it before approving: every control or direction character
+    escaped, so a tool description cannot overwrite or reorder what is shown."""
+    s = "" if s is None else str(s)
+    return "".join(c if (c.isprintable() or c == " ") and c not in _BIDI else f"\\u{ord(c):04x}" for c in s)
 
 
 def _cmd_approve(a):
@@ -786,8 +864,10 @@ def _cmd_approve(a):
     for e in todo:
         if e["status"] is None:
             continue
-        print(f"\n{e['full']}  [{e['status']}]\n  description: {e['doc']}\n  schema:      {e['mini']}\n"
-              f"  hash:        {e['hash'].hex()}")
+        warn = "  WARNING: description or schema contains control or direction characters (shown escaped)\n" \
+            if _suspicious(e["doc"]) or _suspicious(e["mini"]) or _suspicious(e["full"]) else ""
+        print(f"\n{_safe(e['full'])}  [{e['status']}]\n{warn}  description: {_safe(e['doc'])}\n"
+              f"  schema:      {_safe(e['mini'])}\n  hash:        {e['hash'].hex()}")
         if a.all or e["full"] in (a.tool or []):
             ok = True
         elif a.tool:
@@ -840,6 +920,8 @@ def main(argv=None):
     s = sub.add_parser("serve-mcp", help="MCP stdio server exposing AXL devices (for Claude)")
     s.add_argument("--key", required=True)
     s.add_argument("--peer", action="append", required=True, help="alias=host:port[@ed25519_pub]")
+    s.add_argument("--insecure-no-pin", action="store_true",
+                   help="allow --peer without @ed25519_pub (lab only: no protection against impersonation)")
     s.add_argument("--token", action="append", help="alias=token_file[,delegated_token_file...]")
     s.add_argument("--allow", action="append", help='glob over "alias.tool", e.g. "arm.*"')
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
@@ -852,6 +934,7 @@ def main(argv=None):
     s.add_argument("--prefix", default="", help="same prefix as expose-mcp")
     s.add_argument("--key", help="bridge key file (AXL devices)")
     s.add_argument("--peer", action="append", help="alias=host:port[@ed25519_pub] (AXL devices)")
+    s.add_argument("--insecure-no-pin", action="store_true", help="allow --peer without a pin (lab only)")
     s.add_argument("--token", action="append", help="alias=token_file[,...] (AXL devices)")
     s.add_argument("--allow", action="append")
     s.add_argument("--tool", action="append", help="approve only this tool (no prompt)")

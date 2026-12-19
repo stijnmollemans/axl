@@ -261,8 +261,11 @@ class Transport:
         self.local_static = local_static
         self.initiator = initiator
         self.one_way = one_way
+        self._dgram = None
 
     def encrypt(self, plaintext):
+        if self._dgram is not None:
+            raise NoiseError("transport is in datagram mode")
         if self.one_way and not self.initiator:
             raise NoiseError("one-way pattern: the responder cannot send")
         if len(plaintext) + 16 > MAX_MESSAGE:
@@ -270,6 +273,8 @@ class Transport:
         return self._send.encrypt(b"", plaintext)
 
     def decrypt(self, ciphertext):
+        if self._dgram is not None:
+            raise NoiseError("transport is in datagram mode")
         if self.one_way and self.initiator:
             raise NoiseError("one-way pattern: the initiator cannot receive")
         if len(ciphertext) > MAX_MESSAGE:
@@ -277,8 +282,20 @@ class Transport:
         return self._recv.decrypt(b"", bytes(ciphertext))
 
     def datagram(self, window=2048):
-        """Switch to datagram mode (UDP, LoRa, sound): explicit 8-byte counter + replay window."""
-        return DatagramTransport(self, window)
+        """Switch to datagram mode (UDP, LoRa, sound): explicit 8-byte counter + replay window.
+
+        Datagram counters start at 0 under the same keys as the stream nonces, so this
+        may be called only once and only before any stream message was sent or
+        received; otherwise (key, nonce) pairs would repeat (audit 2026-12-19, P3).
+        """
+        if self._dgram is not None:
+            raise NoiseError("datagram mode was already chosen for this transport")
+        if self._send.n or self._recv.n:
+            raise NoiseError("datagram mode must be chosen before any stream message")
+        if not isinstance(window, int) or window < 64:
+            raise NoiseError("replay window must be an integer >= 64")
+        self._dgram = DatagramTransport(self, window)
+        return self._dgram
 
 
 class DatagramTransport:

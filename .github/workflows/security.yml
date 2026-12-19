@@ -1,0 +1,119 @@
+name: Security checks
+
+# Reproducible checks behind docs/audits/2026-12-19-internal-audit.md.
+# Every push and pull request: static analysis (C and Python), sanitizer tests, the audit
+# regression tests and a short fuzzing run. Weekly: a longer fuzzing run.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays 03:17 UTC: long fuzzing run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-c:
+    name: static analysis (C)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: c
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
+      - name: cppcheck
+        run: cppcheck -q --std=c99 --enable=warning,portability,performance --inline-suppr --error-exitcode=1 -Iinclude -Isrc src/
+      - name: clang-tidy (clang static analyzer + bugprone)
+        run: |
+          clang-tidy --quiet src/*.c --warnings-as-errors='*' \
+            -checks='-*,clang-analyzer-*,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-assignment-in-if-condition,-bugprone-switch-missing-default-case' \
+            -- -std=c99 -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2
+      - name: GCC -fanalyzer
+        run: |
+          for f in src/*.c; do
+            gcc -fanalyzer -Werror -std=c99 -O1 -c -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 "$f" -o /dev/null
+          done
+      - name: Strict warnings as errors (gcc and clang)
+        run: |
+          make BUILD=build-gcc CC=gcc CFLAGS="-O2 -Werror"
+          make BUILD=build-clang CC=clang CFLAGS="-O2 -Werror"
+
+  sanitizers:
+    name: sanitizers (${{ matrix.san }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        san: [address+undefined, memory]
+    defaults:
+      run:
+        working-directory: c
+    steps:
+      - uses: actions/checkout@v4
+      - name: ASan + UBSan (gcc and clang)
+        if: matrix.san == 'address+undefined'
+        run: |
+          for cc in gcc clang; do
+            make test CC=$cc BUILD=build-san-$cc CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" LDLIBS="-fsanitize=address,undefined"
+          done
+      - name: MemorySanitizer (uninitialised reads)
+        if: matrix.san == 'memory'
+        run: make test CC=clang BUILD=build-msan CFLAGS="-O1 -g -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer" LDLIBS="-fsanitize=memory"
+
+  fuzz:
+    name: fuzz (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [cbor, msg, token, token_signed, noise]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Seed corpus from the Python reference
+        run: |
+          pip install cryptography
+          PYTHONPATH=python python c/fuzz/gen_seeds.py c/fuzz/corpus
+      - name: Build (libFuzzer + ASan + UBSan)
+        working-directory: c
+        run: make fuzz CC=clang
+      - name: Fuzz
+        working-directory: c
+        run: |
+          SECS=120
+          if [ "${{ github.event_name }}" = "schedule" ]; then SECS=1800; fi
+          mkdir -p fuzz/corpus/${{ matrix.target }} crashes
+          build-fuzz/fuzz_${{ matrix.target }} -max_total_time=$SECS -max_len=4096 -timeout=10 \
+            -artifact_prefix=crashes/ fuzz/corpus/${{ matrix.target }}
+      - name: Keep crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-${{ matrix.target }}
+          path: c/crashes/
+
+  python:
+    name: static analysis and audit tests (Python)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install cryptography pytest noiseprotocol==0.3.1 bandit pip-audit
+      - name: Bandit (medium and high severity fail the build)
+        run: bandit -r python/axl -ll
+      - name: pip-audit (known vulnerabilities in the dependencies)
+        run: pip-audit --strict -r <(printf 'cryptography\n')
+      - name: Audit regression tests
+        env:
+          PYTHONPATH: python
+        run: python -m pytest -q python/tests/test_audit_2026_12_19.py

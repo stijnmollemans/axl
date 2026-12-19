@@ -137,7 +137,9 @@ counter in `meta.seq` that the receiver checks.
 `counter (8 bytes, big-endian) || ciphertext`, and the counter is the AEAD nonce. The receiver keeps
 a sliding window of at least 2048 counters (as in WireGuard and RFC 6479) and rejects replays and
 packets older than the window. Only packets that authenticate move the window. Stream links
-(TCP, WebSocket, stdio) use implicit Noise nonces.
+(TCP, WebSocket, stdio) use implicit Noise nonces. Both modes use the same transport keys, so a
+channel chooses datagram mode at most once and only before any stream message; an implementation
+MUST refuse a second switch or a switch after stream use (it would repeat nonces).
 
 ### 5.2 Capability tokens
 
@@ -356,6 +358,9 @@ call with that key from that peer (Ed25519 identity, not connection) when the to
 succeeded or failed. A repeated call with the same key and the same `to` and `args` gets the stored
 reply with `meta.replayed = true` and is not run again; the same key with different content is
 answered with error code `conflict`. A refused call (`denied`, `invalid_args`) is not stored.
+A stored reply is returned only if the caller's capability is valid at that moment. While the first
+call with a key runs, a duplicate waits for its reply instead of running the tool again. A host
+keeps a separate quota per peer, so one peer cannot push out another peer's keys.
 Hosts for finance, legal and robots SHOULD keep keys for at least 24 hours and across restarts.
 
 ### 15.4 Result projection

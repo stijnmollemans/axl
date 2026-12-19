@@ -166,6 +166,7 @@ int axl_msg_encode(const axl_msg *m, uint8_t *out, size_t cap, size_t *out_len, 
     if (m->fields & AXL_F_TO) {
         axl_w_uint(&w, 3);
         if (m->to_is_index) axl_w_uint(&w, m->to_index);
+        else if (!m->to_text.p && m->to_raw.n) axl_w_raw(&w, m->to_raw.p, m->to_raw.n); /* decoded bytes/time target (audit C4) */
         else axl_w_text(&w, (const char *)m->to_text.p, m->to_text.n);
     }
     for (int f = 4; f <= 9; f++) {

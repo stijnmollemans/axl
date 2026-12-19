@@ -122,8 +122,7 @@ int axl_hs_init(axl_handshake *hs, int pattern, int initiator, const axl_keypair
     hs->initiator = initiator ? 1 : 0;
     if (s) { hs->s = *s; hs->has_s = 1; }
     if (rs) { memcpy(hs->rs, rs, 32); hs->has_rs = 1; }
-    nl = 0;
-    memcpy(name, "Noise_", 6); nl = 6;
+    memcpy(name, "Noise_", 6); nl = 6; /* NOLINT(bugprone-not-null-terminated-result): length-counted */
     memcpy(name + nl, p->name, strlen(p->name)); nl += strlen(p->name);
     memcpy(name + nl, SUITE, sizeof SUITE - 1); nl += sizeof SUITE - 1;
     if (nl <= 32) {
@@ -265,7 +264,17 @@ static int hs_read(axl_handshake *hs, const uint8_t *msg, size_t len,
     } else if (cap < n) {
         return AXL_E_SPACE;
     }
-    if ((rc = decrypt_and_hash(hs, msg + i, n, payload, plen))) return rc;
+    if (payload == msg && i > 0) {
+        /* In-place call (payload == msg): the payload starts at offset i, so the
+         * buffers overlap with a shift. Monocypher only allows exact aliasing,
+         * so decrypt in place at msg + i (writable: it is the caller's payload
+         * buffer) and move the plaintext down afterwards (audit C3). */
+        uint8_t *at = payload + i;
+        if ((rc = decrypt_and_hash(hs, at, n, at, plen))) return rc;
+        if (*plen) memmove(payload, at, *plen);
+    } else if ((rc = decrypt_and_hash(hs, msg + i, n, payload, plen))) {
+        return rc;
+    }
     advance(hs);
     return AXL_OK;
 }
@@ -349,7 +358,10 @@ int axl_tr_decrypt(axl_transport *t, const uint8_t *ct, size_t n, uint8_t *out, 
 int axl_dg_init(axl_datagram *d, axl_transport *t)
 {
     if (!d || !t) return AXL_E_ARG;
-    if (!t->dgram && (t->send.n || t->recv.n)) return AXL_E_STATE;
+    /* Datagram counters start at 0 with the transport's keys, so the mode can be
+     * entered only once and only before any stream message: a second init would
+     * reuse (key, nonce) pairs and reset the replay window (audit 2026-12-19 C1). */
+    if (t->dgram || t->send.n || t->recv.n) return AXL_E_STATE;
     memset(d, 0, sizeof *d);
     d->t = t;
     t->dgram = 1;
@@ -383,7 +395,7 @@ int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n, uint8_t *out, 
     if (!d || !d->t || !pkt || !out_len) return AXL_E_ARG;
     if (d->t->one_way && d->t->initiator) return AXL_E_STATE;
     if (n < 24 || n > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT;
-    if (cap < n - 24) return AXL_E_SPACE;
+    if (cap < n - 24 || (!out && n > 24)) return AXL_E_SPACE; /* audit C2: no NULL write */
     if (out && out < pkt + n && out + cap > pkt) return AXL_E_ARG;
     for (int i = 0; i < 8; i++) c = c << 8 | pkt[i];
     if (c >= MAX_NONCE) return AXL_E_REPLAY;

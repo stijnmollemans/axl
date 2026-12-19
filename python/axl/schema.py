@@ -500,7 +500,15 @@ _DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}
 
 def validate(value, schema, path="$"):
     """Raise SchemaError naming the first place where value does not fit schema."""
-    _validate(value, schema, schema if isinstance(schema, dict) else {}, path, 0)
+    try:
+        _validate(value, schema, schema if isinstance(schema, dict) else {}, path, 0)
+    except SchemaError:
+        raise
+    except (re.error, ZeroDivisionError, TypeError, ValueError, KeyError, AttributeError,
+            RecursionError, OverflowError) as e:
+        # a broken schema (bad regex, multipleOf 0, wrong keyword types) rejects the value
+        # instead of crashing the host (audit P7)
+        raise SchemaError(f"{path}: schema cannot be applied ({type(e).__name__})") from None
     return value
 
 

@@ -74,6 +74,7 @@ int axl_ct_equal(const uint8_t *a, const uint8_t *b, size_t n) { return CT_EQ(a,
 
 int axl_utf8_valid(const uint8_t *s, size_t n)
 {
+    if (n == 0) return 1; /* also avoids NULL + 0 (undefined behaviour), audit C5 */
     size_t k = ASCII_PREFIX(s, n); /* fast skip over plain ASCII, the common case */
     return axl_utf8_valid_c(s + k, n - k);
 }

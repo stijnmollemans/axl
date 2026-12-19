@@ -9,7 +9,7 @@ static const char HELLO_LABEL[] = "AXL/1 hello";
 /* "AXL/1 hello" || role || handshake hash || static key (or 32 zero bytes) */
 static size_t hello_data(uint8_t out[11 + 1 + 32 + 32], uint8_t role, const uint8_t hh[32], const uint8_t *st)
 {
-    memcpy(out, HELLO_LABEL, 11);
+    memcpy(out, HELLO_LABEL, 11); /* NOLINT(bugprone-not-null-terminated-result): binary label */
     out[11] = role;
     memcpy(out + 12, hh, 32);
     if (st) memcpy(out + 44, st, 32);

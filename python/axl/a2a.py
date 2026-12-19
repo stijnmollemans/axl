@@ -67,6 +67,23 @@ def _local(url):
     return host in ("localhost", "127.0.0.1", "::1")
 
 
+def _origin(url):
+    u = urllib.parse.urlsplit(url)
+    port = u.port or {"https": 443, "http": 80}.get(u.scheme)
+    return f"{u.scheme}://{(u.hostname or '').lower()}:{port}"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow redirects: a 30x could move the request (and its bearer key) to another
+    host or downgrade https to http after our checks (audit P5)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"redirect to {newurl} refused", headers, fp)
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def text_of(parts):
     return "\n".join(p["text"] for p in parts or [] if isinstance(p, dict) and isinstance(p.get("text"), str))
 
@@ -84,11 +101,12 @@ class A2aClient:
     bearer: optional API key or token sent as "Authorization: Bearer ...".
     """
 
-    def __init__(self, base, bearer=None, timeout=60, allow_http=False):
+    def __init__(self, base, bearer=None, timeout=60, allow_http=False, allow_cross_origin=False):
         if not base.startswith("https://") and not (allow_http or _local(base)):
             raise ValueError("A2A agents must be reached over https (plain http only to localhost)")
         self.card_url = base if base.endswith(".json") else base.rstrip("/") + CARD_PATH
         self.bearer, self.timeout, self.allow_http = bearer, timeout, allow_http
+        self.allow_cross_origin = allow_cross_origin
         self.card, self.rpc_url = None, None
         self._ids = iter(range(1, 1 << 62))
 
@@ -100,7 +118,7 @@ class A2aClient:
             headers["Authorization"] = "Bearer " + self.bearer
         req = urllib.request.Request(url, data=body, headers=headers, method="POST" if body is not None else "GET")
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            with _OPENER.open(req, timeout=self.timeout) as r:
                 raw = r.read(MAX_BODY + 1)
         except urllib.error.HTTPError as e:
             raw = e.read(MAX_BODY + 1)
@@ -122,8 +140,13 @@ class A2aClient:
             if (isinstance(itf, dict) and itf.get("protocolBinding") == "JSONRPC"
                     and str(itf.get("protocolVersion", "")).split(".")[0] == "1"):
                 url = itf.get("url", "")
-                if not url.startswith("https://") and not (self.allow_http or _local(url)):
+                if not isinstance(url, str) or (not url.startswith("https://")
+                                                and not (self.allow_http or (_local(url) and _local(self.card_url)))):
                     raise A2aError(INVALID_AGENT_RESPONSE, "agent endpoint is not https")
+                if not self.allow_cross_origin and _origin(url) != _origin(self.card_url):
+                    # the card must not send our bearer key to another host (audit P5)
+                    raise A2aError(INVALID_AGENT_RESPONSE, f"agent endpoint {_origin(url)} is not on the card's "
+                                                           "origin; pass allow_cross_origin=True to trust it")
                 self.card, self.rpc_url = card, url
                 return card
         raise A2aError(VERSION_NOT_SUPPORTED, "agent offers no JSON-RPC interface for A2A 1.x")
@@ -319,7 +342,7 @@ class A2aServer:
     """
 
     def __init__(self, backend, keys, name="AXL bridge", description=None, url=None,
-                 version="1.0.0", audit=None, max_tasks=1000):
+                 version="1.0.0", audit=None, max_tasks=1000, public_skills=False):
         self.backend, self.audit = backend, audit
         self._keys = {hashlib.sha256(k.encode()).digest(): list(v) for k, v in keys.items()}
         self.name, self.version, self.url = name, version, url
@@ -327,13 +350,23 @@ class A2aServer:
                                            "Every call is checked against a signed AXL capability and logged.")
         self.tasks = OrderedDict()   # task id -> (key hash, task)
         self.max_tasks = max_tasks
+        self.public_skills = public_skills
         self._lock = threading.Lock()
         self.httpd = None
 
     # -- Agent Card --
-    def card(self):
+    def card(self, key=None):
+        """Agent Card. Skills are listed only to a caller with a valid bearer key, and only the
+        ones that key may use (AXL's rule: discover needs a capability; audit P6). An anonymous
+        caller sees the card without skills unless public_skills=True."""
         skills = []
-        for t in self.backend.list_tools():
+        if key is None and not self.public_skills:
+            tools = []
+        else:
+            allowed = self._keys.get(key, ["*"] if self.public_skills else [])
+            tools = [t for t in self.backend.list_tools()
+                     if any(fnmatch.fnmatchcase(t["name"], p) for p in allowed)]
+        for t in tools:
             skills.append({
                 "id": t["name"], "name": t["name"], "description": t.get("description", ""),
                 "tags": ["axl"], "inputModes": ["application/json"], "outputModes": ["application/json", "text/plain"],
@@ -341,7 +374,8 @@ class A2aServer:
         return {
             "name": self.name, "description": self.description, "version": self.version,
             "supportedInterfaces": [{"url": self.url, "protocolBinding": "JSONRPC", "protocolVersion": A2A_VERSION}],
-            "capabilities": {"streaming": False, "pushNotifications": False, "extendedAgentCard": False},
+            "capabilities": {"streaming": False, "pushNotifications": False,
+                             "extendedAgentCard": not self.public_skills},
             "securitySchemes": {"bearer": {"httpAuthSecurityScheme": {"scheme": "Bearer"}}},
             "securityRequirements": [{"schemes": {"bearer": {"list": []}}}],
             "defaultInputModes": ["application/json"], "defaultOutputModes": ["application/json", "text/plain"],
@@ -361,7 +395,7 @@ class A2aServer:
         """Process one JSON-RPC request body; returns the response object (dict)."""
         try:
             req = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):  # also deeply nested bodies (audit P7)
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
         if not isinstance(req, dict) or req.get("jsonrpc") != "2.0" or not isinstance(req.get("method"), str):
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
@@ -385,7 +419,9 @@ class A2aServer:
                 raise _RpcError(TASK_NOT_CANCELABLE, "task already finished", taskId=task["id"])
             elif method == "ListTasks":
                 result = self._list(key, params)
-            elif method in ("SendStreamingMessage", "SubscribeToTask", "GetExtendedAgentCard"):
+            elif method == "GetExtendedAgentCard":
+                result = self.card(key)
+            elif method in ("SendStreamingMessage", "SubscribeToTask"):
                 raise _RpcError(UNSUPPORTED_OPERATION, f"{method} is not supported by this agent")
             elif "PushNotificationConfig" in method:
                 raise _RpcError(PUSH_NOT_SUPPORTED, "push notifications are not supported")
@@ -420,7 +456,8 @@ class A2aServer:
             items = [t for t in items if t["contextId"] == p["contextId"]]
         if p.get("status"):
             items = [t for t in items if t["status"]["state"] == p["status"]]
-        start = int(p["pageToken"]) if str(p.get("pageToken", "")).isdigit() else 0
+        tok = p.get("pageToken", "")
+        start = int(tok) if isinstance(tok, str) and tok.isdigit() and len(tok) <= 9 else 0
         page = items[start:start + size]
         nxt = str(start + size) if start + size < len(items) else ""
         return {"tasks": [self._view(t, p.get("historyLength"), bool(p.get("includeArtifacts"))) for t in page],
@@ -519,7 +556,7 @@ class A2aServer:
 
             def do_GET(self):
                 if self.path.split("?")[0] == CARD_PATH:
-                    return self._reply(200, server.card())
+                    return self._reply(200, server.card(server._key(self.headers.get("Authorization"))))
                 self._reply(404, {"error": "not found"})
 
             def do_POST(self):

@@ -26,6 +26,7 @@ MAX_STEPS = 32          # steps in one plan
 MAX_CALLS = 256         # calls in one plan, counting every element of "each"
 MAX_PICK = 32
 IDEM_MAX_LEN = 64
+MAX_RESOLVED = 65519    # bytes: a resolved value never exceeds the largest AXL message
 
 
 class PlanError(ValueError):
@@ -48,8 +49,42 @@ def path_get(value, path):
     return value
 
 
-def resolve(v, env, depth=0):
-    """Replace every reference in v by its value from env (step name -> result)."""
+def value_size(v, memo=None):
+    """Upper bound of the CBOR size of a JSON value, linear in its *distinct* parts.
+
+    resolve() puts the same stored result object in every place a reference names it, so
+    a small plan can expand to a huge value. Sizes are memoised by object identity, which
+    makes measuring cheap even when the expanded value would be enormous (audit P1).
+    """
+    memo = {} if memo is None else memo
+    key = id(v)
+    if key in memo:
+        return memo[key]
+    if isinstance(v, str):
+        n = 9 + len(v.encode("utf-8", "surrogatepass"))
+    elif isinstance(v, (bytes, bytearray)):
+        n = 9 + len(v)
+    elif isinstance(v, list):
+        n = 9 + sum(value_size(x, memo) for x in v)
+    elif isinstance(v, dict):
+        n = 9 + sum(value_size(k, memo) + value_size(x, memo) for k, x in v.items())
+    else:
+        n = 9 + (len(str(v)) if isinstance(v, int) and not isinstance(v, bool) and abs(v) >= 2 ** 64 else 0)
+    memo[key] = n  # safe: the measured value keeps every part alive while we measure
+    return n
+
+
+def resolve(v, env, depth=0, limit=MAX_RESOLVED):
+    """Replace every reference in v by its value from env (step name -> result).
+
+    Raises PlanError if the resolved value would be larger than `limit` bytes."""
+    out = _resolve(v, env, depth)
+    if limit is not None and value_size(out) > limit:
+        raise PlanError(f"resolved value is larger than {limit} bytes")
+    return out
+
+
+def _resolve(v, env, depth=0):
     if depth > 32:
         raise PlanError("plan arguments nest too deeply")
     if isinstance(v, str):
@@ -65,11 +100,11 @@ def resolve(v, env, depth=0):
                 raise PlanError(f"reference {v!r}: no field {e.args[0]!r}") from None
         return v
     if isinstance(v, list):
-        return [resolve(x, env, depth + 1) for x in v]
+        return [_resolve(x, env, depth + 1) for x in v]
     if isinstance(v, dict):
         if set(v) == {"$untrusted"}:
             return v  # outside text is data: never a reference
-        return {k: resolve(x, env, depth + 1) for k, x in v.items()}
+        return {k: _resolve(x, env, depth + 1) for k, x in v.items()}
     return v
 
 
@@ -129,12 +164,15 @@ def pick(res, paths):
 class IdemStore:
     """Results of calls that carried meta.idem, per peer key. Bounded, oldest dropped first.
 
+    Each peer has its own quota (per_peer entries), so one peer cannot push out another
+    peer's entries; at most max_peers peers are tracked (least recently active dropped).
     A host for finance or legal work SHOULD keep these for at least 24 hours and persist them;
-    this in-memory store is the reference behaviour.
+    this in-memory store is the reference behaviour. Callers hold their own lock.
     """
 
-    def __init__(self, size=4096):
-        self.size, self._d = size, OrderedDict()
+    def __init__(self, per_peer=1024, max_peers=1024):
+        self.per_peer, self.max_peers = per_peer, max_peers
+        self._d = OrderedDict()  # peer -> OrderedDict(key -> (fp, reply))
 
     @staticmethod
     def fingerprint(msg):
@@ -144,10 +182,22 @@ class IdemStore:
         return hashlib.blake2s(encode(body)).digest()
 
     def get(self, peer, key):
-        return self._d.get((peer, key))
+        d = self._d.get(peer)
+        return None if d is None else d.get(key)
 
     def put(self, peer, key, fp, reply):
-        self._d[(peer, key)] = (fp, reply)
-        self._d.move_to_end((peer, key))
-        while len(self._d) > self.size:
+        d = self._d.get(peer)
+        if d is None:
+            d = self._d[peer] = OrderedDict()
+        self._d.move_to_end(peer)
+        d[key] = (fp, reply)
+        d.move_to_end(key)
+        while len(d) > self.per_peer:
+            d.popitem(last=False)
+        while len(self._d) > self.max_peers:
             self._d.popitem(last=False)
+
+    def delete(self, peer, key):
+        d = self._d.get(peer)
+        if d is not None:
+            d.pop(key, None)

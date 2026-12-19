@@ -66,7 +66,11 @@ def data_msg(skill, args, **extra):
 
 
 def test_agent_card(server):
-    card = A2aClient(server.url.rsplit("/a2a", 1)[0]).fetch_card()
+    anon = A2aClient(server.url.rsplit("/a2a", 1)[0]).fetch_card()
+    assert anon["skills"] == [] and anon["capabilities"]["extendedAgentCard"] is True  # audit P6
+    fin = A2aClient(server.url.rsplit("/a2a", 1)[0], bearer="finance-key").fetch_card()
+    assert {s["id"] for s in fin["skills"]} == {"fin.invoice"}
+    card = A2aClient(server.url.rsplit("/a2a", 1)[0], bearer="ops-key").fetch_card()
     for f in ("name", "description", "version", "supportedInterfaces", "capabilities",
               "defaultInputModes", "defaultOutputModes", "skills"):
         assert f in card
@@ -121,7 +125,7 @@ def test_protocol_errors(server):
     assert e["code"] == -32009 and e["data"][0]["reason"] == "VERSION_NOT_SUPPORTED"
     assert e["data"][0]["domain"] == "a2a-protocol.org"
     assert raw_rpc(server, "SendStreamingMessage", data_msg("fin.invoice", {}))["error"]["code"] == -32004
-    assert raw_rpc(server, "GetExtendedAgentCard", {})["error"]["code"] == -32004
+    assert {s["id"] for s in raw_rpc(server, "GetExtendedAgentCard", {})["result"]["skills"]} == {"fin.invoice"}
     assert raw_rpc(server, "CreateTaskPushNotificationConfig", {})["error"]["code"] == -32003
     assert raw_rpc(server, "message/send", {})["error"]["code"] == -32601
     assert raw_rpc(server, "GetTask", {"id": "nope"})["error"]["code"] == -32001

@@ -262,6 +262,10 @@ def parse_text(s):
                          parse_constant=lambda c: (_ for _ in ()).throw(AXLError(f"{c} is not allowed")))
     except json.JSONDecodeError as e:
         raise AXLError(f"invalid JSON: {e}") from e
+    except (RecursionError, ValueError) as e:  # deep nesting, huge integers (audit P7)
+        if isinstance(e, AXLError):
+            raise
+        raise AXLError(f"invalid JSON: {type(e).__name__}") from None
     validate(msg)
     _to_wire({k: v for k, v in msg.items() if k not in ("v", "op", "id")})  # checks values
     return msg
