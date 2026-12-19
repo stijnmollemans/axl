@@ -1,4 +1,4 @@
-"""Reopening a channel with a ticket (SPEC §5.7): NNpsk2 keyed by what an earlier channel left."""
+"""Reopening a channel with a ticket (SPEC §5.8): NNpsk2 keyed by what an earlier channel left."""
 import socket
 import threading
 import time

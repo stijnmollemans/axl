@@ -237,7 +237,7 @@ U hebt `cryptography` 48 of nieuwer nodig (`pip install "axl-proto[pq]"`).
   één keer, een vreemde die de naam van een ticket van de lijn las kan het niet gebruiken en niet
   vernietigen, een vervallen of vreemd ticket leidt naar de volledige handshake, de klassieke deur
   bereikt alleen wat u toeliet.
-- De C-kern slaagt voor zijn 15.536 controles met en zonder hybride, ook op een Cortex-M4 en een
+- De C-kern slaagt voor zijn 16.512 controles met en zonder hybride, ook op een Cortex-M4 en een
   Cortex-M0 onder emulatie.
 - Twee interne, AI-ondersteunde audits van deze code:
   [audits/2026-12-19-post-quantum-audit.md](audits/2026-12-19-post-quantum-audit.md) (de modi) en

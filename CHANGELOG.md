@@ -7,7 +7,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [0.6.0] - 2026-12-19
 
 ### Added
-- **Reopening a channel with a ticket** (SPEC §5.7), in Python and C: after one full handshake the
+- **Reopening a channel with a ticket** (SPEC §5.8), in Python and C: after one full handshake the
   same pair opens its next channel in 128 bytes in three messages (`NNpsk2` with the ticket key
   and a 16-byte confirmation), in every security mode, instead of 468 bytes (classic), 2,756
   (hybrid) or 24,264 (post-quantum). No `hello`, no signature and no ML-KEM on a reopened channel;
@@ -68,8 +68,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - **Adapters** for devices that cannot run AXL: `python/axl/legacy.py` (Modbus RTU master, serial
   line devices) and `python/axl/car.py` (cars through an ELM327-type OBD-II adapter: dashboard
   values, fault codes, vehicle number, erasing faults only standing still; `python -m axl.car`
-  reads a real adapter). Standard library only. SPEC §7 describes the adapter; a Pico profile for
-  small chips is an open question in §16.
+  reads a real adapter). Standard library only. SPEC §7 describes the adapter.
 - **Cars** ([docs/cars.md](docs/cars.md), Dutch: `docs/wagens.md`): the three doors into a car
   (diagnostic socket, the screen in the car, the maker's cloud), the twenty best-known makes, and
   what is open and locked.
@@ -78,6 +77,18 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   trip register (119 checks in 16 scenarios). Stand-ins in `python/examples/standins.py`.
 - Both adapters are also run against emulators written by other people (`ELM327-emulator`,
   `pymodbus`): `python/tests/test_legacy_interop.py`, CI job `legacy-interop`.
+- **Pico profile** (SPEC §5.7, [docs/pico.md](docs/pico.md), Dutch `docs/pico-vorm.md`, French
+  `docs/forme-pico.md`; decided by Stijn Mollemans on 2026-12-19): AXL on 8-bit chips that are too
+  small for a handshake. A key is installed once at pairing; every packet is sealed with
+  XChaCha20-Poly1305 under it; a session is two packets of 18 and 34 bytes; messages are at most
+  128 bytes. The gateway checks the rights, as an adapter does. **It gives up forward secrecy
+  and identity by signature**, and says so. `python/axl/pico.py` (reference, gateway link,
+  `add_pico_tools`), `c/src/axl_pico.c` (the same packets byte for byte), example device
+  `c/examples/pico_freezer.c`. Measured for an ATmega328P under simavr (`make -C c avr-pico`, CI job
+  `avr-8bit`): 24.8 kB of flash, 1.4 kB of RAM, 9 ms to open a session, 30 ms per request. New
+  build option `AXL_NO_FLOAT` for chips without floating point. Tests: 976 C checks, 28 Python
+  tests, live Python-against-C sessions, a fuzz target, scenario 17 (132 checks in 17 scenarios).
+  Not run on a real chip yet and not reviewed outside the project.
 
 ### Security
 - Second internal AI-assisted audit round (`docs/audits/2026-12-19-internal-audit-round-2.md`) on the

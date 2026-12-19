@@ -457,9 +457,9 @@
      "pq": 9520
     },
     "handshake_ms": {
-     "classic": 0.47,
-     "hybrid": 0.65,
-     "pq": 0.81
+     "classic": 0.43,
+     "hybrid": 0.79,
+     "pq": 1.16
     },
     "right_bytes": {
      "classic": 195,
@@ -666,8 +666,73 @@
      true
     ]
    ]
+  },
+  {
+   "id": "pico",
+   "numbers": {
+    "bytes_to_open_a_session": 52,
+    "bytes_request_and_answer": 112,
+    "largest_message": 128,
+    "public_key_operations_on_the_chip": 0,
+    "sessions": 2,
+    "log_entries": 10
+   },
+   "checks": [
+    [
+     "a session opens with two packets of 18 and 34 bytes; a reading is one packet there and one back",
+     true
+    ],
+    [
+     "the reading comes back in degrees; the text on the chip's label stays outside text",
+     true
+    ],
+    [
+     "the alarm limit is set once, also when the request is repeated",
+     true
+    ],
+    [
+     "a limit outside the signed range and a change with a read-only right stop at the gateway",
+     true
+    ],
+    [
+     "a limit the signed right allows but the chip's own program does not is refused by the chip",
+     true
+    ],
+    [
+     "a recorded 'set the alarm' played again gets no answer and changes nothing",
+     true
+    ],
+    [
+     "one changed bit: no answer",
+     true
+    ],
+    [
+     "a stranger's opening packet does not cut the running session",
+     true
+    ],
+    [
+     "after a power cut the whole recording opens nothing",
+     true
+    ],
+    [
+     "the lost request is reported as unknown and not sent twice; the next one opens a new session",
+     true
+    ],
+    [
+     "a chip with another key is not believed",
+     true
+    ],
+    [
+     "what Pico gives up: with the key read out of the chip, a recorded request can be read",
+     true
+    ],
+    [
+     "every attempt, allowed or refused, is in the gateway's chained log",
+     true
+    ]
+   ]
   }
  ],
- "checks": 119,
- "passed": 119
+ "checks": 132,
+ "passed": 132
 }

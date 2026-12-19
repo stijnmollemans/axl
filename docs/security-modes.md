@@ -233,7 +233,7 @@ You need `cryptography` 48 or newer (`pip install "axl-proto[pq]"`).
 - 68 tests cover the pre-shared key, reopening and the two doors: a ticket works once, a stranger
   who read a ticket's name from the wire can neither use nor destroy it, an expired or foreign
   ticket leads to the full handshake, the classic door reaches only what you allowed.
-- The C core passes its 15,536 checks with and without hybrid, also on a Cortex-M4 and a Cortex-M0
+- The C core passes its 16,512 checks with and without hybrid, also on a Cortex-M4 and a Cortex-M0
   under emulation.
 - Two internal, AI-assisted audits of this code:
   [audits/2026-12-19-post-quantum-audit.md](audits/2026-12-19-post-quantum-audit.md) (the modes) and

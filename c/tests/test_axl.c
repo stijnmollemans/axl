@@ -242,7 +242,7 @@ static int live_handshake(int pattern, const uint8_t *psk_i, const uint8_t *psk_
 }
 
 /* Pre-shared key and hybrid patterns: what the vectors cannot show. */
-/* Reopening a channel with a ticket (SPEC 5.7): full handshake, ticket, NNpsk2. */
+/* Reopening a channel with a ticket (SPEC 5.8): full handshake, ticket, NNpsk2. */
 static int reopen(const uint8_t id[16], const uint8_t key_i[32], const uint8_t key_r[32],
                   uint8_t next_id[16], uint8_t next_key[32])
 {
@@ -957,6 +957,215 @@ static void test_audit_compaction(void)
     }
 }
 
+/* ---- Pico profile (SPEC 5.7) -------------------------------------------------- */
+
+#define PICO_FREEZER_FIRMWARE
+#include "../examples/pico_freezer.c"
+#include "monocypher.h"
+
+static void pico_pair(axl_pico *g, axl_pico *d, uint32_t boot)
+{
+    uint8_t kid[8], key[32], o[AXL_PICO_OPEN], a[AXL_PICO_ACCEPT], gn[8];
+    memset(kid, 0xA1, 8); memset(key, 0xB2, 32); memset(gn, (int)boot, 8);
+    CHECK(axl_pico_gateway(g, kid, key) == AXL_OK && axl_pico_device(d, kid, key, boot) == AXL_OK);
+    CHECK(axl_pico_open(g, gn, o) == AXL_OK && axl_pico_accept(d, o, sizeof o, a) == AXL_OK);
+    CHECK(axl_pico_finish(g, a, sizeof a) == AXL_OK && axl_pico_live(g) && !axl_pico_live(d));
+}
+
+static void test_pico(void)
+{
+    static uint8_t pkt[200], out[200], keep[200];
+    axl_pico g, d, g2, snap;
+    uint8_t o[AXL_PICO_OPEN], a[AXL_PICO_ACCEPT], a2[AXL_PICO_ACCEPT], k[AXL_PICO_KNOCK], gn[8];
+    size_t n, n2, on;
+
+    /* the vendored XChaCha20-Poly1305 is the published one (draft-irtf-cfrg-xchacha-03, A.3.1) */
+    crypto_aead_lock(buf, buf + XCHACHA.pt.n, XCHACHA.key.p, XCHACHA.nonce.p, XCHACHA.ad.p, XCHACHA.ad.n,
+                     XCHACHA.pt.p, XCHACHA.pt.n);
+    CHECK(eq(buf, XCHACHA.pt.n + 16, XCHACHA.ct));
+
+    /* every packet byte for byte as the Python reference makes it, in both roles */
+    for (size_t i = 0; i < N(PICO); i++) {
+        const vec_pico *v = &PICO[i];
+        if (v->session == 1) {
+            CHECK(axl_pico_gateway(&g, v->kid.p, v->key.p) == AXL_OK);
+            CHECK(axl_pico_device(&d, v->kid.p, v->key.p, v->boot) == AXL_OK);
+        }
+        CHECK(axl_pico_open(&g, v->gn.p, o) == AXL_OK && eq(o, sizeof o, v->open));
+        CHECK(axl_pico_accept(&d, o, sizeof o, a) == AXL_OK && eq(a, sizeof a, v->accept));
+        CHECK(axl_pico_finish(&g, a, sizeof a) == AXL_OK);
+        for (int j = 0; j < 6; j++) {
+            const vec_pmsg *q = &v->m[j];
+            axl_pico *from = q->up ? &d : &g, *to = q->up ? &g : &d;
+            CHECK(axl_pico_seal(from, q->pt.p, q->pt.n, pkt, sizeof pkt, &n) == AXL_OK && eq(pkt, n, q->pkt));
+            CHECK(axl_pico_unseal(to, q->pkt.p, q->pkt.n, out, sizeof out, &on) == AXL_OK && eq(out, on, q->pt));
+            CHECK(axl_pico_unseal(to, q->pkt.p, q->pkt.n, out, sizeof out, &on) == AXL_E_REPLAY);
+        }
+    }
+
+    /* the example device answers every packet exactly as the Python model of it does */
+    {
+        static freezer f;
+        static uint8_t in[AXL_PICO_MAX + AXL_PICO_OVERHEAD], back[AXL_PICO_MAX + AXL_PICO_OVERHEAD];
+        CHECK(freezer_start(&f, PICO_FREEZER.kid.p, PICO_FREEZER.key.p, PICO_FREEZER.boot) == AXL_OK);
+        memcpy(in, PICO_FREEZER.open.p, PICO_FREEZER.open.n);
+        freezer_handle(&f, in, PICO_FREEZER.open.n, back, sizeof back, &n);
+        CHECK(eq(back, n, PICO_FREEZER.accept));
+        for (size_t i = 0; i < N(PICO_FREEZER.step); i++) {
+            memcpy(in, PICO_FREEZER.step[i].in.p, PICO_FREEZER.step[i].in.n);
+            freezer_handle(&f, in, PICO_FREEZER.step[i].in.n, back, sizeof back, &n);
+            CHECK(eq(back, n, PICO_FREEZER.step[i].out));
+        }
+        CHECK(f.alarm_c == -300);
+        memcpy(in, PICO_FREEZER.step[1].in.p, PICO_FREEZER.step[1].in.n); /* a recorded "set the alarm" */
+        freezer_handle(&f, in, PICO_FREEZER.step[1].in.n, back, sizeof back, &n);
+        CHECK(n == 0 && f.alarm_c == -300);
+    }
+
+    /* wrong order, wrong side */
+    pico_pair(&g, &d, 5);
+    CHECK(axl_pico_seal(&d, (const uint8_t *)"x", 1, pkt, sizeof pkt, &n) == AXL_E_STATE); /* not proven yet */
+    CHECK(axl_pico_open(&d, NULL, o) == AXL_E_STATE && axl_pico_accept(&g, o, sizeof o, a) == AXL_E_STATE);
+    CHECK(axl_pico_finish(&d, a, sizeof a) == AXL_E_STATE);
+    CHECK(axl_pico_gateway(&g2, g.kid, g.key) == AXL_OK && axl_pico_finish(&g2, a, sizeof a) == AXL_E_STATE);
+    CHECK(axl_pico_seal(&g2, (const uint8_t *)"x", 1, pkt, sizeof pkt, &n) == AXL_E_STATE);
+    CHECK(axl_pico_knock(&g, k) == AXL_E_STATE && axl_pico_knock(&d, k) == AXL_OK);
+    CHECK(axl_pico_is_knock(&g, k, sizeof k) == AXL_OK && axl_pico_is_knock(&g, k, 9) == AXL_E_NOISE);
+    k[5] ^= 1;
+    CHECK(axl_pico_is_knock(&g, k, sizeof k) == AXL_E_KEY);
+
+    /* the first genuine packet makes the device's side live; after that both can speak */
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"one", 3, pkt, sizeof pkt, &n) == AXL_OK && n == 3 + AXL_PICO_OVERHEAD);
+    memcpy(keep, pkt, n);
+    CHECK(axl_pico_unseal(&d, pkt, n, out, sizeof out, &on) == AXL_OK && on == 3 && !memcmp(out, "one", 3));
+    CHECK(axl_pico_live(&d));
+    CHECK(axl_pico_seal(&d, (const uint8_t *)"two", 3, pkt, sizeof pkt, &n2) == AXL_OK);
+    CHECK(axl_pico_unseal(&d, pkt, n2, out, sizeof out, &on) == AXL_E_DECRYPT);   /* its own packet back */
+    CHECK(axl_pico_unseal(&g, keep, n, out, sizeof out, &on) == AXL_E_DECRYPT);   /* and the gateway's */
+    CHECK(axl_pico_unseal(&g, pkt, n2, out, sizeof out, &on) == AXL_OK && !memcmp(out, "two", 3));
+
+    /* every single changed bit is refused and changes nothing; the true packet still passes after */
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"valve 40", 8, keep, sizeof keep, &n) == AXL_OK);
+    snap = d;
+    for (size_t i = 0; i < n * 8; i++) {
+        memcpy(pkt, keep, n);
+        pkt[i / 8] ^= (uint8_t)(1u << (i % 8));
+        memset(out, 0x5A, 16);
+        CHECK(axl_pico_unseal(&d, pkt, n, out, sizeof out, &on) != AXL_OK);
+        CHECK(out[0] == 0x5A && out[7] == 0x5A && memcmp(&d, &snap, sizeof d) == 0);
+    }
+    CHECK(axl_pico_unseal(&d, keep, n - 1, out, sizeof out, &on) == AXL_E_DECRYPT);
+    CHECK(axl_pico_unseal(&d, keep, 20, out, sizeof out, &on) == AXL_E_LIMIT);
+    CHECK(axl_pico_unseal(&d, keep, n, out, 7, &on) == AXL_E_SPACE);
+    CHECK(axl_pico_unseal(&d, keep, n, keep + 6, sizeof keep - 6, &on) == AXL_E_ARG);   /* overlapping */
+    CHECK(axl_pico_unseal(&d, keep, n, out, sizeof out, &on) == AXL_OK && on == 8);
+
+    /* counters only go up: a packet that arrives after a later one is refused */
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"a", 1, keep, sizeof keep, &n) == AXL_OK);
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"b", 1, pkt, sizeof pkt, &n2) == AXL_OK);
+    CHECK(axl_pico_unseal(&d, pkt, n2, out, sizeof out, &on) == AXL_OK && out[0] == 'b');
+    CHECK(axl_pico_unseal(&d, keep, n, out, sizeof out, &on) == AXL_E_REPLAY);
+    CHECK(axl_pico_unseal(&d, pkt, n2, out, sizeof out, &on) == AXL_E_REPLAY);
+
+    /* in place, both ways; the limit of 128 bytes */
+    memset(pkt + 5, 0x42, AXL_PICO_MAX);
+    CHECK(axl_pico_seal(&g, pkt + 5, AXL_PICO_MAX, pkt, sizeof pkt, &n) == AXL_OK && n == AXL_PICO_MAX + AXL_PICO_OVERHEAD);
+    CHECK(axl_pico_unseal(&d, pkt, n, pkt + 5, AXL_PICO_MAX, &on) == AXL_OK && on == AXL_PICO_MAX && pkt[5] == 0x42 && pkt[132] == 0x42);
+    CHECK(axl_pico_seal(&g, out, AXL_PICO_MAX + 1, pkt, sizeof pkt, &n) == AXL_E_LIMIT);
+    CHECK(axl_pico_seal(&g, out, 8, pkt, 28, &n) == AXL_E_SPACE);
+    CHECK(axl_pico_seal(&g, pkt + 4, 8, pkt, sizeof pkt, &n) == AXL_E_ARG);
+    CHECK(axl_pico_seal(&g, NULL, 0, pkt, sizeof pkt, &n) == AXL_OK && n == AXL_PICO_OVERHEAD);
+    CHECK(axl_pico_unseal(&d, pkt, n, NULL, 0, &on) == AXL_OK && on == 0);
+    CHECK(axl_pico_unseal(&d, pkt, n + AXL_PICO_MAX + 1, out, sizeof out, &on) == AXL_E_LIMIT);
+
+    /* a stranger's opening packet (or a recorded one) cuts nothing off */
+    memset(gn, 0x77, 8);
+    CHECK(axl_pico_gateway(&g2, g.kid, g.key) == AXL_OK && axl_pico_open(&g2, gn, o) == AXL_OK);
+    CHECK(axl_pico_accept(&d, o, sizeof o, a) == AXL_OK);
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"still here", 10, pkt, sizeof pkt, &n) == AXL_OK);
+    CHECK(axl_pico_unseal(&d, pkt, n, out, sizeof out, &on) == AXL_OK && on == 10);
+    /* the same opening packet again gets another answer: the device's half never repeats */
+    CHECK(axl_pico_accept(&d, o, sizeof o, a2) == AXL_OK && memcmp(a, a2, sizeof a) != 0);
+    CHECK(axl_pico_finish(&g2, a, sizeof a) == AXL_OK);       /* an answer that the device has replaced */
+    CHECK(axl_pico_seal(&g2, (const uint8_t *)"late", 4, pkt, sizeof pkt, &n) == AXL_OK);
+    CHECK(axl_pico_unseal(&d, pkt, n, out, sizeof out, &on) != AXL_OK);
+    /* the holder of the key takes over with the current answer; the old session is then closed */
+    CHECK(axl_pico_open(&g2, gn, o) == AXL_OK && axl_pico_accept(&d, o, sizeof o, a) == AXL_OK);
+    CHECK(axl_pico_finish(&g2, a, sizeof a) == AXL_OK);
+    CHECK(axl_pico_seal(&g2, (const uint8_t *)"new", 3, pkt, sizeof pkt, &n) == AXL_OK);
+    CHECK(axl_pico_unseal(&d, pkt, n, out, sizeof out, &on) == AXL_OK && on == 3);
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"old", 3, pkt, sizeof pkt, &n) == AXL_OK);
+    CHECK(axl_pico_unseal(&d, pkt, n, out, sizeof out, &on) == AXL_E_DECRYPT);
+    CHECK(axl_pico_seal(&d, (const uint8_t *)"up", 2, pkt, sizeof pkt, &n) == AXL_OK);
+    CHECK(axl_pico_unseal(&g, pkt, n, out, sizeof out, &on) != AXL_OK);
+    CHECK(axl_pico_unseal(&g2, pkt, n, out, sizeof out, &on) == AXL_OK && on == 2);
+
+    /* opening packets: size, type, version, key label; a proof that is not the device's */
+    CHECK(axl_pico_open(&g, gn, o) == AXL_OK);
+    CHECK(axl_pico_accept(&d, o, sizeof o - 1, a) == AXL_E_NOISE);
+    o[0] = 0x51; CHECK(axl_pico_accept(&d, o, sizeof o, a) == AXL_E_NOISE); o[0] = 0x50;
+    o[1] = 2; CHECK(axl_pico_accept(&d, o, sizeof o, a) == AXL_E_UNSUPPORTED); o[1] = 1;
+    o[9] ^= 1; CHECK(axl_pico_accept(&d, o, sizeof o, a) == AXL_E_KEY); o[9] ^= 1;
+    CHECK(axl_pico_accept(&d, o, sizeof o, a) == AXL_OK);
+    for (size_t i = 0; i < sizeof a * 8; i++) {
+        memcpy(a2, a, sizeof a);
+        a2[i / 8] ^= (uint8_t)(1u << (i % 8));
+        CHECK(axl_pico_finish(&g, a2, sizeof a2) != AXL_OK && g.pending);
+    }
+    CHECK(axl_pico_finish(&g, a, sizeof a - 1) == AXL_E_NOISE);
+    CHECK(axl_pico_finish(&g, a, sizeof a) == AXL_OK && axl_pico_finish(&g, a, sizeof a) == AXL_E_STATE);
+
+    /* another boot: the recording of an earlier session opens nothing, in either role */
+    {
+        axl_pico g_old, d_old, d_new;
+        uint8_t o_old[AXL_PICO_OPEN], a_old[AXL_PICO_ACCEPT];
+        static uint8_t cmd[64];
+        size_t cn;
+        pico_pair(&g_old, &d_old, 8);
+        memset(gn, 8, 8);
+        CHECK(axl_pico_open(&g2, gn, o_old) == AXL_OK);        /* the same opening bytes as in pico_pair */
+        CHECK(axl_pico_seal(&g_old, (const uint8_t *)"open the door", 13, cmd, sizeof cmd, &cn) == AXL_OK);
+        CHECK(axl_pico_device(&d_new, g_old.kid, g_old.key, 9) == AXL_OK);
+        CHECK(axl_pico_accept(&d_new, o_old, sizeof o_old, a_old) == AXL_OK);
+        CHECK(axl_pico_unseal(&d_new, cmd, cn, out, sizeof out, &on) == AXL_E_DECRYPT && !axl_pico_live(&d_new));
+        CHECK(axl_pico_unseal(&d_old, cmd, cn, out, sizeof out, &on) == AXL_OK);
+        /* another key: nothing */
+        g2.key[0] ^= 1;
+        CHECK(axl_pico_finish(&g2, a_old, sizeof a_old) == AXL_E_DECRYPT);
+    }
+
+    /* a device whose boot counter went back (or an answer that arrives late) gets no session */
+    {
+        axl_pico d_back;
+        uint8_t seen[8];
+        pico_pair(&g, &d, 7);
+        CHECK(axl_pico_device(&d_back, g.kid, g.key, 7) == AXL_OK);       /* the same boot number again */
+        CHECK(axl_pico_open(&g, gn, o) == AXL_OK && axl_pico_accept(&d_back, o, sizeof o, a) == AXL_OK);
+        CHECK(axl_pico_finish(&g, a, sizeof a) == AXL_E_REPLAY && g.pending);
+        CHECK(axl_pico_accept(&d_back, o, sizeof o, a) == AXL_OK);         /* its second offer is above */
+        CHECK(axl_pico_finish(&g, a, sizeof a) == AXL_OK);
+        memcpy(seen, g.seen, 8);                                           /* the gateway restarts */
+        CHECK(axl_pico_gateway(&g2, g.kid, g.key) == AXL_OK);
+        memcpy(g2.seen, seen, 8);
+        CHECK(axl_pico_device(&d_back, g.kid, g.key, 6) == AXL_OK);
+        CHECK(axl_pico_open(&g2, gn, o) == AXL_OK && axl_pico_accept(&d_back, o, sizeof o, a) == AXL_OK);
+        CHECK(axl_pico_finish(&g2, a, sizeof a) == AXL_E_REPLAY && !axl_pico_live(&g2));
+        CHECK(axl_pico_device(&d_back, g.kid, g.key, 8) == AXL_OK);
+        CHECK(axl_pico_accept(&d_back, o, sizeof o, a) == AXL_OK && axl_pico_finish(&g2, a, sizeof a) == AXL_OK);
+    }
+
+    /* the counters end, they never wrap */
+    pico_pair(&g, &d, 6);
+    g.tx = 0xFFFFFFFEu;
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"x", 1, pkt, sizeof pkt, &n) == AXL_OK);
+    CHECK(axl_pico_unseal(&d, pkt, n, out, sizeof out, &on) == AXL_OK && d.rx == 0xFFFFFFFFu);
+    CHECK(axl_pico_seal(&g, (const uint8_t *)"x", 1, pkt, sizeof pkt, &n) == AXL_E_LIMIT);
+    d.count = 0xFFFFFFFFu;
+    CHECK(axl_pico_open(&g, gn, o) == AXL_OK && axl_pico_accept(&d, o, sizeof o, a) == AXL_E_LIMIT);
+    CHECK(axl_pico_device(&d, NULL, g.key, 1) == AXL_E_ARG && axl_pico_gateway(NULL, g.kid, g.key) == AXL_E_ARG);
+    CHECK(axl_sizeof_pico() == sizeof(axl_pico) && !axl_pico_live(NULL));
+}
+
 int main(void)
 {
     printf("AXL C core %s, hot paths: %s\n", AXL_LIB_VERSION, axl_asm_backend());
@@ -976,6 +1185,7 @@ int main(void)
     test_audit_2026_12_19();
     test_audit_round2();
     test_audit_compaction();
+    test_pico();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
            checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));
     return fails ? 1 : 0;

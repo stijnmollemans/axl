@@ -32,7 +32,7 @@ can shrink is every contact after the first: a channel is now reopened in 128 by
 
 | Area | Files |
 | --- | --- |
-| Specification | `SPEC.md` §5.5.3 (pre-shared key), §5.5.4 (classic stays available), §5.7 (reopening a channel) |
+| Specification | `SPEC.md` §5.5.3 (pre-shared key), §5.5.4 (classic stays available), §5.8 (reopening a channel) |
 | Handshakes, Python | `python/axl/noise.py`: `psk` patterns, `NNpsk2`, ticket derivation, the rule that a responder waits for the initiator's first message |
 | Tickets and listeners | `python/axl/link.py`: `Tickets`, `_resume`, `_resume_accept`, `connect`, `accept`, `Server` |
 | Bridge | `python/axl/bridge.py`: `--psk`, `--resume`, `--classic-listen`, `Door`, the rights cache carried over a reopening |
@@ -40,8 +40,9 @@ can shrink is every contact after the first: a channel is now reopened in 128 by
 | Build and tests | `c/Makefile`, `c/CMakeLists.txt`, `c/fuzz/`, `c/tests/`, `.github/workflows/` |
 
 Out of scope: the inside of mlkem-native and of OpenSSL's ML-KEM (both are compared with each
-other and with the independent `kyber-py` here, not reviewed line by line), the sound binding and
-the adapters for old equipment (other work of the same day), the website.
+other and with the independent `kyber-py` here, not reviewed line by line), the sound binding, the
+adapters for old equipment and the Pico form of SPEC §5.7 (other work of the same day, merged
+after this review; the test counts under "Reproduce" include their tests), the website.
 
 ## Method
 
@@ -80,15 +81,15 @@ no direct harm, but worth fixing or stating.
 | --- | --- | --- | --- |
 | T-P1 | Medium | A post-quantum gateway with a classic listener next to it accepted, on that classic listener, rights for every tool: rights bound to a post-quantum identity that nobody on the classic side had proven, and rights with an Ed25519 signature only. The weaker entrance reached everything the stronger one did. | A classic listener is a `Door` with its own rules: an allow-list of tools that must be given (`--classic-allow`; nothing is reachable without it), refusal of rights bound to a post-quantum identity, and optionally its own owner key (`--classic-owner-pub`). `discover` shows only what the door allows. SPEC §5.5.4. Tests `test_tp1_*`. |
 | T-P2 | Medium | The list of rights a peer has shown, which is carried over a reopening so that the short form keeps working, was limited in count but not in bytes: a peer could make a gateway hold about 0.8 GB. A token could also be padded to any size with a long `nce`. | The list is limited to 64 kB per peer as well; `nce` longer than 32 bytes is refused, in Python and in C. Test `test_tp2_*`, C test in `test_audit_compaction`. |
-| T-P3 | Low | A ticket was not bound to the listener that gave it, to the static key, or to a stricter demand for post-quantum identities: a ticket from one listener of a server reopened a channel at another. | The ticket stores the listener (a random value per server), both static keys and the demand; `fits` refuses any difference on either end. SPEC §5.7. Tests `test_tp3_*`. |
+| T-P3 | Low | A ticket was not bound to the listener that gave it, to the static key, or to a stricter demand for post-quantum identities: a ticket from one listener of a server reopened a channel at another. | The ticket stores the listener (a random value per server), both static keys and the demand; `fits` refuses any difference on either end. SPEC §5.8. Tests `test_tp3_*`. |
 | T-P4 | Low | Anyone can make new identities for free, and each got its place in the ticket store, so strangers could push out the tickets of real peers (they then pay the full handshake again; no loss of safety). | When the store is full, tickets of peers that have never shown a valid right go first. Test `test_tp4_*`. |
-| T-P5 | Low | The responder used up the ticket and stored the next one as soon as it read a request, before the caller had shown that it holds the ticket key: someone who read a ticket id from the wire could destroy that ticket. The time limit of the handshake was also replaced too early by the longer idle limit. | A third message (16 bytes) confirms the key. The responder changes nothing and sends nothing until it has decrypted it, and the handshake deadline covers it. Two confirmations of one ticket at the same time open one channel. SPEC §5.7. Tests `test_tp5_*`. |
+| T-P5 | Low | The responder used up the ticket and stored the next one as soon as it read a request, before the caller had shown that it holds the ticket key: someone who read a ticket id from the wire could destroy that ticket. The time limit of the handshake was also replaced too early by the longer idle limit. | A third message (16 bytes) confirms the key. The responder changes nothing and sends nothing until it has decrypted it, and the handshake deadline covers it. Two confirmations of one ticket at the same time open one channel. SPEC §5.8. Tests `test_tp5_*`. |
 | T-P6 | Low | A function that chooses the pre-shared key per peer and raised an error (unknown peer, damaged key file) ended the server thread of that connection with a traceback instead of a refusal. | Any failure of that function is a refusal (`NoiseError`); `serve_connection` closes the connection on every error of `accept`. Test `test_tp6_*`. |
 | T-P7 | Low | A client lost its ticket when the TCP connection could not be made, though nothing had been sent. | The ticket goes back into the store in that case. Test `test_tp7_*`. |
 | T-P8 | Info | The audit log did not say in which mode, through which listener and on a new or reopened channel a call arrived. | Log entries carry `mode`, `door` and `resumed`. Test `test_tp8_*`. |
 | T-P9 | Info | Expired tickets stayed in memory until their name was used again. | Every use of the store drops expired tickets. Test `test_tp9_*`. |
 | T-P10 | Info | A pre-shared key of the wrong type or length was noticed only in the middle of a handshake; a key file readable by other users was accepted silently. | The key is checked when the handshake object is made; the bridge warns about such a file. Test `test_tp10_*`. |
-| T-P11 | Info | Design: a reopened hybrid or post-quantum channel has no fresh ML-KEM exchange; against a quantum attacker it rests on the ticket key. | Not a defect, but it was not written down. Now stated in SPEC §5.7 with the reason for the limited lifetime, and listed as open limit 1 below. |
+| T-P11 | Info | Design: a reopened hybrid or post-quantum channel has no fresh ML-KEM exchange; against a quantum attacker it rests on the ticket key. | Not a defect, but it was not written down. Now stated in SPEC §5.8 with the reason for the limited lifetime, and listed as open limit 1 below. |
 
 ### C side
 
@@ -100,12 +101,12 @@ no direct harm, but worth fixing or stating.
 | T-C4 | Low | The header said an `XXpsk3` or `IKpsk2` responder can choose the pre-shared key once it knows the caller, but the API had no moment to do so: the key had to be set before the message that reveals the caller. | New `axl_hs_set_psk_fn`: a function that receives the caller's static key at the `psk` token and gives the key or refuses (`AXL_E_KEY`). C tests, and a differential test against the Python reference. |
 | T-C5 | Low | The header claimed more for the pre-shared key than it gives: in `IKpsk2` the first message and in `XXpsk3` both static keys are not covered by it. | Header and SPEC §5.5.3 say exactly what is covered per pattern. |
 | T-C6 | Low | A failed `axl_hs_init` left the state as it was, so a caller who ignored the return value continued with a half-made or old handshake; `pattern` and `step` from the state indexed tables without a range check. | A refused init clears the state and marks it failed (every later call returns `AXL_E_STATE`); read, write, split and the key setters check the ranges. C tests. |
-| T-C7 | Low | The ticket API did not say when a ticket may be kept (only after the peer's `hello` is verified) nor that only the original initiator may reopen (a device that does both could be made to talk to itself). | Rules in the header and in SPEC §5.7; the Python reference follows them. |
+| T-C7 | Low | The ticket API did not say when a ticket may be kept (only after the peer's `hello` is verified) nor that only the original initiator may reopen (a device that does both could be made to talk to itself). | Rules in the header and in SPEC §5.8; the Python reference follows them. |
 | T-C8 | Info | `axl_hs_set_psk` after the key had been used returned success without effect, and the key stayed in the state until the end of the handshake. | The key is wiped as soon as it is mixed in; setting it afterwards returns `AXL_E_STATE`. C tests. |
 | T-C9 | Info | `make DEFS=...` on the command line silently dropped `-DAXL_HYBRID` while still compiling ML-KEM in (the situation of T-C1 inside one build). | The Makefile adds the define with `override`. |
 | T-C10 | Info | The 1,088-byte ML-KEM ciphertext stayed on the stack after decapsulation (it is public, but it sat next to secrets and the rest is wiped). | Wiped. |
 | T-C11 | Info | `plen + 16` in `axl_hs_write` could wrap on a compiler with a 16-bit `size_t` (not reproduced; no such target is in CI). | The payload length is limited before any arithmetic. C test. |
-| T-C12 | Info | Gaps: SPEC had no section for the new parts, the C README listed six patterns, and the fuzz target never reached the third message of `XX`. | SPEC §5.5.3, §5.5.4 and §5.7 written; README updated; the fuzz target has a mode that runs an honest first and second message and reads the input as the third, with seeds for `XX`, `XXpsk3` and `XXhfs`. |
+| T-C12 | Info | Gaps: SPEC had no section for the new parts, the C README listed six patterns, and the fuzz target never reached the third message of `XX`. | SPEC §5.5.3, §5.5.4 and §5.8 written; README updated; the fuzz target has a mode that runs an honest first and second message and reads the input as the third, with seeds for `XX`, `XXpsk3` and `XXhfs`. |
 
 ## What was checked and found in order
 
@@ -149,15 +150,15 @@ no direct harm, but worth fixing or stating.
 
 ```sh
 pip install "cryptography>=48" pytest noiseprotocol==0.3.1 kyber-py==1.2.0 bandit
-make -C c test                         # 15,536 checks, hybrid built in
+make -C c test                         # 16,512 checks, hybrid built in
 make -C c clean && make -C c test HYBRID=0
 make -C c clean && make -C c test CC=clang CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all"
 make -C c clean && make -C c build/libaxl.so
-PYTHONPATH=python python -m pytest -q c/tests/test_differential.py        # C against Python, 47 tests
+PYTHONPATH=python python -m pytest -q c/tests/test_differential.py        # C against Python, 50 tests
 cd python
 PYTHONPATH=. python -m pytest -q tests/test_resume.py tests/test_psk.py   # 68 tests
-PYTHONPATH=. python -m pytest -q                                          # everything: 434 tests
-PYTHONPATH=. python examples/scenarios.py                                 # 16 scenarios, 119 checks
+PYTHONPATH=. python -m pytest -q                                          # everything: 463 tests
+PYTHONPATH=. python examples/scenarios.py                                 # 17 scenarios, 132 checks
 PYTHONPATH=. python -m axl.security                                       # the modes and reopening, measured here
 bandit -r axl -ll
 cd .. && PYTHONPATH=python python c/fuzz/gen_seeds.py c/fuzz/corpus

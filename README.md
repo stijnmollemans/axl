@@ -77,12 +77,12 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 | [SPEC.md](SPEC.md) | Specification v0.6 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
-| `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French); pre-shared key patterns (§5.5.3); `link.Tickets` reopens a channel in 128 bytes (§5.7); `bridge.Door` is the classic door of a gateway (§5.5.4) |
+| `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French); pre-shared key patterns (§5.5.3); `link.Tickets` reopens a channel in 128 bytes (§5.8); `bridge.Door` is the classic door of a gateway (§5.5.4) |
 | [`interop/clatter/`](interop/clatter/src/main.rs) | A small Rust peer on the independent `clatter` library; CI checks that Python and Rust agree byte for byte on the post-quantum patterns |
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
 | [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
-| `python/tests/` | Over 430 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/tests/` | Over 450 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/axl/a2a.py` | [A2A ⇄ AXL bridge](docs/a2a-bridge.md) (A2A v1.0, JSON-RPC): A2A agents as AXL tools and AXL devices as one A2A agent with an Agent Card, per-key skill allow-lists, untrusted-text marking, skill pinning and audit; interop-tested with the official `a2a-sdk` |
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |
@@ -90,6 +90,7 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 | [`c/`](c/README.md) | C core for every chip (Nano profile and up): C99, no malloc, byte-compatible with Python, Monocypher crypto; classic, pre-shared key and hybrid handshakes (ML-KEM-768 from mlkem-native, can be left out) and reopening; Fortran binding; assembly hot paths for x86-64, AArch64, RISC-V and Cortex-M; tested on Linux, macOS, Windows, ARM, RISC-V, big-endian and Cortex-M0/M4 |
 | `python/axl/sound.py`, `gibberlink.py`, [`docs/sound.md`](docs/sound.md) | AXL over sound (ggwave tones): beacon, handshake, `hello` and messages between a loudspeaker and a microphone, with replay and damage checks; and a translator between Gibberlink text and AXL in both directions. Tested on real ggwave audio in memory, not yet on real loudspeakers. Dutch guide: [docs/geluid.md](docs/geluid.md) |
 | `python/axl/legacy.py`, `car.py` | Adapters for equipment that cannot run AXL itself: Modbus RTU controllers and serial line devices ([old equipment](docs/old-devices.md)), and cars through an OBD-II adapter ([cars](docs/cars.md)); both also tested against emulators written by other people |
+| `python/axl/pico.py`, `c/src/axl_pico.c`, [`docs/pico.md`](docs/pico.md) | Pico profile (SPEC §5.7) for 8-bit chips that are too small for a handshake: an installed key, XChaCha20-Poly1305, sessions of two short packets. Fits an ATmega328P (24.8 kB of 32 kB; 9 ms to open a session). It gives up forward secrecy and identity by signature, and the guide says so first ([Nederlands](docs/pico-vorm.md), [français](docs/forme-pico.md)) |
 | `python/examples/lamp_demo.py` | An agent controls a lamp over UDP: Noise IK, datagram mode, mutual hello, device-bound capability, token-hash caching |
 
 ## Try it
@@ -129,13 +130,14 @@ logistics, IT operations, old equipment and cars (see the tested scenarios below
 
 ## Tested scenarios
 
-Sixteen cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
+Seventeen cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
 [code](python/examples/scenarios.py)): bank reconciliation, a payment run with a poisoned invoice,
 shelf labels, charging points under a peak limit, a cobot cell over a lossy link, a GDPR access
 request, a Home Assistant evening routine, field sensors and a valve over LoRa, a night round in a
 care home, a maintenance window on one machine, a parcel locker, IT operations, one filing in the
 three security modes, a 1990s controller and a shop scale behind an adapter, the dashboards of
-twenty car makes through the diagnostic socket, and the screen in the car with the maker's cloud.
+twenty car makes through the diagnostic socket, the screen in the car with the maker's cloud, and a
+8-bit chip of a few euros that speaks AXL itself with an installed key (Pico).
 The backends are simulated; the messages, capabilities, encryption and logs are real.
 
     cd python && PYTHONPATH=. python examples/scenarios.py
@@ -143,12 +145,18 @@ The backends are simulated; the messages, capabilities, encryption and logs are 
 ## Old equipment and cars
 
 AXL runs as it is on old 32-bit and 64-bit processors: the C core passes its full test-suite on
-the 68000 family, MIPS, SPARC, PA-RISC, PowerPC, Alpha and SuperH. Chips that are too small (an
-8-bit chip needs about 40 seconds to set up one session) and devices whose program cannot be
+the 68000 family, MIPS, SPARC, PA-RISC, PowerPC, Alpha and SuperH. Devices whose program cannot be
 changed get an adapter on the last metre of cable. A car is such a device: the adapter reads the
 dashboard of every make through the diagnostic socket. What was measured and what is still open:
 [docs/old-devices.md](docs/old-devices.md) ([Nederlands](docs/oude-toestellen.md)) and
 [docs/cars.md](docs/cars.md) ([Nederlands](docs/wagens.md)).
+
+Chips that are too small for the handshake (an 8-bit chip needs about 40 seconds for it) speak the
+**Pico** form: a key is installed once, and a session then opens in 9 milliseconds. The whole
+firmware of the example fits an ATmega328P, the chip of an Arduino Uno. Pico gives up forward
+secrecy: whoever reads the key out of the chip can read every recording of that device. When to
+use it and when not: [docs/pico.md](docs/pico.md) ([Nederlands](docs/pico-vorm.md),
+[français](docs/forme-pico.md)). Measured in a simulator, not yet on a real chip.
 
 ## Roadmap
 

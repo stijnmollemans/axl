@@ -41,7 +41,7 @@ REQUIRED = {
 
 # Maximum plaintext size so that message + 16-byte AEAD tag fits a 65535-byte Noise message.
 MAX_PLAINTEXT = 65535 - 16
-PROFILE_LIMITS = {"nano": 512, "core": MAX_PLAINTEXT, "full": MAX_PLAINTEXT}
+PROFILE_LIMITS = {"pico": 128, "nano": 512, "core": MAX_PLAINTEXT, "full": MAX_PLAINTEXT}
 MAX_TIME = 253402300799  # 9999-12-31T23:59:59Z
 
 _ESCAPE_VALUE = ("~", "b64:", "t:")

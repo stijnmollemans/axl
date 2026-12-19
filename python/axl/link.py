@@ -20,7 +20,7 @@ secret from a quantum computer as long as that key stays secret.
 
     connect(host, port, signer, KeyPair(), psk=shared_key)
 
-Reopening a channel (SPEC §5.7): give both ends a Tickets() store. After one full handshake a
+Reopening a channel (SPEC §5.8): give both ends a Tickets() store. After one full handshake a
 later connect() reopens the channel with three small messages (128 bytes in every mode, no
 ML-KEM, no signatures); the peer's identity and the rights it has shown carry over. A ticket works
 once and is replaced on every use; without a usable ticket the full handshake runs as before.
@@ -132,7 +132,7 @@ def _check_psk(psk):
 
 
 class Tickets:
-    """What one end keeps to reopen channels without a new full handshake (SPEC §5.7).
+    """What one end keeps to reopen channels without a new full handshake (SPEC §5.8).
 
     Give the same object to every connect() of a client, or to a Server. It lives in memory only:
     after a restart the full handshake runs again. A ticket is a secret for the two ends of one
@@ -488,7 +488,7 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
     In the pq patterns the initiator's static key is confirmed by its first transport message,
     so the responder reads and checks the initiator's hello before it sends anything.
 
-    tickets: a Tickets store; channels made here can then be reopened (SPEC §5.7). A reopening
+    tickets: a Tickets store; channels made here can then be reopened (SPEC §5.8). A reopening
     request that cannot be honoured is answered with an empty frame, after which the initiator
     runs the full handshake on the same connection."""
     deadline = time.monotonic() + timeout  # handshake + hello must finish within `timeout`

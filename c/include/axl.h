@@ -342,7 +342,7 @@ AXL_API int axl_hs_set_psk(axl_handshake *hs, const uint8_t psk[AXL_PSK_LEN]);
 AXL_API int axl_hs_set_psk_fn(axl_handshake *hs, axl_psk_fn fn, void *ctx);
 /* The peer's static key, once the handshake has it; AXL_E_STATE before that. */
 AXL_API int axl_hs_remote_static(const axl_handshake *hs, uint8_t rs[32]);
-/* Ticket to reopen this channel later (SPEC 5.7). Call it when the handshake is done and before
+/* Ticket to reopen this channel later (SPEC 5.8). Call it when the handshake is done and before
  * axl_hs_split; both ends get the same 16-byte id and 32-byte key.
  *  - Keep a ticket only once the peer's hello has been verified on the new channel (the identity
  *    is proven after the split); wipe it if that fails. Keep it with what the channel proved.
@@ -441,6 +441,82 @@ AXL_API int axl_accept_early(axl_msg *m, const uint8_t *payload, size_t n, size_
 AXL_API int axl_frame(const uint8_t *data, size_t n, uint8_t *out, size_t cap, size_t *out_len);
 /* Returns AXL_OK and sets msg/consumed if a full frame is in buf, AXL_E_SPACE if incomplete. */
 AXL_API int axl_unframe(const uint8_t *buf, size_t n, axl_slice *msg, size_t *consumed);
+
+/* ---- Pico: an installed key instead of a handshake (SPEC 5.7) --------------
+ * For chips that are too small for public-key arithmetic (8-bit, 2 kB of RAM). A 32-byte key
+ * and its 8-byte label are installed once, over a cable, when the device is paired with its
+ * gateway. Packets are sealed with XChaCha20-Poly1305 under that key. A session costs two short
+ * packets and no arithmetic worth naming:
+ *
+ *   gateway                                   device
+ *   axl_pico_open    -- open (18 bytes) -->   axl_pico_accept
+ *   axl_pico_finish  <- accept (34 bytes) --
+ *   axl_pico_seal    -- data packets ----->   axl_pico_unseal   (and the other way round)
+ *
+ * Given up against the Noise profiles: forward secrecy (a key read out of the chip opens every
+ * recording of that chip), identity by signature, and capability tokens on the device (its
+ * gateway checks them, as an adapter does). One key per device, never a shared one.
+ *
+ * THE BOOT COUNTER. `boot` must be a number this device has never used before with this key:
+ * read it from EEPROM at power-up, add one, store it, read it back, and only then call
+ * axl_pico_device. If a value is ever used twice, recorded commands can be replayed and the
+ * encryption of the device's answers breaks. If the stored counter is lost, pair again with a
+ * new key.                                                                                   */
+
+#define AXL_PICO_VERSION 1
+#define AXL_PICO_MAX 128u      /* Pico profile message limit */
+#define AXL_PICO_KEY 32u
+#define AXL_PICO_KID 8u        /* label of the key; not secret */
+#define AXL_PICO_KNOCK 10u     /* device asks its gateway to open a session */
+#define AXL_PICO_OPEN 18u
+#define AXL_PICO_ACCEPT 34u
+#define AXL_PICO_OVERHEAD 21u  /* data packet: type, 4-byte counter, ..., 16-byte tag */
+
+typedef struct {
+    uint8_t key[AXL_PICO_KEY];
+    uint8_t kid[AXL_PICO_KID];
+    uint8_t n[16];         /* live session: gateway's 8 bytes, device's 8 bytes */
+    uint8_t next[16];      /* offered session, not yet proven by the other side */
+    uint32_t tx, rx;       /* last counter sent, last counter accepted */
+    uint32_t boot, count;  /* device: boot counter, sessions offered since this boot */
+    uint8_t seen[8];       /* gateway: the highest device half accepted so far (keep it across
+                              restarts: copy it out after axl_pico_finish, back in after
+                              axl_pico_gateway) */
+    uint8_t device, live, pending;
+} axl_pico;
+
+AXL_API int axl_pico_device(axl_pico *p, const uint8_t kid[AXL_PICO_KID],
+                            const uint8_t key[AXL_PICO_KEY], uint32_t boot);
+AXL_API int axl_pico_gateway(axl_pico *p, const uint8_t kid[AXL_PICO_KID],
+                             const uint8_t key[AXL_PICO_KEY]);
+/* Gateway: write the opening packet. nonce: 8 fresh random bytes, or NULL to take them from
+ * axl_random. The session in use, if any, stays until axl_pico_finish succeeds. */
+AXL_API int axl_pico_open(axl_pico *p, const uint8_t *nonce, uint8_t out[AXL_PICO_OPEN]);
+/* Device: answer an opening packet. AXL_E_KEY: the packet is for another key. The session in
+ * use stays until the gateway's first genuine packet of the new one arrives. open and out may
+ * be the same buffer. */
+AXL_API int axl_pico_accept(axl_pico *p, const uint8_t *open, size_t n, uint8_t out[AXL_PICO_ACCEPT]);
+/* Gateway: check the device's answer (it proves that the device holds the key and saw this
+ * opening packet). AXL_E_DECRYPT if it does not. AXL_E_REPLAY if the device's half of the
+ * session is not above the last one accepted: an answer that arrived late, or a device whose
+ * boot counter went back (then stop using it and pair it again). */
+AXL_API int axl_pico_finish(axl_pico *p, const uint8_t *accept, size_t n);
+AXL_API int axl_pico_live(const axl_pico *p);
+/* Seal one message (at most AXL_PICO_MAX bytes) into a packet of n + AXL_PICO_OVERHEAD bytes.
+ * In place is allowed: pt == out + 5. */
+AXL_API int axl_pico_seal(axl_pico *p, const uint8_t *pt, size_t n,
+                          uint8_t *out, size_t cap, size_t *out_len);
+/* Open a packet. Counters only go up, there is no reordering window: a packet is accepted once
+ * and never after a later one. AXL_E_REPLAY: its counter is not above the last one accepted (it
+ * is then not examined further). AXL_E_DECRYPT: not genuine. Nothing is written to out unless
+ * the packet is accepted. In place is allowed: out == pkt + 5. */
+AXL_API int axl_pico_unseal(axl_pico *p, const uint8_t *pkt, size_t n,
+                            uint8_t *out, size_t cap, size_t *out_len);
+/* Device: a 10-byte request to its gateway to open a session (not secret, proves nothing). */
+AXL_API int axl_pico_knock(const axl_pico *p, uint8_t out[AXL_PICO_KNOCK]);
+/* Gateway: AXL_OK if pkt is a knock for this key. */
+AXL_API int axl_pico_is_knock(const axl_pico *p, const uint8_t *pkt, size_t n);
+AXL_API size_t axl_sizeof_pico(void);
 
 /* sizes, for bindings that allocate opaque storage (Fortran, Python ctypes) */
 AXL_API size_t axl_sizeof_handshake(void);

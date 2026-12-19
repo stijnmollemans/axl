@@ -198,7 +198,7 @@ def _handshake(mode, base="XX"):
 
 
 def _reopen(transport):
-    """Reopen a channel with its ticket (SPEC §5.7): bytes of the two handshake messages and of the
+    """Reopen a channel with its ticket (SPEC §5.8): bytes of the two handshake messages and of the
     initiator's confirmation, and CPU time of both sides."""
     tid, key = transport.take_ticket()
     t0 = time.perf_counter()

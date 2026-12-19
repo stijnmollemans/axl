@@ -58,7 +58,7 @@ PATTERNS.update({
     "XXpsk3": ([], [], [["e"], ["e", "ee", "s", "es"], ["s", "se", "psk"]]),
 })
 PSKLEN = 32
-# Reopening a channel (SPEC §5.7): a short handshake keyed by a ticket both ends kept from an
+# Reopening a channel (SPEC §5.8): a short handshake keyed by a ticket both ends kept from an
 # earlier channel. psk2, so the first message can name the ticket before its key is mixed in.
 RESUME_PATTERN = "NNpsk2"
 PATTERNS[RESUME_PATTERN] = ([], [], [["e"], ["e", "ee", "psk"]])
@@ -285,7 +285,7 @@ class Handshake:
     psk: the 32-byte pre-shared key for the psk patterns, or a function that gets the peer's static
     key (None if not known yet) and returns the key, to choose one per peer in IKpsk2 and XXpsk3.
     resume: also derive a ticket (id and key) from the finished handshake, to reopen the channel
-    later with NNpsk2 (SPEC §5.7); take it once with Transport.take_ticket().
+    later with NNpsk2 (SPEC §5.8); take it once with Transport.take_ticket().
     """
 
     def __init__(self, pattern, initiator, s=None, rs=None, prologue=b"AXL/1", _e=None, psk=None,

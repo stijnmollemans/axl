@@ -133,7 +133,7 @@ version; there is no downgrade path. This is the `classic` security mode. The us
 `hybrid` mode (X25519 + ML-KEM-768) or the `pq` mode (ML-KEM-1024, no elliptic curve) instead; §5.5
 compares the three. `classic` stays part of AXL/1 for small, old and other devices that cannot run
 the larger modes (§5.5.4), with an optional pre-shared key (§5.5.3). A channel that was opened
-once can be reopened in 128 bytes in every mode (§5.7).
+once can be reopened in 128 bytes in every mode (§5.8).
 
 **Early data (0-RTT).** A payload in the first message of `IK`, `KK`, `K` or `N` can be replayed by
 an attacker who records it. Receivers MUST accept only `hello` and `discover` there. Anything that
@@ -220,7 +220,7 @@ chooses**; AXL does not choose for them and never negotiates the mode on the wir
 | `hello` / one token | 117 B / 195 B | 117 B / 195 B | 7,350 B / 7,466 B |
 | Handshake CPU, both sides (Python reference, laptop) | 0.5 ms | 0.8 ms | 1.2 ms |
 | Opening a channel: handshake, both `hello`s and one right | 468 B | 2,756 B | 24,264 B |
-| Reopening that channel later (§5.7) | 128 B | 128 B | 128 B |
+| Reopening that channel later (§5.8) | 128 B | 128 B | 128 B |
 | Pre-shared key as an extra (§5.5.3) | yes | no (not needed) | no (not needed) |
 | Reference implementations | Python, C | Python, C (build switch `AXL_HYBRID`) | Python |
 | Profiles | Nano, Core, Full | Core, Full | Core, Full |
@@ -248,7 +248,7 @@ Rules for all modes:
   and an attacker cannot downgrade a connection.
 - Transport messages are the same in all modes (ChaCha20-Poly1305, 16-byte tag, 256-bit keys;
   BLAKE2s). The larger messages of `hybrid` and `pq` are paid once per connection, and with
-  reopening (§5.7) once per ticket lifetime instead of once per connection.
+  reopening (§5.8) once per ticket lifetime instead of once per connection.
 - The first message of `hybrid` and `pq` (1.2 to 4.7 kB) does not fit one UDP datagram of 1232 bytes
   or a sound packet; use these modes on stream links (TCP, WebSocket, stdio, serial). After the
   handshake the channel MAY switch to datagram mode (§5.1).
@@ -402,7 +402,8 @@ C core built without it, a link that carries only small packets), keep working i
   protection SHOULD NOT be on that list.
 - The audit log records the mode and the listener of every call.
 
-A device below the Nano profile uses an adapter (§7), which is itself a `classic` party.
+A device below the Nano profile uses the Pico form behind a gateway (§5.7) or an adapter (§7);
+the gateway or adapter is the `classic` party towards the rest.
 
 ### 5.6 Post-quantum signatures (ML-DSA-87)
 
@@ -445,7 +446,104 @@ A token grows from about 190 bytes to about 7.5 kB; the longest chain (8 tokens)
 message, and after the first use the client sends only the 32-byte hash (§5.2). Nano does not
 support ML-DSA.
 
-### 5.7 Reopening a channel
+### 5.7 Pico: an installed key instead of a handshake
+
+Some chips can be reprogrammed but are too small for any handshake in this section. Measured on
+an 8-bit AVR at 16 MHz: one X25519 step takes 4.5 s, checking one Ed25519 signature 6.5 s, and
+the code for it alone is 94 kB, three times the memory of the chip. Sealing a short message
+takes 15 ms. The Pico profile uses only that. It is for such chips and for nothing else: a
+device that can run the Nano profile MUST run it.
+
+Pico is not a fourth security mode (§5.5). It gives up properties that every mode has; they are
+listed at the end of this section.
+
+**Pairing.** Once, over a link that is physically protected (a cable on the bench), the gateway
+writes into the device a **key** of 32 random bytes and a **key label** of 8 random bytes (not
+secret; it tells keys apart). A key MUST belong to one device, MUST come from a cryptographic
+random source, and MUST NOT be used for anything else (in particular not as the pre-shared key
+of a `psk` pattern).
+
+**Packets.** Numbers are big-endian. `label` is the key label, `G` and `D` are the two halves of
+the session number.
+
+| Packet | Bytes | Layout |
+| --- | --- | --- |
+| knock (device asks for a session; proves nothing) | 10 | `0x52`, version `0x01`, label |
+| open (gateway) | 18 | `0x50`, `0x01`, label, `G` (8) |
+| accept (device) | 34 | `0x51`, `0x01`, label, `D` (8), proof (16) |
+| data, gateway to device | 21 + n | `0x53`, counter (4), sealed message (n ≤ 128), tag (16) |
+| data, device to gateway | 21 + n | `0x54`, counter (4), sealed message (n ≤ 128), tag (16) |
+
+**Sealing.** XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha-03: the cipher of RFC 8439 with a
+24-byte nonce, as in libsodium and Monocypher) with the installed key. The associated data is
+the 19 bytes `"AXL/1 pico"`, `0x01`, label. The nonce is
+
+    G (8) || D (8) || 00 00 00 || packet type (1) || counter (4)
+
+The proof in `accept` is the tag of an empty message sealed with packet type `0x51` and
+counter 0. Nothing else is computed: there is no key derivation, no hash and no curve.
+
+**The two halves.** `G` is 8 fresh random bytes for every `open`. `D` is the device's boot
+counter (4 bytes) followed by the number of this offer since the boot (4 bytes, from 1). `D`
+MUST never repeat under one key, because it is what keeps a nonce from being used twice and
+what makes an old recording worthless. So the device MUST read its boot counter from permanent
+memory at power-up, add one, store it and read it back **before** it answers anything; it
+SHOULD keep two copies so that a power cut during the write leaves one good copy, and SHOULD
+keep the counter next to the key so that what erases one erases the other. A device that has
+lost its counter MUST be paired again with a new key.
+
+**Rules for the gateway.** It accepts an `accept` only if the proof is genuine for the `G` it
+just sent, and only if `D` is higher than the last `D` it accepted from this device (it SHOULD
+remember that value across restarts). A `D` that is not higher means an answer that arrived
+late or a boot counter that went back: no session, and the gateway SHOULD report it.
+
+**Rules for the device.** An `open` starts an *offered* session and gets an `accept`. The
+session in use, if any, stays until the first genuine data packet of the offered one arrives;
+only then is it replaced. So a stranger who sends an `open`, or replays a recorded one, cuts
+nothing off. A device holds one offer at a time and sends no data before it has accepted a
+genuine packet in that session. A packet that is not genuine gets no answer.
+
+**Counters.** Each direction counts from 1 and never wraps; when a counter is used up
+(2³² − 1 packets) a new session is opened. A receiver accepts a packet only if its counter is
+higher than the last one it accepted. There is no reordering window: Pico links are one hop.
+
+**Messages.** A data packet holds one binary AXL message (§3) of at most 128 bytes. A Pico
+device MUST support `call` and answer with `result` or `error`; it need not support anything
+else. It MAY be built without floating point: a message for a Pico device MUST NOT contain a
+float (such a device counts in whole numbers, tenths of a degree for example), and a device
+that gets one may stay silent. `cap` is not used.
+
+**The gateway is the AXL party.** Towards everyone else the device is a set of tools on its
+gateway, which is at least Core profile and does what an adapter does (§7): it holds the
+identity, checks capabilities and limits before anything is sent, keeps exactly-once and the
+log, answers `discover` from what it was told at pairing, and marks every text from the device
+as untrusted. The device obeys whoever holds its key, inside limits that are fixed in its own
+program; those limits are the second line of defence, not the first.
+
+**What Pico gives up, and what it keeps.**
+
+| | Nano, Core, Full | Pico |
+| --- | --- | --- |
+| Reading or changing a packet without the key | no | no |
+| Replaying a recording, in either direction | no | no, as long as `D` never repeats |
+| Forward secrecy | yes: keys are agreed per session and erased | **no**: whoever reads the key out of the chip can read every recording of that device, earlier and later, and can command it |
+| Proof of identity | by signature, to anyone | only to the gateway that holds the same key |
+| Capabilities checked by the device | yes | **no**: by its gateway |
+| Damage if one device is opened | that device | that device (one key per device) |
+| Open to a quantum computer | classic mode: recorded traffic | no public-key arithmetic is used |
+| Packets out of order | window of 2048 | refused |
+
+A listener sees the key label, the device's boot counter and session number, the counters and
+the sizes.
+
+Reference: `python/axl/pico.py` and `c/src/axl_pico.c` (the same packets, byte for byte;
+vectors in `c/tests/vectors.h`). Measured for the example device `c/examples/pico_freezer.c` as
+firmware for an ATmega328P (32 kB flash, 2 kB RAM, 16 MHz, simulated): 24.8 kB of flash,
+0.6 kB of fixed RAM and at most 0.8 kB of stack; 9 ms to answer an `open`, about 30 ms to open
+a request, act on it and seal the answer. Not yet run on a real chip, and not reviewed by
+anyone outside the project (§16). Background and the reasoning: `docs/pico.md`.
+
+### 5.8 Reopening a channel
 
 Opening a channel costs 468 B (`classic`), 2,756 B (`hybrid`) or 24,264 B (`pq`): the handshake,
 both `hello`s and one right. Most of that proves things that do not change between two connections
@@ -566,11 +664,13 @@ Measured with the reference (laptop): 0.25 ms of CPU for both sides together, ag
 
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
+| Pico | 8-bit chip, 32 kB flash, 2 kB RAM, behind a gateway (measured: 24.8 kB and 1.4 kB on an ATmega328P, simulated) | call, result, error; an installed key instead of a handshake (§5.7); no tokens, no floats | 128 B |
 | Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 39 kB and ~7 kB on Cortex-M4; 48.3 kB on Cortex-M0) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
 | Core | Linux device, gateway, app | all verbs except delegate; all patterns; `hybrid` or `pq` recommended for long-lived data (§5.5) | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
-A device below the Nano profile (an 8-bit chip) or one whose program cannot be changed (a
+A device that can be reprogrammed but is too small for the Nano profile (an 8-bit chip) speaks
+the Pico profile to its gateway (§5.7). A device whose program cannot be changed (a
 controller, a scale, a car's computer) does not speak AXL itself. An **adapter** of at least the
 Nano profile sits on the last metre of cable, speaks the device's own protocol (Modbus RTU, lines
 of text, OBD-II) and is the AXL party: it holds the identity, checks capabilities and limits before
@@ -859,16 +959,14 @@ characters escaped.
   7 kB per signature makes it a Core-class feature); one-way post-quantum patterns; hiding the
   initiator's ephemeral key from traffic analysis; and an external review of the whole design,
   which is the last step of the roadmap.
-- Reopening (§5.7). Open: tickets that survive a restart (today in memory only), reopening over
+- Reopening (§5.8). Open: tickets that survive a restart (today in memory only), reopening over
   datagram links and sound, and a way to revoke all tickets of one peer at once (today: restart or
   `Tickets.forget`). First contact cannot become smaller than the ML-KEM keys and ML-DSA signatures
   themselves; sending rights and keys by reference on the first contact was considered and left
   out, because the receiver has nothing to refer to yet.
-- A **Pico profile** below Nano for chips that are too small for public-key arithmetic (measured
-  on an 8-bit AVR at 16 MHz: X25519 4.5 s, Ed25519 verification 6.5 s, but only 15 ms for an
-  encrypted message): channel keys installed once at pairing instead of a handshake (the `psk`
-  patterns do not help here, they still do the X25519 arithmetic), the existing
-  datagram mode, rights installed once and named by hash. It gives up forward secrecy and
-  identity by signature, so it needs a decision and a review before it is specified
-  (`docs/old-devices.md`). Until then such devices use an adapter (§7).
+- The Pico profile (§5.7, decided and built on 2026-12-19): a run on a real 8-bit chip (it was
+  measured in a simulator); code for the serial framing of §7; forward secrecy per boot by moving
+  the key one step forward at every start (the device already writes its boot counter then), with
+  the question what happens when gateway and device lose step; changing a key without a cable;
+  and a review by someone outside the project.
 - Plans with conditions (`if`) and parallel branches; today steps are strictly sequential.

@@ -327,7 +327,7 @@ class ToolHost:
         (the pq mode) every token must also carry a valid ML-DSA-87 signature (SPEC §5.6)."""
         sigs = getattr(conn, "_axl_sigs", None)
         if sigs is None:
-            carry = getattr(conn, "carry", None)  # stays with the channel when it is reopened (SPEC §5.7)
+            carry = getattr(conn, "carry", None)  # stays with the channel when it is reopened (SPEC §5.8)
             try:  # signatures already checked on this channel
                 sigs = conn._axl_sigs = carry.setdefault("sigs", set()) if isinstance(carry, dict) else set()
             except AttributeError:
@@ -378,7 +378,7 @@ class ToolHost:
     def _cache(conn):
         c = getattr(conn, "_axl_caps", None)
         if c is None:
-            carry = getattr(conn, "carry", None)  # stays with the channel when it is reopened (SPEC §5.7)
+            carry = getattr(conn, "carry", None)  # stays with the channel when it is reopened (SPEC §5.8)
             c = carry.setdefault("caps", collections.OrderedDict()) if isinstance(carry, dict) \
                 else collections.OrderedDict()
             conn._axl_caps = c
@@ -390,7 +390,7 @@ class ToolHost:
             return  # too large to remember: the peer sends it in full each time
         c[h] = chain
         c.move_to_end(h)
-        # few and small: the cache stays with the channel when it is reopened (SPEC §5.7), so it
+        # few and small: the cache stays with the channel when it is reopened (SPEC §5.8), so it
         # must not become a way to park memory on the host
         while len(c) > MAX_CACHED_CAPS or sum(len(t) for ch in c.values() for t in ch) > MAX_CACHED_CAP_BYTES:
             c.popitem(last=False)
@@ -849,7 +849,7 @@ class Peer:
                     self.conn = None
                 if self.conn is None:
                     self.conn = self._connect()
-                    # a reopened channel keeps the rights the device has already seen (SPEC §5.7)
+                    # a reopened channel keeps the rights the device has already seen (SPEC §5.8)
                     carry = getattr(self.conn, "carry", None)
                     self.sent_full = carry.setdefault("sent_full", set()) if isinstance(carry, dict) else set()
                 sent = False

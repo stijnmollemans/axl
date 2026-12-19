@@ -96,3 +96,23 @@ for idx, pat in enumerate(PATS):
         put("noise", f"{pat}_m3", bytes([3 * len(PATS) + idx]) + i.write(b"hi"))
 put("noise", "dgram", bytes([2 * len(PATS)]) + struct.pack(">H", 30) + b"\x00" * 8 + b"\x11" * 22)
 put("noise", "stream", bytes([2 * len(PATS)]) + b"\x01" * 40)
+
+# ---- Pico (SPEC 5.7): fuzz_pico.c uses the key 0x11.., the label 1..8 and the gateway bytes 0x22.. ----
+from axl import pico
+
+p_kid, p_key = bytes(range(1, 9)), b"\x11" * 32
+p_gw, p_dev = pico.Pico.gateway(p_kid, p_key), pico.Pico.device(p_kid, p_key, 3)
+p_open = p_gw.open(b"\x22" * 8)
+p_accept = p_dev.accept(p_open)
+p_gw.finish(p_accept)
+put("pico", "open", b"\x00" + p_open)
+put("pico", "accept", b"\x01" + p_accept)
+for i, msg in enumerate([{"v": 1, "op": "call", "id": 1, "to": "t"},
+                         {"v": 1, "op": "call", "id": 2, "to": "a", "args": {"c": -150}},
+                         {"v": 1, "op": "call", "id": 3, "to": "a", "args": {"c": 1.5, "x": [1, "t"]}},
+                         {"v": 1, "op": "discover", "id": 4},
+                         {"v": 1, "op": "result", "id": 5, "res": {"c": -187, "door": 0}}]):
+    b = to_binary(msg, "pico")
+    put("pico", f"msg{i}", b"\x03" + b)
+    put("pico", f"pkt{i}", b"\x02" + p_gw.seal(b))
+

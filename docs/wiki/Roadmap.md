@@ -17,7 +17,7 @@ sources on that day; the result is in the column "Still needed?".
 | Sound binding on ggwave (beacon, handshake, `hello`, messages) | Done in Python (2026-12-19), see docs/sound.md. Tested on real ggwave audio in memory. |
 | Gibberlink translator, both directions | Done in Python (2026-12-19), see docs/sound.md. Follows the published demo source. |
 | Hybrid protection in the C core (X25519 + ML-KEM-768), and a pre-shared key on the classic mode for chips too small for it | Done (v0.6.0), see c/README.md and SPEC §5.5.3. About 9 kB of flash and 20 kB of free RAM for hybrid; tested under emulation, not yet on real hardware. |
-| Smaller hybrid and post-quantum contacts: reopening a channel with a ticket, 128 bytes in every mode | Done (v0.6.0), see docs/security-modes.md and SPEC §5.7. Checked, with a new internal audit (docs/audits/2026-12-19-compaction-audit.md). The first contact keeps its size. |
+| Smaller hybrid and post-quantum contacts: reopening a channel with a ticket, 128 bytes in every mode | Done (v0.6.0), see docs/security-modes.md and SPEC §5.8. Checked, with a new internal audit (docs/audits/2026-12-19-compaction-audit.md). The first contact keeps its size. |
 | Classic stays available: a separate classic door next to hybrid or post-quantum, with its own list of allowed tools | Done (v0.6.0), SPEC §5.5.4 |
 
 ## Open, in planned order

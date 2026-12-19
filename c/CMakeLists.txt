@@ -15,7 +15,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 add_library(axl STATIC
   src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c
-  src/axl_session.c src/axl_crypto.c src/axl_util.c
+  src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c
   third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
   third_party/blake2/axl_blake2s.c)
 target_include_directories(axl PUBLIC include
@@ -67,7 +67,7 @@ if(AXL_TESTS)
   enable_testing()
   add_executable(test_axl tests/test_axl.c)
   target_link_libraries(test_axl axl)
-  target_include_directories(test_axl PRIVATE tests)
+  target_include_directories(test_axl PRIVATE tests third_party/monocypher)
   add_test(NAME axl_vectors COMMAND test_axl)
 
   add_executable(axl_bench bench/bench.c)

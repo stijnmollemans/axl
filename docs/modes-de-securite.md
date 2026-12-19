@@ -246,7 +246,7 @@ Il vous faut `cryptography` 48 ou plus récent (`pip install "axl-proto[pq]"`).
   fois, un inconnu qui a lu le nom d'un ticket sur la ligne ne peut ni l'utiliser ni le détruire,
   un ticket expiré ou étranger mène à la poignée de main complète, la porte classique n'atteint
   que ce que vous avez autorisé.
-- Le noyau C réussit ses 15 536 contrôles avec et sans l'hybride, aussi sur un Cortex-M4 et un
+- Le noyau C réussit ses 16 512 contrôles avec et sans l'hybride, aussi sur un Cortex-M4 et un
   Cortex-M0 en émulation.
 - Deux audits internes, assistés par IA, de ce code :
   [audits/2026-12-19-post-quantum-audit.md](audits/2026-12-19-post-quantum-audit.md) (les modes) et
