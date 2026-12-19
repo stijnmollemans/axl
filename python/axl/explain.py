@@ -116,6 +116,24 @@ def explain(msg, lang="en"):
     return f"{text}{tail} (#{msg.get('id')})."
 
 
+def catalog_text(items, lang="en"):
+    """The model view of a discover result: one line per tool, machine fields left out.
+
+    Hashes, kinds and scopes are for the runtime (which pins and checks them), not for the
+    model. A model reads "name {schema} - doc" faster and with far fewer tokens than JSON.
+    Documentation from outside is marked, so the model treats it as data.
+    """
+    mark = _T.get(lang, _T["en"])["untrusted"]
+    lines = []
+    for it in items:
+        doc = it.get("doc", "")
+        if isinstance(doc, dict) and set(doc) == {"$untrusted"}:
+            doc = f"({mark}) {doc['$untrusted']}"
+        exact = "" if it.get("exact", True) else " [describe for full schema]"
+        lines.append(f"{it['name']} {it.get('schema', '{}')}{exact} - {doc}".rstrip(" -"))
+    return "\n".join(lines)
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     lang = "en"

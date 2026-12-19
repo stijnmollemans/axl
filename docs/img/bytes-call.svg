@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 218" width="720" height="218" role="img" aria-label="Bytes on the wire for one invoice booking">
+<style>
+.t{font:600 15px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#191919}
+.s{font:12.5px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#666}
+.l{font:13px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#191919}
+.v{font:600 13px ui-monospace,'SF Mono',Menlo,Consolas,monospace;fill:#191919}
+.axl{fill:#257de0}.oth{fill:#b8b8b8}.ax{stroke:#d6d6d6;stroke-width:1}
+@media (prefers-color-scheme:dark){.t,.l,.v{fill:#efefef}.s{fill:#9c9c9c}.axl{fill:#338ced}.oth{fill:#5e5e5e}.ax{stroke:#3a3a3a}}
+</style>
+<text class="t" x="16" y="24">Bytes on the wire for one invoice booking</text>
+<text class="s" x="16" y="44">Request + answer, encrypted (lower is better).</text>
+<line class="ax" x1="260" x2="260" y1="58" y2="178"/>
+<g><title>MCP over HTTP/1.1 + TLS: 1,116 B</title><text class="l" x="250" y="81" text-anchor="end">MCP over HTTP/1.1 + TLS</text><rect class="oth" x="260" y="66" width="324.0" height="22" rx="4"/><text class="v" x="592.0" y="82">1,116 B</text></g>
+<g><title>MCP JSON body + TLS only: 388 B</title><text class="l" x="250" y="121" text-anchor="end">MCP JSON body + TLS only</text><rect class="oth" x="260" y="106" width="112.6" height="22" rx="4"/><text class="v" x="380.6" y="122">388 B</text></g>
+<g><title>AXL over TCP + Noise: 180 B</title><text class="l" x="250" y="161" text-anchor="end">AXL over TCP + Noise</text><rect class="axl" x="260" y="146" width="52.3" height="22" rx="4"/><text class="v" x="320.3" y="162">180 B  (−84%)</text></g>
+<text class="s" x="16" y="206">HTTP/2 header compression narrows the HTTP gap on long connections; the body gap stays.</text>
+</svg>

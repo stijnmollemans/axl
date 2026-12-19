@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 178" width="720" height="178" role="img" aria-label="Tokens the AI reads to book 50 invoices">
+<style>
+.t{font:600 15px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#191919}
+.s{font:12.5px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#666}
+.l{font:13px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#191919}
+.v{font:600 13px ui-monospace,'SF Mono',Menlo,Consolas,monospace;fill:#191919}
+.axl{fill:#257de0}.oth{fill:#b8b8b8}.ax{stroke:#d6d6d6;stroke-width:1}
+@media (prefers-color-scheme:dark){.t,.l,.v{fill:#efefef}.s{fill:#9c9c9c}.axl{fill:#338ced}.oth{fill:#5e5e5e}.ax{stroke:#3a3a3a}}
+</style>
+<text class="t" x="16" y="24">Tokens the AI reads to book 50 invoices</text>
+<text class="s" x="16" y="44">Input tokens over the whole task (lower is better). Same 20 tools, same task.</text>
+<line class="ax" x1="260" x2="260" y1="58" y2="138"/>
+<g><title>MCP, all calls of a stage at once: 28,420</title><text class="l" x="250" y="81" text-anchor="end">MCP, all calls of a stage at once</text><rect class="oth" x="260" y="66" width="324.0" height="22" rx="4"/><text class="v" x="592.0" y="82">28,420</text></g>
+<g><title>AXL plan (one message): 2,069</title><text class="l" x="250" y="121" text-anchor="end">AXL plan (one message)</text><rect class="axl" x="260" y="106" width="23.6" height="22" rx="4"/><text class="v" x="291.6" y="122">2,069  (−93%)</text></g>
+<text class="s" x="16" y="166">One call per turn, as many agents work today, costs 902,022 input tokens.</text>
+</svg>
