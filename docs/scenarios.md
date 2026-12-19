@@ -1,19 +1,19 @@
 # Tested scenarios
 
-Thirteen cases from daily practice, run end to end against the Python reference implementation.
+Sixteen cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
     cd python && PYTHONPATH=. python examples/scenarios.py
 
 What is real and what is simulated: the bank, the ledger, the label gateway, the chargers, the
-robot, the house, the valve, the ward, the presses, the locker and the servers are small in-memory
-stand-ins. The AXL messages (through their binary form), the signed
+robot, the house, the valve, the ward, the presses, the locker, the servers, the cold-room
+controller, the scale and the twenty cars are small in-memory stand-ins. The AXL messages (through their binary form), the signed
 capabilities, the Noise encryption in the robot and field scenarios, the MCP gateway in the home scenario, and the hash-chained logs are the real
 ones. These runs show that the protocol behaves as promised. They are not a test on real
 hardware or against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (87 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (119 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -30,8 +30,17 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (87 check
 | 11 | **Parcel locker** (logistics) | A courier's agent opens one compartment with a right valid ten minutes | Dry run opens nothing. The compartment opens once; a retry gets the stored answer; the same key with another parcel is a `conflict`. The neighbouring compartment, a copied right on another phone and a late attempt are refused. All 7 attempts are in the log |
 | 12 | **Staging yes, production no** (IT operations) | Deploys a release to staging in one plan and spawns a helper that may only restart services | The agent sees 2 of 5 tools. A plan that touches production, and one with a typo in a service name, fail their dry run. The same release key with a different plan is a `conflict`. Dropping a database is refused. The helper cannot deploy and cannot pass on more than it has. Nothing ran on production |
 | 13 | **Annual accounts that must stay secret for ten years** (security modes) | Files the same document over TCP in the classic, the hybrid and the post-quantum mode ([how to choose](security-modes.md)) | The filing works in all three modes. A peer set to another mode never gets a channel (6 of 6 combinations refused), so nothing can be downgraded. Hybrid costs about 2.3 kB more per connection. On the post-quantum channel a right without the ML-DSA-87 signature is refused, and so is a right forged with the office's Ed25519 key alone, which is what a quantum computer could produce. The signed limit of 7 to 10 years still holds. The advice command gives hybrid for EU guidance and 10 years, post-quantum for post-quantum-only rules, classic for a Nano chip. |
+| 14 | **A 1990s controller and a shop scale** (old equipment) | Reads a cold room and moves its setpoint through an adapter in front of a Modbus RTU controller; reads a counter scale over a serial line ([old-devices.md](old-devices.md)) | The dry run puts nothing on the old wire. Seven values read, one setpoint written and read back in 1 message (9 Modbus frames). A retry writes once. A setpoint above the signed limit never reaches the wire. A read-only right cannot write. A damaged answer and an unknown answer are errors, not values. The controller's own refusal comes back as an error. Text on the scale's display stays `$untrusted` |
+| 15 | **Twenty dashboards through the diagnostic socket** (cars) | Reads speed, engine speed, temperatures, fuel, battery, warning lamp and fault codes of 20 stand-in cars of the best-known makes through an OBD-II adapter ([cars.md](cars.md)) | 19 of 20 read correctly in 1 message each; the 20th has no OBD-II answers and gives an error. Cars from 2001 to 2006 on pre-CAN wires give the same fields. What a car does not report is `null`. An answer with the wrong service byte is dropped. P, C, B and U codes are decoded. The vehicle number needs its own right and is not in the log. Erasing faults is refused without the right, while driving, and by a car with a secure gateway; on a 2003 car standing still it happens once. No raw command can be sent |
+| 16 | **The screen in the car and the maker's cloud** (cars) | An assistant sets the climate, a charging agent sets a charge limit through a gateway that signs for the car, a bookkeeper fetches a month of trips | The door lock is not listed for the assistant. A song title with an instruction stays `$untrusted`. 27 °C is refused by the signed limit although the car allows 28. A destination is refused while driving. The car ignores a command not signed with the enrolled key. 80 % reaches the car once; 100 % and unlocking are refused before anything is signed. 6 trips in 1 message, private trips without addresses; the trips add up to the odometer; the GPS route is another right |
 
 ## What the test runs found
+
+Scenario 15 was also run against an ELM327 emulator written by someone else. It answers the
+odometer question with a wrong service byte; the adapter reports `null` instead of decoding it,
+and that case is now part of the scenario. While writing the adapters, two rules were made firm:
+words sent by an adapter or a device never end up in an error text, and bytes that arrive late
+are thrown away before the next question (`python/tests/test_legacy.py`).
 
 Writing scenario 11 showed a gap: a call that `meta.idem` answered without running the tool (a
 retry, a key conflict, or a refusal before the run) left no entry in the audit log. That is fixed:
@@ -73,6 +82,14 @@ the log now records these with outcomes `replayed`, `conflict` and `denied` (SPE
   machine's own certified controls.
 - **GDPR**: article 15 (right of access) and article 5(1)(c) (data minimisation), which is why
   the log stores hashes of the arguments in this scenario.
+
+- **Old equipment**: Modbus was published in 1979 and has no security of its own. The limits in
+  scenario 14 are example values. What runs AXL itself and what needs an adapter, with the
+  measurements: [old-devices.md](old-devices.md).
+- **Cars**: the diagnostic socket and its questions are standardised (EOBD: petrol since 2001,
+  diesel since 2004). The twenty cars are stand-ins shaped after public information, not
+  recordings of real vehicles. Makes, sources and the Belgian angle (Car-Pass, trip register for
+  VAT): [cars.md](cars.md).
 
 These references explain why the scenarios look the way they do. They are not legal, tax or
 safety advice: see [DISCLAIMER.md](../DISCLAIMER.md).

@@ -36,6 +36,25 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Roadmap reviewed (`docs/wiki/Roadmap.md`): order, reason and next action for every open step, a
   design for token revocation, a plan per port for phones, tablets and Macs, and routes to an
   external audit.
+- **Old equipment** ([docs/old-devices.md](docs/old-devices.md), Dutch: `docs/oude-toestellen.md`):
+  which old devices run AXL as it is and which need another form. The C core passes its full
+  test-suite on seven more processor families (Motorola 68k, MIPS big-endian, PowerPC 32-bit,
+  SPARC64, Alpha, PA-RISC, SuperH), now in CI. Measured on an 8-bit AVR (`make -C c avr-measure`,
+  CI job `avr-8bit`): X25519 4.5 s, Ed25519 verification 6.5 s, 15 ms per encrypted message, so a
+  session takes about 40 seconds to set up and such chips get an adapter.
+- **Adapters** for devices that cannot run AXL: `python/axl/legacy.py` (Modbus RTU master, serial
+  line devices) and `python/axl/car.py` (cars through an ELM327-type OBD-II adapter: dashboard
+  values, fault codes, vehicle number, erasing faults only standing still; `python -m axl.car`
+  reads a real adapter). Standard library only. SPEC §7 describes the adapter; a Pico profile for
+  small chips is an open question in §16.
+- **Cars** ([docs/cars.md](docs/cars.md), Dutch: `docs/wagens.md`): the three doors into a car
+  (diagnostic socket, the screen in the car, the maker's cloud), the twenty best-known makes, and
+  what is open and locked.
+- Scenarios 14 to 16: a 1990s controller and a shop scale behind an adapter, twenty stand-in
+  dashboards through the diagnostic socket, the screen in the car and the maker's cloud with a
+  trip register (119 checks in 16 scenarios). Stand-ins in `python/examples/standins.py`.
+- Both adapters are also run against emulators written by other people (`ELM327-emulator`,
+  `pymodbus`): `python/tests/test_legacy_interop.py`, CI job `legacy-interop`.
 
 ### Security
 - Second internal AI-assisted audit round (`docs/audits/2026-12-19-internal-audit-round-2.md`) on the

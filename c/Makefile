@@ -138,3 +138,15 @@ window-model:
 	  $(CC) $(CFLAGS) -std=c99 -DAXL_REPLAY_WINDOW=$$w $(DEFS) $(INC) tests/test_window_model.c $(SRC) $(TP) -o $(BUILD)/window_model_$$w$(EXE) $(LDLIBS) && \
 	  $(BUILD)/window_model_$$w$(EXE) || exit 1; done
 .PHONY: window-model
+
+# What the cryptography costs on an 8-bit chip (ATmega1284P under simavr): see tools/avr_measure.c
+AVR_MCU ?= atmega1284p
+avr-measure:
+	@mkdir -p $(BUILD)
+	avr-gcc -Os -std=gnu99 -mmcu=$(AVR_MCU) -DF_CPU=16000000UL -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS \
+	  -ffunction-sections -fdata-sections -Wl,--gc-sections $(INC) tools/avr_measure.c \
+	  third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
+	  third_party/blake2/axl_blake2s.c src/axl_crypto.c src/axl_util.c -o $(BUILD)/avr_measure.elf
+	avr-size $(BUILD)/avr_measure.elf
+	simavr -m $(AVR_MCU) -f 16000000 $(BUILD)/avr_measure.elf
+.PHONY: avr-measure

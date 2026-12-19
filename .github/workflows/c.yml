@@ -102,7 +102,7 @@ jobs:
 
   cross:
     name: cross / ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -112,6 +112,15 @@ jobs:
           - { name: ppc64le, pkgs: gcc-powerpc64le-linux-gnu, cc: powerpc64le-linux-gnu-gcc, qemu: qemu-ppc64le }
           - { name: s390x-big-endian, pkgs: gcc-s390x-linux-gnu, cc: s390x-linux-gnu-gcc, qemu: qemu-s390x }
           - { name: i686, pkgs: gcc-i686-linux-gnu, cc: i686-linux-gnu-gcc, qemu: qemu-i386 }
+          # processor families from the 1980s and 1990s (docs/old-devices.md)
+          - { name: m68k-big-endian, pkgs: gcc-m68k-linux-gnu libc6-dev-m68k-cross, cc: m68k-linux-gnu-gcc, qemu: qemu-m68k }
+          # Ubuntu 26.04 no longer ships a MIPS cross compiler, so this row stays on 24.04
+          - { name: mips-big-endian, os: ubuntu-24.04, pkgs: gcc-mips-linux-gnu libc6-dev-mips-cross, cc: mips-linux-gnu-gcc, qemu: qemu-mips }
+          - { name: powerpc-32-big-endian, pkgs: gcc-powerpc-linux-gnu libc6-dev-powerpc-cross, cc: powerpc-linux-gnu-gcc, qemu: qemu-ppc }
+          - { name: sparc64, pkgs: gcc-sparc64-linux-gnu libc6-dev-sparc64-cross, cc: sparc64-linux-gnu-gcc, qemu: qemu-sparc64 }
+          - { name: alpha, pkgs: gcc-alpha-linux-gnu libc6.1-dev-alpha-cross, cc: alpha-linux-gnu-gcc, qemu: qemu-alpha }
+          - { name: pa-risc, pkgs: gcc-hppa-linux-gnu libc6-dev-hppa-cross, cc: hppa-linux-gnu-gcc, qemu: qemu-hppa }
+          - { name: superh-sh4, pkgs: gcc-sh4-linux-gnu libc6-dev-sh4-cross, cc: sh4-linux-gnu-gcc, qemu: qemu-sh4 }
     defaults:
       run:
         working-directory: c
@@ -166,6 +175,23 @@ jobs:
             arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native -I. fw.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fw-$cpu.elf
             arm-none-eabi-size fw-$cpu.elf
           done
+
+  avr-8bit:
+    name: 8-bit AVR (cost of the cryptography, simulated)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-avr avr-libc simavr
+      - name: Time and stack of each primitive on an ATmega1284P at 16 MHz
+        run: |
+          # simavr writes what the chip prints to the error stream
+          make avr-measure 2>&1 | tee avr.txt
+          grep -q "both sides agree on the secret: yes" avr.txt
+          grep -q "signature accepted, forgery refused: yes" avr.txt
 
   esp32:
     name: esp32 (Xtensa and RISC-V)

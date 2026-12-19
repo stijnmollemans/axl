@@ -187,7 +187,9 @@ def test_command_line_key_file(tmp_path, capsys):
     key, psk = str(tmp_path / "k.json"), str(tmp_path / "shared.key")
     bridge_main(["keygen", key])
     bridge_main(["keygen-psk", psk])
-    assert len(m.b64d(open(psk).read().strip())) == 32 and (os.stat(psk).st_mode & 0o077) == 0
+    assert len(m.b64d(open(psk).read().strip())) == 32
+    if os.name != "nt":  # Windows has no owner-only file mode
+        assert (os.stat(psk).st_mode & 0o077) == 0
     with pytest.raises(FileExistsError):
         bridge_main(["keygen-psk", psk])  # never overwrites a key
     bad = tmp_path / "bad.key"

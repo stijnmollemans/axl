@@ -64,7 +64,13 @@
     "secrecy": "Recorded traffic safe from a future quantum computer",
     "identity": "Identity and rights safe from a quantum computer",
     "breaks": "Stays secret if ...",
-    "nano": "Runs on the smallest chips (Nano)"
+    "nano": "Runs on the smallest chips (Nano)",
+    "c_core": "In the C core for chips"
+   },
+   "c_v": {
+    "classic": "yes, from the smallest chips up",
+    "hybrid": "yes, on chips with about 20 kB of free RAM",
+    "pq": "not yet"
    },
    "yes": "yes",
    "no": "no",
@@ -85,7 +91,8 @@
    "because": "because",
    "unavailable": "ML-KEM/ML-DSA not available here (needs cryptography >= 48): only classic was measured.",
    "reasons": {
-    "nano": "the device is a Nano chip or the link carries small packets only (LoRa, sound, one UDP datagram): the larger handshakes do not fit. Put a gateway in front and use hybrid or post-quantum from there on",
+    "nano": "the device is a Nano chip or the link carries small packets only (LoRa, sound, one UDP datagram): the larger handshakes do not fit",
+    "psk": "add a pre-shared key (psk=, 32 bytes on both ends): nothing gets bigger, and recorded traffic then stays secret from a quantum computer as long as that key stays secret. Or put a gateway in front and use hybrid or post-quantum from there on",
     "rules_pure": "your rules ask for post-quantum algorithms without a classical part (for example NSA CNSA 2.0, or the Australian ISM)",
     "rules_eu": "European guidance (BSI, ANSSI, the EU's agreed mechanisms) asks to combine ML-KEM with a classical algorithm",
     "no_curves": "you do not want to depend on elliptic curves at all",
@@ -107,7 +114,13 @@
     "secrecy": "Opgenomen verkeer veilig voor een toekomstige kwantumcomputer",
     "identity": "Identiteit en rechten veilig voor een kwantumcomputer",
     "breaks": "Blijft geheim als ...",
-    "nano": "Draait op de kleinste chips (Nano)"
+    "nano": "Draait op de kleinste chips (Nano)",
+    "c_core": "In de C-kern voor chips"
+   },
+   "c_v": {
+    "classic": "ja, vanaf de kleinste chips",
+    "hybrid": "ja, op chips met ongeveer 20 kB vrij werkgeheugen",
+    "pq": "nog niet"
    },
    "yes": "ja",
    "no": "nee",
@@ -128,7 +141,8 @@
    "because": "omdat",
    "unavailable": "ML-KEM/ML-DSA is hier niet beschikbaar (vereist cryptography >= 48): alleen klassiek is gemeten.",
    "reasons": {
-    "nano": "het toestel een Nano-chip is of de verbinding alleen kleine pakketten draagt (LoRa, geluid, één UDP-datagram): de grotere handshakes passen niet. Zet er een gateway voor en gebruik vanaf daar hybride of post-quantum",
+    "nano": "het toestel een Nano-chip is of de verbinding alleen kleine pakketten draagt (LoRa, geluid, één UDP-datagram): de grotere handshakes passen niet",
+    "psk": "u er best een vooraf gedeelde sleutel bij zet (psk=, 32 bytes aan beide kanten): er wordt niets groter, en opgenomen verkeer blijft dan ook voor een kwantumcomputer geheim zolang die sleutel geheim blijft. Of zet er een gateway voor en gebruik vanaf daar hybride of post-quantum",
     "rules_pure": "uw regels post-quantumalgoritmen zonder klassiek deel vragen (bijvoorbeeld NSA CNSA 2.0 of de Australische ISM)",
     "rules_eu": "Europese richtlijnen (BSI, ANSSI, de afgesproken mechanismen van de EU) vragen om ML-KEM te combineren met een klassiek algoritme",
     "no_curves": "u helemaal niet van elliptische curven wilt afhangen",
@@ -150,7 +164,13 @@
     "secrecy": "Trafic enregistré à l'abri d'un futur ordinateur quantique",
     "identity": "Identité et droits à l'abri d'un ordinateur quantique",
     "breaks": "Reste secret si ...",
-    "nano": "Fonctionne sur les plus petites puces (Nano)"
+    "nano": "Fonctionne sur les plus petites puces (Nano)",
+    "c_core": "Dans le cœur C pour les puces"
+   },
+   "c_v": {
+    "classic": "oui, dès les plus petites puces",
+    "hybrid": "oui, sur les puces avec environ 20 ko de RAM libre",
+    "pq": "pas encore"
    },
    "yes": "oui",
    "no": "non",
@@ -171,7 +191,8 @@
    "because": "parce que",
    "unavailable": "ML-KEM/ML-DSA n'est pas disponible ici (cryptography >= 48 requis) : seul le mode classique a été mesuré.",
    "reasons": {
-    "nano": "l'appareil est une puce Nano ou la liaison ne porte que de petits paquets (LoRa, son, un seul datagramme UDP) : les poignées de main plus grandes n'y tiennent pas. Placez une passerelle devant et utilisez l'hybride ou le post-quantique à partir de là",
+    "nano": "l'appareil est une puce Nano ou la liaison ne porte que de petits paquets (LoRa, son, un seul datagramme UDP) : les poignées de main plus grandes n'y tiennent pas",
+    "psk": "ajoutez une clé pré-partagée (psk=, 32 octets des deux côtés) : rien ne grossit, et le trafic enregistré reste alors secret face à un ordinateur quantique tant que cette clé reste secrète. Ou placez une passerelle devant et utilisez l'hybride ou le post-quantique à partir de là",
     "rules_pure": "vos règles demandent des algorithmes post-quantiques sans partie classique (par exemple NSA CNSA 2.0 ou l'ISM australien)",
     "rules_eu": "les recommandations européennes (BSI, ANSSI, mécanismes agréés de l'UE) demandent de combiner ML-KEM avec un algorithme classique",
     "no_curves": "vous ne voulez dépendre d'aucune courbe elliptique",
@@ -190,7 +211,8 @@
   "0||1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "0|eu|0": [
@@ -202,7 +224,8 @@
   "0|eu|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "0|pure|0": [
@@ -214,7 +237,8 @@
   "0|pure|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "0|nocurves|0": [
@@ -226,7 +250,8 @@
   "0|nocurves|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "1||0": [
@@ -238,7 +263,8 @@
   "1||1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "1|eu|0": [
@@ -251,7 +277,8 @@
   "1|eu|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "1|pure|0": [
@@ -263,7 +290,8 @@
   "1|pure|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "1|nocurves|0": [
@@ -275,7 +303,8 @@
   "1|nocurves|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "10||0": [
@@ -287,7 +316,8 @@
   "10||1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "10|eu|0": [
@@ -300,7 +330,8 @@
   "10|eu|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "10|pure|0": [
@@ -312,7 +343,8 @@
   "10|pure|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ],
   "10|nocurves|0": [
@@ -324,7 +356,8 @@
   "10|nocurves|1": [
    "classic",
    [
-    "nano"
+    "nano",
+    "psk"
    ]
   ]
  }
