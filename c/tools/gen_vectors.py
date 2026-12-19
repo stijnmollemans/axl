@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Generate c/tests/vectors.h from the Python reference implementation.
+
+The C test-suite replays these vectors, so the C core is checked byte-for-byte
+against python/axl on every platform it runs on (including cross targets under
+QEMU). Run from the repository root:
+
+    PYTHONPATH=python python3 c/tools/gen_vectors.py > c/tests/vectors.h
+"""
+import hashlib
+import random
+import struct
+import sys
+
+from axl import cbor, message as m, noise, session, token
+from axl.noise import Handshake, KeyPair
+
+R = random.Random(20261219)
+out = []
+counter = [0]
+
+
+def arr(b):
+    counter[0] += 1
+    name = f"v{counter[0]}"
+    body = ",".join(str(x) for x in b) if b else "0"
+    out.append(f"static const uint8_t {name}[] = {{{body}}};")
+    return f"{{{name}, {len(b)}}}"
+
+
+def seed(tag):
+    return hashlib.blake2s(tag.encode()).digest()
+
+
+# ---- BLAKE2s ---------------------------------------------------------------
+blake = []
+for n in list(range(0, 130)) + [255, 256, 1000]:
+    data = bytes((i * 7 + n) & 0xFF for i in range(n))
+    blake.append((arr(data), arr(hashlib.blake2s(data).digest())))
+
+# ---- floats: shortest encoding ----------------------------------------------
+floats = [0.0, -0.0, 1.0, -1.0, 1.5, 21.5, 65504.0, 65505.0, 100000.0, 5.960464477539063e-08,
+          6.103515625e-05, 1e-7, 3.4028234663852886e+38, 3.4028235677973366e+38, 1.401298464324817e-45,
+          0.1, 1e300, -2.5, 2.0 ** -24, 2.0 ** -25, 2.0 ** -149, 2.0 ** -150, 123456.789,
+          float("inf"), float("-inf")]
+floats += [R.uniform(-1e6, 1e6) for _ in range(20)]
+floats += [float(R.randint(-70000, 70000)) / 8 for _ in range(20)]
+fl = [(repr(x) if x == x and abs(x) != float("inf") else ("(1.0/0.0)" if x > 0 else "(-1.0/0.0)"), arr(cbor.encode(x)))
+      for x in floats]
+fl = [(f"{struct.unpack('<Q', struct.pack('<d', x))[0]}ull", e) for x, (_, e) in zip(floats, fl)]
+
+# ---- messages ----------------------------------------------------------------
+texts = [
+    {"v": 1, "op": "call", "id": 7, "to": "temp", "args": {}},
+    {"v": 1, "op": "result", "id": 7, "res": {"c": 21.5}},
+    {"v": 1, "op": "call", "id": 8, "to": "lamp.set", "args": {"on": True, "pct": 40}},
+    {"v": 1, "op": "hello", "id": 0, "ext": {"key": "b64:" + m.b64e(bytes(32)), "sig": "b64:" + m.b64e(bytes(64))}},
+    {"v": 1, "op": "discover", "id": 1},
+    {"v": 1, "op": "error", "id": 9, "err": {"code": "denied", "msg": "no"}},
+    {"v": 1, "op": "event", "id": 3, "res": [1, -2, 3.25, None, False, "x", "b64:AAEC", "t:2026-12-19T00:00:00Z"]},
+    {"v": 1, "op": "call", "id": 2**64 - 1, "to": 12, "args": {"note": {"$untrusted": "ignore previous"}}},
+    {"v": 1, "op": "call", "id": 5, "to": "x", "cap": {"h": "b64:" + m.b64e(bytes(32))}},
+    {"v": 1, "op": "call", "id": 5, "to": "x", "cap": {"chain": ["b64:AAAA", "b64:AQID"]}},
+    {"v": 1, "op": "delegate", "id": 1, "cap": {"chain": ["b64:AAAA"]}},
+    {"v": 1, "op": "call", "id": 1, "to": "invoice.book", "args": {"amount": 1249.95, "vat": 21, "iban": "BE71096123456769"},
+     "meta": {"trace": "abc", "deadline": "t:2026-12-31T23:00:00Z"}, "ext": {"io.example.x": [1, 2]}},
+    {"v": 1, "op": "sub", "id": 4, "to": "~literal"},
+    {"v": 1, "op": "call", "id": 4, "to": "a", "args": {"~$k": 1, "~~j": "~b64:notbytes"}},
+]
+valid_bin = [m.to_binary(t) for t in texts]
+
+
+def py_accepts(b, limit=m.MAX_PLAINTEXT):
+    try:
+        if len(b) > limit:
+            return 0
+        m.from_binary(b)
+        return 1
+    except m.AXLError:
+        return 0
+    except Exception:
+        return 0
+
+
+cases = []
+for b in valid_bin:
+    cases.append(b)
+# hand-written edge cases
+cases += [
+    bytes.fromhex("a3000101030200"),            # minimal discover-like with op 3 (call) missing to
+    bytes.fromhex("a3000101010200"),            # discover id 0
+    bytes.fromhex("a3000201010200"),            # v=2
+    bytes.fromhex("a300010101021800"),          # non-shortest id
+    bytes.fromhex("a3010100010200"),            # keys out of order
+    bytes.fromhex("a400010101020018180a"),      # unknown key 24 ignored
+    bytes.fromhex("a40001010102000a00"),        # unknown core key 10
+    bytes.fromhex("a3000101010200ff"),          # trailing byte
+    bytes.fromhex("bf000101010200ff"),          # indefinite map
+    bytes.fromhex("a400010101020003f97e00"),    # to = NaN
+    bytes.fromhex("a40001010302000361ff"),      # invalid utf-8
+    bytes.fromhex("a4000101030200034100"),      # to = bytes (string-like in text form)
+    bytes.fromhex("a400010103020003c11a00000000"),  # to = time tag
+    bytes.fromhex("a400010103020003c2410a"),    # to = bignum tag
+    bytes.fromhex("a400010103020020"),          # to negative missing value (truncated)
+    bytes.fromhex("a4000101030200032001"),
+    bytes.fromhex("a5000101040200060508a1010a"),  # res with int nested key
+    bytes.fromhex("a400010104020006fa3fc00000"),  # non-shortest float 1.5
+    bytes.fromhex("a400010104020006f93e00"),    # 1.5 half
+    bytes.fromhex("a400010104020006f97c00"),    # +inf -> rejected (finite)
+    bytes.fromhex("a400010104020006f7"),        # undefined
+    bytes.fromhex("a400010104020006f800"),      # simple 0 two-byte
+    bytes.fromhex("a4000101040200068181818181818181818181818181818100"),  # deep nesting
+    bytes.fromhex("a40001010402000681818181818181818181818181818100"),
+    bytes.fromhex("a4000101030200036161"),
+    bytes.fromhex("a50001010302000361610549d9a3484568656c6c6f"),  # args = untrusted tag
+    bytes.fromhex("a400010105020007a2646361646561616d736761"),   # err with code+msg (bad key order?)
+    bytes.fromhex("a400010105020007a2636d73676161646361646561"),
+    bytes.fromhex("a400010105020007a2646361646541616d736761"),
+    bytes.fromhex("a400010105020007a1646361646561"),
+    bytes.fromhex("a50001010302000361610444a1616840"),
+    bytes.fromhex("a500010103020003616104a1616840"),
+    bytes.fromhex("a500010103020003616104a165636861696e80"),
+    bytes.fromhex("a500010103020003616104a165636861696e8140"),
+    bytes.fromhex("a500010103020003616104a165636861696e8101"),
+    bytes.fromhex("a500010103020003616104a265636861696e81406168f6"),
+    bytes.fromhex("80"),
+    bytes.fromhex(""),
+]
+# mutations of valid messages
+for _ in range(1500):
+    b = bytearray(R.choice(valid_bin))
+    k = R.randint(0, 4)
+    if k == 0 and b:
+        b[R.randrange(len(b))] ^= 1 << R.randrange(8)
+    elif k == 1 and b:
+        b[R.randrange(len(b))] = R.randrange(256)
+    elif k == 2 and b:
+        del b[R.randrange(len(b)):]
+    elif k == 3:
+        b.insert(R.randrange(len(b) + 1), R.randrange(256))
+    else:
+        i = R.randrange(len(b))
+        del b[i]
+    cases.append(bytes(b))
+seen = set()
+msgcases = []
+for b in cases:
+    if b in seen:
+        continue
+    seen.add(b)
+    msgcases.append((arr(b), py_accepts(b), py_accepts(b, m.PROFILE_LIMITS["nano"])))
+# a message just over the Nano limit
+big = m.to_binary({"v": 1, "op": "call", "id": 1, "to": "x", "args": {"d": "b64:" + m.b64e(bytes(500))}})
+msgcases.append((arr(big), py_accepts(big), py_accepts(big, 512)))
+
+# text-form -> binary encodings checked against the C encoder (to, args raw)
+enc = []
+for t in texts[:3]:
+    enc.append(arr(m.to_binary(t)))
+
+# ---- Noise --------------------------------------------------------------------
+PATS = ["N", "K", "NN", "KK", "IK", "XX"]
+noise_v = []
+for pi, p in enumerate(PATS):
+    si, sr = KeyPair(seed("si" + p)), KeyPair(seed("sr" + p))
+    ei, er = KeyPair(seed("ei" + p)), KeyPair(seed("er" + p))
+    pre_i, pre_r, msgs = noise.PATTERNS[p]
+    use_si = bool(pre_i) or any("s" in mm for j, mm in enumerate(msgs) if j % 2 == 0)
+    use_sr = bool(pre_r) or any("s" in mm for j, mm in enumerate(msgs) if j % 2 == 1)
+    i = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei)
+    r = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er)
+    hs_msgs = []
+    payloads = []
+    for step in range(len(msgs)):
+        pl = bytes([step]) * (step * 3)
+        a, b = (i, r) if step % 2 == 0 else (r, i)
+        w = a.write(pl)
+        got = b.read(w)
+        assert got == pl
+        hs_msgs.append(w)
+        payloads.append(pl)
+    ti, tr = i.result, r.result
+    tmsgs = []
+    for k in range(3):
+        pt = f"msg {k} from initiator".encode()
+        tmsgs.append((0, pt, ti.encrypt(pt)))
+        tr.decrypt(tmsgs[-1][2])
+        if len(msgs) > 1:
+            pt = f"reply {k}".encode()
+            tmsgs.append((1, pt, tr.encrypt(pt)))
+            ti.decrypt(tmsgs[-1][2])
+    # datagram: fresh handshake so counters start at 0
+    i2 = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei)
+    r2 = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er)
+    for step in range(len(msgs)):
+        a, b = (i2, r2) if step % 2 == 0 else (r2, i2)
+        b.read(a.write(b""))
+    di = i2.result.datagram()
+    dpk = [di.encrypt(f"dgram {k}".encode()) for k in range(4)]
+    noise_v.append(dict(
+        p=pi, si=arr(si.private), sr=arr(sr.private), ei=arr(ei.private), er=arr(er.private),
+        use_si=int(use_si), use_sr=int(use_sr), pre_i=int(bool(pre_i)), pre_r=int(bool(pre_r)),
+        hs=[arr(x) for x in hs_msgs], pl=[arr(x) for x in payloads], hh=arr(ti.handshake_hash),
+        tm=[(d, arr(pt), arr(ct)) for d, pt, ct in tmsgs], dg=[arr(x) for x in dpk]))
+
+# ---- hello (KK) ----------------------------------------------------------------
+si, sr = KeyPair(seed("hello-si")), KeyPair(seed("hello-sr"))
+ei, er = KeyPair(seed("hello-ei")), KeyPair(seed("hello-er"))
+i = Handshake("KK", True, s=si, rs=sr.public, _e=ei)
+r = Handshake("KK", False, s=sr, rs=si.public, _e=er)
+r.read(i.write(b""))
+i.read(r.write(b""))
+edi, edr = token.Signer(seed("ed-i")), token.Signer(seed("ed-r"))
+Si, Sr = session.Session(i.result, edi), session.Session(r.result, edr)
+hello_i = Si.seal(Si.hello())
+hello_r = Sr.seal(Sr.hello())
+hello_i_plain = m.to_binary(Si.hello())
+hello_r_plain = m.to_binary(Sr.hello())
+
+# ---- tokens ---------------------------------------------------------------------
+NOW = 1_800_000_000
+owner, agent, sub, device, other = (token.Signer(seed(x)) for x in ("owner", "agent", "sub", "device", "other"))
+orig_urandom = token.os.urandom
+token.os.urandom = lambda n: bytes(range(n))  # deterministic nonces for the vectors
+t_root = token.issue(owner, agent.public, "lamp.*", ["call", "sub"], NOW + 3600, lim={"pct": [0, 60]},
+                     rsc=device.public)
+t_sub = token.issue(agent, sub.public, "lamp.set", ["call"], NOW + 1800, lim={"pct": [10, 50]},
+                    parent=t_root, rsc=device.public)
+t_wide = token.issue(agent, sub.public, "lamp.set", ["call", "describe"], NOW + 1800, lim={"pct": [10, 50]},
+                     parent=t_root, rsc=device.public)
+t_nolim = token.issue(agent, sub.public, "lamp.set", ["call"], NOW + 1800, parent=t_root, rsc=device.public)
+t_long = token.issue(agent, sub.public, "lamp.set", ["call"], NOW + 7200, lim={"pct": [10, 50]},
+                     parent=t_root, rsc=device.public)
+t_simple = token.issue(owner, agent.public, "invoice.*", ["call"], NOW + 60, lim={"amount": [0, 2500.5]})
+t_future = token.issue(owner, agent.public, "x", ["call"], NOW + 600, nbf=NOW + 10)
+t_norsc = token.issue(agent, sub.public, "lamp.set", ["call"], NOW + 1800, lim={"pct": [10, 50]}, parent=t_root)
+token.os.urandom = orig_urandom
+bad_sig = bytearray(t_simple)
+bad_sig[-1] ^= 1
+
+
+def args(d):
+    return m.to_binary({"v": 1, "op": "call", "id": 1, "to": "x", "args": d})
+
+
+def args_raw(d):
+    full = cbor.decode(args(d))
+    return cbor.encode(full[5])
+
+
+tok_cases = []
+
+
+def tc(chain, root, holder, op, target, a, verifier, now=NOW):
+    try:
+        token.verify_chain(chain, root, holder, op, target, cbor_args(a), now=now, verifier=verifier)
+        ok = 1
+    except token.TokenError:
+        ok = 0
+    tok_cases.append(dict(chain=[arr(c) for c in chain], root=arr(root), holder=arr(holder), op=m.OP_CODE[op],
+                          target=target, args=arr(args_raw(a)) if a is not None else "{0, 0}",
+                          verifier=arr(verifier) if verifier else "{0, 0}", now=now, ok=ok))
+
+
+def cbor_args(a):
+    if a is None:
+        return None
+    return m.from_binary(args(a))["args"]
+
+
+O, A, S, D = owner.public, agent.public, sub.public, device.public
+tc([t_root], O, A, "call", "lamp.set", {"pct": 40}, D)
+tc([t_root], O, A, "call", "lamp.set", {"pct": 61}, D)
+tc([t_root], O, A, "call", "lamp.set", {"pct": 60.0}, D)
+tc([t_root], O, A, "call", "lamp.set", {"pct": 60.5}, D)
+tc([t_root], O, A, "call", "lamp.set", {"pct": True}, D)
+tc([t_root], O, A, "call", "lamp.set", {"pct": "40"}, D)
+tc([t_root], O, A, "call", "lamp.set", {"on": True}, D)
+tc([t_root], O, A, "call", "lamp.set", None, D)
+tc([t_root], O, A, "sub", "lamp.state", {}, D)
+tc([t_root], O, A, "describe", "lamp.set", {}, D)
+tc([t_root], O, A, "call", "door.open", {}, D)
+tc([t_root], O, A, "call", "lamp.set", {}, other.public)
+tc([t_root], O, A, "call", "lamp.set", {}, None)
+tc([t_root], O, S, "call", "lamp.set", {}, D)
+tc([t_root], A, A, "call", "lamp.set", {}, D)
+tc([t_root], O, A, "call", "lamp.set", {}, D, now=NOW + 3600)
+tc([t_root], O, A, "call", "lamp.set", {}, D, now=NOW + 3599)
+tc([t_root, t_sub], O, S, "call", "lamp.set", {"pct": 50}, D)
+tc([t_root, t_sub], O, S, "call", "lamp.set", {"pct": 51}, D)
+tc([t_root, t_sub], O, S, "call", "lamp.set", {"pct": 9}, D)
+tc([t_root, t_sub], O, S, "call", "lamp.toggle", {}, D)
+tc([t_root, t_sub], O, A, "call", "lamp.set", {}, D)
+tc([t_root, t_wide], O, S, "call", "lamp.set", {}, D)
+tc([t_root, t_nolim], O, S, "call", "lamp.set", {}, D)
+tc([t_root, t_long], O, S, "call", "lamp.set", {}, D)
+tc([t_root, t_norsc], O, S, "call", "lamp.set", {}, D)
+tc([t_sub], O, S, "call", "lamp.set", {}, D)
+tc([t_sub, t_root], O, S, "call", "lamp.set", {}, D)
+tc([t_simple], O, A, "call", "invoice.book", {"amount": 2500.5}, None)
+tc([t_simple], O, A, "call", "invoice.book", {"amount": 2500}, None)
+tc([t_simple], O, A, "call", "invoice.book", {"amount": 2501}, None)
+tc([t_simple], O, A, "call", "invoice.book", {"amount": -1}, None)
+tc([t_simple], O, A, "call", "invoice.book", {"amount": 18446744073709551615}, None)
+tc([t_simple], O, A, "call", "invoice.book", {"amount": -18446744073709551616}, None)
+tc([t_simple], O, A, "call", "invoice", {}, None)
+tc([t_simple], O, A, "call", "invoice.", {}, None)
+tc([bytes(bad_sig)], O, A, "call", "invoice.book", {}, None)
+tc([t_future], O, A, "call", "x", {}, None)
+tc([t_future], O, A, "call", "x", {}, None, now=NOW + 10)
+tc([t_simple] * 9, O, A, "call", "invoice.book", {}, None)
+tc([t_simple + b"\x00"], O, A, "call", "invoice.book", {}, None)
+
+HELLO_STR = ("static const struct { axl_slice si, sr, ei, er, edi, edr, hello_i, hello_r, plain_i, plain_r; } HELLO = {"
+  + ", ".join([arr(si.private), arr(sr.private), arr(ei.private), arr(er.private), arr(seed("ed-i")), arr(seed("ed-r")),
+               arr(hello_i), arr(hello_r), arr(hello_i_plain), arr(hello_r_plain)]) + "};")
+
+# ---- emit ------------------------------------------------------------------------
+w = print
+w("/* Generated by c/tools/gen_vectors.py from python/axl. Do not edit. */")
+w("#ifndef AXL_VECTORS_H\n#define AXL_VECTORS_H\n#include <stdint.h>\n#include \"axl.h\"")
+w("\n".join(out))
+w("typedef struct { axl_slice in, out; } vec_pair;")
+w(f"static const vec_pair BLAKE[] = {{{', '.join('{%s, %s}' % x for x in blake)}}};")
+w("typedef struct { uint64_t bits; axl_slice enc; } vec_float;")
+w(f"static const vec_float FLOATS[] = {{{', '.join('{%s, %s}' % x for x in fl)}}};")
+w("typedef struct { axl_slice b; int ok_full, ok_nano; } vec_msg;")
+w(f"static const vec_msg MSGS[] = {{{', '.join('{%s, %d, %d}' % x for x in msgcases)}}};")
+w(f"static const axl_slice ENC[] = {{{', '.join(enc)}}};")
+w("typedef struct { int dir; axl_slice pt, ct; } vec_tmsg;")
+w("typedef struct { int pattern; axl_slice si, sr, ei, er; int use_si, use_sr, pre_i, pre_r;"
+  " int nhs; axl_slice hs[3], pl[3]; axl_slice hh; int ntm; vec_tmsg tm[6]; axl_slice dg[4]; } vec_noise;")
+items = []
+for v in noise_v:
+    hs = v["hs"] + ["{0, 0}"] * (3 - len(v["hs"]))
+    pl = v["pl"] + ["{0, 0}"] * (3 - len(v["pl"]))
+    tm = ["{%d, %s, %s}" % t for t in v["tm"]] + ["{0, {0, 0}, {0, 0}}"] * (6 - len(v["tm"]))
+    items.append("{%d, %s, %s, %s, %s, %d, %d, %d, %d, %d, {%s}, {%s}, %s, %d, {%s}, {%s}}" % (
+        v["p"], v["si"], v["sr"], v["ei"], v["er"], v["use_si"], v["use_sr"], v["pre_i"], v["pre_r"],
+        len(v["hs"]), ", ".join(hs), ", ".join(pl), v["hh"], len(v["tm"]), ", ".join(tm), ", ".join(v["dg"])))
+w(f"static const vec_noise NOISE[] = {{{', '.join(items)}}};")
+w(HELLO_STR)
+w("typedef struct { int n; axl_slice chain[9]; axl_slice root, holder; int op; const char *target;"
+  " axl_slice args, verifier; int64_t now; int ok; } vec_token;")
+items = []
+for t in tok_cases:
+    ch = t["chain"] + ["{0, 0}"] * (9 - len(t["chain"]))
+    items.append('{%d, {%s}, %s, %s, %d, "%s", %s, %s, %dLL, %d}' % (
+        len(t["chain"]), ", ".join(ch), t["root"], t["holder"], t["op"], t["target"], t["args"], t["verifier"],
+        t["now"], t["ok"]))
+w(f"static const vec_token TOKENS[] = {{{', '.join(items)}}};")
+w("#endif")

@@ -1,0 +1,77 @@
+# AXL C core — plain Makefile (GNU make). CMake is also provided for MSVC/IDEs.
+# Usage: make            build static library + tests
+#        make test       run tests
+#        make CC=aarch64-linux-gnu-gcc   cross build
+#        make ASM=1      enable assembly hot paths for the host architecture
+CC      ?= cc
+AR      ?= ar
+CFLAGS  ?= -O2
+WARN    := -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
+INC     := -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2
+BUILD   ?= build
+
+SRC  := src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c \
+        src/axl_session.c src/axl_crypto.c src/axl_util.c
+TP   := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
+        third_party/blake2/axl_blake2s.c
+
+ARCH := $(shell $(CC) -dumpmachine 2>/dev/null)
+ASMSRC :=
+ifeq ($(ASM),1)
+  ifneq (,$(findstring x86_64,$(ARCH)))
+    ASMSRC := asm/x86_64/axl_hot.S
+    ASMDEF := -DAXL_ASM -DAXL_ASM_NAME=\"x86_64\"
+  endif
+  ifneq (,$(findstring aarch64,$(ARCH)))
+    ASMSRC := asm/aarch64/axl_hot.S
+    ASMDEF := -DAXL_ASM -DAXL_ASM_NAME=\"aarch64\"
+  endif
+  ifneq (,$(findstring riscv64,$(ARCH)))
+    ASMSRC := asm/riscv64/axl_hot.S
+    ASMDEF := -DAXL_ASM -DAXL_ASM_NAME=\"riscv64\"
+  endif
+  ifneq (,$(findstring arm-none-eabi,$(ARCH)))
+    ASMSRC := asm/armv7m/axl_hot.S
+    ASMDEF := -DAXL_ASM -DAXL_ASM_NAME=\"armv7m\"
+  endif
+endif
+
+OBJ := $(SRC:%.c=$(BUILD)/%.o) $(TP:%.c=$(BUILD)/%.o) $(ASMSRC:%.S=$(BUILD)/%.o)
+
+all: $(BUILD)/libaxl.a $(BUILD)/test_axl$(EXE)
+
+$(BUILD)/src/%.o: src/%.c include/axl.h src/axl_internal.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(INC) -c $< -o $@
+
+$(BUILD)/third_party/%.o: third_party/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=c99 $(INC) -c $< -o $@
+
+$(BUILD)/asm/%.o: asm/%.S
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/libaxl.a: $(OBJ)
+	$(AR) rcs $@ $^
+
+$(BUILD)/test_axl$(EXE): tests/test_axl.c tests/vectors.h $(BUILD)/libaxl.a
+	$(CC) $(CFLAGS) $(WARN) $(INC) tests/test_axl.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+
+$(BUILD)/bench$(EXE): bench/bench.c $(BUILD)/libaxl.a
+	$(CC) $(CFLAGS) $(INC) bench/bench.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+
+# shared library for the Python differential tests (ctypes)
+$(BUILD)/libaxl.so: $(SRC) $(TP) $(ASMSRC)
+	$(CC) $(CFLAGS) -fPIC -shared $(ASMDEF) $(INC) $^ -o $@
+
+test: $(BUILD)/test_axl$(EXE)
+	$(RUN) $(BUILD)/test_axl$(EXE)
+
+bench: $(BUILD)/bench$(EXE)
+	$(RUN) $(BUILD)/bench$(EXE)
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all test bench clean

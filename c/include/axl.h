@@ -1,0 +1,316 @@
+/*
+ * AXL — Agent eXchange Language — portable C99 core (Nano profile and up).
+ * Originated by Stijn Mollemans. Licensed Apache-2.0 (see LICENSE and NOTICE).
+ *
+ * Design rules:
+ *   - C99, no malloc, no global mutable state (except the optional RNG hook).
+ *   - All buffers are supplied by the caller. Every function returns AXL_OK (0)
+ *     or a negative axl_status code.
+ *   - Byte-compatible with the Python reference implementation in python/axl.
+ *   - Cryptography comes from Monocypher 4 (X25519, Ed25519, ChaCha20-Poly1305)
+ *     and the BLAKE2 reference code (BLAKE2s). Nothing is hand-written here.
+ */
+#ifndef AXL_H
+#define AXL_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(_WIN32) && defined(AXL_BUILD_SHARED)
+#  define AXL_API __declspec(dllexport)
+#elif defined(_WIN32) && defined(AXL_USE_SHARED)
+#  define AXL_API __declspec(dllimport)
+#else
+#  define AXL_API
+#endif
+
+#define AXL_LIB_VERSION "0.1.1"
+#define AXL_PROTOCOL_VERSION 1
+
+/* ---- limits --------------------------------------------------------------- */
+
+#define AXL_MAX_PLAINTEXT 65519u  /* 65535 - 16-byte tag */
+#define AXL_MAX_NOISE_MSG 65535u
+#define AXL_NANO_MAX 512u         /* Nano profile message limit (provisional) */
+#define AXL_MAX_DEPTH 16          /* CBOR nesting limit, same as the reference */
+#define AXL_MAX_CHAIN 8           /* capability chain length */
+#ifndef AXL_REPLAY_WINDOW
+#  define AXL_REPLAY_WINDOW 2048  /* datagram replay window in counters (spec: >= 2048) */
+#endif
+#if (AXL_REPLAY_WINDOW % 8) != 0 || AXL_REPLAY_WINDOW < 64
+#  error "AXL_REPLAY_WINDOW must be a multiple of 8 and at least 64"
+#endif
+
+typedef enum {
+    AXL_OK = 0,
+    AXL_E_ARG = -1,      /* bad argument */
+    AXL_E_SPACE = -2,    /* output buffer too small */
+    AXL_E_CBOR = -3,     /* malformed or non-canonical CBOR */
+    AXL_E_MSG = -4,      /* valid CBOR but not a valid AXL message */
+    AXL_E_LIMIT = -5,    /* exceeds profile or Noise size limit */
+    AXL_E_NOISE = -6,    /* handshake state or format error */
+    AXL_E_DECRYPT = -7,  /* authentication failed */
+    AXL_E_REPLAY = -8,   /* replayed or too old datagram */
+    AXL_E_STATE = -9,    /* wrong call order (not our turn, failed earlier ...) */
+    AXL_E_TOKEN = -10,   /* capability token invalid or not sufficient */
+    AXL_E_HELLO = -11,   /* hello identity proof invalid */
+    AXL_E_EARLY = -12,   /* message not allowed as replayable early data */
+    AXL_E_RNG = -13,     /* no random source available */
+    AXL_E_KEY = -14      /* invalid public key (low-order point) */
+} axl_status;
+
+AXL_API const char *axl_strerror(int status);
+
+typedef struct {
+    const uint8_t *p;
+    size_t n;
+} axl_slice;
+
+/* ---- random source ---------------------------------------------------------
+ * Needed only to create ephemeral keys (handshakes). On Linux, BSD, macOS and
+ * Windows a default source is built in. On microcontrollers register the
+ * hardware RNG once at start-up. The callback returns 0 on success.          */
+typedef int (*axl_random_fn)(void *ctx, uint8_t *out, size_t n);
+AXL_API void axl_set_random(axl_random_fn fn, void *ctx);
+AXL_API int axl_random(uint8_t *out, size_t n);
+
+/* ---- primitives (thin wrappers, exposed for bindings and tests) ----------- */
+AXL_API void axl_blake2s(uint8_t out[32], const uint8_t *in, size_t n);
+AXL_API void axl_x25519_public(uint8_t pub[32], const uint8_t priv[32]);
+/* Ed25519: seed (32 bytes) -> secret key (64 bytes, seed||public) and public key */
+AXL_API void axl_ed25519_keypair(uint8_t sk[64], uint8_t pk[32], const uint8_t seed[32]);
+AXL_API void axl_ed25519_sign(uint8_t sig[64], const uint8_t sk[64], const uint8_t *msg, size_t n);
+AXL_API int axl_ed25519_verify(const uint8_t sig[64], const uint8_t pk[32], const uint8_t *msg, size_t n);
+/* Constant-time comparison: 1 if equal, 0 if not. Uses assembly where available. */
+AXL_API int axl_ct_equal(const uint8_t *a, const uint8_t *b, size_t n);
+AXL_API void axl_wipe(void *p, size_t n);
+/* Name of the hot-path implementation compiled in: "c", "x86_64", "aarch64", ... */
+AXL_API const char *axl_asm_backend(void);
+
+/* ---- deterministic CBOR (RFC 8949 section 4.2) ---------------------------- */
+
+typedef struct {
+    uint8_t *buf;
+    size_t cap;
+    size_t len;
+    int err; /* sticky: first error, then all writes are ignored */
+} axl_writer;
+
+AXL_API void axl_w_init(axl_writer *w, uint8_t *buf, size_t cap);
+AXL_API void axl_w_uint(axl_writer *w, uint64_t v);
+AXL_API void axl_w_int(axl_writer *w, int64_t v);
+AXL_API void axl_w_bytes(axl_writer *w, const uint8_t *p, size_t n);
+AXL_API void axl_w_text(axl_writer *w, const char *s, size_t n);
+AXL_API void axl_w_str(axl_writer *w, const char *zstring);
+AXL_API void axl_w_array(axl_writer *w, size_t count);
+/* Map header. Entries MUST follow sorted by encoded key bytes; see axl_w_map_sorted. */
+AXL_API void axl_w_map(axl_writer *w, size_t count);
+AXL_API void axl_w_tag(axl_writer *w, uint64_t tag);
+AXL_API void axl_w_bool(axl_writer *w, int v);
+AXL_API void axl_w_null(axl_writer *w);
+AXL_API void axl_w_float(axl_writer *w, double v); /* shortest exact form */
+AXL_API void axl_w_raw(axl_writer *w, const uint8_t *p, size_t n);
+/* Write a map from `count` key/value item pairs in any order (`pairs` holds
+ * them back to back); sorts them canonically and rejects duplicates.
+ * At most AXL_MAX_SORT pairs. */
+#define AXL_MAX_SORT 64
+AXL_API void axl_w_map_sorted(axl_writer *w, const uint8_t *pairs, size_t len, size_t count);
+
+/* Validation modes */
+#define AXL_CBOR_GENERIC 0 /* rules of the reference decoder */
+#define AXL_CBOR_VALUE 1   /* + AXL value rules: text map keys, finite floats,
+                              only tag 1 (time) and the untrusted-text tag */
+#define AXL_UNTRUSTED_TAG 41800u /* provisional */
+#define AXL_MAX_TIME 253402300799ull
+
+/* Check that buf holds exactly one canonical CBOR item. */
+AXL_API int axl_cbor_check(const uint8_t *buf, size_t n, int mode);
+
+typedef enum {
+    AXL_T_UINT, AXL_T_NEGINT, AXL_T_BYTES, AXL_T_TEXT, AXL_T_ARRAY, AXL_T_MAP,
+    AXL_T_TAG, AXL_T_FALSE, AXL_T_TRUE, AXL_T_NULL, AXL_T_FLOAT
+} axl_type;
+
+/* One item read from already validated CBOR. For bytes/text, s/len point at the
+ * content; for arrays/maps, u is the count; for tags, u is the tag number and the
+ * tagged item follows; for NEGINT, the value is -1 - u. raw spans the whole item
+ * (including nested content). */
+typedef struct {
+    axl_type type;
+    uint64_t u;
+    double f;
+    const uint8_t *s;
+    size_t len;
+    axl_slice raw;
+} axl_item;
+
+typedef struct {
+    const uint8_t *p;
+    size_t n, i;
+} axl_reader;
+
+AXL_API void axl_r_init(axl_reader *r, const uint8_t *p, size_t n);
+/* Read the next item; containers are entered (next call reads their first child). */
+AXL_API int axl_r_next(axl_reader *r, axl_item *it);
+/* Skip the next complete item; optionally return its raw span. */
+AXL_API int axl_r_skip(axl_reader *r, axl_slice *raw);
+/* Look up a text key in a validated map item; out = raw value item. */
+AXL_API int axl_map_get(axl_slice map, const char *key, axl_slice *out);
+/* Decode a single validated item */
+AXL_API int axl_item_of(axl_slice raw, axl_item *it);
+
+/* ---- messages ------------------------------------------------------------- */
+
+typedef enum {
+    AXL_OP_HELLO = 0, AXL_OP_DISCOVER, AXL_OP_DESCRIBE, AXL_OP_CALL, AXL_OP_RESULT,
+    AXL_OP_ERROR, AXL_OP_SUB, AXL_OP_EVENT, AXL_OP_CANCEL, AXL_OP_DELEGATE
+} axl_op;
+
+AXL_API const char *axl_op_name(int op);
+
+enum {
+    AXL_F_TO = 1u << 3, AXL_F_CAP = 1u << 4, AXL_F_ARGS = 1u << 5, AXL_F_RES = 1u << 6,
+    AXL_F_ERR = 1u << 7, AXL_F_META = 1u << 8, AXL_F_EXT = 1u << 9
+};
+
+/* Decoded or to-be-encoded message. Optional fields are raw canonical CBOR items
+ * (build them with axl_writer). `to` is either text (to_text) or a dictionary
+ * index (to_is_index). */
+typedef struct {
+    uint8_t op;
+    uint64_t id;
+    uint32_t fields;      /* AXL_F_* bits of the optional fields present */
+    int to_is_index;
+    uint64_t to_index;
+    axl_slice to_text;    /* text content (decode: also set for other string-like forms) */
+    axl_slice to_raw;     /* raw item of `to` (decode only) */
+    axl_slice cap, args, res, err, meta, ext;
+} axl_msg;
+
+AXL_API void axl_msg_init(axl_msg *m, int op, uint64_t id);
+AXL_API void axl_msg_to(axl_msg *m, const char *target);
+/* Encode to binary form. limit = profile limit (AXL_NANO_MAX or AXL_MAX_PLAINTEXT). */
+AXL_API int axl_msg_encode(const axl_msg *m, uint8_t *out, size_t cap, size_t *out_len, size_t limit);
+/* Decode and fully validate. Slices in m point into buf. */
+AXL_API int axl_msg_decode(axl_msg *m, const uint8_t *buf, size_t n, size_t limit);
+
+/* ---- Noise (25519_ChaChaPoly_BLAKE2s, prologue "AXL/1") -------------------- */
+
+typedef enum {
+    AXL_NOISE_N = 0, AXL_NOISE_K, AXL_NOISE_NN, AXL_NOISE_KK, AXL_NOISE_IK, AXL_NOISE_XX
+} axl_pattern;
+
+typedef struct {
+    uint8_t priv[32];
+    uint8_t pub[32];
+} axl_keypair;
+
+AXL_API int axl_keypair_generate(axl_keypair *kp);
+AXL_API void axl_keypair_from_private(axl_keypair *kp, const uint8_t priv[32]);
+
+typedef struct {
+    uint8_t k[32];
+    uint64_t n;
+    uint8_t has_k;
+} axl_cipher;
+
+typedef struct {
+    axl_cipher send, recv;
+    uint8_t hh[32];          /* handshake hash (channel binding) */
+    uint8_t rs[32], ls[32];  /* remote / local Noise static keys */
+    uint8_t has_rs, has_ls;
+    uint8_t initiator, one_way;
+    uint8_t dgram;           /* set once switched to datagram mode */
+} axl_transport;
+
+typedef struct {
+    uint8_t ck[32], h[32];
+    axl_cipher cs;
+    axl_keypair s, e;
+    uint8_t rs[32], re[32];
+    uint8_t has_s, has_e, has_rs, has_re;
+    uint8_t pattern, initiator, step, failed, done;
+    uint8_t fixed_e;         /* test vectors only */
+    axl_keypair fixed;
+} axl_handshake;
+
+/* s: our static key or NULL; rs: remote static public key or NULL */
+AXL_API int axl_hs_init(axl_handshake *hs, int pattern, int initiator,
+                        const axl_keypair *s, const uint8_t *rs);
+/* Test vectors only: use a fixed ephemeral key. */
+AXL_API void axl_hs_fixed_ephemeral(axl_handshake *hs, const axl_keypair *e);
+AXL_API int axl_hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
+                         uint8_t *out, size_t cap, size_t *out_len);
+AXL_API int axl_hs_read(axl_handshake *hs, const uint8_t *msg, size_t n,
+                        uint8_t *payload, size_t cap, size_t *plen);
+AXL_API int axl_hs_done(const axl_handshake *hs);
+AXL_API int axl_hs_my_turn(const axl_handshake *hs);
+/* After completion: move keys into a transport and wipe the handshake. */
+AXL_API int axl_hs_split(axl_handshake *hs, axl_transport *t);
+
+/* Stream mode (TCP, WebSocket, stdio, serial): implicit nonces, ciphertext = plaintext + 16. */
+AXL_API int axl_tr_encrypt(axl_transport *t, const uint8_t *pt, size_t n,
+                           uint8_t *out, size_t cap, size_t *out_len);
+AXL_API int axl_tr_decrypt(axl_transport *t, const uint8_t *ct, size_t n,
+                           uint8_t *out, size_t cap, size_t *out_len);
+
+/* Datagram mode (UDP, LoRa, sound): packet = 8-byte BE counter || ciphertext. */
+typedef struct {
+    axl_transport *t;
+    uint64_t send_n;
+    uint64_t max;
+    uint8_t has_max;
+    uint8_t bits[AXL_REPLAY_WINDOW / 8];
+} axl_datagram;
+
+/* Switches the transport to datagram mode for good (refused if stream mode was used,
+ * because both modes share the keys). */
+AXL_API int axl_dg_init(axl_datagram *d, axl_transport *t);
+AXL_API int axl_dg_encrypt(axl_datagram *d, const uint8_t *pt, size_t n,
+                           uint8_t *out, size_t cap, size_t *out_len);
+AXL_API int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n,
+                           uint8_t *out, size_t cap, size_t *out_len);
+
+/* ---- capability tokens (verification only) -------------------------------- */
+
+/* Verify chain[0..n) (root first) for `op` on `target` with arguments `args`
+ * (raw CBOR map item, or empty slice). verifier: our own Ed25519 key or NULL.
+ * On success *leaf (optional) is set to the leaf token. */
+AXL_API int axl_token_verify(const axl_slice *chain, size_t n,
+                             const uint8_t root[32], const uint8_t holder[32],
+                             int op, const char *target, size_t target_len,
+                             axl_slice args, int64_t now, const uint8_t *verifier,
+                             axl_slice *leaf);
+/* Extract the token chain from a message's cap field ({"chain": [bytes...]}). */
+AXL_API int axl_cap_chain(axl_slice cap, axl_slice *chain, size_t max, size_t *n);
+AXL_API void axl_token_hash(uint8_t out[32], axl_slice token);
+
+/* ---- session helpers ------------------------------------------------------ */
+
+/* Build hello: {"v":1,"op":"hello","id":0,"ext":{"key":pk,"sig":sig}} (+ meta raw item if given). */
+AXL_API int axl_hello_build(const axl_transport *t, const uint8_t ed_sk[64],
+                            axl_slice meta, uint8_t *out, size_t cap, size_t *out_len, size_t limit);
+/* Verify a decoded hello against this channel. own_pk: our Ed25519 key (reflection check). */
+AXL_API int axl_hello_verify(const axl_transport *t, const axl_msg *m,
+                             const uint8_t own_pk[32], uint8_t peer_pk[32]);
+/* Decode a 0-RTT payload, refusing anything but hello and discover. */
+AXL_API int axl_accept_early(axl_msg *m, const uint8_t *payload, size_t n, size_t limit);
+/* 2-byte big-endian length framing for stream links */
+AXL_API int axl_frame(const uint8_t *data, size_t n, uint8_t *out, size_t cap, size_t *out_len);
+/* Returns AXL_OK and sets msg/consumed if a full frame is in buf, AXL_E_SPACE if incomplete. */
+AXL_API int axl_unframe(const uint8_t *buf, size_t n, axl_slice *msg, size_t *consumed);
+
+/* sizes, for bindings that allocate opaque storage (Fortran, Python ctypes) */
+AXL_API size_t axl_sizeof_handshake(void);
+AXL_API size_t axl_sizeof_transport(void);
+AXL_API size_t axl_sizeof_datagram(void);
+AXL_API size_t axl_sizeof_msg(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* AXL_H */

@@ -1,0 +1,315 @@
+/* AXL C core tests: replays vectors generated from the Python reference
+ * (tests/vectors.h) plus C-specific checks. No dynamic memory, no libm, so it
+ * also runs on cross targets under QEMU. Originated by Stijn Mollemans. */
+#include <stdio.h>
+#include <string.h>
+#include "axl.h"
+#include "vectors.h"
+
+static int fails = 0, checks = 0;
+#define CHECK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
+#define N(a) (sizeof(a) / sizeof((a)[0]))
+
+static int eq(const uint8_t *a, size_t an, axl_slice b) { return an == b.n && (an == 0 || memcmp(a, b.p, an) == 0); }
+
+static uint8_t buf[70000], buf2[70000];
+
+static void test_blake(void)
+{
+    uint8_t h[32];
+    for (size_t i = 0; i < N(BLAKE); i++) {
+        axl_blake2s(h, BLAKE[i].in.p, BLAKE[i].in.n);
+        CHECK(eq(h, 32, BLAKE[i].out));
+    }
+}
+
+static void test_floats(void)
+{
+    for (size_t i = 0; i < N(FLOATS); i++) {
+        double d;
+        uint8_t o[16];
+        axl_writer w;
+        axl_item it;
+        uint64_t b = FLOATS[i].bits;
+        memcpy(&d, &b, 8);
+        axl_w_init(&w, o, sizeof o);
+        axl_w_float(&w, d);
+        CHECK(w.err == 0 && eq(o, w.len, FLOATS[i].enc));
+        CHECK(axl_cbor_check(FLOATS[i].enc.p, FLOATS[i].enc.n, AXL_CBOR_GENERIC) == AXL_OK);
+        CHECK(axl_item_of(FLOATS[i].enc, &it) == AXL_OK && it.type == AXL_T_FLOAT);
+        CHECK(memcmp(&it.f, &d, 8) == 0);
+    }
+}
+
+static void test_messages(void)
+{
+    int accepted = 0;
+    for (size_t i = 0; i < N(MSGS); i++) {
+        axl_msg m;
+        int rc = axl_msg_decode(&m, MSGS[i].b.p, MSGS[i].b.n, AXL_MAX_PLAINTEXT);
+        int rn = axl_msg_decode(&m, MSGS[i].b.p, MSGS[i].b.n, AXL_NANO_MAX);
+        if ((rc == AXL_OK) != MSGS[i].ok_full) {
+            printf("  message vector %u: C=%d python=%d\n", (unsigned)i, rc, MSGS[i].ok_full);
+        }
+        CHECK((rc == AXL_OK) == MSGS[i].ok_full);
+        CHECK((rn == AXL_OK) == MSGS[i].ok_nano);
+        if (rc == AXL_OK) {
+            size_t n;
+            axl_msg m2;
+            accepted++;
+            axl_msg_decode(&m, MSGS[i].b.p, MSGS[i].b.n, AXL_MAX_PLAINTEXT);
+            CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_MAX_PLAINTEXT) == AXL_OK);
+            CHECK(axl_msg_decode(&m2, buf, n, AXL_MAX_PLAINTEXT) == AXL_OK);
+        }
+    }
+    CHECK(accepted > 20);
+}
+
+static void test_encode_examples(void)
+{
+    uint8_t a[64], p[64];
+    size_t n;
+    axl_writer w;
+    axl_msg m;
+    /* {"v":1,"op":"call","id":7,"to":"temp","args":{}} */
+    axl_w_init(&w, a, sizeof a); axl_w_map(&w, 0);
+    axl_msg_init(&m, AXL_OP_CALL, 7); axl_msg_to(&m, "temp");
+    m.args.p = a; m.args.n = w.len; m.fields |= AXL_F_ARGS;
+    CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_NANO_MAX) == AXL_OK && eq(buf, n, ENC[0]));
+    /* {"v":1,"op":"result","id":7,"res":{"c":21.5}} */
+    axl_w_init(&w, a, sizeof a); axl_w_map(&w, 1); axl_w_str(&w, "c"); axl_w_float(&w, 21.5);
+    axl_msg_init(&m, AXL_OP_RESULT, 7); m.res.p = a; m.res.n = w.len; m.fields |= AXL_F_RES;
+    CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_NANO_MAX) == AXL_OK && eq(buf, n, ENC[1]));
+    /* {"v":1,"op":"call","id":8,"to":"lamp.set","args":{"on":true,"pct":40}} built unsorted */
+    axl_w_init(&w, p, sizeof p);
+    axl_w_str(&w, "pct"); axl_w_uint(&w, 40); axl_w_str(&w, "on"); axl_w_bool(&w, 1);
+    {
+        axl_writer w2;
+        axl_w_init(&w2, a, sizeof a);
+        axl_w_map_sorted(&w2, p, w.len, 2);
+        CHECK(w2.err == 0);
+        axl_msg_init(&m, AXL_OP_CALL, 8); axl_msg_to(&m, "lamp.set");
+        m.args.p = a; m.args.n = w2.len; m.fields |= AXL_F_ARGS;
+    }
+    CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_NANO_MAX) == AXL_OK && eq(buf, n, ENC[2]));
+    /* duplicates are refused */
+    axl_w_init(&w, p, sizeof p);
+    axl_w_str(&w, "on"); axl_w_uint(&w, 1); axl_w_str(&w, "on"); axl_w_uint(&w, 2);
+    {
+        axl_writer w2;
+        axl_w_init(&w2, a, sizeof a);
+        axl_w_map_sorted(&w2, p, w.len, 2);
+        CHECK(w2.err != 0);
+    }
+    /* missing required field is refused by the encoder */
+    axl_msg_init(&m, AXL_OP_CALL, 1);
+    CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_NANO_MAX) == AXL_E_MSG);
+    /* invalid UTF-8 target */
+    axl_msg_init(&m, AXL_OP_CALL, 1); axl_msg_to(&m, "\xff");
+    CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_NANO_MAX) != AXL_OK);
+}
+
+static void kp(axl_keypair *k, axl_slice priv) { axl_keypair_from_private(k, priv.p); }
+
+static int run_handshake(const vec_noise *v, axl_handshake *hi, axl_handshake *hr, int check_bytes)
+{
+    axl_keypair si, sr, ei, er;
+    int ok = 1;
+    kp(&si, v->si); kp(&sr, v->sr); kp(&ei, v->ei); kp(&er, v->er);
+    CHECK(axl_hs_init(hi, v->pattern, 1, v->use_si ? &si : NULL, v->pre_r ? sr.pub : NULL) == AXL_OK);
+    CHECK(axl_hs_init(hr, v->pattern, 0, v->use_sr ? &sr : NULL, v->pre_i ? si.pub : NULL) == AXL_OK);
+    axl_hs_fixed_ephemeral(hi, &ei);
+    axl_hs_fixed_ephemeral(hr, &er);
+    for (int s = 0; s < v->nhs; s++) {
+        axl_handshake *a = (s % 2 == 0) ? hi : hr, *b = (s % 2 == 0) ? hr : hi;
+        size_t n, pn;
+        const uint8_t *pl = check_bytes ? v->pl[s].p : NULL;
+        size_t pln = check_bytes ? v->pl[s].n : 0;
+        CHECK(axl_hs_read(a, buf, 0, buf2, sizeof buf2, &pn) == AXL_E_STATE); /* not a's turn to read */
+        if (axl_hs_write(a, pl, pln, buf, sizeof buf, &n) != AXL_OK) { ok = 0; CHECK(0); break; }
+        if (check_bytes) CHECK(eq(buf, n, v->hs[s]));
+        if (axl_hs_read(b, buf, n, buf2, sizeof buf2, &pn) != AXL_OK) { ok = 0; CHECK(0); break; }
+        CHECK(pn == pln && (pn == 0 || memcmp(buf2, pl, pn) == 0));
+    }
+    CHECK(axl_hs_done(hi) && axl_hs_done(hr));
+    return ok;
+}
+
+static void test_noise(void)
+{
+    for (size_t i = 0; i < N(NOISE); i++) {
+        const vec_noise *v = &NOISE[i];
+        axl_handshake hi, hr;
+        axl_transport ti, tr;
+        axl_datagram di, dr;
+        size_t n, pn;
+        if (!run_handshake(v, &hi, &hr, 1)) continue;
+        CHECK(axl_hs_split(&hi, &ti) == AXL_OK && axl_hs_split(&hr, &tr) == AXL_OK);
+        CHECK(axl_hs_split(&hi, &ti) == AXL_E_STATE);
+        CHECK(eq(ti.hh, 32, v->hh) && eq(tr.hh, 32, v->hh));
+        for (int k = 0; k < v->ntm; k++) {
+            axl_transport *a = v->tm[k].dir == 0 ? &ti : &tr, *b = v->tm[k].dir == 0 ? &tr : &ti;
+            CHECK(axl_tr_encrypt(a, v->tm[k].pt.p, v->tm[k].pt.n, buf, sizeof buf, &n) == AXL_OK);
+            CHECK(eq(buf, n, v->tm[k].ct));
+            CHECK(axl_tr_decrypt(b, buf, n, buf2, sizeof buf2, &pn) == AXL_OK && eq(buf2, pn, v->tm[k].pt));
+        }
+        /* a tampered message fails and does not advance the nonce */
+        if (v->ntm > 0) {
+            CHECK(axl_tr_encrypt(&ti, (const uint8_t *)"x", 1, buf, sizeof buf, &n) == AXL_OK);
+            buf[0] ^= 1;
+            CHECK(axl_tr_decrypt(&tr, buf, n, buf2, sizeof buf2, &pn) == AXL_E_DECRYPT);
+            buf[0] ^= 1;
+            CHECK(axl_tr_decrypt(&tr, buf, n, buf2, sizeof buf2, &pn) == AXL_OK);
+        }
+        if (v->nhs == 1) { /* one-way: responder cannot send, initiator cannot receive */
+            CHECK(axl_tr_encrypt(&tr, (const uint8_t *)"x", 1, buf, sizeof buf, &n) == AXL_E_STATE);
+            CHECK(axl_tr_decrypt(&ti, buf, 17, buf2, sizeof buf2, &pn) == AXL_E_STATE);
+        }
+        /* stream mode used: datagram mode refused (shared keys) */
+        CHECK(axl_dg_init(&di, &ti) == AXL_E_STATE);
+
+        /* datagram mode on a fresh channel */
+        if (!run_handshake(v, &hi, &hr, 0)) continue;
+        axl_hs_split(&hi, &ti); axl_hs_split(&hr, &tr);
+        CHECK(axl_dg_init(&di, &ti) == AXL_OK && axl_dg_init(&dr, &tr) == AXL_OK);
+        {
+            static uint8_t pk[4][64];
+            size_t pkn[4];
+            for (int k = 0; k < 4; k++) {
+                char t[16];
+                snprintf(t, sizeof t, "dgram %d", k);
+                CHECK(axl_dg_encrypt(&di, (const uint8_t *)t, strlen(t), pk[k], sizeof pk[k], &pkn[k]) == AXL_OK);
+                CHECK(eq(pk[k], pkn[k], v->dg[k]));
+            }
+            CHECK(axl_dg_decrypt(&dr, pk[2], pkn[2], buf2, sizeof buf2, &pn) == AXL_OK);
+            CHECK(axl_dg_decrypt(&dr, pk[0], pkn[0], buf2, sizeof buf2, &pn) == AXL_OK && pn == 7 && buf2[6] == '0');
+            CHECK(axl_dg_decrypt(&dr, pk[2], pkn[2], buf2, sizeof buf2, &pn) == AXL_E_REPLAY);
+            CHECK(axl_dg_decrypt(&dr, pk[3], pkn[3], buf2, sizeof buf2, &pn) == AXL_OK);
+            pk[1][10] ^= 1;
+            CHECK(axl_dg_decrypt(&dr, pk[1], pkn[1], buf2, sizeof buf2, &pn) == AXL_E_DECRYPT);
+            pk[1][10] ^= 1;
+            CHECK(axl_dg_decrypt(&dr, pk[1], pkn[1], buf2, sizeof buf2, &pn) == AXL_OK);
+            CHECK(axl_dg_decrypt(&dr, pk[1], pkn[1], buf2, sizeof buf2, &pn) == AXL_E_REPLAY);
+            CHECK(axl_tr_encrypt(&ti, (const uint8_t *)"x", 1, buf, sizeof buf, &n) == AXL_E_STATE);
+        }
+    }
+}
+
+/* Replay window against a model, with counters forged by encrypting at chosen positions. */
+static void test_replay_window(void)
+{
+    axl_handshake hi, hr;
+    axl_transport ti, tr;
+    axl_datagram di, dr;
+    size_t n, pn;
+    const vec_noise *v = &NOISE[2]; /* NN */
+    static const uint64_t seq[] = {5, 3, 5, 2000, 2050, 3, 2049, 4097, 2050, 2049, 4096, 4095, 2048, 2049, 10000, 7953, 7952, 7954};
+    static const int expect[] = {1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1};
+    run_handshake(v, &hi, &hr, 0);
+    axl_hs_split(&hi, &ti); axl_hs_split(&hr, &tr);
+    axl_dg_init(&di, &ti); axl_dg_init(&dr, &tr);
+    for (size_t k = 0; k < N(seq); k++) {
+        di.send_n = seq[k];
+        CHECK(axl_dg_encrypt(&di, (const uint8_t *)"p", 1, buf, sizeof buf, &n) == AXL_OK);
+        int ok = axl_dg_decrypt(&dr, buf, n, buf2, sizeof buf2, &pn) == AXL_OK;
+        if (ok != expect[k]) printf("  window step %u counter %llu: got %d\n", (unsigned)k, (unsigned long long)seq[k], ok);
+        CHECK(ok == expect[k]);
+    }
+    di.send_n = 0xFFFFFFFFFFFFFFFFull;
+    CHECK(axl_dg_encrypt(&di, (const uint8_t *)"p", 1, buf, sizeof buf, &n) == AXL_E_NOISE);
+}
+
+static void test_hello(void)
+{
+    axl_keypair si, sr, ei, er;
+    axl_handshake hi, hr;
+    axl_transport ti, tr;
+    uint8_t edi_sk[64], edi_pk[32], edr_sk[64], edr_pk[32], peer[32];
+    size_t n, pn;
+    axl_msg m;
+    axl_slice none = {0, 0};
+    kp(&si, HELLO.si); kp(&sr, HELLO.sr); kp(&ei, HELLO.ei); kp(&er, HELLO.er);
+    axl_ed25519_keypair(edi_sk, edi_pk, HELLO.edi.p);
+    axl_ed25519_keypair(edr_sk, edr_pk, HELLO.edr.p);
+    axl_hs_init(&hi, AXL_NOISE_KK, 1, &si, sr.pub);
+    axl_hs_init(&hr, AXL_NOISE_KK, 0, &sr, si.pub);
+    axl_hs_fixed_ephemeral(&hi, &ei);
+    axl_hs_fixed_ephemeral(&hr, &er);
+    CHECK(axl_hs_write(&hi, NULL, 0, buf, sizeof buf, &n) == AXL_OK);
+    CHECK(axl_hs_read(&hr, buf, n, NULL, 0, &pn) == AXL_OK);
+    CHECK(axl_hs_write(&hr, NULL, 0, buf, sizeof buf, &n) == AXL_OK);
+    CHECK(axl_hs_read(&hi, buf, n, NULL, 0, &pn) == AXL_OK);
+    axl_hs_split(&hi, &ti); axl_hs_split(&hr, &tr);
+    /* C builds exactly the bytes Python builds (Ed25519 is deterministic) */
+    CHECK(axl_hello_build(&ti, edi_sk, none, buf2, sizeof buf2, &pn, AXL_NANO_MAX) == AXL_OK);
+    CHECK(eq(buf2, pn, HELLO.plain_i));
+    CHECK(axl_tr_encrypt(&ti, buf2, pn, buf, sizeof buf, &n) == AXL_OK && eq(buf, n, HELLO.hello_i));
+    CHECK(axl_hello_build(&tr, edr_sk, none, buf2, sizeof buf2, &pn, AXL_NANO_MAX) == AXL_OK);
+    CHECK(eq(buf2, pn, HELLO.plain_r));
+    /* verify the Python-made hellos */
+    CHECK(axl_tr_decrypt(&tr, HELLO.hello_i.p, HELLO.hello_i.n, buf2, sizeof buf2, &pn) == AXL_OK);
+    CHECK(axl_msg_decode(&m, buf2, pn, AXL_NANO_MAX) == AXL_OK);
+    CHECK(axl_hello_verify(&tr, &m, edr_pk, peer) == AXL_OK && memcmp(peer, edi_pk, 32) == 0);
+    CHECK(axl_hello_verify(&tr, &m, edi_pk, peer) == AXL_E_HELLO);  /* reflection: carries "our" key */
+    CHECK(axl_hello_verify(&ti, &m, edr_pk, peer) == AXL_E_HELLO);  /* wrong role */
+    CHECK(axl_tr_decrypt(&ti, HELLO.hello_r.p, HELLO.hello_r.n, buf2, sizeof buf2, &pn) == AXL_OK);
+    CHECK(axl_msg_decode(&m, buf2, pn, AXL_NANO_MAX) == AXL_OK);
+    CHECK(axl_hello_verify(&ti, &m, edi_pk, peer) == AXL_OK && memcmp(peer, edr_pk, 32) == 0);
+    buf2[pn - 1] ^= 1; /* last byte is inside the signature */
+    CHECK(axl_msg_decode(&m, buf2, pn, AXL_NANO_MAX) == AXL_OK);
+    CHECK(axl_hello_verify(&ti, &m, edi_pk, peer) == AXL_E_HELLO);
+    /* early data policy */
+    CHECK(axl_accept_early(&m, HELLO.plain_i.p, HELLO.plain_i.n, AXL_NANO_MAX) == AXL_OK);
+    CHECK(axl_accept_early(&m, ENC[0].p, ENC[0].n, AXL_NANO_MAX) == AXL_E_EARLY);
+    CHECK(axl_accept_early(&m, NULL, 0, AXL_NANO_MAX) == AXL_OK && m.op == 0xFF);
+}
+
+static void test_tokens(void)
+{
+    for (size_t i = 0; i < N(TOKENS); i++) {
+        const vec_token *t = &TOKENS[i];
+        int rc = axl_token_verify(t->chain, (size_t)t->n, t->root.p, t->holder.p, t->op, t->target,
+                                  strlen(t->target), t->args, t->now, t->verifier.n ? t->verifier.p : NULL, NULL);
+        if ((rc == AXL_OK) != t->ok) printf("  token vector %u: C=%d python=%d\n", (unsigned)i, rc, t->ok);
+        CHECK((rc == AXL_OK) == t->ok);
+    }
+}
+
+static void test_misc(void)
+{
+    size_t n, used;
+    axl_slice s;
+    uint8_t a[8], k1[32], k2[32];
+    CHECK(axl_frame((const uint8_t *)"abc", 3, buf, sizeof buf, &n) == AXL_OK && n == 5 && buf[1] == 3);
+    CHECK(axl_unframe(buf, 4, &s, &used) == AXL_E_SPACE);
+    CHECK(axl_unframe(buf, 5, &s, &used) == AXL_OK && s.n == 3 && used == 5);
+    memset(k1, 7, 32); memcpy(k2, k1, 32);
+    CHECK(axl_ct_equal(k1, k2, 32) == 1);
+    for (int i = 0; i < 32; i++) {
+        k2[i] ^= 0x80;
+        CHECK(axl_ct_equal(k1, k2, 32) == 0);
+        k2[i] ^= 0x80;
+    }
+    CHECK(axl_ct_equal(k1, k2, 0) == 1);
+    CHECK(axl_random(a, sizeof a) == AXL_OK);
+    CHECK(axl_cbor_check((const uint8_t *)"\x63\xe2\x82\xac", 4, AXL_CBOR_GENERIC) == AXL_OK); /* euro sign */
+    CHECK(axl_cbor_check((const uint8_t *)"\x63\xed\xa0\x80", 4, AXL_CBOR_GENERIC) != AXL_OK); /* surrogate */
+    CHECK(axl_cbor_check((const uint8_t *)"\x62\xc0\x80", 3, AXL_CBOR_GENERIC) != AXL_OK);     /* overlong */
+}
+
+int main(void)
+{
+    printf("AXL C core %s, hot paths: %s\n", AXL_LIB_VERSION, axl_asm_backend());
+    test_blake();
+    test_floats();
+    test_messages();
+    test_encode_examples();
+    test_noise();
+    test_replay_window();
+    test_hello();
+    test_tokens();
+    test_misc();
+    printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
+           checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));
+    return fails ? 1 : 0;
+}

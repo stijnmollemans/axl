@@ -1,0 +1,388 @@
+/* AXL capability tokens: offline verification of a delegation chain.
+ * Mirrors python/axl/token.py (verify_chain). Originated by Stijn Mollemans.
+ * Apache-2.0. */
+#include "axl_internal.h"
+#include <string.h>
+
+/* ---- exact numbers (CBOR uint / negint / float), compared like Python ------ */
+
+typedef struct {
+    int kind;      /* 0 = uint (value u), 1 = negint (value -1 - u), 2 = float */
+    uint64_t u;
+    double f;
+} num_t;
+
+static int num_of(const axl_item *it, num_t *n)
+{
+    if (it->type == AXL_T_UINT) { n->kind = 0; n->u = it->u; return 1; }
+    if (it->type == AXL_T_NEGINT) { n->kind = 1; n->u = it->u; return 1; }
+    if (it->type == AXL_T_FLOAT) { n->kind = 2; n->f = it->f; return 1; }
+    return 0;
+}
+
+#define TWO64 18446744073709551616.0
+
+/* compare integer a (kind 0/1) with double d: -1, 0, 1, or 2 if unordered */
+static int cmp_int_dbl(const num_t *a, double d)
+{
+    if (d != d) return 2;
+    if (a->kind == 0) {
+        if (d < 0) return 1;
+        if (d >= TWO64) return -1;
+        uint64_t ud = (uint64_t)d;
+        double frac = d - (double)ud;
+        if (a->u < ud) return -1;
+        if (a->u > ud) return 1;
+        return frac > 0 ? -1 : 0;
+    }
+    /* a = -1 - m, |a| = m + 1 in [1, 2^64] */
+    if (d >= 0) return -1;
+    double md = -d;
+    if (md >= TWO64) {
+        if (md == TWO64 && a->u == UINT64_MAX) return 0;
+        return 1; /* |a| < |d| */
+    }
+    uint64_t ud = (uint64_t)md;
+    double frac = md - (double)ud;
+    if (a->u == UINT64_MAX) return -1; /* |a| = 2^64 > |d| */
+    uint64_t mag = a->u + 1;
+    if (mag < ud) return 1;
+    if (mag > ud) return -1;
+    return frac > 0 ? 1 : 0;
+}
+
+static int num_cmp(const num_t *a, const num_t *b)
+{
+    if (a->kind == 2 && b->kind == 2) {
+        if (a->f != a->f || b->f != b->f) return 2;
+        return a->f < b->f ? -1 : (a->f > b->f ? 1 : 0);
+    }
+    if (a->kind == 2) {
+        int c = cmp_int_dbl(b, a->f);
+        return c == 2 ? 2 : -c;
+    }
+    if (b->kind == 2) return cmp_int_dbl(a, b->f);
+    if (a->kind != b->kind) return a->kind == 1 ? -1 : 1;
+    if (a->u == b->u) return 0;
+    if (a->kind == 0) return a->u < b->u ? -1 : 1;
+    return a->u > b->u ? -1 : 1; /* negatives: bigger m = smaller value */
+}
+
+static num_t num_i64(int64_t v)
+{
+    num_t n;
+    if (v >= 0) { n.kind = 0; n.u = (uint64_t)v; }
+    else { n.kind = 1; n.u = (uint64_t)(-(v + 1)); }
+    n.f = 0;
+    return n;
+}
+
+/* ---- token parsing ------------------------------------------------------------ */
+
+typedef struct {
+    axl_slice raw;
+    const uint8_t *iss, *aud, *sig, *prf, *rsc;
+    axl_slice to;           /* text content */
+    axl_slice ops;          /* raw array */
+    axl_slice lim;          /* raw map, n == 0 if absent */
+    num_t exp, nbf;
+    int has_nbf;
+    size_t sig_start, sig_end; /* span of the "sig" entry inside raw */
+    size_t count;
+} tok_t;
+
+static int text_is(const axl_item *k, const char *s)
+{
+    size_t n = strlen(s);
+    return k->type == AXL_T_TEXT && k->len == n && memcmp(k->s, s, n) == 0;
+}
+
+static int op_known(const uint8_t *s, size_t n)
+{
+    for (int i = 0; i < 10; i++) {
+        const char *o = axl_op_name(i);
+        if (strlen(o) == n && memcmp(o, s, n) == 0) return 1;
+    }
+    return 0;
+}
+
+static int check_lim(axl_slice lim)
+{
+    axl_reader r;
+    axl_item m, k, a, lo, hi;
+    num_t nlo, nhi;
+    axl_r_init(&r, lim.p, lim.n);
+    if (axl_r_next(&r, &m) || m.type != AXL_T_MAP) return AXL_E_TOKEN;
+    for (uint64_t i = 0; i < m.u; i++) {
+        if (axl_r_next(&r, &k) || k.type != AXL_T_TEXT) return AXL_E_TOKEN;
+        if (axl_r_next(&r, &a) || a.type != AXL_T_ARRAY || a.u != 2) {
+            return AXL_E_TOKEN;
+        }
+        if (axl_r_next(&r, &lo) || !num_of(&lo, &nlo)) return AXL_E_TOKEN;
+        if (axl_r_next(&r, &hi) || !num_of(&hi, &nhi)) return AXL_E_TOKEN;
+        int c = num_cmp(&nlo, &nhi);
+        if (c != -1 && c != 0) return AXL_E_TOKEN;
+    }
+    return AXL_OK;
+}
+
+static int parse_token(axl_slice raw, tok_t *t)
+{
+    axl_reader r;
+    axl_item m;
+    int have_exp = 0;
+    memset(t, 0, sizeof *t);
+    t->raw = raw;
+    if (axl_cbor_check(raw.p, raw.n, AXL_CBOR_GENERIC)) return AXL_E_TOKEN;
+    axl_r_init(&r, raw.p, raw.n);
+    if (axl_r_next(&r, &m) || m.type != AXL_T_MAP) return AXL_E_TOKEN;
+    t->count = (size_t)m.u;
+    for (uint64_t i = 0; i < m.u; i++) {
+        axl_item k, v;
+        axl_slice vraw;
+        size_t entry_start = r.i;
+        if (axl_r_next(&r, &k) || k.type != AXL_T_TEXT) return AXL_E_TOKEN;
+        if (axl_r_skip(&r, &vraw) || axl_item_of(vraw, &v)) return AXL_E_TOKEN;
+        if (text_is(&k, "iss") || text_is(&k, "aud") || text_is(&k, "prf") || text_is(&k, "rsc")) {
+            if (v.type != AXL_T_BYTES || v.len != 32) return AXL_E_TOKEN;
+            if (k.s[0] == 'i') t->iss = v.s;
+            else if (k.s[0] == 'a') t->aud = v.s;
+            else if (k.s[0] == 'p') t->prf = v.s;
+            else t->rsc = v.s;
+        } else if (text_is(&k, "sig")) {
+            if (v.type != AXL_T_BYTES || v.len != 64) return AXL_E_TOKEN;
+            t->sig = v.s;
+            t->sig_start = entry_start;
+            t->sig_end = r.i;
+        } else if (text_is(&k, "to")) {
+            if (v.type != AXL_T_TEXT || v.len == 0) return AXL_E_TOKEN;
+            t->to.p = v.s; t->to.n = v.len;
+        } else if (text_is(&k, "ops")) {
+            axl_reader ar;
+            axl_item a, o;
+            axl_r_init(&ar, vraw.p, vraw.n);
+            if (axl_r_next(&ar, &a) || a.type != AXL_T_ARRAY || a.u == 0) return AXL_E_TOKEN;
+            for (uint64_t j = 0; j < a.u; j++)
+                if (axl_r_next(&ar, &o) || o.type != AXL_T_TEXT || !op_known(o.s, o.len)) return AXL_E_TOKEN;
+            t->ops = vraw;
+        } else if (text_is(&k, "exp") || text_is(&k, "nbf")) {
+            num_t n;
+            if (v.type != AXL_T_UINT && v.type != AXL_T_NEGINT) return AXL_E_TOKEN;
+            num_of(&v, &n);
+            if (k.s[0] == 'e') { t->exp = n; have_exp = 1; }
+            else { t->nbf = n; t->has_nbf = 1; }
+        } else if (text_is(&k, "nce")) {
+            if (v.type != AXL_T_BYTES) return AXL_E_TOKEN;
+        } else if (text_is(&k, "lim")) {
+            if (check_lim(vraw)) return AXL_E_TOKEN;
+            t->lim = vraw;
+        } else {
+            return AXL_E_TOKEN; /* unknown field */
+        }
+    }
+    if (!t->iss || !t->aud || !t->sig || !t->to.p || !t->ops.p || !have_exp) return AXL_E_TOKEN;
+    return AXL_OK;
+}
+
+static int check_sig(const tok_t *t)
+{
+    uint8_t hdr[9];
+    axl_writer w;
+    const uint8_t *body = t->raw.p;
+    size_t hdr_len, first;
+    axl_reader r;
+    axl_item m;
+    axl_w_init(&w, hdr, sizeof hdr);
+    axl_w_map(&w, t->count - 1);
+    hdr_len = w.len;
+    axl_r_init(&r, t->raw.p, t->raw.n);
+    axl_r_next(&r, &m);
+    first = r.i; /* end of the original map header */
+    return axl_ed25519_verify3(t->sig, t->iss, hdr, hdr_len,
+                               body + first, t->sig_start - first,
+                               body + t->sig_end, t->raw.n - t->sig_end);
+}
+
+static int ops_has(axl_slice ops, const uint8_t *s, size_t n)
+{
+    axl_reader r;
+    axl_item a, o;
+    axl_r_init(&r, ops.p, ops.n);
+    axl_r_next(&r, &a);
+    for (uint64_t j = 0; j < a.u; j++) {
+        axl_r_next(&r, &o);
+        if (o.len == n && memcmp(o.s, s, n) == 0) return 1;
+    }
+    return 0;
+}
+
+static int ops_subset(axl_slice child, axl_slice parent)
+{
+    axl_reader r;
+    axl_item a, o;
+    axl_r_init(&r, child.p, child.n);
+    axl_r_next(&r, &a);
+    for (uint64_t j = 0; j < a.u; j++) {
+        axl_r_next(&r, &o);
+        if (!ops_has(parent, o.s, o.len)) return 0;
+    }
+    return 1;
+}
+
+/* target within pattern: exact, or prefix when the pattern ends in '*' */
+static int pattern_match(const uint8_t *s, size_t n, axl_slice pat)
+{
+    if (pat.n && pat.p[pat.n - 1] == '*')
+        return n >= pat.n - 1 && memcmp(s, pat.p, pat.n - 1) == 0;
+    return n == pat.n && memcmp(s, pat.p, n) == 0;
+}
+
+/* look up [lo, hi] for key in a lim map */
+static int lim_get(axl_slice lim, const uint8_t *key, size_t kn, num_t *lo, num_t *hi)
+{
+    axl_reader r;
+    axl_item m, k, a, l, h;
+    if (!lim.n) return 0;
+    axl_r_init(&r, lim.p, lim.n);
+    axl_r_next(&r, &m);
+    for (uint64_t i = 0; i < m.u; i++) {
+        axl_r_next(&r, &k);
+        axl_r_next(&r, &a);
+        axl_r_next(&r, &l);
+        axl_r_next(&r, &h);
+        if (k.len == kn && memcmp(k.s, key, kn) == 0) {
+            num_of(&l, lo);
+            num_of(&h, hi);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Find an argument by its text-form key name (the reference compares lim keys
+ * with text-form argument keys, where a binary key starting with '~' or '$' is
+ * written with an extra '~'). Returns 1 and the item if present. */
+static int arg_get(axl_slice args, const uint8_t *key, size_t kn, axl_item *out)
+{
+    axl_reader r;
+    axl_item m, k;
+    const uint8_t *want = key;
+    size_t wn = kn;
+    if (!args.n) return 0;
+    axl_r_init(&r, args.p, args.n);
+    if (axl_r_next(&r, &m)) return 0;
+    if (m.type == AXL_T_TAG && m.u == AXL_UNTRUSTED_TAG) {
+        /* text form {"$untrusted": "..."}: only that key exists, and it is text */
+        if (kn == 10 && memcmp(key, "$untrusted", 10) == 0) return axl_r_next(&r, out) == AXL_OK;
+        return 0;
+    }
+    if (m.type != AXL_T_MAP) return 0;
+    if (kn && key[0] == '$') return 0; /* never a text-form key */
+    if (kn && key[0] == '~') {
+        if (kn < 2 || (key[1] != '~' && key[1] != '$')) return 0;
+        want = key + 1; wn = kn - 1;
+    }
+    for (uint64_t i = 0; i < m.u; i++) {
+        axl_slice v;
+        if (axl_r_next(&r, &k)) return 0;
+        if (k.type != AXL_T_TEXT) {
+            if (k.type == AXL_T_ARRAY || k.type == AXL_T_MAP || k.type == AXL_T_TAG) return 0;
+        }
+        if (axl_r_skip(&r, &v)) return 0;
+        if (k.type == AXL_T_TEXT && k.len == wn && memcmp(k.s, want, wn) == 0)
+            return axl_item_of(v, out) == AXL_OK;
+    }
+    return 0;
+}
+
+void axl_token_hash(uint8_t out[32], axl_slice token) { axl_blake2s(out, token.p, token.n); }
+
+int axl_token_verify(const axl_slice *chain, size_t n,
+                     const uint8_t root[32], const uint8_t holder[32],
+                     int op, const char *target, size_t target_len,
+                     axl_slice args, int64_t now, const uint8_t *verifier,
+                     axl_slice *leaf)
+{
+    tok_t prev, cur;
+    uint8_t prev_hash[32];
+    num_t nnow = num_i64(now);
+    const char *opname = axl_op_name(op);
+    if (!chain || !root || !holder || !opname || (!target && target_len)) return AXL_E_ARG;
+    if (n == 0 || n > AXL_MAX_CHAIN) return AXL_E_TOKEN;
+    if (axl_utf8_valid((const uint8_t *)target, target_len) != 1) return AXL_E_TOKEN;
+    for (size_t i = 0; i < n; i++) {
+        if (parse_token(chain[i], &cur)) return AXL_E_TOKEN;
+        if (check_sig(&cur)) return AXL_E_TOKEN;
+        if (cur.rsc && (!verifier || !axl_ct_equal(cur.rsc, verifier, 32))) return AXL_E_TOKEN;
+        if (cur.has_nbf && num_cmp(&cur.nbf, &nnow) == 1) return AXL_E_TOKEN;
+        if (num_cmp(&cur.exp, &nnow) != 1) return AXL_E_TOKEN;
+        if (i == 0) {
+            if (!axl_ct_equal(cur.iss, root, 32)) return AXL_E_TOKEN;
+            if (cur.prf) return AXL_E_TOKEN;
+        } else {
+            if (!axl_ct_equal(cur.iss, prev.aud, 32)) return AXL_E_TOKEN;
+            if (!cur.prf || !axl_ct_equal(cur.prf, prev_hash, 32)) return AXL_E_TOKEN;
+            if (!ops_subset(cur.ops, prev.ops)) return AXL_E_TOKEN;
+            if (!pattern_match(cur.to.p, cur.to.n, prev.to)) return AXL_E_TOKEN;
+            if (num_cmp(&cur.exp, &prev.exp) == 1) return AXL_E_TOKEN;
+            if (prev.rsc && (!cur.rsc || !axl_ct_equal(cur.rsc, prev.rsc, 32))) return AXL_E_TOKEN;
+            if (prev.lim.n) {
+                axl_reader r;
+                axl_item m, k, a, l, h;
+                axl_r_init(&r, prev.lim.p, prev.lim.n);
+                axl_r_next(&r, &m);
+                for (uint64_t j = 0; j < m.u; j++) {
+                    num_t plo, phi, clo, chi;
+                    axl_r_next(&r, &k); axl_r_next(&r, &a);
+                    axl_r_next(&r, &l); axl_r_next(&r, &h);
+                    num_of(&l, &plo); num_of(&h, &phi);
+                    if (!lim_get(cur.lim, k.s, k.len, &clo, &chi)) return AXL_E_TOKEN;
+                    /* reject if child lo < parent lo or child hi > parent hi */
+                    if (num_cmp(&clo, &plo) == -1 || num_cmp(&chi, &phi) == 1) return AXL_E_TOKEN;
+                }
+            }
+        }
+        axl_token_hash(prev_hash, cur.raw);
+        prev = cur;
+    }
+    if (!axl_ct_equal(prev.aud, holder, 32)) return AXL_E_TOKEN;
+    if (!ops_has(prev.ops, (const uint8_t *)opname, strlen(opname))) return AXL_E_TOKEN;
+    if (!pattern_match((const uint8_t *)target, target_len, prev.to)) return AXL_E_TOKEN;
+    if (prev.lim.n) {
+        axl_reader r;
+        axl_item m, k, a, l, h, v;
+        axl_r_init(&r, prev.lim.p, prev.lim.n);
+        axl_r_next(&r, &m);
+        for (uint64_t j = 0; j < m.u; j++) {
+            num_t lo, hi, nv;
+            axl_r_next(&r, &k); axl_r_next(&r, &a);
+            axl_r_next(&r, &l); axl_r_next(&r, &h);
+            num_of(&l, &lo); num_of(&h, &hi);
+            if (!arg_get(args, k.s, k.len, &v)) continue; /* absent: allowed */
+            if (!num_of(&v, &nv)) return AXL_E_TOKEN;
+            int c1 = num_cmp(&lo, &nv), c2 = num_cmp(&nv, &hi);
+            if (!((c1 == -1 || c1 == 0) && (c2 == -1 || c2 == 0))) return AXL_E_TOKEN;
+        }
+    }
+    if (leaf) *leaf = prev.raw;
+    return AXL_OK;
+}
+
+int axl_cap_chain(axl_slice cap, axl_slice *chain, size_t max, size_t *n)
+{
+    axl_slice arr;
+    axl_reader r;
+    axl_item a, t;
+    if (!chain || !n) return AXL_E_ARG;
+    if (axl_map_get(cap, "chain", &arr)) return AXL_E_TOKEN;
+    axl_r_init(&r, arr.p, arr.n);
+    if (axl_r_next(&r, &a) || a.type != AXL_T_ARRAY) return AXL_E_TOKEN;
+    if (a.u == 0 || a.u > max || a.u > AXL_MAX_CHAIN) return AXL_E_TOKEN;
+    for (uint64_t i = 0; i < a.u; i++) {
+        if (axl_r_next(&r, &t) || t.type != AXL_T_BYTES) return AXL_E_TOKEN;
+        chain[i].p = t.s;
+        chain[i].n = t.len;
+    }
+    *n = (size_t)a.u;
+    return AXL_OK;
+}
