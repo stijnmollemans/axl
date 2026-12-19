@@ -1,6 +1,6 @@
 name: Security checks
 
-# Reproducible checks behind docs/audits/2026-12-19-internal-audit.md.
+# Reproducible checks behind docs/audits/ (internal audit rounds 1 and 2).
 # Every push and pull request: static analysis (C and Python), sanitizer tests, the audit
 # regression tests and a short fuzzing run. Weekly: a longer fuzzing run.
 
@@ -27,7 +27,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools
         run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
       - name: cppcheck
@@ -58,7 +58,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: ASan + UBSan (gcc and clang)
         if: matrix.san == 'address+undefined'
         run: |
@@ -68,6 +68,12 @@ jobs:
       - name: MemorySanitizer (uninitialised reads)
         if: matrix.san == 'memory'
         run: make test CC=clang BUILD=build-msan CFLAGS="-O1 -g -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer" LDLIBS="-fsanitize=memory"
+      - name: Replay window against a reference model (six window sizes)
+        if: matrix.san == 'address+undefined'
+        run: make window-model CC=clang BUILD=build-model CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all" LDLIBS="-fsanitize=address,undefined"
+      - name: Build without test hooks (as firmware should)
+        if: matrix.san == 'address+undefined'
+        run: make build-nohooks/libaxl.a BUILD=build-nohooks CFLAGS="-O2 -Werror -DAXL_NO_TEST_HOOKS"
 
   fuzz:
     name: fuzz (${{ matrix.target }})
@@ -75,10 +81,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [cbor, msg, token, token_signed, noise]
+        target: [cbor, msg, token, token_signed, noise, roundtrip, issue]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Seed corpus from the Python reference
@@ -98,7 +104,7 @@ jobs:
             -artifact_prefix=crashes/ fuzz/corpus/${{ matrix.target }}
       - name: Keep crashing inputs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crash-${{ matrix.target }}
           path: c/crashes/
@@ -107,8 +113,8 @@ jobs:
     name: static analysis and audit tests (Python)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Install
@@ -120,4 +126,4 @@ jobs:
       - name: Audit regression tests
         env:
           PYTHONPATH: python
-        run: python -m pytest -q python/tests/test_audit_2026_12_19.py
+        run: python -m pytest -q python/tests/test_audit_2026_12_19.py python/tests/test_audit_round2.py python/tests/test_pq_hybrid.py

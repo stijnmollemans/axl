@@ -122,7 +122,8 @@ AXL_API void axl_w_raw(axl_writer *w, const uint8_t *p, size_t n);
  * them back to back); sorts them canonically and rejects duplicates.
  * At most AXL_MAX_SORT pairs. */
 #ifndef AXL_MAX_SORT
-#  define AXL_MAX_SORT 64 /* stack use: 4 pointers per pair; lower it on tiny MCUs */
+#  define AXL_MAX_SORT 32 /* stack use: 4 pointers per pair (1 kB on 64-bit, 512 B on 32-bit);
+                             tokens need 11; lower it to 16 on tiny MCUs */
 #endif
 AXL_API void axl_w_map_sorted(axl_writer *w, const uint8_t *pairs, size_t len, size_t count);
 
@@ -290,7 +291,10 @@ typedef struct {
 #endif
 } axl_handshake;
 
-/* s: our static key or NULL; rs: remote static public key or NULL */
+/* s: our static key or NULL; rs: remote static public key or NULL.
+ * If rs is given for a pattern in which the peer also sends its static key
+ * (XX, or IK as responder), it is a pin: the handshake fails with AXL_E_KEY
+ * unless the peer presents exactly that key. */
 AXL_API int axl_hs_init(axl_handshake *hs, int pattern, int initiator,
                         const axl_keypair *s, const uint8_t *rs);
 /* Set the 32-byte pre-shared key of a psk pattern. Call it after axl_hs_init and before the
@@ -300,11 +304,14 @@ AXL_API int axl_hs_init(axl_handshake *hs, int pattern, int initiator,
 AXL_API int axl_hs_set_psk(axl_handshake *hs, const uint8_t psk[AXL_PSK_LEN]);
 /* The peer's static key, once the handshake has it; AXL_E_STATE before that. */
 AXL_API int axl_hs_remote_static(const axl_handshake *hs, uint8_t rs[32]);
-/* Test vectors only: use a fixed ephemeral key. */
+/* Test vectors only: use a fixed ephemeral key. Build firmware with
+ * -DAXL_NO_TEST_HOOKS to leave these functions out. */
+#ifndef AXL_NO_TEST_HOOKS
 AXL_API void axl_hs_fixed_ephemeral(axl_handshake *hs, const axl_keypair *e);
 /* Test vectors only (hybrid): fixed ML-KEM key seed (64 bytes) and encapsulation randomness (32).
  * AXL_E_UNSUPPORTED without AXL_HYBRID. */
 AXL_API int axl_hs_fixed_kem(axl_handshake *hs, const uint8_t seed[64], const uint8_t m[32]);
+#endif
 AXL_API int axl_hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
                          uint8_t *out, size_t cap, size_t *out_len);
 AXL_API int axl_hs_read(axl_handshake *hs, const uint8_t *msg, size_t n,
@@ -340,7 +347,8 @@ AXL_API int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n,
 /* ---- capability tokens (verification only) -------------------------------- */
 
 /* Verify chain[0..n) (root first) for `op` on `target` with arguments `args`
- * (raw CBOR map item, or empty slice). verifier: our own Ed25519 key or NULL.
+ * (raw CBOR map item, or empty slice; anything else that is not a canonical AXL
+ * value is refused). verifier: our own Ed25519 key or NULL.
  * On success *leaf (optional) is set to the leaf token. */
 AXL_API int axl_token_verify(const axl_slice *chain, size_t n,
                              const uint8_t root[32], const uint8_t holder[32],
@@ -367,6 +375,12 @@ AXL_API int axl_hello_build(const axl_transport *t, const uint8_t ed_sk[64],
 /* Verify a decoded hello against this channel. own_pk: our Ed25519 key (reflection check). */
 AXL_API int axl_hello_verify(const axl_transport *t, const axl_msg *m,
                              const uint8_t own_pk[32], uint8_t peer_pk[32]);
+/* One-way patterns (N, K) and early data can be replayed by anyone who recorded
+ * them. The sender puts a counter in meta.seq; the receiver keeps `next` (start
+ * at 0, store it in flash if reports must survive a reboot) and accepts a
+ * message only if its meta.seq >= *next. Returns AXL_E_REPLAY otherwise, and
+ * AXL_E_MSG if the message has no unsigned meta.seq. */
+AXL_API int axl_seq_accept(uint64_t *next, const axl_msg *m);
 /* Decode a 0-RTT payload, refusing anything but hello and discover. */
 AXL_API int axl_accept_early(axl_msg *m, const uint8_t *payload, size_t n, size_t limit);
 /* 2-byte big-endian length framing for stream links */

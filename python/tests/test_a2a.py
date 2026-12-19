@@ -346,7 +346,8 @@ def test_our_client_talks_to_official_sdk_server():
         out = gw.tools["a2a.sdk.sum"].handler({"text": "hallo", "data": {"amount": 12.5}})
         assert out["state"] == "completed" and out["data"] == {"total": 12.5}
         assert out["text"] == {"$untrusted": "echo: hallo"}
-        again = gw.tools["a2a.sdk.task"].handler({"task_id": out["task_id"]})
+        assert set(out["task_id"]) == {"$untrusted"}   # ids come from the remote agent (audit round 2)
+        again = gw.tools["a2a.sdk.task"].handler({"task_id": out["task_id"]["$untrusted"]})
         assert again["state"] == "completed"
     finally:
         us.should_exit = True

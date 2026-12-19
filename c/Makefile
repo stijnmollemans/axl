@@ -103,10 +103,18 @@ example: $(BUILD)/nano_lamp$(EXE)
 .PHONY: example
 
 # libFuzzer targets (clang only): make fuzz CC=clang; then e.g. build-fuzz/fuzz_msg fuzz/corpus/msg
-FUZZ_TARGETS := cbor msg token token_signed noise
+FUZZ_TARGETS := cbor msg token token_signed noise roundtrip issue
 FUZZ_FLAGS := -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
 fuzz: $(FUZZ_TARGETS:%=build-fuzz/fuzz_%)
 build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h
 	@mkdir -p build-fuzz
 	$(CC) $(FUZZ_FLAGS) $(DEFS) $(INC) $< $(SRC) $(TP) -o $@
 .PHONY: fuzz
+
+# Replay-window model check for several window sizes (audit round 2)
+window-model:
+	@mkdir -p $(BUILD)
+	@for w in 64 72 200 1000 2048 4096; do \
+	  $(CC) $(CFLAGS) -std=c99 -DAXL_REPLAY_WINDOW=$$w $(INC) tests/test_window_model.c $(SRC) $(TP) -o $(BUILD)/window_model_$$w$(EXE) $(LDLIBS) && \
+	  $(BUILD)/window_model_$$w$(EXE) || exit 1; done
+.PHONY: window-model

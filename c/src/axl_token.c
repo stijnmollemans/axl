@@ -307,14 +307,24 @@ int axl_token_verify(const axl_slice *chain, size_t n,
     uint8_t prev_hash[32];
     num_t nnow = num_i64(now);
     const char *opname = axl_op_name(op);
+    num_t zero = num_i64(0);
     if (!chain || !root || !holder || !opname || (!target && target_len)) return AXL_E_ARG;
+    if (!target) target = ""; /* keep memcmp(NULL, ..., 0) out of the picture (R-C10) */
     if (n == 0 || n > AXL_MAX_CHAIN) return AXL_E_TOKEN;
+    /* Arguments that cannot be parsed must never count as "argument absent", or a
+     * lim bound could be skipped (R-C4): only a canonical map or untrusted text. */
+    if (args.n) {
+        axl_item a;
+        if (!args.p || axl_cbor_check(args.p, args.n, AXL_CBOR_VALUE) || axl_item_of(args, &a)) return AXL_E_TOKEN;
+        if (a.type != AXL_T_MAP && !(a.type == AXL_T_TAG && a.u == AXL_UNTRUSTED_TAG)) return AXL_E_TOKEN;
+    }
     if (axl_utf8_valid((const uint8_t *)target, target_len) != 1) return AXL_E_TOKEN;
     for (size_t i = 0; i < n; i++) {
         if (parse_token(chain[i], &cur)) return AXL_E_TOKEN;
         if (check_sig(&cur)) return AXL_E_TOKEN;
         if (cur.rsc && (!verifier || !axl_ct_equal(cur.rsc, verifier, 32))) return AXL_E_TOKEN;
-        if (cur.has_nbf && num_cmp(&cur.nbf, &nnow) == 1) return AXL_E_TOKEN;
+        /* an absent nbf counts as 0, exactly like the reference (R-C5) */
+        if (num_cmp(cur.has_nbf ? &cur.nbf : &zero, &nnow) == 1) return AXL_E_TOKEN;
         if (num_cmp(&cur.exp, &nnow) != 1) return AXL_E_TOKEN;
         if (i == 0) {
             if (!axl_ct_equal(cur.iss, root, 32)) return AXL_E_TOKEN;
@@ -396,7 +406,7 @@ int axl_token_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
     static const uint8_t ALPHA[10] = {AXL_OP_CALL, AXL_OP_CANCEL, AXL_OP_DELEGATE, AXL_OP_DESCRIBE,
                                       AXL_OP_DISCOVER, AXL_OP_ERROR, AXL_OP_EVENT, AXL_OP_HELLO,
                                       AXL_OP_RESULT, AXL_OP_SUB};
-    uint8_t pairs[1024], body[1100], sig[64], prf[32];
+    uint8_t pairs[1024], sig[64], prf[32];
     axl_writer w, b;
     size_t count = 0, nops = 0;
     tok_t check;
@@ -417,11 +427,12 @@ int axl_token_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
     if (nbf != AXL_NO_NBF) { axl_w_str(&w, "nbf"); axl_w_int(&w, nbf); count++; }
     if (parent) { axl_token_hash(prf, *parent); axl_w_str(&w, "prf"); axl_w_bytes(&w, prf, 32); count++; }
     if (w.err) return w.err;
-    /* body without sig, canonical */
-    axl_w_init(&b, body, sizeof body);
+    /* body without sig, canonical; built in the caller's buffer to save stack (R-C8) */
+    if ((uintptr_t)out < (uintptr_t)pairs + sizeof pairs && (uintptr_t)pairs < (uintptr_t)out + cap) return AXL_E_ARG;
+    axl_w_init(&b, out, cap);
     axl_w_map_sorted(&b, pairs, w.len, count);
     if (b.err) return b.err;
-    axl_ed25519_sign(sig, issuer_sk, body, b.len);
+    axl_ed25519_sign(sig, issuer_sk, out, b.len);
     /* full token: add sig and sort again */
     axl_w_str(&w, "sig"); axl_w_bytes(&w, sig, 64);
     if (w.err) return w.err;

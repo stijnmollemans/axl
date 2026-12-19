@@ -61,6 +61,21 @@ def accept_early(payload, profile="full"):
     return msg
 
 
+def accept_seq(expected, msg):
+    """Replay check for one-way reports (patterns K and N have no handshake reply, so a
+    recorded report can be sent again). `expected` is the next counter for this sender
+    (start at 0, keep it per sender, persist it across restarts). Returns the new value;
+    raises AXLError for a report without meta.seq or with a counter that was already seen.
+    Same rule as axl_seq_accept in the C core."""
+    meta = msg.get("meta")
+    seq = meta.get("seq") if isinstance(meta, dict) else None
+    if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
+        raise m.AXLError("one-way report needs a counter in meta.seq")
+    if seq < expected:
+        raise m.AXLError("replayed or out-of-order report (meta.seq already seen)")
+    return seq + 1
+
+
 def _hello_data(role, transport, static):
     return HELLO_LABEL + role + transport.handshake_hash + (static or b"\x00" * 32)
 

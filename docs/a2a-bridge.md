@@ -73,7 +73,8 @@ srv.serve("127.0.0.1", 8080)      # put a TLS reverse proxy in front of it
   `PushNotificationNotSupportedError` (-32003). Errors carry `google.rpc.ErrorInfo` details.
 - **Checks**: `A2A-Version` must be 1.x (absent means 0.3 and is refused with -32009); bearer keys
   are compared as SHA-256 digests in constant time; bodies are limited to 1 MiB; each key sees only
-  its own tasks; at most `max_tasks` are kept (oldest dropped first).
+  its own tasks; at most `max_tasks` (256) are kept per key, oldest dropped first, so one caller cannot
+  push out another caller's tasks; a request over 64 kB is not kept in the task history.
 
 ## A2A agents as AXL tools (`A2aGateway`)
 

@@ -35,9 +35,19 @@ cmake -B build && cmake --build build && ctest --test-dir build   # MSVC, MinGW,
 Cross builds: `make CC=aarch64-linux-gnu-gcc`, `make CC=arm-none-eabi-gcc CFLAGS="-Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG"`.
 On bare metal, register the hardware random generator once with `axl_set_random()`.
 
+Build switches: `-DAXL_NO_OS_RNG` (no operating-system random source), `-DAXL_NO_TEST_HOOKS` (leaves
+out `axl_hs_fixed_ephemeral`, which exists only for test vectors: use it for every firmware build),
+`-DAXL_REPLAY_WINDOW=<bits>` (datagram replay window, a multiple of 8, default 2048),
+`-DAXL_MAX_SORT=<n>` (most map entries `axl_w_map_sorted` sorts on the stack, default 32).
+
+Checks beyond the test-suite (all in CI, `.github/workflows/security.yml`): seven libFuzzer targets
+(`make fuzz CC=clang`: `cbor`, `msg`, `token`, `token_signed`, `noise`, `roundtrip`, `issue`) with
+ASan and UBSan, MemorySanitizer, cppcheck, clang-tidy, GCC `-fanalyzer`, and `make window-model`,
+which runs the replay window against a simple reference model for six window sizes.
+
 ## Verified platforms
 
-Every row below runs the full test-suite (14,530 checks; 111,834 with assembly) unless marked "build".
+Every row below runs the full test-suite (14,611 checks; 111,919 with assembly) unless marked "build".
 
 | Platform | How it is checked |
 | --- | --- |
@@ -70,11 +80,20 @@ Nano firmware (the lamp example's device side: KK responder, hello, token verifi
 
 | Target | Flash | Static RAM | Peak stack (approx.) |
 | --- | --- | --- | --- |
-| Cortex-M4 | 38.3 kB | 3.1 kB | ~3 kB |
-| Cortex-M0 | 46.7 kB | 3.1 kB | ~3 kB |
+| Cortex-M4 | 39.0 kB | 2.7 kB | ~4 kB |
+| Cortex-M0 | 48.3 kB | 2.7 kB | ~4 kB |
 
-So the provisional Nano target in the spec (32 kB flash, 8 kB RAM) holds for RAM; flash is ~38 kB
-because a device that signs `hello` needs both Ed25519 signing and verification.
+Measured by the CI job "microcontrollers" after audit round 2 (GCC 14.2, built with
+`-DAXL_NO_TEST_HOOKS`); it prints the current figures on every push. The checks of round 2 cost
+0.7 kB of flash on Cortex-M4 and 1.6 kB on Cortex-M0, which is now 0.3 kB above the provisional
+48 kB Nano target. The device keeps a second transport state so that a new handshake replaces the
+running session only after its `hello` is verified. The stack figure is the worst case of
+`nano_device_handle` (decoding a message and verifying a three-token chain, about 3.9 kB by static
+analysis): reserve 6 kB of stack on a device.
+
+So the Nano target in the spec (48 kB flash, 8 kB RAM) holds on Cortex-M4 and for RAM; Cortex-M0
+(no Thumb-2) is just above it. Most of the flash is Ed25519: a device that signs `hello` needs
+both signing and verification.
 
 ## Assembly hot paths
 

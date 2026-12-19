@@ -24,6 +24,7 @@ int axl_hello_build(const axl_transport *t, const uint8_t ed_sk[64], axl_slice m
     axl_writer w;
     axl_msg m;
     if (!t || !ed_sk) return AXL_E_ARG;
+    if (!t->send.has_k) return AXL_E_STATE; /* only on a channel from a finished handshake (R-C1) */
     hello_data(data, t->initiator ? 'I' : 'R', t->hh, t->has_ls ? t->ls : 0);
     axl_ed25519_sign(sig, ed_sk, data, sizeof data);
     axl_w_init(&w, ext, sizeof ext);
@@ -44,6 +45,7 @@ int axl_hello_verify(const axl_transport *t, const axl_msg *m, const uint8_t own
     axl_item k, s;
     uint8_t data[76];
     if (!t || !m) return AXL_E_ARG;
+    if (!t->send.has_k && !t->recv.has_k) return AXL_E_STATE; /* (R-C1) */
     if (m->op != AXL_OP_HELLO || !(m->fields & AXL_F_EXT)) return AXL_E_HELLO;
     if (axl_map_get(m->ext, "key", &ks) || axl_map_get(m->ext, "sig", &ss)) return AXL_E_HELLO;
     if (axl_item_of(ks, &k) || axl_item_of(ss, &s)) return AXL_E_HELLO;
@@ -52,6 +54,19 @@ int axl_hello_verify(const axl_transport *t, const axl_msg *m, const uint8_t own
     hello_data(data, t->initiator ? 'R' : 'I', t->hh, t->has_rs ? t->rs : 0);
     if (axl_ed25519_verify(s.s, k.s, data, sizeof data)) return AXL_E_HELLO;
     if (peer_pk) memcpy(peer_pk, k.s, 32);
+    return AXL_OK;
+}
+
+int axl_seq_accept(uint64_t *next, const axl_msg *m)
+{
+    axl_slice raw;
+    axl_item it;
+    if (!next || !m) return AXL_E_ARG;
+    if (!(m->fields & AXL_F_META) || axl_map_get(m->meta, "seq", &raw) || axl_item_of(raw, &it) ||
+        it.type != AXL_T_UINT || it.u == UINT64_MAX)
+        return AXL_E_MSG;
+    if (it.u < *next) return AXL_E_REPLAY;
+    *next = it.u + 1;
     return AXL_OK;
 }
 
@@ -69,7 +84,7 @@ int axl_frame(const uint8_t *data, size_t n, uint8_t *out, size_t cap, size_t *o
 {
     if ((!data && n) || !out || !out_len) return AXL_E_ARG;
     if (n > 0xFFFF) return AXL_E_LIMIT;
-    if (cap < n + 2) return AXL_E_SPACE;
+    if (cap < 2 || cap - 2 < n) return AXL_E_SPACE;
     if (n) memmove(out + 2, data, n);
     out[0] = (uint8_t)(n >> 8);
     out[1] = (uint8_t)n;

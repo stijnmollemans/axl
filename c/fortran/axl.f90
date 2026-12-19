@@ -295,8 +295,10 @@ contains
       case (AXL_T_FLOAT)
         x(i) = it%f
       case (AXL_T_UINT)
+        if (it%u < 0) return  ! value >= 2**63 does not fit Fortran's signed integer (audit R-C12)
         x(i) = real(it%u, c_double)
       case (AXL_T_NEGINT)
+        if (it%u < 0) return
         x(i) = -1.0_c_double - real(it%u, c_double)
       case default
         return

@@ -136,7 +136,17 @@ keys starting with `$` or `~` with one extra `~`. The bridge converts both ways,
 unchanged. Where the schema says `bytes` or `time`, the value becomes a real AXL byte string or time.
 
 **Results.** MCP `structuredContent` becomes AXL `res.data`. Text content becomes
-`res.text = {"$untrusted": ...}`. `isError` becomes AXL error `tool_error`.
+`res.text = {"$untrusted": ...}`. `isError` becomes AXL error `tool_error`. Everything an MCP server
+says in words is outside text: the text of an error and every text value inside `structuredContent`
+are marked `{"$untrusted": ...}` as well (numbers and booleans are not text and stay plain). For an
+MCP server you run yourself, `McpGateway(..., mark_data=False)` leaves structured data unmarked.
+In the other direction the bridge builds each MCP result itself: a device value that looks like an
+MCP result (content blocks, resource links) is shown as data, never passed through.
+
+**No silent repeats.** The bridge replaces a connection that the device closed before it sends
+anything. Once a `call` has left and no reply comes back, it is not sent again: the answer to the
+model says that the call may or may not have run. Use `idem` in a plan, or check the state, before
+repeating. `discover`, `describe` and dry runs are repeated once.
 
 **Error codes** returned by the gateway: `denied` (capability), `invalid_args` (schema),
 `changed` (description changed or not yet approved), `not_found`, `tool_error`, `unavailable`
@@ -169,7 +179,11 @@ the steps and returns only `return`. This is where most of the token and time sa
 ## Security notes
 
 - Every tool must be approved by a person before first use (`approve`), and again after any change
-  to its description or schema. `--tofu` (trust on first use) exists for low-risk set-ups only; do
+  to its description or schema. `approve` shows the short schema computed from the JSON Schema that
+  the pinned hash covers (never a short form supplied by the device), and the full JSON Schema
+  whenever the short form leaves something out or the schema holds descriptions or defaults, because
+  a model reads those too. Names and texts from the other side are shown with control and direction
+  characters escaped. `--tofu` (trust on first use) exists for low-risk set-ups only; do
   not use it for finance, legal or safety-relevant tools.
 - `discover` and `describe` show a tool only to a peer whose capability covers it (ops `call`,
   `discover` or `describe`). A token with only `discover` lets an agent see tools without calling
@@ -178,7 +192,17 @@ the steps and returns only `return`. This is where most of the token and time sa
 - Capability `lim` bounds only top-level numeric arguments. Use the schema for everything else.
 - The audit log stores arguments in clear by default and results as a hash. Arguments can hold
   personal data: under the GDPR, use `AuditLog(path, log_args=False)` where clear arguments are not
-  needed, and set a retention period. The hash chain makes edits and deletions detectable, not impossible;
+  needed, and set a retention period (the text of a refusal is then stored as a hash too, because it
+  can quote the refused value). The hash chain makes edits and deletions detectable, not impossible;
   copy the last hash to a second place (for example a daily e-mail or a signed timestamp) to anchor it.
+  If an entry cannot be written, the finished call is still answered truthfully, the failure is
+  reported on stderr and no further tool runs until the log is repaired and the host restarted.
+- A `--peer` needs a real pin (`@` followed by the 32-byte Ed25519 key); an empty pin is refused.
+- A JSON Schema from an MCP server or device is applied within a work budget, and a `pattern` only
+  when its worst case is bounded. `^(a+)+$` and similar patterns make every value fail with a clear
+  message instead of stalling the host; rewrite such a pattern on the server.
+- `link.Server` closes a connection after 300 s of silence and takes at most 32 connections from one
+  IP address (256 in total). Anyone who can reach the port can complete a handshake, so put a
+  firewall or allow-list in front of a host that must stay reachable.
 - The bridge process holds tokens (direction 2) or the gateway key (direction 1). Protect key files
   (`keygen` writes them with mode 0600) and give tokens short lifetimes (`--hours`).

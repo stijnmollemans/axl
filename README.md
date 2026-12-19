@@ -3,13 +3,13 @@
 [![Security checks](https://github.com/stijnmollemans/axl/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/security.yml)
 [![CodeQL](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stijnmollemans/axl/badge)](https://scorecard.dev/viewer/?uri=github.com/stijnmollemans/axl)
-[![Audit: internal, AI-assisted, 2026-12-19](https://img.shields.io/badge/audit-internal%20(AI--assisted)%202026--12--19-blue)](docs/audits/2026-12-19-internal-audit.md)
+[![Audit: internal, AI-assisted, 2 rounds, 2026-12-19](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%202%20rounds%2C%202026--12--19-blue)](docs/audits/2026-12-19-internal-audit-round-2.md)
 
 **Originated by Stijn Mollemans.** A compact, always-encrypted language that lets AI agents (Claude, Grok,
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.5, experimental. Internal AI-assisted audits done ([core](docs/audits/2026-12-19-internal-audit.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v0.5, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
 
@@ -132,8 +132,13 @@ care home, a maintenance window on one machine, a parcel locker, and IT operatio
 1. C implementation for the Nano profile, portable to ARM and non-ARM, Windows and Linux, with size measurements (done, see [c/README.md](c/README.md))
 2. Fortran binding and assembly hot paths per architecture (done)
 3. Bridges: MCP ⇄ AXL (done, see [docs/mcp-bridge.md](docs/mcp-bridge.md)) and A2A ⇄ AXL (done, see [docs/a2a-bridge.md](docs/a2a-bridge.md))
-4. Acoustic binding on ggwave (Gibberlink-style AI-to-AI mode)
-5. External security audit
+4. Sound binding on ggwave with a Gibberlink translator in both directions (in progress)
+5. Hybrid protection in the C core (in progress)
+6. Token revocation (planned, design ready)
+7. Phones, tablets and Macs: WebSocket and HTTP, AXL in the browser, serial, Bluetooth LE, QR and NFC discovery (planned)
+8. External security audit (planned; needs an independent party)
+
+The order, the reason each step is still needed and the design notes are in the [roadmap](docs/wiki/Roadmap.md), last reviewed on 2026-12-19.
 
 ## Community
 

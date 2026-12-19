@@ -17,7 +17,8 @@ suitable for your purpose and you carry the consequences of that decision.
 - The specification text is licensed under CC BY 4.0, whose section 5 holds the same kind of
   disclaimer and limitation: see [LICENSE-SPEC.md](LICENSE-SPEC.md).
 - The audits of 2026-12-19 are internal, AI-assisted reviews
-  ([report](docs/audits/2026-12-19-internal-audit.md),
+  ([round 1](docs/audits/2026-12-19-internal-audit.md),
+  [round 2](docs/audits/2026-12-19-internal-audit-round-2.md),
   [post-quantum report](docs/audits/2026-12-19-post-quantum-audit.md)). They are not independent
   external audits and not a certification. No external audit has been done yet.
 - The post-quantum and hybrid modes use algorithms standardised by NIST (ML-KEM, ML-DSA) through
@@ -54,7 +55,8 @@ gevolgen van die beslissing.
 - De tekst van de specificatie valt onder CC BY 4.0, met in artikel 5 een gelijkaardige
   uitsluiting en beperking: zie [LICENSE-SPEC.md](LICENSE-SPEC.md).
 - De audits van 19 december 2026 zijn interne, AI-ondersteunde controles
-  ([rapport](docs/audits/2026-12-19-internal-audit.md),
+  ([ronde 1](docs/audits/2026-12-19-internal-audit.md),
+  [ronde 2](docs/audits/2026-12-19-internal-audit-round-2.md),
   [post-quantumrapport](docs/audits/2026-12-19-post-quantum-audit.md)). Het zijn geen
   onafhankelijke externe audits en geen certificering. Er is nog geen externe audit gebeurd.
 - De post-quantum- en de hybride modus gebruiken algoritmen die NIST heeft gestandaardiseerd

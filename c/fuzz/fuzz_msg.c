@@ -23,6 +23,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
         memset(&t, 0, sizeof t);
         t.has_rs = 1;
+        t.send.has_k = t.recv.has_k = 1; /* as after a handshake; a zeroed transport is refused */
         (void)axl_hello_verify(&t, &m, zero, peer);
         if (m.fields & AXL_F_CAP) {
             axl_slice chain[AXL_MAX_CHAIN], leaf;

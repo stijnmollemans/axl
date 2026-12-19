@@ -413,7 +413,10 @@ class Handshake:
                 self.ss.mix_key(self.e.decapsulate(ct))
                 self.e = None  # used once
             elif t == "s":
-                self.rs = self.ss.decrypt_and_hash(take(PQ_PUBLEN, True))
+                rs = self.ss.decrypt_and_hash(take(PQ_PUBLEN, True))
+                if self.rs is not None and not hmac.compare_digest(rs, self.rs):
+                    raise NoiseError("the peer's static key is not the expected one")  # a given key is a pin
+                self.rs = rs
                 _kem_public(self.rs)
             elif t == "skem":
                 ct = self.ss.decrypt_and_hash(take(PQ_CTLEN, True))
@@ -495,7 +498,12 @@ class Handshake:
                 n = DHLEN + (16 if self.ss.cs.k else 0)
                 if len(message) < i + n:
                     raise NoiseError("truncated handshake message")
-                self.rs = self.ss.decrypt_and_hash(message[i:i + n])
+                rs = self.ss.decrypt_and_hash(message[i:i + n])
+                if self.rs is not None and not hmac.compare_digest(rs, self.rs):
+                    # a key given beforehand is a pin: the peer must prove exactly that key
+                    # (same rule as the C core, audit round 2 R-C6)
+                    raise NoiseError("the peer's static key is not the expected one")
+                self.rs = rs
                 i += n
             elif t in ("e1", "ekem1"):
                 n = (KEM_PUBLEN if t == "e1" else KEM_CTLEN) + (16 if self.ss.cs.k else 0)

@@ -124,6 +124,10 @@ Every connection starts with a Noise handshake (Noise Protocol Framework rev 34)
 | Anonymous, encrypted only (acoustic rendezvous) | `NN` | no |
 | One-way message (sensor report) | `K` or `N` | yes, no reply |
 
+A static key that a side was given beforehand is a pin. When the pattern also sends that key
+(`XX`, and the initiator's key in `IK`), the key received MUST equal the pinned one, or the handshake
+fails. A failed handshake erases its state.
+
 After the handshake each transport message carries a 16-byte tag. A new suite means a new major
 version; there is no downgrade path. This is the `classic` security mode. The user may choose the
 `hybrid` mode (X25519 + ML-KEM-768) or the `pq` mode (ML-KEM-1024, no elliptic curve) instead; §5.5
@@ -133,7 +137,9 @@ compares the three.
 an attacker who records it. Receivers MUST accept only `hello` and `discover` there. Anything that
 changes state is sent after the handshake. A `discover` in early data comes before `hello`, so no
 capability can be bound to it: it lists public items only (§5.4). One-way `K`/`N` sensor reports MUST carry a monotonic
-counter in `meta.seq` that the receiver checks.
+counter in `meta.seq` that the receiver checks: it keeps the next expected value per sender and
+refuses a report without a counter or with a lower one (reference: `axl_seq_accept` in C,
+`accept_seq` in Python).
 
 **Datagram mode.** On lossy or reordering links (UDP, LoRa, sound) each packet is
 `counter (8 bytes, big-endian) || ciphertext`, and the counter is the AEAD nonce. The receiver keeps
@@ -258,6 +264,10 @@ Protocol name `Noise_<P>hfs_25519+MLKEM768_ChaChaPoly_BLAKE2s`, prologue `"AXL/1
 | `XXhfs` | `-> e, e1` · `<- e, ee, ekem1, s, es` · `-> s, se` |
 | `IKhfs` | `<- s` · ... · `-> e, es, e1, s, ss` · `<- e, ee, ekem1, se` |
 | `KKhfs` | `-> s`, `<- s` · ... · `-> e, es, e1, ss` · `<- e, ee, ekem1, se` |
+
+`e1` comes directly after the first `e`, or after the DH of that message when there is one, so that
+the ML-KEM key travels encrypted (the rule in the text of the "hfs" draft). The draft's own table
+lists `KKhfs` as `e, e1, es, ss`, against that rule; AXL follows the rule (`e, es, e1, ss`).
 
 `e1`: the writer generates an ML-KEM-768 key pair and sends `EncryptAndHash(public key)` (1184 bytes,
 plus 16 when a key is set); the reader checks the key as FIPS 203 requires. `ekem1`: the writer
@@ -386,7 +396,7 @@ support ML-DSA.
 
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
-| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 38 kB and ~6 kB on Cortex-M4) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
+| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 39 kB and ~7 kB on Cortex-M4; 48.3 kB on Cortex-M0) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
 | Core | Linux device, gateway, app | all verbs except delegate; all patterns; `hybrid` or `pq` recommended for long-lived data (§5.5) | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
@@ -441,7 +451,9 @@ scoped by a capability and loggable in text form, so it can be audited afterward
 A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `docs/mcp-bridge.md`).
 
 - Names: MCP tool `t` behind prefix `p.` is AXL tool `p.t`. AXL tool `x.y` on peer `a` is MCP tool
-  `a__x_y` (characters outside `[A-Za-z0-9_-]` become `_`, at most 64 characters).
+  `a__x_y` (characters outside `[A-Za-z0-9_-]` become `_`, at most 64 characters). When two tools
+  would get the same MCP name, each gets a name of 55 characters, `_` and the first 8 hex digits of
+  BLAKE2s over `alias.tool`; two tools MUST never share a name.
 - The item `hash` is BLAKE2s over the canonical JSON (sorted keys, no spaces, UTF-8) of
   `{"name", "doc", "schema"}`, where `schema` is the JSON Schema (for a notation-only device: the
   JSON Schema the notation maps to). Bridges MUST recompute it, refuse items whose hash does not
@@ -451,7 +463,22 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
   per token and merges the results.
 - A bridge MUST check the capability and the JSON Schema before forwarding a call, and MUST wrap
   MCP descriptions and text results as untrusted. MCP `structuredContent` maps to `res.data`, text
-  content to `res.text`, and `isError` to error code `tool_error`.
+  content to `res.text`, and `isError` to error code `tool_error`. The text of such an error, the
+  message of an MCP protocol error and every text value inside `structuredContent` are outside text
+  too and are wrapped as untrusted (an operator MAY switch the last one off for an MCP server it
+  runs itself).
+- Towards MCP, a bridge builds every result itself from the device's value; a value that looks like
+  an MCP result (content blocks, resource links) is data and is never passed through as one.
+- A bridge MUST NOT send a `call` a second time on its own. When no reply arrives, the device may
+  already have acted: the bridge reports that the outcome is unknown and leaves the decision to the
+  caller. `discover`, `describe` and dry runs may be repeated.
+- Approval shows a person what the pinned hash covers: the description and a short schema computed
+  by the bridge from the hashed JSON Schema, and the full schema whenever the short form leaves out
+  a rule, a description or a default. Text chosen by the other side is shown with control and
+  direction characters escaped.
+- A JSON Schema from outside is applied within a fixed work budget. A `pattern` is applied only when
+  its worst case is bounded (no repeat inside a repeat, no back-reference, no alternatives inside a
+  repeat that can start alike) and the text is short enough for it; otherwise the value is refused.
 - Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`, `conflict` (§15.3).
 - Plain JSON values are converted to text form with the `~` escape (§3), so they arrive unchanged.
 - A bridge SHOULD offer one MCP tool `<alias>__axl_plan` per peer for plans (§15.1), with `dry` and
@@ -523,21 +550,30 @@ Dry runs are audited with outcome `dry`.
 ### 15.3 Exactly once
 
 `meta.idem` (text, 1–64 characters) is an idempotency key. A host stores the reply to the first
-call with that key from that peer (Ed25519 identity, not connection) when the tool ran, whether it
-succeeded or failed. A repeated call with the same key and the same `to` and `args` gets the stored
-reply with `meta.replayed = true` and is not run again; the same key with different content is
-answered with error code `conflict`. A refused call (`denied`, `invalid_args`) is not stored.
+call with that key from that peer (Ed25519 identity, not connection) as soon as a tool was started,
+whatever came after: success, a tool error, no answer from a backend (`unavailable`: the outcome is
+unknown), a later step of a plan that was refused, or a failure inside the host. A repeated call
+with the same key and the same `to` and `args` gets the stored reply with `meta.replayed = true` and
+is not run again; the same key with different content is answered with error code `conflict`.
+A call that was refused before any tool started (`denied`, `invalid_args`) is not stored, so a
+corrected call can use the key. To repeat on purpose after an unknown outcome, check the state and
+use a new key.
 A host that keeps an audit log records these answers too (outcomes `replayed`, `conflict`,
 `denied`), so every attempt leaves a trace even when no tool ran.
 A stored reply is returned only if the caller's capability is valid at that moment. While the first
 call with a key runs, a duplicate waits for its reply instead of running the tool again. A host
-keeps a separate quota per peer, so one peer cannot push out another peer's keys.
+keeps a separate quota per principal (the holder of the root token of the capability used), so
+neither another peer nor any number of delegated identities can push out someone else's keys. A key
+whose call is still running is never dropped; a host that has no room answers `unavailable` without
+running anything.
 Hosts for finance, legal and robots SHOULD keep keys for at least 24 hours and across restarts.
 
 ### 15.4 Result projection
 
 `meta.pick` is a list of up to 32 dotted paths. The result becomes `{path: value}` with `null` for
-missing paths. It keeps large records out of the model's context.
+missing paths. It keeps large records out of the model's context. A malformed `meta.pick` is refused
+before anything runs. With `meta.idem` the host stores the whole result, so a retry may pick other
+fields.
 
 ### 15.5 Model view of discover
 
@@ -552,6 +588,9 @@ covers only the 5 tools the task needs.
 Every message has a one-line plain-language rendering for the people who supervise agents, for
 example `Call ledger.book with nr = F1, amount = 121 (at most once, key F1) (#7).`, in at least
 English and Dutch (reference: `explain`). Approval screens and audit viewers SHOULD show it.
+Everything the sender chose (tool names, keys, paths, error codes, values) MUST be rendered so that
+it cannot pass for part of the sentence: quoted unless it is a plain name, with control and direction
+characters escaped.
 
 ## 16. Open questions
 
@@ -559,7 +598,7 @@ English and Dutch (reference: `explain`). Approval screens and audit viewers SHO
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Should the acoustic `NN` mode always require `hello` identity proof?
-- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
+- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet). A design is in the roadmap (docs/wiki/Roadmap.md): a signed record per token hash, checked on every link of a chain, irreversible, kept until the token expires.
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
 - Post-quantum protection (§5.5, §5.6). Open: the C core (needs a vendored ML-KEM and ML-DSA such
   as mlkem-native and mldsa-native) and with it a Core-class C device; cross-implementation test
