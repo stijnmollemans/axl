@@ -134,5 +134,5 @@ tests/                   C test-suite, vectors.h (generated), differential tests
 tools/gen_vectors.py     regenerates tests/vectors.h from python/axl
 examples/nano_lamp.c     Nano device + host demo
 bench/bench.c            benchmarks
-third_party/             Monocypher 4 and BLAKE2 reference code, unmodified (see third_party/README.md)
+third_party/             Monocypher 4, BLAKE2 reference code and mlkem-native (see third_party/README.md)
 ```

@@ -423,3 +423,46 @@ def test_tokens_agree():
         ok += both(chain, holder, r.choice(["call", "sub"]), r.choice(["lamp.set", "lamp.x", "door"]), args,
                    r.choice([dev.public, sub.public]), now + r.choice([0, 49, 50, 99, 100]))
     assert ok > 10
+
+
+def test_audit_compaction_sized_init_and_key_per_peer():
+    """T-C1: a caller with another idea of the state's size is refused before anything is written.
+    T-C4: a C responder chooses the pre-shared key per peer, against the Python reference."""
+    assert lib.axl_hs_init_sized(buf(HS), SZ(HS - 8), 2, 1, None, None) == -16          # AXL_E_BUILD
+    guard = ctypes.create_string_buffer(b"\xa5" * (HS + 8), HS + 8)
+    assert lib.axl_hs_init_sized(guard, SZ(HS + 8), 2, 1, None, None) == -16
+    assert guard.raw == b"\xa5" * (HS + 8)
+    assert lib.axl_hs_init_sized(buf(HS), SZ(HS), 2, 1, None, None) == 0
+
+    key_fn = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.POINTER(ctypes.c_uint8))
+    lib.axl_hs_set_psk_fn.argtypes = [ctypes.c_void_p, key_fn, ctypes.c_void_p]
+    known, stranger, sr = noise.KeyPair(), noise.KeyPair(), noise.KeyPair()
+    keys = {known.public: os.urandom(32)}
+    asked = []
+
+    @key_fn
+    def choose(_ctx, rs, psk):
+        who = bytes(rs[:32]) if rs else None
+        asked.append(who)
+        if who not in keys:
+            return -1
+        ctypes.memmove(psk, keys[who], 32)
+        return 0
+
+    out, n = buf(4096), SZ(0)
+    for caller, ok in ((known, True), (stranger, False)):
+        hs = buf(HS)
+        assert lib.axl_hs_init(hs, PATTERNS.index("XXpsk3"), 0, c_kp(sr.private), None) == 0
+        assert lib.axl_hs_set_psk_fn(hs, choose, None) == 0
+        py = noise.Handshake("XXpsk3", True, s=caller, psk=keys[known.public])
+        msg = py.write(b"")
+        assert lib.axl_hs_read(hs, msg, SZ(len(msg)), out, SZ(len(out)), ctypes.byref(n)) == 0
+        assert lib.axl_hs_write(hs, None, SZ(0), out, SZ(len(out)), ctypes.byref(n)) == 0
+        py.read(out.raw[:n.value])
+        msg = py.write(b"hello")
+        rc = lib.axl_hs_read(hs, msg, SZ(len(msg)), out, SZ(len(out)), ctypes.byref(n))
+        assert asked[-1] == caller.public
+        if ok:
+            assert rc == 0 and out.raw[:n.value] == b"hello" and lib.axl_hs_done(hs)
+        else:
+            assert rc == -14 and not lib.axl_hs_done(hs)                                    # AXL_E_KEY

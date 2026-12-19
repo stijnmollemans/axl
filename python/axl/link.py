@@ -21,16 +21,17 @@ secret from a quantum computer as long as that key stays secret.
     connect(host, port, signer, KeyPair(), psk=shared_key)
 
 Reopening a channel (SPEC §5.7): give both ends a Tickets() store. After one full handshake a
-later connect() reopens the channel with two small messages (112 bytes in every mode, no ML-KEM,
-no signatures); the peer's identity and the rights it has shown carry over. A ticket works once
-and is replaced on every use; without a usable ticket the full handshake runs as before.
+later connect() reopens the channel with three small messages (128 bytes in every mode, no
+ML-KEM, no signatures); the peer's identity and the rights it has shown carry over. A ticket works
+once and is replaced on every use; without a usable ticket the full handshake runs as before.
 
     tickets = Tickets()
     connect(host, port, signer, KeyPair(), security="hybrid", tickets=tickets)   # full: 2,756 bytes
-    connect(host, port, signer, KeyPair(), security="hybrid", tickets=tickets)   # reopened: 112 bytes
+    connect(host, port, signer, KeyPair(), security="hybrid", tickets=tickets)   # reopened: 128 bytes
 """
 import collections
 import hashlib
+import os
 import socket
 import sys
 import threading
@@ -83,7 +84,7 @@ class _Ticket:
     """One reopenable channel: the ticket (id, key) and everything the full handshake proved."""
     __slots__ = ("id", "key", "expires", "pattern", "mode", "psk", "profile", "local_key", "local_pq",
                  "local_static", "peer_key", "peer_pq_key", "peer_pq", "remote_static", "require_pq", "psk_id",
-                 "carry")
+                 "door", "carry")
 
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -92,20 +93,42 @@ class _Ticket:
     def renewed(self, tid, key):
         return _Ticket(**dict({k: getattr(self, k) for k in self.__slots__}, id=tid, key=key))
 
-    def fits(self, signer, pq_signer, pattern, profile, psk, remote_static=None):
+    def fits(self, signer, pq_signer, pattern, profile, psk, remote_static=None, require_pq=None, static=None,
+             door=None):
         """Still the same configuration on our side? If not, the full handshake decides.
-        A changed or withdrawn pre-shared key, or another pinned static key, ends reopening too."""
+        A changed or withdrawn pre-shared key, another pinned or own static key, a stricter demand
+        for post-quantum identities, or another listener (door) ends reopening too."""
         return (self.local_key == signer.public and self.pattern == pattern and self.profile == profile
                 and self.local_pq == (pq_signer.id if pq_signer is not None else None)
                 and self.psk_id == _psk_id(psk, self.remote_static)
-                and remote_static in (None, self.remote_static))
+                and remote_static in (None, self.remote_static)
+                and self.require_pq == _wants_pq(self.mode, require_pq)
+                and (static is None or base_of(pattern) == "NN" or static.public == self.local_static)
+                and self.door == door)
+
+
+def _wants_pq(mode, require_pq):
+    """What Session does with require_pq: by default only the pq mode demands ML-DSA identities."""
+    return mode == "pq" if require_pq is None else bool(require_pq)
 
 
 def _psk_id(psk, remote_static):
     """A fingerprint of the pre-shared key in use (None without one), to notice that it changed."""
     if callable(psk):
-        psk = psk(remote_static)
-    return None if psk is None else hashlib.blake2s(bytes(psk), person=b"AXLpskid").digest()
+        try:
+            psk = psk(remote_static)
+        except Exception:
+            return False  # the caller's lookup no longer knows this peer: fits nothing
+    if psk is None:
+        return None
+    if not isinstance(psk, (bytes, bytearray)):
+        return False
+    return hashlib.blake2s(bytes(psk), person=b"AXLpskid").digest()
+
+
+def _check_psk(psk):
+    if psk is not None and not callable(psk) and not (isinstance(psk, (bytes, bytearray)) and len(psk) == 32):
+        raise LinkError("psk must be 32 bytes (or a function that returns the key for a peer)")
 
 
 class Tickets:
@@ -140,10 +163,17 @@ class Tickets:
                 for k in [k for k, t in d.items() if peer_key is None or t.peer_key == peer_key]:
                     del d[k]
 
-    def _put(self, d, key, ticket):
+    def _put(self, d, key, ticket, replaces=None):
+        """Keep a ticket. replaces: the id of the ticket it follows; if that one is gone (used by
+        another connection in the meantime) nothing is kept and False is returned."""
         with self._lock:
-            if ticket.expires <= self._clock():
-                return
+            now = self._clock()
+            for k in [k for k, t in d.items() if t.expires <= now]:  # expired secrets do not linger
+                del d[k]
+            if replaces is not None and d.pop(replaces, None) is None:
+                return False
+            if ticket.expires <= now:
+                return True
             d.pop(key, None)
             if d is self._by_id:  # one identity cannot push out everyone else's tickets by itself
                 mine = [k for k, t in d.items() if t.peer_key == ticket.peer_key]
@@ -151,12 +181,33 @@ class Tickets:
                     del d[k]
             d[key] = ticket
             while len(d) > self.max_tickets:
-                d.popitem(last=False)
+                # first those of peers that never showed a right: an identity costs nothing, so a
+                # stranger must not be able to push out the tickets of known peers
+                idle = next((k for k, t in d.items() if not t.carry and k != key), None)
+                if idle is None:
+                    d.popitem(last=False)
+                else:
+                    del d[idle]
+            return True
 
-    def _take(self, d, key):
-        """Remove and return a ticket: it is used once."""
+    def _take(self, d, key, fits=None):
+        """Remove and return a ticket: it is used once. With fits (a test on the ticket) one that
+        does not pass stays where it is and None is returned."""
         with self._lock:
-            ticket = d.pop(key, None)
+            ticket = d.get(key)
+            if ticket is None:
+                return None
+            if ticket.expires <= self._clock():
+                del d[key]
+                return None
+            if fits is not None and not fits(ticket):
+                return None
+            del d[key]
+            return ticket
+
+    def _peek(self, d, key):
+        with self._lock:
+            ticket = d.get(key)
             return ticket if ticket is not None and ticket.expires > self._clock() else None
 
 
@@ -253,7 +304,7 @@ def _handshake(sock, hs, deadline=None, first=None):
     return hs.result
 
 
-def _new_ticket(tickets, lifetime, sess, signer, pq_signer, pattern, profile, psk):
+def _new_ticket(tickets, lifetime, sess, signer, pq_signer, pattern, profile, psk, door=None):
     """The ticket of a finished full handshake, or None when the channel gives none."""
     got = sess.t.take_ticket()
     if got is None or lifetime <= 0:
@@ -263,7 +314,7 @@ def _new_ticket(tickets, lifetime, sess, signer, pq_signer, pattern, profile, ps
                    local_pq=pq_signer.id if pq_signer is not None else None, local_static=sess.t.local_static,
                    peer_key=sess.peer_key, peer_pq_key=sess.peer_pq_key, peer_pq=sess.peer_pq,
                    remote_static=sess.t.remote_static, require_pq=sess.require_pq,
-                   psk_id=_psk_id(psk, sess.t.remote_static), carry={})
+                   psk_id=_psk_id(psk, sess.t.remote_static), door=door, carry={})
 
 
 def _reopened(sock, transport, ticket, signer, pq_signer):
@@ -289,12 +340,20 @@ def _resume(sock, ticket, signer, pq_signer, deadline):
         return None
     if hs.read(reply):
         raise LinkError("unexpected data in the reopening reply")
-    return _reopened(sock, hs.result, ticket, signer, pq_signer)
+    conn, nxt = _reopened(sock, hs.result, ticket, signer, pq_signer)
+    # an empty message under the new keys shows the responder that we hold the ticket key; it
+    # travels with our first request, so it costs 18 bytes and no waiting
+    sock.sendall(frame(conn.session.t.encrypt(b"")))
+    return conn, nxt
 
 
-def _resume_accept(sock, message, tickets, signer, pq_signer, pattern, profile, psk, remote_static):
+def _resume_accept(sock, message, tickets, deadline, **ours):
     """Responder: answer a reopening request. Returns a Connection, or None when the request
-    cannot be honoured (unknown, used or expired ticket, other configuration, damaged message)."""
+    cannot be honoured (unknown, used or expired ticket, other configuration, damaged message).
+
+    The ticket is used up, and the next one kept, only after the initiator has shown that it
+    holds the key (an empty message under the new keys): until then nothing changes here, so a
+    stranger who read a ticket id from the wire can neither use the ticket nor burn it."""
     if tickets is None:
         return None
     chosen = {}
@@ -303,13 +362,16 @@ def _resume_accept(sock, message, tickets, signer, pq_signer, pattern, profile, 
         tid = hs.read(message)
     except NoiseError:
         return None
-    ticket = tickets._take(tickets._by_id, tid) if len(tid) == TICKET_IDLEN else None
-    if ticket is None or not ticket.fits(signer, pq_signer, pattern, profile, psk, remote_static):
+    ticket = tickets._peek(tickets._by_id, tid) if len(tid) == TICKET_IDLEN else None
+    if ticket is None or not ticket.fits(**ours):
         return None
     chosen["key"] = ticket.key
     sock.sendall(frame(hs.write(b"")))
-    conn, nxt = _reopened(sock, hs.result, ticket, signer, pq_signer)
-    tickets._put(tickets._by_id, nxt.id, nxt)
+    conn, nxt = _reopened(sock, hs.result, ticket, ours["signer"], ours["pq_signer"])
+    if conn.session.t.decrypt(recv_frame(sock, deadline)):  # NoiseError without the key
+        raise LinkError("the reopening must be confirmed with an empty message")
+    if not tickets._put(tickets._by_id, nxt.id, nxt, replaces=ticket.id):
+        raise LinkError("this ticket was used by another connection")
     return conn
 
 
@@ -347,8 +409,11 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     ML-DSA-87 key). security: 'classic', 'hybrid' or 'pq' (see the module text). The pq mode
     needs a KemKeyPair as static key and a PQSigner as pq_signer.
     """
+    _check_psk(psk)
     pattern = resolve_pattern(pattern, security, psk)
     base, mode = base_of(pattern), mode_of(pattern)
+    if tickets is not None and not isinstance(tickets, Tickets):
+        raise LinkError("tickets must be a Tickets store")
     if mode == "pq" and pq_signer is None:
         raise LinkError("the post-quantum mode needs pq_signer (an ML-DSA-87 identity, token.PQSigner)")
     if mode == "pq" and expect_peer is not None and expect_peer_pq is None \
@@ -358,14 +423,18 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     if expect_peer_pq is not None and require_pq is None:
         require_pq = True
     name = (host, port)
-    ticket = tickets._take(tickets._by_name, name) if tickets is not None else None
-    if ticket is not None and not (
-            ticket.fits(signer, pq_signer, pattern, profile, psk, remote_static)
-            and expect_peer in (None, ticket.peer_key) and expect_peer_pq in (None, ticket.peer_pq)
-            and (static is None or base == "NN" or static.public == ticket.local_static)
-            and (not require_pq or ticket.peer_pq is not None)):
-        ticket = None  # something changed on our side: the full handshake decides
-    sock = socket.create_connection((host, port), timeout=timeout)
+
+    def usable(t):  # anything else on our side than when the ticket was made: the full handshake decides
+        return (t.fits(signer, pq_signer, pattern, profile, psk, remote_static, require_pq, static)
+                and expect_peer in (None, t.peer_key) and expect_peer_pq in (None, t.peer_pq))
+
+    ticket = tickets._take(tickets._by_name, name, usable) if tickets is not None else None
+    try:
+        sock = socket.create_connection((host, port), timeout=timeout)
+    except BaseException:
+        if ticket is not None:  # nothing was sent: the ticket is still good
+            tickets._put(tickets._by_name, name, ticket)
+        raise
     try:
         if ticket is not None:
             try:
@@ -413,7 +482,7 @@ def _resume_seconds(hello):
 
 
 def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full", timeout=10,
-           pq_signer=None, require_pq=None, psk=None, tickets=None):
+           pq_signer=None, require_pq=None, psk=None, tickets=None, door=None):
     """Run the responder side of a handshake on an accepted socket.
 
     In the pq patterns the initiator's static key is confirmed by its first transport message,
@@ -427,8 +496,9 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
     base = base_of(pattern)
     first = recv_frame(sock, deadline)
     if not first:  # an empty frame: the next one asks to reopen a channel
-        conn = _resume_accept(sock, recv_frame(sock, deadline), tickets, signer, pq_signer, pattern, profile,
-                              psk, remote_static)
+        conn = _resume_accept(sock, recv_frame(sock, deadline), tickets, deadline, signer=signer,
+                              pq_signer=pq_signer, pattern=pattern, profile=profile, psk=psk,
+                              remote_static=remote_static, require_pq=require_pq, static=static, door=door)
         if conn is not None:
             sock.settimeout(None)
             return conn
@@ -443,7 +513,7 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
     sess.accept_hello(hello)
     new = None
     if tickets is not None and _resume_seconds(hello):  # the initiator asked for a ticket
-        new = _new_ticket(tickets, tickets.lifetime, sess, signer, pq_signer, pattern, profile, psk)
+        new = _new_ticket(tickets, tickets.lifetime, sess, signer, pq_signer, pattern, profile, psk, door)
     else:
         sess.t.take_ticket()  # not wanted: forget it
     conn.send(sess.hello({"resume": tickets.lifetime} if new is not None else None))
@@ -455,17 +525,20 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
 
 
 def serve_connection(sock, signer, static, handler, pattern="XX", profile="full", on_error=None,
-                     idle_timeout=IDLE_TIMEOUT, pq_signer=None, require_pq=None, psk=None, tickets=None):
+                     idle_timeout=IDLE_TIMEOUT, pq_signer=None, require_pq=None, psk=None, tickets=None,
+                     door=None):
     """Handle one client until it disconnects. handler(conn, msg) returns a reply or None.
 
     idle_timeout: seconds without a message before the connection is closed (None = never)."""
     try:
         conn = accept(sock, signer, static, pattern, profile=profile, pq_signer=pq_signer,
-                      require_pq=require_pq, psk=psk, tickets=tickets)
-    except (LinkError, NoiseError, m.AXLError, OSError) as e:
+                      require_pq=require_pq, psk=psk, tickets=tickets, door=door)
+    except Exception as e:  # whatever went wrong before the peer was known: close, never leave it open
         sock.close()
         if on_error:
             on_error(e)
+        if not isinstance(e, (LinkError, NoiseError, m.AXLError, OSError)):
+            print(f"axl: handshake failed: {type(e).__name__}: {e}", file=sys.stderr)
         return
     if idle_timeout is not None:
         sock.settimeout(idle_timeout)
@@ -506,6 +579,7 @@ class Server:
     def __init__(self, host, port, signer, static, handler, pattern="XX", profile="full",
                  max_connections=MAX_CONNECTIONS, idle_timeout=IDLE_TIMEOUT, security=None, pq_signer=None,
                  require_pq=None, max_per_address=None, psk=None, tickets=None):
+        _check_psk(psk)
         pattern = resolve_pattern(pattern, security, psk)
         if tickets is not None and not isinstance(tickets, Tickets):
             raise LinkError("tickets must be a Tickets store")
@@ -516,7 +590,10 @@ class Server:
             raise LinkError("the post-quantum mode needs an ML-KEM static key (KemKeyPair)" if mode == "pq"
                             else f"pattern {pattern} needs an X25519 static key (KeyPair)")
         self.pattern, self.mode = pattern, mode
-        self._pq = {"pq_signer": pq_signer, "require_pq": require_pq, "psk": psk, "tickets": tickets}
+        # door: tickets made at this listener reopen at this listener only, also when another
+        # server (another mode, other rules) shares the store
+        self._pq = {"pq_signer": pq_signer, "require_pq": require_pq, "psk": psk, "tickets": tickets,
+                    "door": os.urandom(8)}
         self.tickets = tickets
         self._slots = threading.BoundedSemaphore(max_connections)
         self.idle_timeout = idle_timeout

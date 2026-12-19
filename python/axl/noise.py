@@ -323,7 +323,7 @@ class Handshake:
         if self.psk_mode:
             if psk is None:
                 raise NoiseError(f"pattern {pattern} needs a pre-shared key")
-            if not callable(psk) and len(psk) != PSKLEN:
+            if not callable(psk) and not (isinstance(psk, (bytes, bytearray)) and len(psk) == PSKLEN):
                 raise NoiseError("the pre-shared key must be 32 bytes")
         elif psk is not None:
             raise NoiseError(f"pattern {pattern} takes no pre-shared key: use {PSK_PATTERNS.get(pattern, 'a psk pattern')}")
@@ -537,8 +537,13 @@ class Handshake:
         return payload
 
     def _mix_psk(self):
-        psk = self._psk(self.rs) if callable(self._psk) else self._psk
-        if psk is None or len(psk) != PSKLEN:
+        psk = self._psk
+        if callable(psk):
+            try:  # the caller's lookup may not know this peer: that is a refusal, not a crash
+                psk = psk(self.rs)
+            except Exception as e:
+                raise NoiseError("no 32-byte pre-shared key for this peer") from e
+        if not isinstance(psk, (bytes, bytearray)) or len(psk) != PSKLEN:
             raise NoiseError("no 32-byte pre-shared key for this peer")
         self.ss.mix_key_and_hash(bytes(psk))
 

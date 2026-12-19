@@ -192,7 +192,18 @@ def _peer_pq(conn):
     """The peer's post-quantum identity for the audit log, when it proved one (SPEC §5.6). On a
     pq channel the Ed25519 key alone does not say who called."""
     pq = getattr(conn, "peer_pq", None)
-    return {"peer_pq": _b64(pq)} if pq else {}
+    out = {"peer_pq": _b64(pq)} if pq else {}
+    # how the caller came in, when it is not the plain case: the security mode of the channel,
+    # a reopened channel (identity from the channel it continues), a listener with its own limits
+    mode = getattr(conn, "mode", None)
+    if isinstance(mode, str) and mode != "classic":
+        out["mode"] = mode
+    if getattr(conn, "resumed", False) is True:
+        out["resumed"] = True
+    door = getattr(conn, "door", None)
+    if door is not None:
+        out["door"] = door.name
+    return out
 
 
 class ToolFailure(Exception):
@@ -207,6 +218,51 @@ class ToolFailure(Exception):
 
 
 MAX_CACHED_CAPS = 16  # verified capability chains remembered per connection
+MAX_CACHED_CAP_BYTES = 65536  # ... and their size together: room for one full post-quantum chain
+
+
+class Door:
+    """What the peers of one listener may reach, on a host that has more than one listener.
+
+    A gateway that speaks hybrid or post-quantum can keep a second listener in classic mode for
+    small, older or other devices that cannot do more (bridge: --classic-listen). Without limits
+    that listener would give the classic mode's protection to every tool. A Door limits it:
+
+    allow:     glob patterns over tool names; other tools do not exist through this listener.
+    root:      Ed25519 key that issues the rights for these devices (default: the host's owner).
+               With a key of its own, a forged classic signature opens nothing else.
+    pq_tokens: False refuses chains that carry a post-quantum signature or holder: such rights
+               belong to post-quantum identities and are not for use with an Ed25519 key alone.
+
+    serve(handle) gives the handler for that listener: Server(..., door.serve(host.handle))."""
+
+    def __init__(self, allow=("*",), root=None, pq_tokens=True, name="classic"):
+        self.allow, self.root, self.pq_tokens, self.name = tuple(allow), root, bool(pq_tokens), name
+        if not self.allow or not all(isinstance(g, str) and g for g in self.allow):
+            raise ValueError("allow must be one or more glob patterns over tool names")
+        if root is not None and not (isinstance(root, bytes) and len(root) == 32):
+            raise ValueError("root must be a 32-byte Ed25519 key")
+
+    def allows(self, tool):
+        return isinstance(tool, str) and any(fnmatch.fnmatchcase(tool, g) for g in self.allow)
+
+    def check(self, chain, tool):
+        """Raise TokenError when this listener does not offer the tool or take this kind of right."""
+        if not self.allows(tool):
+            raise TokenError(f"'{tool}' is not offered through the {self.name} listener")
+        if not self.pq_tokens:
+            for raw in chain:
+                tok = decode(raw)
+                if isinstance(tok, dict) and any(f in tok for f in ("pqk", "apq", "pqs")):
+                    raise TokenError(f"a right with a post-quantum signature is not accepted through the "
+                                     f"{self.name} listener")
+
+    def serve(self, handle):
+        def handler(conn, msg):
+            conn.door = self
+            return handle(conn, msg)
+        return handler
+
 
 AUDIT_DOWN = "the audit log cannot be written; nothing runs until it is repaired"
 
@@ -276,13 +332,18 @@ class ToolHost:
                 sigs = conn._axl_sigs = carry.setdefault("sigs", set()) if isinstance(carry, dict) else set()
             except AttributeError:
                 sigs = None
-        return verify_chain(chain, self.root, conn.peer_key, op, name, args, verifier=self.signer.public,
+        door = getattr(conn, "door", None)  # a listener with limits of its own (Door)
+        if door is not None:
+            door.check(chain, name)
+        root = door.root if door is not None and door.root is not None else self.root
+        return verify_chain(chain, root, conn.peer_key, op, name, args, verifier=self.signer.public,
                             require_pq=bool(getattr(conn, "require_pq", False)), root_pq=self.root_pq,
                             holder_pq=getattr(conn, "peer_pq", None), sig_cache=sigs)
 
     def _visible(self, conn, cap):
         """Return (tools this peer may see, error text or None)."""
-        tools = [t for t in self.tools.values() if not t.blocked]
+        door = getattr(conn, "door", None)
+        tools = [t for t in self.tools.values() if not t.blocked and (door is None or door.allows(t.name))]
         public = [t for t in tools if t.public]
         if cap is None:
             return public, None if public else ("discover needs a capability: send cap "
@@ -325,9 +386,13 @@ class ToolHost:
 
     def _remember(self, conn, chain):
         c, h = self._cache(conn), token_hash(chain[-1])
+        if sum(len(t) for t in chain) > MAX_CACHED_CAP_BYTES:
+            return  # too large to remember: the peer sends it in full each time
         c[h] = chain
         c.move_to_end(h)
-        while len(c) > MAX_CACHED_CAPS:
+        # few and small: the cache stays with the channel when it is reopened (SPEC §5.7), so it
+        # must not become a way to park memory on the host
+        while len(c) > MAX_CACHED_CAPS or sum(len(t) for ch in c.values() for t in ch) > MAX_CACHED_CAP_BYTES:
             c.popitem(last=False)
 
     def _record(self, **entry):
@@ -1093,6 +1158,12 @@ def _load_psk(path):
         sys.exit(f"axl-bridge: cannot read the pre-shared key {path}: {e}")
     if len(psk) != 32:
         sys.exit(f"axl-bridge: the pre-shared key in {path} must be 32 bytes (make one with keygen-psk)")
+    try:
+        if os.name != "nt" and os.stat(path).st_mode & 0o077:
+            print(f"axl-bridge: WARNING: {path} can be read by other users of this machine; "
+                  f"a pre-shared key is a secret (chmod 600 {path})", file=sys.stderr)
+    except OSError:
+        pass
     return psk
 
 
@@ -1140,9 +1211,16 @@ def _cmd_issue(a):
 
 def _cmd_expose(a):
     from .link import Server
+    from .noise import base_of, mode_of
     signer, static, pattern, kw = _channel(a, a.pattern)
     if "pq_signer" in kw and not a.owner_pq:
         sys.exit("the post-quantum mode needs --owner-pq (the pq_id of the key that issues capabilities)")
+    if a.classic_listen:  # checked before anything is started
+        if mode_of(pattern) == "classic":
+            sys.exit("--classic-listen adds a classic listener next to hybrid or pq; this gateway is classic already")
+        if not a.classic_allow:
+            sys.exit("--classic-listen needs --classic-allow GLOB (one or more): name the tools that the devices "
+                     "on the classic listener may reach, for example --classic-allow 'meter.*'")
     audit = AuditLog(a.audit) if a.audit else None
     client = McpClient(a.command)
     client.initialize()
@@ -1156,18 +1234,24 @@ def _cmd_expose(a):
           f"{ident}; tools: {', '.join(gw.tools)}", file=sys.stderr)
     old = None
     if a.classic_listen:  # a second door for small, older or other devices that only speak classic
-        from .noise import base_of
-        if srv.mode == "classic":
-            sys.exit("--classic-listen adds a classic listener next to hybrid or pq; this gateway is classic already")
         _, classic_static = _load_key(a.key)
         h2, p2 = _hostport(a.classic_listen)
-        old = Server(h2, p2, signer, classic_static, gw.handle, pattern=base_of(pattern),
-                     **{k: kw[k] for k in ("tickets",) if k in kw})
+        ckw = {k: kw[k] for k in ("tickets",) if k in kw}
+        if a.classic_psk:
+            ckw["psk"] = _load_psk(a.classic_psk)
+        door = Door(allow=a.classic_allow, root=m.b64d(a.classic_owner_pub) if a.classic_owner_pub else None,
+                    pq_tokens=False)
+        old = Server(h2, p2, signer, classic_static, door.serve(gw.handle), pattern=base_of(pattern), **ckw)
         print(f"also on {old.address[0]}:{old.address[1]} in classic mode ({old.pattern}), static key "
-              f"{m.b64e(classic_static.public)}, for devices that cannot do {srv.mode}. Traffic through that "
-              "listener is not protected against a future quantum computer, and a token is accepted there with "
-              "its Ed25519 signature alone: give such devices rights of their own, as narrow as they need.",
-              file=sys.stderr)
+              f"{m.b64e(classic_static.public)}, for devices that cannot do {srv.mode}: only the tools "
+              f"{', '.join(a.classic_allow)}"
+              + (", with rights issued by the key given with --classic-owner-pub" if a.classic_owner_pub else "")
+              + ". What goes through that listener has the protection of the classic mode"
+              + ("" if a.classic_psk else " (add --classic-psk to keep recorded traffic secret from a quantum "
+                                          "computer)")
+              + ": a quantum computer that forges an Ed25519 signature could use those tools, and only those"
+              + ("." if a.classic_owner_pub else "; with --classic-owner-pub these devices get an owner key of "
+                                                 "their own."), file=sys.stderr)
     blocked = [n for n, t in gw.tools.items() if t.blocked]
     if blocked:
         print(f"blocked until a person approves them (python -m axl.bridge approve --pins {a.pins} "
@@ -1311,7 +1395,7 @@ def _cmd_audit(a):
     sys.exit(0 if ok else 1)
 
 
-_KEY_OPTIONS = ("--holder", "--holder-pq", "--rsc", "--owner-pub", "--owner-pq")
+_KEY_OPTIONS = ("--holder", "--holder-pq", "--rsc", "--owner-pub", "--owner-pq", "--classic-owner-pub")
 
 
 def _join_key_options(argv):
@@ -1370,7 +1454,13 @@ def main(argv=None):
     s.add_argument("--listen", default="127.0.0.1:7400")
     s.add_argument("--classic-listen", metavar="HOST:PORT",
                    help="with --security hybrid or pq: a second listener in classic mode, for small, older or "
-                        "other devices that cannot do more. They get the same tools, checked against their own rights")
+                        "other devices that cannot do more; needs --classic-allow")
+    s.add_argument("--classic-allow", action="append", metavar="GLOB",
+                   help="tools that are offered through the classic listener, e.g. 'meter.*' (repeatable); "
+                        "everything else is reachable through the main listener only")
+    s.add_argument("--classic-owner-pub", help="Ed25519 key that issues the rights for the classic listener "
+                                               "(default: --owner-pub)")
+    s.add_argument("--classic-psk", metavar="FILE", help="pre-shared key file for the classic listener (keygen-psk)")
     s.add_argument("--prefix", default="")
     s.add_argument("--owner-pq", help="pq_id of that key (ML-DSA-87); required with --security pq")
     s.add_argument("--security", **sec)

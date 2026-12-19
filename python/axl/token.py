@@ -51,6 +51,7 @@ class Signer:
 
 
 PQ_KEYLEN, PQ_SIGLEN = 2592, 4627  # ML-DSA-87 (FIPS 204)
+NONCE_MAX = 32  # longest nce: a token cannot be padded to any size
 PQ_TOKEN_CONTEXT = b"AXL/1 token"
 _MLDSA = None
 
@@ -175,8 +176,8 @@ def _check_schema(tok):
     for f in ("prf", "rsc"):
         if f in tok and not (isinstance(tok[f], bytes) and len(tok[f]) == 32):
             raise TokenError(f"{f} must be 32 bytes")
-    if "nce" in tok and not isinstance(tok["nce"], bytes):
-        raise TokenError("nce must be bytes")
+    if "nce" in tok and not (isinstance(tok["nce"], bytes) and len(tok["nce"]) <= NONCE_MAX):
+        raise TokenError(f"nce must be at most {NONCE_MAX} bytes")
     if any(f in tok for f in _PQ_FIELDS):
         if not all(f in tok for f in _PQ_FIELDS):
             raise TokenError("pqk, apq and pqs go together")

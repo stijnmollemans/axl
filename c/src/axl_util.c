@@ -19,8 +19,9 @@ const char *axl_strerror(int s)
     case AXL_E_HELLO: return "hello identity proof rejected";
     case AXL_E_EARLY: return "not allowed as early data";
     case AXL_E_RNG: return "no random source";
-    case AXL_E_KEY: return "invalid public key";
+    case AXL_E_KEY: return "invalid public key, or no pre-shared key for this peer";
     case AXL_E_UNSUPPORTED: return "not in this build";
+    case AXL_E_BUILD: return "application and library built with different AXL_HYBRID settings";
     default: return "unknown error";
     }
 }

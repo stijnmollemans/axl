@@ -236,7 +236,7 @@ def test_reopening_pattern_agrees_with_another_noise_library():
 # ---- over TCP ---------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("mode", MODES)
-def test_reopened_channel_costs_118_bytes_in_every_mode(mode, tally):
+def test_reopened_channel_costs_136_bytes_in_every_mode(mode, tally):
     ss, sst, skw, cs, cst, ckw = parties(mode)
     server_tickets, client_tickets = Tickets(), Tickets()
     with Server("127.0.0.1", 0, ss, sst, echo, tickets=server_tickets, **skw) as srv:
@@ -250,7 +250,8 @@ def test_reopened_channel_costs_118_bytes_in_every_mode(mode, tally):
         for _ in range(3):
             tally.update(out=0, **{"in": 0})
             again = connect(host, port, cs, cst, tickets=client_tickets, **ckw)
-            assert (tally["out"], tally["in"]) == (68, 50)  # 64 + 48 bytes of handshake, 6 of framing
+            # 64 + 48 bytes of handshake, 16 of confirmation, 8 of framing
+            assert (tally["out"], tally["in"]) == (86, 50)
             assert again.resumed and again.mode == mode and again.peer_key == ss.public
             assert again.remote_static == first.remote_static and again.require_pq == first.require_pq
             assert again.peer_pq == first.peer_pq and again.psk == first.psk
@@ -313,7 +314,7 @@ def _spare(cs, ss, static=None):
     return link._Ticket(id=bytes(16), key=bytes(32), expires=time.monotonic() + 60, pattern="XX", mode="classic",
                         psk=False, profile="full", local_key=cs.public, local_pq=None, local_static=static,
                         peer_key=ss.public, peer_pq_key=None, peer_pq=None, remote_static=None, require_pq=False,
-                        psk_id=None, carry={})
+                        psk_id=None, door=None, carry={})
 
 
 def test_client_without_a_store_gets_no_ticket():
@@ -578,3 +579,321 @@ def test_one_service_two_doors_classic_for_devices_that_cannot_do_more():
         conn = connect(*plain.address, new, expect_peer=device.public)
         r = conn.request({"v": 1, "op": "call", "id": 1, "to": "meter.read", "args": {}, "cap": cap[old.public]})
         assert r["op"] == "error"
+
+
+# ---- findings of the audit of 2026-12-19 (docs/audits/2026-12-19-compaction-audit.md) ----------
+
+def _reopen_request(ticket):
+    hs = Handshake(RESUME_PATTERN, True, psk=ticket.key, resume=True)
+    return hs, frame(b"") + frame(hs.write(ticket.id))
+
+
+def test_tp5_a_stranger_who_read_the_ticket_id_cannot_use_or_burn_the_ticket():
+    ss, sst, skw, cs, cst, ckw = parties("classic")
+    st, ct = Tickets(), Tickets()
+    errors = []
+    with Server("127.0.0.1", 0, ss, sst, echo, tickets=st, **skw) as srv:
+        host, port = srv.address
+        connect(host, port, cs, cst, tickets=ct, **ckw).close()
+        ticket = ct._by_name[(host, port)]
+        before = dict(st._by_id)
+        # the stranger knows the id (it can be read from the wire) but not the key
+        stranger = Handshake(RESUME_PATTERN, True, psk=bytes([3]) * 32)
+        sock = socket.create_connection((host, port), timeout=5)
+        sock.sendall(frame(b"") + frame(stranger.write(ticket.id)))
+        assert len(recv_frame(sock)) == 48               # the server answers ...
+        sock.sendall(frame(b"\x00" * 16))                # ... but the confirmation cannot be made
+        with pytest.raises(LinkError):
+            recv_frame(sock)                              # closed
+        sock.close()
+        assert dict(st._by_id) == before                  # nothing was used up or added
+        conn = connect(host, port, cs, cst, tickets=ct, **ckw)
+        assert conn.resumed and ask(conn) == {"resumed": True}
+    assert not errors
+
+
+def test_tp5_no_confirmation_means_no_channel_and_the_handshake_deadline_applies():
+    ss, sst, skw, cs, cst, ckw = parties("classic")
+    st, ct = Tickets(), Tickets()
+    lsock = socket.socket()
+    lsock.bind(("127.0.0.1", 0))
+    lsock.listen()
+    outcome = []
+
+    def one():
+        c, _ = lsock.accept()
+        try:
+            link.accept(c, ss, sst, tickets=st, timeout=1)
+            outcome.append("channel")
+        except (LinkError, NoiseError, OSError) as e:
+            outcome.append(type(e).__name__)
+        c.close()
+
+    with Server("127.0.0.1", 0, ss, sst, echo, tickets=st, **skw) as srv:
+        connect(*srv.address, cs, cst, tickets=ct, **ckw).close()
+        ticket = ct._by_name[srv.address]
+    for t in st._by_id.values():
+        t.door = None                                     # as kept by a bare accept()
+    threading.Thread(target=one, daemon=True).start()
+    hs, request = _reopen_request(ticket)
+    sock = socket.create_connection(lsock.getsockname(), timeout=5)
+    sock.sendall(request)
+    hs.read(recv_frame(sock))                             # message 2, and then silence
+    time.sleep(1.5)
+    assert outcome in (["LinkError"], ["TimeoutError"])   # timed out within the handshake deadline
+    assert len(st._by_id) == 1 and ticket.id in st._by_id
+    lsock.close()
+
+
+def test_tp5_a_ticket_confirmed_twice_at_the_same_time_opens_one_channel():
+    ss, sst, skw, cs, cst, ckw = parties("classic")
+    st, ct = Tickets(), Tickets()
+    with Server("127.0.0.1", 0, ss, sst, echo, tickets=st, **skw) as srv:
+        host, port = srv.address
+        connect(host, port, cs, cst, tickets=ct, **ckw).close()
+        ticket = ct._by_name[(host, port)]
+        socks = []
+        for _ in range(2):                                # two requests with the same ticket, both answered
+            hs, request = _reopen_request(ticket)
+            sock = socket.create_connection((host, port), timeout=5)
+            sock.sendall(request)
+            hs.read(recv_frame(sock))
+            socks.append((sock, hs.result))
+        results = []
+        for sock, tr in socks:                            # both confirm; only the first gets a channel
+            sock.sendall(frame(tr.encrypt(b"")))
+            sock.sendall(frame(tr.encrypt(m.to_binary({"v": 1, "op": "call", "id": 1, "to": "x"}))))
+            try:
+                results.append(m.from_binary(tr.decrypt(recv_frame(sock)))["op"])
+            except (LinkError, NoiseError, OSError):
+                results.append("closed")
+        assert sorted(results) == ["closed", "result"] and len(st._by_id) == 1
+
+
+def test_tp3_a_ticket_reopens_only_at_the_listener_that_gave_it():
+    """Two servers share one store: the second is stricter, so the first one's ticket must not open it."""
+    ss, sst, skw, cs, cst, ckw = parties("classic")
+    st, ct = Tickets(), Tickets()
+    with Server("127.0.0.1", 0, ss, sst, echo, tickets=st, **skw) as a, \
+            Server("127.0.0.1", 0, ss, sst, echo, tickets=st, **skw) as b:
+        connect(*a.address, cs, cst, tickets=ct, **ckw).close()
+        ct._put(ct._by_name, b.address, ct._by_name[a.address])
+        conn = connect(*b.address, cs, cst, tickets=ct, **ckw)
+        assert not conn.resumed                            # full handshake at b, by b's rules
+        assert connect(*a.address, cs, cst, tickets=ct, **ckw).resumed
+
+
+@needs_pq
+def test_tp3_a_stricter_demand_for_post_quantum_identities_is_not_skipped():
+    ss, sst, skw, cs, cst, ckw = parties("hybrid")
+    spq, cpq = PQSigner(), PQSigner()
+    st, ct = Tickets(), Tickets()
+    with Server("127.0.0.1", 0, ss, sst, echo, tickets=st, pq_signer=spq, **skw) as srv:
+        host, port = srv.address
+        first = connect(host, port, cs, cst, tickets=ct, pq_signer=cpq, **ckw)
+        assert first.require_pq is False and first.peer_pq == spq.id
+        first.close()
+        strict = connect(host, port, cs, cst, tickets=ct, pq_signer=cpq, require_pq=True, **ckw)
+        assert strict.require_pq is True and not strict.resumed   # asked for more: proven in full
+        strict.close()
+        again = connect(host, port, cs, cst, tickets=ct, pq_signer=cpq, require_pq=True, **ckw)
+        assert again.resumed and again.require_pq is True
+
+
+def test_tp4_strangers_do_not_push_out_the_tickets_of_peers_that_showed_a_right():
+    st = Tickets(max_tickets=10)
+
+    def put(n, shown):
+        t = _spare(Signer(), Signer())
+        t.id = n.to_bytes(16, "big")
+        if shown:
+            t.carry["caps"] = {b"h": [b"token"]}
+        st._put(st._by_id, t.id, t)
+        return t.id
+
+    known = [put(n, True) for n in range(4)]
+    for n in range(100, 160):                              # sixty throw-away identities
+        put(n, False)
+    assert len(st) == 10 and all(k in st._by_id for k in known)
+    more = [put(n, True) for n in range(200, 210)]         # only known peers: the oldest go
+    assert len(st) == 10 and all(k in st._by_id for k in more)
+
+
+def test_tp6_a_key_lookup_that_fails_is_a_refusal_not_a_crash(capsys):
+    table = {}
+    errors = []
+    ss, sst, cs, cst = Signer(), KeyPair(), Signer(), KeyPair()
+    with Server("127.0.0.1", 0, ss, sst, echo, pattern="IKpsk2", psk=lambda rs: table[rs],
+                tickets=Tickets()) as srv:
+        with pytest.raises((LinkError, NoiseError, OSError)):
+            connect(*srv.address, cs, cst, pattern="IKpsk2", remote_static=sst.public, psk=bytes(32), timeout=3)
+        table[cst.public] = bytes(range(32))
+        conn = connect(*srv.address, cs, cst, pattern="IKpsk2", remote_static=sst.public, psk=bytes(range(32)))
+        assert ask(conn) == {"resumed": False}
+    assert "Traceback" not in capsys.readouterr().err and not errors
+    with pytest.raises(NoiseError):
+        h = Handshake("NNpsk0", True, psk=lambda rs: 1 / 0)
+        h.write(b"")
+    assert link._psk_id(lambda rs: table["missing"], b"x") is False
+
+
+def test_tp7_a_ticket_survives_a_connection_that_could_not_be_made():
+    ss, sst, skw, cs, cst, ckw = parties("classic")
+    st, ct = Tickets(), Tickets()
+    with Server("127.0.0.1", 0, ss, sst, echo, tickets=st, **skw) as srv:
+        host, port = srv.address
+        connect(host, port, cs, cst, tickets=ct, **ckw).close()
+        ticket = ct._by_name[(host, port)]
+        real = link.socket.create_connection
+        link.socket.create_connection = lambda *a, **k: (_ for _ in ()).throw(ConnectionRefusedError())
+        try:
+            with pytest.raises(ConnectionRefusedError):
+                connect(host, port, cs, cst, tickets=ct, **ckw)
+        finally:
+            link.socket.create_connection = real
+        assert ct._by_name[(host, port)] is ticket
+        # an attempt that does not fit the ticket (another pin) fails in full and leaves the ticket alone
+        with pytest.raises(LinkError, match="pinned"):
+            connect(host, port, cs, cst, tickets=ct, **dict(ckw, expect_peer=Signer().public))
+        assert ct._by_name[(host, port)] is ticket
+        assert connect(host, port, cs, cst, tickets=ct, **ckw).resumed
+
+
+def test_tp9_expired_tickets_are_dropped_when_the_store_is_used():
+    now = [0.0]
+    st = Tickets(lifetime=60, clock=lambda: now[0])
+    for n in range(5):
+        t = _spare(Signer(), Signer())
+        t.id, t.expires = bytes([n]) * 16, 60.0
+        st._put(st._by_id, t.id, t)
+    assert len(st) == 5
+    now[0] = 61.0
+    t = _spare(Signer(), Signer())
+    t.id, t.expires = b"n" * 16, 120.0
+    st._put(st._by_id, t.id, t)
+    assert list(st._by_id) == [b"n" * 16]
+
+
+def test_tp10_a_wrong_pre_shared_key_argument_is_refused_at_once():
+    for bad in (b"short", "a" * 32, 7):
+        with pytest.raises(LinkError, match="32 bytes"):
+            Server("127.0.0.1", 0, Signer(), KeyPair(), echo, psk=bad)
+        with pytest.raises(LinkError, match="32 bytes"):
+            connect("127.0.0.1", 1, Signer(), KeyPair(), psk=bad)
+    with pytest.raises(LinkError, match="Tickets"):
+        connect("127.0.0.1", 1, Signer(), KeyPair(), tickets={})
+
+
+@needs_pq
+def test_tp1_classic_listener_of_a_post_quantum_gateway_is_limited():
+    """A pq gateway with a classic listener for an old meter: that listener offers the meter's
+    tools only, takes no right that belongs to a post-quantum identity, and has its own owner key."""
+    from axl.bridge import Door
+    owner, owner_pq, old_owner = Signer(), PQSigner(), Signer()
+    device, device_pq = Signer(), PQSigner()
+    host = ToolHost(device, owner.public, root_pq=owner_pq.id)
+    host.add_tool("meter.read", "Read the meter.", "{}", lambda a: {"kwh": 1234})
+    host.add_tool("pay.run", "Pay the open invoices.", "{}", lambda a: {"paid": True})
+    agent, agent_pq, meter = Signer(), PQSigner(), Signer()
+    exp = int(time.time()) + 600
+    strong = issue(owner, agent.public, "*", ["call", "discover"], exp, pq=owner_pq, aud_pq=agent_pq.id)
+    plain_all = issue(owner, meter.public, "*", ["call", "discover"], exp)          # main owner, Ed25519 only
+    for_agent_plain = issue(owner, agent.public, "*", ["call"], exp)
+    meter_right = issue(old_owner, meter.public, "*", ["call", "discover"], exp)    # the meters' own owner
+
+    def cap(t):
+        return {"chain": ["b64:" + m.b64e(t)]}
+
+    def call(conn, tool, token):
+        r = conn.request({"v": 1, "op": "call", "id": conn.next_id(), "to": tool, "args": {}, "cap": cap(token)})
+        return r["op"] if r["op"] == "result" else r["err"]["msg"]
+
+    door = Door(allow=["meter.*"], root=old_owner.public, pq_tokens=False)
+    with Server("127.0.0.1", 0, device, KemKeyPair(), host.handle, security="pq", pq_signer=device_pq) as main, \
+            Server("127.0.0.1", 0, device, KeyPair(), door.serve(host.handle)) as classic:
+        pq = connect(*main.address, agent, KemKeyPair(), security="pq", pq_signer=agent_pq,
+                     expect_peer_pq=device_pq.id)
+        assert call(pq, "pay.run", strong) == "result"
+        assert "post-quantum" in call(pq, "pay.run", for_agent_plain)        # the main door wants ML-DSA
+        old = connect(*classic.address, meter, expect_peer=device.public)
+        assert call(old, "meter.read", meter_right) == "result"
+        assert "not offered" in call(old, "pay.run", meter_right)            # not through this door
+        assert "trusted key" in call(old, "meter.read", plain_all)           # the main owner's key does not count here
+        # someone who has the agent's Ed25519 key (say, forged by a quantum computer) and its pq-bound right
+        thief = connect(*classic.address, agent, expect_peer=device.public)
+        assert "post-quantum signature is not accepted" in call(thief, "meter.read", strong)
+        assert "not offered" in call(thief, "pay.run", strong)
+        # discover through the classic door lists the meter's tools only
+        r = old.request({"v": 1, "op": "discover", "id": old.next_id(), "cap": cap(meter_right)})
+        assert [i["name"] for i in r["res"]["items"]] == ["meter.read"]
+    with pytest.raises(ValueError):
+        Door(allow=[])
+    with pytest.raises(ValueError):
+        Door(root=b"short")
+
+
+def test_tp1_command_line_asks_for_the_tools_of_the_classic_listener(tmp_path):
+    from axl.bridge import main as bridge_main
+    key = str(tmp_path / "k.json")
+    bridge_main(["keygen", key])
+    owner = m.b64e(Signer().public)
+    with pytest.raises(SystemExit, match="classic-allow"):
+        bridge_main(["expose-mcp", "--key", key, "--owner-pub", owner, "--security", "hybrid", "--listen",
+                     "127.0.0.1:0", "--classic-listen", "127.0.0.1:0", "--", "python3", "-c",
+                     "import sys; [sys.stdout.write('') for _ in sys.stdin]"])
+
+
+def test_tp2_remembered_rights_are_bounded_in_size_and_a_token_cannot_be_padded():
+    from axl.bridge import MAX_CACHED_CAP_BYTES
+    from axl.cbor import decode, encode
+    from axl.token import TokenError, verify_chain
+    owner, device, agent = Signer(), Signer(), Signer()
+    host = ToolHost(device, owner.public)
+    host.add_tool("lamp.set", "Switch the lamp.", "{on?: bool}", lambda a: {})
+    exp = int(time.time()) + 600
+    root = issue(owner, agent.public, "*", ["call", "discover"], exp)
+    padded = decode(root)
+    del padded["sig"]
+    padded["nce"] = bytes(40000)
+    padded["sig"] = owner.sign(encode(padded))
+    with pytest.raises(TokenError, match="nce"):
+        verify_chain([encode(padded)], owner.public, agent.public, "call", "lamp.set")
+
+    class Conn:
+        peer_key, carry = agent.public, {}
+
+    conn = Conn()
+    # long chains of delegations to itself: each one valid, together larger than the bound
+    for n in range(40):
+        chain = [root]
+        for _ in range(7):
+            chain.append(issue(agent, agent.public, "*", ["call", "discover"], exp, parent=chain[-1]))
+        r = host.handle(conn, {"v": 1, "op": "discover", "id": n,
+                               "cap": {"chain": ["b64:" + m.b64e(t) for t in chain]}})
+        assert r["op"] == "result"
+    kept = conn.carry["caps"]
+    assert 0 < sum(len(t) for ch in kept.values() for t in ch) <= MAX_CACHED_CAP_BYTES
+    assert len(kept) < 40
+
+
+def test_tp8_audit_log_says_how_the_caller_came_in(tmp_path):
+    import json
+    from axl.bridge import AuditLog, Door
+    owner, device, agent = Signer(), Signer(), Signer()
+    path = str(tmp_path / "audit.jsonl")
+    host = ToolHost(device, owner.public, audit=AuditLog(path))
+    host.add_tool("meter.read", "Read the meter.", "{}", lambda a: {"kwh": 1})
+    tok = issue(owner, agent.public, "meter.*", ["call"], int(time.time()) + 600)
+    cap = {"chain": ["b64:" + m.b64e(tok)]}
+    st, ct = Tickets(), Tickets()
+    door = Door(allow=["meter.*"], name="classic")
+    with Server("127.0.0.1", 0, device, KeyPair(), door.serve(host.handle), tickets=st) as srv:
+        for _ in range(2):
+            c = connect(*srv.address, agent, tickets=ct, expect_peer=device.public)
+            assert c.request({"v": 1, "op": "call", "id": c.next_id(), "to": "meter.read", "args": {},
+                              "cap": cap})["op"] == "result"
+            c.close()
+    entries = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+    calls = [e for e in entries if e.get("tool") == "meter.read"]
+    assert [e.get("resumed", False) for e in calls] == [False, True]
+    assert all(e.get("door") == "classic" and "mode" not in e for e in calls)

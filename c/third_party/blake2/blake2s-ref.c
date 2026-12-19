@@ -336,6 +336,7 @@ int blake2s_final( blake2s_state *S, uint8_t *out, uint8_t outlen )
     store32( buffer + sizeof( S->h[i] ) * i, S->h[i] );
     
   memcpy( out, buffer, outlen );
+  secure_zero_memory( buffer, sizeof( buffer ) ); /* AXL: the full hash may be key material */
   return 0;
 }
 

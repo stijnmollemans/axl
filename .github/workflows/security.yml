@@ -1,6 +1,6 @@
 name: Security checks
 
-# Reproducible checks behind docs/audits/ (internal audit rounds 1 and 2).
+# Reproducible checks behind docs/audits/ (internal audit rounds 1 and 2, post-quantum, compaction).
 # Every push and pull request: static analysis (C and Python), sanitizer tests, the audit
 # regression tests and a short fuzzing run. Weekly: a longer fuzzing run.
 
@@ -92,7 +92,7 @@ jobs:
           python-version: "3.13"
       - name: Seed corpus from the Python reference
         run: |
-          pip install "cryptography>=48"
+          pip install "cryptography>=48" kyber-py==1.2.0
           PYTHONPATH=python python c/fuzz/gen_seeds.py c/fuzz/corpus
       - name: Build (libFuzzer + ASan + UBSan)
         working-directory: c
@@ -129,4 +129,4 @@ jobs:
       - name: Audit regression tests
         env:
           PYTHONPATH: python
-        run: python -m pytest -q python/tests/test_audit_2026_12_19.py python/tests/test_audit_round2.py python/tests/test_pq_hybrid.py python/tests/test_psk.py
+        run: python -m pytest -q python/tests/test_audit_2026_12_19.py python/tests/test_audit_round2.py python/tests/test_pq_hybrid.py python/tests/test_psk.py python/tests/test_resume.py

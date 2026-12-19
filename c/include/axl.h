@@ -63,8 +63,9 @@ typedef enum {
     AXL_E_HELLO = -11,   /* hello identity proof invalid */
     AXL_E_EARLY = -12,   /* message not allowed as replayable early data */
     AXL_E_RNG = -13,     /* no random source available */
-    AXL_E_KEY = -14,     /* invalid public key (low-order point, or a bad ML-KEM key) */
-    AXL_E_UNSUPPORTED = -15 /* not in this build (a hybrid pattern without AXL_HYBRID) */
+    AXL_E_KEY = -14,     /* invalid public key (low-order point, or a bad ML-KEM key), or no pre-shared key for this peer */
+    AXL_E_UNSUPPORTED = -15, /* not in this build (a hybrid pattern without AXL_HYBRID) */
+    AXL_E_BUILD = -16    /* the application and the library were built with different AXL_HYBRID settings */
 } axl_status;
 
 AXL_API const char *axl_strerror(int status);
@@ -221,15 +222,29 @@ AXL_API int axl_msg_simple(int op, uint64_t id, const char *target, size_t targe
  * Three families, chosen by the user and never negotiated (SPEC 5.5):
  *   classic            N K NN KK IK XX
  *   classic + shared   Npsk0 Kpsk0 NNpsk0 KKpsk0 IKpsk2 XXpsk3: a 32-byte pre-shared key is mixed
- *     key              in (axl_hs_set_psk). Same message sizes, except that a handshake payload
- *                      that was sent in clear is now encrypted (+16 bytes). Recorded traffic stays
- *                      secret from a quantum computer as long as that key stays secret.
+ *     key              in (axl_hs_set_psk). Same message sizes, except that a payload in a first
+ *                      message without a key now carries a tag (+16 bytes). What follows the key in
+ *                      the handshake, and everything after the handshake, stays secret from a
+ *                      quantum computer as long as that key stays secret. The key covers a
+ *                      handshake payload only from the point where it is mixed in: every message
+ *                      for the psk0 patterns, from the second message for IKpsk2, and no handshake
+ *                      payload for XXpsk3 and NNpsk2 (a payload before that point is readable by
+ *                      anyone, or protected by X25519 only). Put nothing confidential there.
  *   hybrid             NNhfs KKhfs IKhfs XXhfs: X25519 + ML-KEM-768 (suite
  *                      25519+MLKEM768_ChaChaPoly_BLAKE2s). Needs AXL_HYBRID; the first message
- *                      grows by 1184 or 1200 bytes and the second by 1104.
+ *                      grows by 1184 or 1200 bytes and the second by 1104. ML-KEM protects from
+ *                      the second message on. STACK: a hybrid handshake needs up to 17.2 kB of
+ *                      stack (Cortex-M4, GCC -Os; 20.9 kB with a compiler that does not know
+ *                      GCC's conserve-stack) next to 2.9 kB of state: reserve 24 kB. Classic,
+ *                      psk and reopening need 2 kB.
  *   reopening          NNpsk2: two small messages (64 and 48 bytes) keyed by the ticket both ends
  *                      kept from an earlier channel in any mode (axl_hs_ticket). No ML-KEM, no
- *                      signatures: the cheap way back to a peer that is already known.         */
+ *                      signatures: the cheap way back to a peer that is already known.
+ *
+ * AXL_HYBRID changes the size of axl_handshake. Compile the application with the same setting as
+ * the library (make: HYBRID=1 is the default and adds -DAXL_HYBRID; CMake passes it on). A
+ * mismatch is refused by axl_hs_init with AXL_E_BUILD before anything is written.
+ * To give up a handshake that will not be finished, wipe it: axl_wipe(&hs, sizeof hs).         */
 
 typedef enum {
     AXL_NOISE_N = 0, AXL_NOISE_K, AXL_NOISE_NN, AXL_NOISE_KK, AXL_NOISE_IK, AXL_NOISE_XX,
@@ -244,8 +259,8 @@ typedef enum {
 #define AXL_MLKEM_PUB 1184u   /* ML-KEM-768 public key (FIPS 203) */
 #define AXL_MLKEM_PRIV 2400u  /* ML-KEM-768 private key */
 #define AXL_MLKEM_CT 1088u    /* ML-KEM-768 ciphertext */
-/* Room for the largest handshake message without its payload: classic and psk 96 bytes,
- * hybrid 1296 (first message of IKhfs). Add the payload and 16 bytes for its tag. */
+/* Room for the largest handshake message with an empty payload (its tag included): classic and
+ * psk 96 bytes, hybrid 1296 (first message of IKhfs). Add the length of the payload. */
 #define AXL_HS_MSG_MAX_CLASSIC 96u
 #define AXL_HS_MSG_MAX_HYBRID (AXL_HS_MSG_MAX_CLASSIC + AXL_MLKEM_PUB + 16u)
 /* 1 if the hybrid patterns are in this build (AXL_HYBRID), else 0. */
@@ -276,6 +291,9 @@ typedef struct {
                                 message has shown that it holds the ticket key */
 } axl_transport;
 
+/* Chooses the pre-shared key for a peer (axl_hs_set_psk_fn). */
+typedef int (*axl_psk_fn)(void *ctx, const uint8_t *rs, uint8_t psk[AXL_PSK_LEN]);
+
 typedef struct {
     uint8_t ck[32], h[32];
     axl_cipher cs;
@@ -285,8 +303,10 @@ typedef struct {
     uint8_t pattern, initiator, step, failed, done;
     uint8_t fixed_e;         /* test vectors only */
     axl_keypair fixed;
-    uint8_t has_psk;
-    uint8_t psk[32];         /* pre-shared key (psk patterns) */
+    uint8_t has_psk;         /* 1: key set, 2: mixed in (and wiped) */
+    uint8_t psk[32];         /* pre-shared key (psk patterns) until it is mixed in */
+    axl_psk_fn psk_fn;       /* chooses the key per peer (axl_hs_set_psk_fn) */
+    void *psk_ctx;
 #ifdef AXL_HYBRID
     uint8_t has_kem;         /* 1: our ML-KEM private key is in kem.sk; 2: the peer's public key is in kem.re1 */
     uint8_t fixed_kem;       /* test vectors only */
@@ -302,21 +322,41 @@ typedef struct {
  * If rs is given for a pattern in which the peer also sends its static key
  * (XX, or IK as responder), it is a pin: the handshake fails with AXL_E_KEY
  * unless the peer presents exactly that key. */
-AXL_API int axl_hs_init(axl_handshake *hs, int pattern, int initiator,
-                        const axl_keypair *s, const uint8_t *rs);
+AXL_API int (axl_hs_init)(axl_handshake *hs, int pattern, int initiator,
+                          const axl_keypair *s, const uint8_t *rs);
+/* The same, with the caller's sizeof(axl_handshake): AXL_E_BUILD, and nothing written, if the
+ * library was built with another AXL_HYBRID setting. C callers get this check through the macro
+ * below; bindings that take the size from axl_sizeof_handshake() call axl_hs_init itself. */
+AXL_API int axl_hs_init_sized(axl_handshake *hs, size_t size, int pattern, int initiator,
+                              const axl_keypair *s, const uint8_t *rs);
+#define axl_hs_init(hs, pattern, initiator, s, rs) \
+    axl_hs_init_sized((hs), sizeof(axl_handshake), (pattern), (initiator), (s), (rs))
 /* Set the 32-byte pre-shared key of a psk pattern. Call it after axl_hs_init and before the
- * message that mixes the key in: at the start for Npsk0, Kpsk0, NNpsk0 and KKpsk0; for IKpsk2
- * and XXpsk3 it may wait until the peer's static key is known (axl_hs_remote_static), so a
- * device can hold one key per peer. Other patterns refuse it. */
+ * message that mixes the key in: at the start for Npsk0, Kpsk0, NNpsk0 and KKpsk0. Other patterns
+ * refuse it, and so does a handshake that has already mixed its key in (AXL_E_STATE). */
 AXL_API int axl_hs_set_psk(axl_handshake *hs, const uint8_t psk[AXL_PSK_LEN]);
+/* One key per peer: instead of a key, give a function that is asked for it at the moment the
+ * handshake needs it. rs is the peer's static key (NULL if the pattern sends none); fill psk and
+ * return 0, or return non-zero if this peer has no key (the handshake then fails with AXL_E_KEY).
+ * This is how an IKpsk2 or XXpsk3 responder chooses the key once it knows who is calling. */
+AXL_API int axl_hs_set_psk_fn(axl_handshake *hs, axl_psk_fn fn, void *ctx);
 /* The peer's static key, once the handshake has it; AXL_E_STATE before that. */
 AXL_API int axl_hs_remote_static(const axl_handshake *hs, uint8_t rs[32]);
 /* Ticket to reopen this channel later (SPEC 5.7). Call it when the handshake is done and before
- * axl_hs_split; both ends get the same 16-byte id and 32-byte key. Keep them with what the
- * channel proved (the peer's identity). To reopen: pattern AXL_NOISE_NNPSK2, the initiator sends
- * the id as the payload of the first message and both set the key with axl_hs_set_psk (the
- * responder after it has read the id). A ticket is a secret, is used once, and the reopened
- * channel gives the next one. Not for the one-message patterns (AXL_E_STATE). */
+ * axl_hs_split; both ends get the same 16-byte id and 32-byte key.
+ *  - Keep a ticket only once the peer's hello has been verified on the new channel (the identity
+ *    is proven after the split); wipe it if that fails. Keep it with what the channel proved.
+ *  - Only the initiator of the original channel reopens it, and only its responder answers: a
+ *    device that would do both with one ticket could be made to talk to itself.
+ *  - To reopen: pattern AXL_NOISE_NNPSK2. The initiator sends the id as the payload of the first
+ *    message (readable by anyone: it is a name, not a secret) and sets the key with
+ *    axl_hs_set_psk; the responder looks the id up and sets the key before it writes.
+ *  - The responder's transport sends nothing until one message from the initiator has been
+ *    decrypted (AXL_E_STATE before that): that message proves the initiator holds the key. Use
+ *    up the old ticket and keep the next one only then.
+ *  - A ticket is a secret, is used once, and the reopened channel gives the next one. Give it an
+ *    end date (the reference uses 12 hours after the full handshake).
+ * Not for the one-message patterns (AXL_E_STATE). */
 AXL_API int axl_hs_ticket(const axl_handshake *hs, uint8_t id[AXL_TICKET_ID_LEN], uint8_t key[AXL_PSK_LEN]);
 /* Test vectors only: use a fixed ephemeral key. Build firmware with
  * -DAXL_NO_TEST_HOOKS to leave these functions out. */

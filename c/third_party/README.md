@@ -1,6 +1,7 @@
 # Third-party code
 
-Vendored unmodified, so the C core builds with no downloads and no package manager.
+Vendored unmodified, with one added line noted below, so the C core builds with no downloads and
+no package manager.
 
 | Directory | Project | Version and source | License |
 | --- | --- | --- | --- |
@@ -15,6 +16,9 @@ ggwave is C++11 and is used only by the sound binding (`make sound`, `python/axl
 not compiled into the C core, which stays C99 without `malloc`.
 
 `blake2/axl_blake2s.c` is a two-line AXL wrapper that includes `<stdint.h>` before the reference file.
+`blake2/blake2s-ref.c` has one added line, marked `AXL:`, at the end of `blake2s_final`: it wipes the
+temporary buffer that holds the full hash, because in AXL that hash is often key material (finding
+T-C3 of the audit of 2026-12-19 on compaction). Keep that line when updating the file.
 `mlkem-native/axl_mlkem_config.h` and `mlkem-native/axl_mlkem.c` are AXL files: the configuration
 (ML-KEM-768 only, one compilation unit, all names private, no randomness inside the library, wiping
 through `axl_wipe`) and four small wrappers. They are compiled only with `-DAXL_HYBRID` (`make`

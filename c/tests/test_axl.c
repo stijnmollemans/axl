@@ -773,6 +773,190 @@ static void test_audit_round2(void)
     }
 }
 
+/* Audit of 2026-12-19 on compaction (docs/audits/2026-12-19-compaction-audit.md), C side. */
+typedef struct { uint8_t want[32]; uint8_t key[32]; int calls; int saw_rs; int refuse; } psk_book;
+
+static int psk_lookup(void *ctx, const uint8_t *rs, uint8_t psk[AXL_PSK_LEN])
+{
+    psk_book *b = (psk_book *)ctx;
+    b->calls++;
+    b->saw_rs = rs != NULL;
+    if (b->refuse) return -1;
+    if (rs && memcmp(rs, b->want, 32) != 0) return -1; /* a peer we hold no key for */
+    memcpy(psk, b->key, AXL_PSK_LEN);
+    return 0;
+}
+
+static int drive(axl_handshake *hi, axl_handshake *hr)
+{
+    static uint8_t m[1400], pl[64];
+    size_t n, pn;
+    int rc = 0;
+    for (int s = 0; !rc && s < 4 && (!axl_hs_done(hi) || !axl_hs_done(hr)); s++) {
+        axl_handshake *a = (s % 2 == 0) ? hi : hr, *b = (s % 2 == 0) ? hr : hi;
+        rc = axl_hs_write(a, 0, 0, m, sizeof m, &n);
+        if (!rc) rc = axl_hs_read(b, m, n, pl, sizeof pl, &pn);
+    }
+    return rc;
+}
+
+static void test_audit_compaction(void)
+{
+    static uint8_t m[1400], pl[64];
+    axl_handshake hi, hr;
+    axl_transport t;
+    axl_keypair si, sr, other;
+    uint8_t key[32], zero[32];
+    size_t n, pn;
+    memset(key, 0x6b, 32); memset(zero, 0, 32);
+    CHECK(axl_keypair_generate(&si) == AXL_OK && axl_keypair_generate(&sr) == AXL_OK &&
+          axl_keypair_generate(&other) == AXL_OK);
+
+    /* T-C1: an application built with another AXL_HYBRID setting has another sizeof(axl_handshake).
+     * That is refused before a single byte is written (it used to run past the caller's memory). */
+    {
+        static uint8_t guard[sizeof(axl_handshake) + 64];
+        size_t i, same = 1;
+        memset(guard, 0xa5, sizeof guard);
+        CHECK(axl_hs_init_sized((axl_handshake *)(void *)guard, sizeof(axl_handshake) - 8, AXL_NOISE_NN, 1, NULL, NULL)
+              == AXL_E_BUILD);
+        CHECK(axl_hs_init_sized((axl_handshake *)(void *)guard, 416, AXL_NOISE_NN, 1, NULL, NULL)
+              == (sizeof(axl_handshake) == 416 ? AXL_OK : AXL_E_BUILD));
+        if (sizeof(axl_handshake) != 416) {
+            for (i = 0; i < sizeof guard; i++) same &= guard[i] == 0xa5;
+            CHECK(same);
+        }
+        CHECK(axl_hs_init_sized(&hi, sizeof hi, AXL_NOISE_NN, 1, NULL, NULL) == AXL_OK);
+        CHECK(axl_sizeof_handshake() == sizeof(axl_handshake));
+        CHECK(strcmp(axl_strerror(AXL_E_BUILD), axl_strerror(AXL_E_STATE)) != 0);
+    }
+
+    /* T-C6: a handshake that could not be set up answers AXL_E_STATE to everything after it,
+     * and a state that never went through axl_hs_init does not index the pattern tables. */
+    CHECK(axl_hs_init(&hi, AXL_PATTERN_COUNT, 1, NULL, NULL) == AXL_E_ARG);
+    CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+    CHECK(axl_hs_read(&hi, m, 32, pl, sizeof pl, &pn) == AXL_E_STATE);
+    CHECK(axl_hs_set_psk(&hi, key) == AXL_E_STATE && axl_hs_split(&hi, &t) == AXL_E_STATE);
+    CHECK(axl_hs_init(&hi, -1, 1, NULL, NULL) == AXL_E_ARG && axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+    CHECK(axl_hs_init(&hi, AXL_NOISE_KK, 1, NULL, NULL) == AXL_E_ARG); /* KK without keys */
+    CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+    CHECK(axl_hs_init(&hi, AXL_NOISE_KK, 1, &si, NULL) == AXL_E_ARG);
+    CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+    if (!axl_hybrid_available()) {
+        CHECK(axl_hs_init(&hi, AXL_NOISE_XXHFS, 1, &si, NULL) == AXL_E_UNSUPPORTED);
+        CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+    }
+    CHECK(axl_hs_init(&hi, AXL_NOISE_NN, 1, NULL, NULL) == AXL_OK);
+    hi.pattern = 200; /* overwritten state */
+    CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+    CHECK(axl_hs_read(&hi, m, 32, pl, sizeof pl, &pn) == AXL_E_STATE);
+    CHECK(axl_hs_set_psk(&hi, key) == AXL_E_STATE && axl_hs_set_psk_fn(&hi, psk_lookup, NULL) == AXL_E_STATE);
+    hi.done = 1;
+    CHECK(axl_hs_split(&hi, &t) == AXL_E_STATE);
+    CHECK(axl_hs_init(&hi, AXL_NOISE_NN, 1, NULL, NULL) == AXL_OK);
+    hi.step = 7; /* past the last message of the pattern */
+    CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+    CHECK(axl_hs_read(&hi, m, 32, pl, sizeof pl, &pn) == AXL_E_STATE);
+
+    /* T-C8: once the key is mixed in it is wiped from the state and cannot be set again. */
+    CHECK(axl_hs_init(&hi, AXL_NOISE_NNPSK0, 1, NULL, NULL) == AXL_OK && axl_hs_set_psk(&hi, key) == AXL_OK);
+    CHECK(memcmp(hi.psk, key, 32) == 0);
+    CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_OK);
+    CHECK(memcmp(hi.psk, zero, 32) == 0);
+    CHECK(axl_hs_set_psk(&hi, key) == AXL_E_STATE && axl_hs_set_psk_fn(&hi, psk_lookup, NULL) == AXL_E_STATE);
+    CHECK(axl_hs_init(&hi, AXL_NOISE_NN, 1, NULL, NULL) == AXL_OK);
+    CHECK(axl_hs_set_psk_fn(&hi, psk_lookup, NULL) == AXL_E_ARG); /* not a psk pattern */
+    CHECK(axl_hs_set_psk_fn(NULL, psk_lookup, NULL) == AXL_E_ARG && axl_hs_set_psk_fn(&hi, NULL, NULL) == AXL_E_ARG);
+
+    /* T-C4: a device chooses the key per peer. In XXpsk3 and IKpsk2 the responder learns who is
+     * calling during the handshake; the function gets that static key and gives the key, or refuses. */
+    {
+        static const int PER_PEER[2] = {AXL_NOISE_XXPSK3, AXL_NOISE_IKPSK2};
+        for (int i = 0; i < 2; i++) {
+            psk_book book;
+            memset(&book, 0, sizeof book);
+            memcpy(book.want, si.pub, 32); memcpy(book.key, key, 32);
+            CHECK(axl_hs_init(&hi, PER_PEER[i], 1, &si, sr.pub) == AXL_OK && axl_hs_set_psk(&hi, key) == AXL_OK);
+            CHECK(axl_hs_init(&hr, PER_PEER[i], 0, &sr, NULL) == AXL_OK);
+            CHECK(axl_hs_set_psk_fn(&hr, psk_lookup, &book) == AXL_OK);
+            CHECK(drive(&hi, &hr) == AXL_OK && axl_hs_done(&hi) && axl_hs_done(&hr));
+            CHECK(book.calls == 1 && book.saw_rs == 1);
+            CHECK(memcmp(hi.h, hr.h, 32) == 0 && memcmp(hr.psk, zero, 32) == 0);
+            /* a caller we hold no key for: refused with AXL_E_KEY, and the handshake is over */
+            memset(&book, 0, sizeof book);
+            memcpy(book.want, si.pub, 32); memcpy(book.key, key, 32);
+            CHECK(axl_hs_init(&hi, PER_PEER[i], 1, &other, sr.pub) == AXL_OK && axl_hs_set_psk(&hi, key) == AXL_OK);
+            CHECK(axl_hs_init(&hr, PER_PEER[i], 0, &sr, NULL) == AXL_OK);
+            CHECK(axl_hs_set_psk_fn(&hr, psk_lookup, &book) == AXL_OK);
+            CHECK(drive(&hi, &hr) == AXL_E_KEY && book.calls == 1 && !axl_hs_done(&hr));
+            CHECK(axl_hs_write(&hr, 0, 0, m, sizeof m, &n) == AXL_E_STATE);
+            CHECK(axl_hs_split(&hr, &t) == AXL_E_STATE);
+            /* the wrong key for the right peer fails like any wrong key */
+            memset(&book, 0, sizeof book);
+            memcpy(book.want, si.pub, 32); memset(book.key, 0x01, 32);
+            CHECK(axl_hs_init(&hi, PER_PEER[i], 1, &si, sr.pub) == AXL_OK && axl_hs_set_psk(&hi, key) == AXL_OK);
+            CHECK(axl_hs_init(&hr, PER_PEER[i], 0, &sr, NULL) == AXL_OK);
+            CHECK(axl_hs_set_psk_fn(&hr, psk_lookup, &book) == AXL_OK);
+            CHECK(drive(&hi, &hr) != AXL_OK);
+        }
+        {   /* where the peer has no static key (NNpsk0) the function is asked without one;
+             * a key set with axl_hs_set_psk wins and the function is not asked at all */
+            psk_book book;
+            memset(&book, 0, sizeof book);
+            memcpy(book.key, key, 32);
+            CHECK(axl_hs_init(&hi, AXL_NOISE_NNPSK0, 1, NULL, NULL) == AXL_OK && axl_hs_set_psk(&hi, key) == AXL_OK);
+            CHECK(axl_hs_init(&hr, AXL_NOISE_NNPSK0, 0, NULL, NULL) == AXL_OK);
+            CHECK(axl_hs_set_psk_fn(&hr, psk_lookup, &book) == AXL_OK);
+            CHECK(drive(&hi, &hr) == AXL_OK && book.calls == 1 && book.saw_rs == 0);
+            book.calls = 0; book.refuse = 1;
+            CHECK(axl_hs_init(&hi, AXL_NOISE_NNPSK0, 1, NULL, NULL) == AXL_OK && axl_hs_set_psk(&hi, key) == AXL_OK);
+            CHECK(axl_hs_init(&hr, AXL_NOISE_NNPSK0, 0, NULL, NULL) == AXL_OK);
+            CHECK(axl_hs_set_psk_fn(&hr, psk_lookup, &book) == AXL_OK && axl_hs_set_psk(&hr, key) == AXL_OK);
+            CHECK(drive(&hi, &hr) == AXL_OK && book.calls == 0);
+            CHECK(axl_hs_init(&hi, AXL_NOISE_NNPSK0, 1, NULL, NULL) == AXL_OK && axl_hs_set_psk(&hi, key) == AXL_OK);
+            CHECK(axl_hs_init(&hr, AXL_NOISE_NNPSK0, 0, NULL, NULL) == AXL_OK);
+            CHECK(axl_hs_set_psk_fn(&hr, psk_lookup, &book) == AXL_OK);
+            CHECK(drive(&hi, &hr) == AXL_E_KEY && book.calls == 1);
+        }
+    }
+
+    /* T-C11: a payload that cannot fit in a Noise message is refused before any arithmetic. */
+    CHECK(axl_hs_init(&hi, AXL_NOISE_NN, 1, NULL, NULL) == AXL_OK);
+    CHECK(axl_hs_write(&hi, m, AXL_MAX_NOISE_MSG - 31u, m, sizeof m, &n) == AXL_E_LIMIT);
+    CHECK(axl_hs_write(&hi, 0, 0, m, sizeof m, &n) == AXL_OK); /* the refusal did not use up the turn */
+
+    /* T-P2 on the C side: a token cannot be padded to any size with a long "nce". */
+    {
+        static uint8_t pairs[400], tok[400], chain_buf[400];
+        uint8_t seed[32], sk[64], pk[32], sig[64], filler[33];
+        axl_slice none = {0, 0};
+        memset(filler, 0x77, sizeof filler);
+        axl_blake2s(seed, (const uint8_t *)"owner", 5);
+        axl_ed25519_keypair(sk, pk, seed);
+        for (size_t len = 32; len <= 33; len++) {
+            axl_writer w, b;
+            axl_slice one;
+            axl_w_init(&w, pairs, sizeof pairs);
+            axl_w_str(&w, "iss"); axl_w_bytes(&w, pk, 32);
+            axl_w_str(&w, "aud"); axl_w_bytes(&w, si.pub, 32);
+            axl_w_str(&w, "to"); axl_w_str(&w, "lamp.*");
+            axl_w_str(&w, "ops"); axl_w_array(&w, 1); axl_w_str(&w, "call");
+            axl_w_str(&w, "exp"); axl_w_int(&w, 1800003600LL);
+            axl_w_str(&w, "nce"); axl_w_bytes(&w, filler, len);
+            axl_w_init(&b, tok, sizeof tok);
+            axl_w_map_sorted(&b, pairs, w.len, 6);
+            axl_ed25519_sign(sig, sk, tok, b.len);
+            axl_w_str(&w, "sig"); axl_w_bytes(&w, sig, 64);
+            axl_w_init(&b, chain_buf, sizeof chain_buf);
+            axl_w_map_sorted(&b, pairs, w.len, 7);
+            CHECK(!w.err && !b.err);
+            one.p = chain_buf; one.n = b.len;
+            CHECK(axl_token_verify(&one, 1, pk, si.pub, AXL_OP_CALL, "lamp.set", 8, none, 1800000000LL, NULL, NULL)
+                  == (len <= 32 ? AXL_OK : AXL_E_TOKEN));
+        }
+    }
+}
+
 int main(void)
 {
     printf("AXL C core %s, hot paths: %s\n", AXL_LIB_VERSION, axl_asm_backend());
@@ -791,6 +975,7 @@ int main(void)
     test_reopen();
     test_audit_2026_12_19();
     test_audit_round2();
+    test_audit_compaction();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
            checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));
     return fails ? 1 : 0;

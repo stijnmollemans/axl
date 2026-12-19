@@ -19,7 +19,7 @@ TP   := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed
         third_party/blake2/axl_blake2s.c
 ifeq ($(HYBRID),1)
   TP     += third_party/mlkem-native/axl_mlkem.c
-  DEFS   += -DAXL_HYBRID
+  override DEFS += -DAXL_HYBRID
 endif
 
 ARCH := $(shell $(CC) -dumpmachine 2>/dev/null)

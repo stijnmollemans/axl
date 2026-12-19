@@ -172,7 +172,7 @@ static int parse_token(axl_slice raw, tok_t *t)
             if (k.s[0] == 'e') { t->exp = n; have_exp = 1; }
             else { t->nbf = n; t->has_nbf = 1; }
         } else if (text_is(&k, "nce")) {
-            if (v.type != AXL_T_BYTES) return AXL_E_TOKEN;
+            if (v.type != AXL_T_BYTES || v.len > 32) return AXL_E_TOKEN; /* no padding to any size */
         } else if (text_is(&k, "lim")) {
             if (check_lim(vraw)) return AXL_E_TOKEN;
             t->lim = vraw;

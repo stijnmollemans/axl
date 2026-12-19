@@ -198,7 +198,8 @@ def _handshake(mode, base="XX"):
 
 
 def _reopen(transport):
-    """Reopen a channel with its ticket (SPEC §5.7): bytes of the two messages and CPU time."""
+    """Reopen a channel with its ticket (SPEC §5.7): bytes of the two handshake messages and of the
+    initiator's confirmation, and CPU time of both sides."""
     tid, key = transport.take_ticket()
     t0 = time.perf_counter()
     i = Handshake(RESUME_PATTERN, True, psk=key)
@@ -207,7 +208,9 @@ def _reopen(transport):
     r.read(m1)
     m2 = r.write(b"")
     i.read(m2)
-    return len(m1) + len(m2), (time.perf_counter() - t0) * 1000
+    m3 = i.result.encrypt(b"")          # shows the responder that the initiator holds the ticket
+    r.result.decrypt(m3)
+    return len(m1) + len(m2) + len(m3), (time.perf_counter() - t0) * 1000
 
 
 def compare(repeat=15):
@@ -228,7 +231,7 @@ def compare(repeat=15):
                           pq=pqs, aud_pq=holder.id if holder else None))
         out[mode] = dict(FACTS[mode], pattern=pattern_for("XX", mode), handshake_bytes=sum(sizes),
                          handshake_messages=len(sizes), handshake_ms=round(statistics.median(r[1] for r in runs), 2),
-                         hello_bytes=hello, token_bytes=token, reopen_bytes=again[0][0], reopen_messages=2,
+                         hello_bytes=hello, token_bytes=token, reopen_bytes=again[0][0], reopen_messages=3,
                          reopen_ms=round(statistics.median(a[1] for a in again), 2))
     return out
 

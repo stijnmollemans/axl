@@ -14,6 +14,7 @@
 
 enum { T_END = 0, T_E, T_S, T_EE, T_ES, T_SE, T_SS, T_PSK, T_E1, T_EKEM1 };
 enum { F_PSK = 1, F_HFS = 2 };
+enum { PSK_USED = 2 }; /* has_psk: 0 none, 1 set, 2 mixed in and wiped */
 
 typedef struct {
     const char *name;
@@ -156,19 +157,38 @@ static int pattern_needs_s(const pattern_t *p, int initiator)
     return 0;
 }
 
-int axl_hs_init(axl_handshake *hs, int pattern, int initiator, const axl_keypair *s, const uint8_t *rs)
+/* A state that could not be set up is marked failed, so that a caller who ignores the
+ * return value gets AXL_E_STATE from every later call instead of a half-made handshake. */
+static int init_refused(axl_handshake *hs, int rc)
+{
+    memset(hs, 0, sizeof *hs);
+    hs->failed = 1;
+    return rc;
+}
+
+int axl_hs_init_sized(axl_handshake *hs, size_t size, int pattern, int initiator,
+                      const axl_keypair *s, const uint8_t *rs)
+{
+    /* The caller's idea of the state must be ours: it differs with and without AXL_HYBRID.
+     * Checked before anything is written, so a mismatch cannot run past the caller's memory. */
+    if (size != sizeof(axl_handshake)) return AXL_E_BUILD;
+    return (axl_hs_init)(hs, pattern, initiator, s, rs);
+}
+
+int (axl_hs_init)(axl_handshake *hs, int pattern, int initiator, const axl_keypair *s, const uint8_t *rs)
 {
     const pattern_t *p;
     char name[56];
     size_t nl;
-    if (!hs || pattern < 0 || pattern >= AXL_PATTERN_COUNT) return AXL_E_ARG;
+    if (!hs) return AXL_E_ARG;
+    if (pattern < 0 || pattern >= AXL_PATTERN_COUNT) return init_refused(hs, AXL_E_ARG);
     p = &PAT[pattern];
 #ifndef AXL_HYBRID
-    if (p->flags & F_HFS) return AXL_E_UNSUPPORTED;
+    if (p->flags & F_HFS) return init_refused(hs, AXL_E_UNSUPPORTED);
 #endif
     memset(hs, 0, sizeof *hs);
-    if (pattern_needs_s(p, initiator) && !s) return AXL_E_ARG;
-    if ((initiator ? p->pre_r : p->pre_i) && !rs) return AXL_E_ARG;
+    if (pattern_needs_s(p, initiator) && !s) return init_refused(hs, AXL_E_ARG);
+    if ((initiator ? p->pre_r : p->pre_i) && !rs) return init_refused(hs, AXL_E_ARG);
     hs->pattern = (uint8_t)pattern;
     hs->initiator = initiator ? 1 : 0;
     if (s) { hs->s = *s; hs->has_s = 1; }
@@ -204,8 +224,40 @@ int axl_hs_set_psk(axl_handshake *hs, const uint8_t psk[AXL_PSK_LEN])
     if (!hs || !psk) return AXL_E_ARG;
     if (hs->failed || hs->done || hs->pattern >= AXL_PATTERN_COUNT) return AXL_E_STATE;
     if (!(PAT[hs->pattern].flags & F_PSK)) return AXL_E_ARG;
+    if (hs->has_psk == PSK_USED) return AXL_E_STATE; /* already mixed in: it cannot change any more */
     memcpy(hs->psk, psk, AXL_PSK_LEN);
     hs->has_psk = 1;
+    return AXL_OK;
+}
+
+int axl_hs_set_psk_fn(axl_handshake *hs, axl_psk_fn fn, void *ctx)
+{
+    if (!hs || !fn) return AXL_E_ARG;
+    if (hs->failed || hs->done || hs->pattern >= AXL_PATTERN_COUNT) return AXL_E_STATE;
+    if (!(PAT[hs->pattern].flags & F_PSK)) return AXL_E_ARG;
+    if (hs->has_psk == PSK_USED) return AXL_E_STATE;
+    hs->psk_fn = fn;
+    hs->psk_ctx = ctx;
+    return AXL_OK;
+}
+
+/* The psk token: MixKeyAndHash(psk). A key set with axl_hs_set_psk wins; otherwise the
+ * caller's function chooses it, now that the peer's static key is known (if the pattern
+ * sends one). The key is wiped from the state as soon as it is mixed in. */
+static int use_psk(axl_handshake *hs)
+{
+    if (hs->has_psk == PSK_USED) return AXL_E_STATE;
+    if (!hs->has_psk && hs->psk_fn) {
+        if (hs->psk_fn(hs->psk_ctx, hs->has_rs ? hs->rs : NULL, hs->psk) != 0) {
+            axl_wipe(hs->psk, sizeof hs->psk);
+            return AXL_E_KEY; /* no key for this peer */
+        }
+        hs->has_psk = 1;
+    }
+    if (!hs->has_psk) return AXL_E_STATE;
+    mix_key_and_hash(hs, hs->psk);
+    axl_wipe(hs->psk, sizeof hs->psk);
+    hs->has_psk = PSK_USED;
     return AXL_OK;
 }
 
@@ -258,6 +310,12 @@ int axl_hs_fixed_kem(axl_handshake *hs, const uint8_t seed[64], const uint8_t m[
 #endif
 
 int axl_hs_done(const axl_handshake *hs) { return hs->done; }
+
+/* A state that never went through axl_hs_init (or was overwritten) must not index the tables. */
+static int state_ok(const axl_handshake *hs)
+{
+    return hs->pattern < AXL_PATTERN_COUNT && (hs->done || hs->step < PAT[hs->pattern].nmsg);
+}
 
 int axl_hs_my_turn(const axl_handshake *hs)
 {
@@ -328,8 +386,7 @@ static int hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
             off += n;
             break;
         case T_PSK:
-            if (!hs->has_psk) return AXL_E_STATE;
-            mix_key_and_hash(hs, hs->psk);
+            if ((rc = use_psk(hs))) return rc;
             break;
 #ifdef AXL_HYBRID
         case T_E1: {
@@ -390,9 +447,11 @@ int axl_hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
 {
     int rc;
     if (!hs || !out || !out_len || (!payload && plen)) return AXL_E_ARG;
-    if (hs->failed) return AXL_E_STATE;
+    if (hs->failed || !state_ok(hs)) return AXL_E_STATE;
     if (!axl_hs_my_turn(hs)) return AXL_E_STATE;
-    if (plen > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT; /* before any size arithmetic (R-C3) */
+    /* before any size arithmetic (R-C3); every message starts with at least 32 bytes of keys,
+     * so this also keeps plen + 16 from wrapping where size_t has 16 bits */
+    if (plen > AXL_MAX_NOISE_MSG - 32u) return AXL_E_LIMIT;
     if (overlaps(payload, plen, out, cap)) return AXL_E_ARG;
     rc = hs_write(hs, payload, plen, out, cap, out_len);
     if (rc) hs_fail(hs);
@@ -417,8 +476,7 @@ static int hs_read(axl_handshake *hs, const uint8_t *msg, size_t len,
             i += 32;
             break;
         case T_PSK:
-            if (!hs->has_psk) return AXL_E_STATE;
-            mix_key_and_hash(hs, hs->psk);
+            if ((rc = use_psk(hs))) return rc;
             break;
 #ifdef AXL_HYBRID
         case T_E1: {
@@ -437,6 +495,7 @@ static int hs_read(axl_handshake *hs, const uint8_t *msg, size_t len,
             if (len - i < need) return AXL_E_NOISE;
             if ((rc = decrypt_and_hash(hs, msg + i, need, ct, &n))) return rc;
             rc = axl_mlkem_decaps(ss, ct, hs->kem.sk);
+            axl_wipe(ct, sizeof ct);
             axl_wipe(hs->kem.sk, sizeof hs->kem.sk); /* used once */
             hs->has_kem = 0;
             if (rc == AXL_OK) mix_key(hs, ss);
@@ -495,7 +554,7 @@ int axl_hs_read(axl_handshake *hs, const uint8_t *msg, size_t n,
     int rc;
     uint8_t dummy;
     if (!hs || (!msg && n) || !plen) return AXL_E_ARG;
-    if (hs->failed) return AXL_E_STATE;
+    if (hs->failed || !state_ok(hs)) return AXL_E_STATE;
     if (hs->done || axl_hs_my_turn(hs)) return AXL_E_STATE;
     if (!payload) { payload = &dummy; cap = 0; }
     if (!msg) msg = &dummy; /* empty message: keep pointer arithmetic defined (R-C10) */
@@ -510,7 +569,7 @@ int axl_hs_split(axl_handshake *hs, axl_transport *t)
 {
     uint8_t k1[32], k2[32];
     if (!hs || !t) return AXL_E_ARG;
-    if (!hs->done || hs->failed) return AXL_E_STATE;
+    if (!hs->done || hs->failed || hs->pattern >= AXL_PATTERN_COUNT) return AXL_E_STATE;
     memset(t, 0, sizeof *t);
     hkdf2(hs->ck, 0, 0, k1, k2);
     memcpy(t->send.k, hs->initiator ? k1 : k2, 32);
