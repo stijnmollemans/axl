@@ -24,7 +24,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install
         working-directory: python
-        run: pip install cryptography pytest noiseprotocol==0.3.1
+        run: |
+          pip install cryptography pytest noiseprotocol==0.3.1
+          pip install mcp || echo "official MCP SDK unavailable here; interop tests will be skipped"
       - name: Test
         working-directory: python
         env:
@@ -34,4 +36,6 @@ jobs:
         working-directory: python
         env:
           PYTHONPATH: .
-        run: python examples/lamp_demo.py
+        run: |
+          python examples/lamp_demo.py
+          python examples/mcp_bridge_demo.py
