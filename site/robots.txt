@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://stijnmollemans.github.io/axl/sitemap.xml

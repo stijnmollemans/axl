@@ -4,6 +4,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- MCP bridge offers `<alias>__axl_plan` per device, so Claude and other MCP clients can send plans
+  (with `dry` and `idem`); steps must be exposed, approved tools (SPEC §13, `docs/mcp-bridge.md`).
+- Website: social preview image, sitemap, canonical link.
+
+### Changed
+- GitHub Actions in the website workflow moved to Node 24 versions.
+
 ## [0.4.0] — 2026-12-19
 
 Re-evaluation against similar projects and from an AI model's point of view
