@@ -53,6 +53,8 @@ static void measure(const char *name, int pattern)
         printf("%-6s not in this build\n", name);
         return;
     }
+    (void)axl_hs_set_psk(&hi, sk); /* only the psk patterns take it */
+    (void)axl_hs_set_psk(&hr, sk);
     printf("%-6s", name);
     for (int s = 0; !axl_hs_done(&hi) || !axl_hs_done(&hr); s++) {
         axl_handshake *a = (s % 2 == 0) ? &hi : &hr, *b = (s % 2 == 0) ? &hr : &hi;
@@ -78,12 +80,7 @@ int main(void)
     printf("handshake state (axl_handshake): %u B, hybrid patterns: %s\n",
            (unsigned)sizeof(axl_handshake), axl_hybrid_available() ? "yes" : "no");
     measure("XX", AXL_NOISE_XX);
-    {
-        uint8_t k[32];
-        memset(k, 9, 32);
-        if (axl_hs_init(&hi, AXL_NOISE_XXPSK3, 1, NULL, NULL) == AXL_E_ARG) { /* needs a static key: expected */ }
-        (void)k;
-    }
+    measure("XXpsk3", AXL_NOISE_XXPSK3);
     measure("XXhfs", AXL_NOISE_XXHFS);
     return 0;
 }

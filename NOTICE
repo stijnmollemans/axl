@@ -16,3 +16,5 @@ See DISCLAIMER.md and sections 7 and 8 of the Apache License 2.0.
 Third-party code in c/third_party (see c/third_party/README.md):
 - Monocypher, Copyright (c) 2017-2020 Loup Vaillant, BSD-2-Clause or CC0-1.0.
 - BLAKE2 reference code, Copyright 2012 Samuel Neves, CC0-1.0, OpenSSL or Apache-2.0.
+- mlkem-native (ML-KEM, FIPS 203), Copyright (c) The mlkem-native project authors,
+  Apache-2.0, ISC or MIT; a fork of the public-domain Kyber reference implementation.

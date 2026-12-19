@@ -4,6 +4,20 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **Hybrid handshake in the C core**: `NNhfs`, `KKhfs`, `IKhfs` and `XXhfs` (X25519 + ML-KEM-768),
+  byte for byte equal to the Python reference. ML-KEM comes from the vendored `mlkem-native`
+  (portable C). Built by default; `make HYBRID=0` (CMake `-DAXL_HYBRID=OFF`) leaves it out for the
+  smallest chips. Measured on a Cortex-M4 (`-Os`): about 9 kB more flash, 2.9 kB handshake state
+  and at most 17.2 kB of stack during the handshake (classic `XX`: 2.0 kB).
+- **Pre-shared key on the classic mode** (SPEC §5.5.3), in Python and C: `Npsk0`, `Kpsk0`,
+  `NNpsk0`, `KKpsk0`, `IKpsk2`, `XXpsk3`. A 32-byte key that both ends hold keeps recorded traffic
+  secret from a quantum computer on chips too small for ML-KEM, at no cost in bytes (16 for `NN`
+  and `XX`) and about 0.6 kB of flash. `link.connect(psk=)`, `Server(psk=)`, `axl_hs_set_psk`,
+  bridge `keygen-psk` and `--psk FILE`.
+- C: `axl_hybrid_available`, `axl_hs_remote_static`, error `AXL_E_UNSUPPORTED`; `make stack`
+  measures the stack and state of the handshakes (`c/bench/stack.c`).
+
 ### Security
 - Second internal AI-assisted audit round (`docs/audits/2026-12-19-internal-audit-round-2.md`) on the
   code as fixed after round 1: 29 findings (0 critical, 0 high, 11 medium, 16 low, 2 info), all

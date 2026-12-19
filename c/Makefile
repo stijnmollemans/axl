@@ -90,10 +90,16 @@ test: $(BUILD)/test_axl$(EXE)
 bench: $(BUILD)/bench$(EXE)
 	$(RUN) $(BUILD)/bench$(EXE)
 
+# Stack and state the handshakes need on this machine (bench/stack.c has the microcontroller command)
+$(BUILD)/stack$(EXE): bench/stack.c $(BUILD)/libaxl.a
+	$(CC) $(CFLAGS) $(DEFS) $(INC) bench/stack.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+stack: $(BUILD)/stack$(EXE)
+	$(RUN) $(BUILD)/stack$(EXE)
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test bench fortran clean
+.PHONY: all test bench fortran clean stack
 
 $(BUILD)/nano_lamp$(EXE): examples/nano_lamp.c $(BUILD)/libaxl.a
 	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) examples/nano_lamp.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
@@ -115,6 +121,6 @@ build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h
 window-model:
 	@mkdir -p $(BUILD)
 	@for w in 64 72 200 1000 2048 4096; do \
-	  $(CC) $(CFLAGS) -std=c99 -DAXL_REPLAY_WINDOW=$$w $(INC) tests/test_window_model.c $(SRC) $(TP) -o $(BUILD)/window_model_$$w$(EXE) $(LDLIBS) && \
+	  $(CC) $(CFLAGS) -std=c99 -DAXL_REPLAY_WINDOW=$$w $(DEFS) $(INC) tests/test_window_model.c $(SRC) $(TP) -o $(BUILD)/window_model_$$w$(EXE) $(LDLIBS) && \
 	  $(BUILD)/window_model_$$w$(EXE) || exit 1; done
 .PHONY: window-model
