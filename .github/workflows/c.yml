@@ -30,8 +30,8 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Vectors are up to date with the Python reference
@@ -69,7 +69,7 @@ jobs:
           - { name: msvc-arm64, os: windows-11-arm, arch: ARM64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: cmake -S c -B build -A ${{ matrix.arch }}
       - name: Build
@@ -86,8 +86,8 @@ jobs:
         shell: msys2 {0}
         working-directory: c
     steps:
-      - uses: actions/checkout@v7
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: msys2/setup-msys2@f84a36b4009b96413f91c01441130855db9392e5 # v2.9.0
         with:
           msystem: UCRT64
           install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gcc-fortran
@@ -114,7 +114,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.pkgs }} qemu-user
       - name: Test (portable C)
@@ -133,7 +133,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-user
       - name: Cortex-M4 (Thumb-2 assembly) and Cortex-M0 (C), full test-suite under QEMU
@@ -149,7 +149,7 @@ jobs:
         run: |
           printf '#define AXL_NANO_FIRMWARE\n#include "examples/nano_lamp.c"\nstatic nano_device d; static uint8_t b[600];\nint main(void){size_t x,y; nano_device_accept(&d,b,48,b,600,&x,b,600,&y); for(;;) nano_device_handle(&d,b,100,0,b,600,&x);}\n' > fw.c
           for cpu in cortex-m4 cortex-m0; do
-            arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -I. fw.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fw-$cpu.elf
+            arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -I. fw.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fw-$cpu.elf
             arm-none-eabi-size fw-$cpu.elf
           done
 
@@ -158,7 +158,7 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:release-v5.3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build for ESP32 (Xtensa LX6) and ESP32-C3 (RISC-V)
         shell: bash
         working-directory: c

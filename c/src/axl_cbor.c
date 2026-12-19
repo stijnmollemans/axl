@@ -7,6 +7,10 @@
 
 /* ---- float helpers (no libm) ---------------------------------------------- */
 
+/* The float code copies 8 bytes to and from a double: refuse to build where
+ * double is not IEEE 754 binary64 (e.g. avr-gcc's default 4-byte double), R-C9. */
+typedef char axl_double_must_be_8_bytes[sizeof(double) == 8 ? 1 : -1];
+
 static uint64_t dbits(double x) { uint64_t b; memcpy(&b, &x, 8); return b; }
 static double bitsd(uint64_t b) { double x; memcpy(&x, &b, 8); return x; }
 
@@ -163,6 +167,11 @@ void axl_w_map_sorted(axl_writer *w, const uint8_t *pairs, size_t len, size_t co
     axl_reader r;
     if (w->err) return;
     if (count > AXL_MAX_SORT) { w->err = AXL_E_LIMIT; return; }
+    if (!pairs) { /* empty map from a NULL pointer is fine; anything else is an error (R-C10) */
+        if (len || count) w->err = AXL_E_ARG;
+        else axl_w_map(w, 0);
+        return;
+    }
     axl_r_init(&r, pairs, len);
     for (size_t i = 0; i < count; i++) {
         if (axl_r_skip(&r, &k[i]) || axl_r_skip(&r, &v[i])) { w->err = AXL_E_CBOR; return; }
@@ -179,7 +188,10 @@ void axl_w_map_sorted(axl_writer *w, const uint8_t *pairs, size_t len, size_t co
     for (size_t i = 1; i < count; i++)
         if (bytes_cmp(k[i - 1].p, k[i - 1].n, k[i].p, k[i].n) == 0) { w->err = AXL_E_ARG; return; }
     /* pairs may alias the output buffer region only if it lies before w->len; refuse overlap */
-    if (pairs < w->buf + w->cap && pairs + len > w->buf) { w->err = AXL_E_ARG; return; }
+    if (len && w->cap && (uintptr_t)pairs < (uintptr_t)w->buf + w->cap && (uintptr_t)w->buf < (uintptr_t)pairs + len) {
+        w->err = AXL_E_ARG;
+        return;
+    }
     axl_w_map(w, count);
     for (size_t i = 0; i < count; i++) { axl_w_raw(w, k[i].p, k[i].n); axl_w_raw(w, v[i].p, v[i].n); }
 }

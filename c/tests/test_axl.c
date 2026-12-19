@@ -451,6 +451,129 @@ static void test_audit_2026_12_19(void)
     }
 }
 
+
+/* Audit round 2 regressions (docs/audits/2026-12-19-internal-audit-round-2.md). */
+static void test_audit_round2(void)
+{
+    axl_handshake hi, hr;
+    axl_transport ti, tr, zero;
+    axl_datagram d;
+    size_t n, pn;
+    const vec_noise *v = &NOISE[2]; /* NN */
+    axl_keypair si, sr, other;
+    axl_slice none = {0, 0};
+
+    /* R-C1: a transport that did not come from a finished handshake is refused
+     * everywhere; it used to encrypt with the all-zero key. */
+    memset(&zero, 0, sizeof zero);
+    CHECK(axl_tr_encrypt(&zero, (const uint8_t *)"x", 1, buf, sizeof buf, &n) == AXL_E_STATE);
+    CHECK(axl_tr_decrypt(&zero, buf, 17, buf2, sizeof buf2, &pn) == AXL_E_STATE);
+    CHECK(axl_dg_init(&d, &zero) == AXL_E_STATE);
+    {
+        uint8_t sk[64], pk[32], seed[32] = {1};
+        axl_msg m;
+        static const uint8_t hello[] = {0xA3, 0x00, 0x01, 0x01, 0x00, 0x02, 0x00};
+        axl_ed25519_keypair(sk, pk, seed);
+        CHECK(axl_hello_build(&zero, sk, none, buf, sizeof buf, &n, AXL_NANO_MAX) == AXL_E_STATE);
+        CHECK(axl_msg_decode(&m, hello, sizeof hello, AXL_NANO_MAX) == AXL_OK);
+        CHECK(axl_hello_verify(&zero, &m, pk, buf2) == AXL_E_STATE);
+    }
+
+    /* R-C3: huge lengths are a limit error, not a wrapped size check */
+    run_handshake(v, &hi, &hr, 0);
+    axl_hs_split(&hi, &ti); axl_hs_split(&hr, &tr);
+    CHECK(axl_tr_encrypt(&ti, buf2, (size_t)-1, buf, 128, &n) == AXL_E_LIMIT);
+    CHECK(axl_tr_encrypt(&ti, buf2, (size_t)-8, buf, 128, &n) == AXL_E_LIMIT);
+    CHECK(axl_frame(buf2, 10, buf, 1, &n) == AXL_E_SPACE);
+    CHECK(axl_dg_init(&d, &ti) == AXL_OK);
+    CHECK(axl_dg_encrypt(&d, buf2, (size_t)-1, buf, 128, &n) == AXL_E_LIMIT);
+    CHECK(axl_dg_encrypt(&d, buf2, (size_t)-20, buf, 128, &n) == AXL_E_LIMIT);
+    kp(&si, v->si); kp(&sr, v->sr);
+    CHECK(axl_hs_init(&hi, AXL_NOISE_N, 1, NULL, sr.pub) == AXL_OK);
+    CHECK(axl_hs_write(&hi, buf2, (size_t)-15, buf, 128, &n) == AXL_E_LIMIT);
+
+    /* R-C6: a remote static key given for XX is a pin */
+    kp(&other, v->ei);
+    CHECK(axl_hs_init(&hi, AXL_NOISE_XX, 1, &si, other.pub) == AXL_OK); /* expects `other`, gets sr */
+    CHECK(axl_hs_init(&hr, AXL_NOISE_XX, 0, &sr, NULL) == AXL_OK);
+    CHECK(axl_hs_write(&hi, NULL, 0, buf, sizeof buf, &n) == AXL_OK);
+    CHECK(axl_hs_read(&hr, buf, n, NULL, 0, &pn) == AXL_OK);
+    CHECK(axl_hs_write(&hr, NULL, 0, buf, sizeof buf, &n) == AXL_OK);
+    CHECK(axl_hs_read(&hi, buf, n, NULL, 0, &pn) == AXL_E_KEY);
+    CHECK(axl_hs_write(&hi, NULL, 0, buf, sizeof buf, &n) == AXL_E_STATE); /* failed for good */
+    /* R-C13: a failed handshake keeps no key material */
+    {
+        static const axl_keypair blank;
+        CHECK(memcmp(&hi.s, &blank, sizeof blank) == 0 && memcmp(&hi.e, &blank, sizeof blank) == 0);
+    }
+    CHECK(axl_hs_init(&hi, AXL_NOISE_XX, 1, &si, sr.pub) == AXL_OK);     /* the right pin works */
+    CHECK(axl_hs_init(&hr, AXL_NOISE_XX, 0, &sr, si.pub) == AXL_OK);
+    CHECK(axl_hs_write(&hi, NULL, 0, buf, sizeof buf, &n) == AXL_OK && axl_hs_read(&hr, buf, n, NULL, 0, &pn) == AXL_OK);
+    CHECK(axl_hs_write(&hr, NULL, 0, buf, sizeof buf, &n) == AXL_OK && axl_hs_read(&hi, buf, n, NULL, 0, &pn) == AXL_OK);
+    CHECK(axl_hs_write(&hi, NULL, 0, buf, sizeof buf, &n) == AXL_OK && axl_hs_read(&hr, buf, n, NULL, 0, &pn) == AXL_OK);
+    CHECK(axl_hs_done(&hi) && axl_hs_done(&hr));
+
+    /* R-C4, R-C5, R-C10: token verification */
+    {
+        uint8_t osk[64], opk[32], hsk[64], hpk[32], seed[32], tok[400], lim[32];
+        size_t tn;
+        axl_writer w;
+        axl_slice l, chain, args;
+        static const uint8_t ok_args[] = {0xA1, 0x63, 'p', 'c', 't', 0x18, 0x5A};      /* {"pct": 90} */
+        static const uint8_t long_args[] = {0xA1, 0x63, 'p', 'c', 't', 0x19, 0x00, 0x5A}; /* not shortest form */
+        static const uint8_t arr_args[] = {0x81, 0x18, 0x5A};                            /* [90] */
+        memset(seed, 3, 32); axl_ed25519_keypair(osk, opk, seed);
+        memset(seed, 4, 32); axl_ed25519_keypair(hsk, hpk, seed);
+        axl_w_init(&w, lim, sizeof lim);
+        axl_w_map(&w, 1); axl_w_str(&w, "pct"); axl_w_array(&w, 2); axl_w_uint(&w, 0); axl_w_uint(&w, 60);
+        l.p = lim; l.n = w.len;
+        CHECK(axl_token_issue(osk, hpk, "lamp.set", 1u << AXL_OP_CALL, 2000, AXL_NO_NBF, NULL, NULL, l, NULL,
+                              tok, sizeof tok, &tn) == AXL_OK);
+        chain.p = tok; chain.n = tn;
+        args.p = ok_args; args.n = sizeof ok_args;
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, args, 1000, NULL, NULL) == AXL_E_TOKEN);
+        args.p = long_args; args.n = sizeof long_args; /* used to count as "pct absent" */
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, args, 1000, NULL, NULL) == AXL_E_TOKEN);
+        args.p = arr_args; args.n = sizeof arr_args;
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, args, 1000, NULL, NULL) == AXL_E_TOKEN);
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, none, 1000, NULL, NULL) == AXL_OK);
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, none, -1, NULL, NULL) == AXL_E_TOKEN);
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, NULL, 0, none, 1000, NULL, NULL) == AXL_E_TOKEN);
+        /* a "*" token and a NULL target of length 0: defined behaviour, and allowed as before */
+        CHECK(axl_token_issue(osk, hpk, "*", 1u << AXL_OP_CALL, 2000, AXL_NO_NBF, NULL, NULL, none, NULL,
+                              tok, sizeof tok, &tn) == AXL_OK);
+        chain.n = tn;
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, NULL, 0, none, 1000, NULL, NULL) == AXL_OK);
+    }
+
+    /* R-C7: meta.seq helper for one-way reports */
+    {
+        static const uint8_t ev5[] = {0xA5, 0x00, 0x01, 0x01, 0x07, 0x02, 0x00, 0x06, 0x01,
+                                      0x08, 0xA1, 0x63, 's', 'e', 'q', 0x05};
+        static const uint8_t ev0[] = {0xA4, 0x00, 0x01, 0x01, 0x07, 0x02, 0x00, 0x06, 0x01};
+        axl_msg m;
+        uint64_t next = 0;
+        CHECK(axl_msg_decode(&m, ev5, sizeof ev5, AXL_NANO_MAX) == AXL_OK);
+        CHECK(axl_seq_accept(&next, &m) == AXL_OK && next == 6);
+        CHECK(axl_seq_accept(&next, &m) == AXL_E_REPLAY);
+        CHECK(axl_msg_decode(&m, ev0, sizeof ev0, AXL_NANO_MAX) == AXL_OK);
+        CHECK(axl_seq_accept(&next, &m) == AXL_E_MSG);
+    }
+
+    /* R-C10: NULL with zero length is defined behaviour */
+    {
+        axl_writer w;
+        axl_w_init(&w, buf, sizeof buf);
+        axl_w_map_sorted(&w, NULL, 0, 0);
+        CHECK(w.err == 0 && w.len == 1 && buf[0] == 0xA0);
+        axl_w_init(&w, buf, sizeof buf);
+        axl_w_map_sorted(&w, NULL, 0, 1);
+        CHECK(w.err != 0);
+        CHECK(axl_hs_init(&hr, AXL_NOISE_NN, 0, NULL, NULL) == AXL_OK);
+        CHECK(axl_hs_read(&hr, NULL, 0, NULL, 0, &pn) == AXL_E_NOISE);
+    }
+}
+
 int main(void)
 {
     printf("AXL C core %s, hot paths: %s\n", AXL_LIB_VERSION, axl_asm_backend());
@@ -466,6 +589,7 @@ int main(void)
     test_hot_paths();
     test_misc();
     test_audit_2026_12_19();
+    test_audit_round2();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
            checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));
     return fails ? 1 : 0;

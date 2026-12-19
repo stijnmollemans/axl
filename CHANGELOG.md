@@ -5,6 +5,21 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Security
+- Second internal AI-assisted audit round (`docs/audits/2026-12-19-internal-audit-round-2.md`) on the
+  code as fixed after round 1: 29 findings (0 critical, 0 high, 11 medium, 16 low, 2 info), all
+  fixed with regression tests (`python/tests/test_audit_round2.py`, `test_audit_round2` in
+  `c/tests/test_axl.c`). Notable: a `meta.idem` key now holds its reply as soon as a tool started
+  (a plan that fails halfway, or a backend that does not answer, can no longer lead to a second
+  payment); the quota for keys belongs to the root holder, so delegated identities cannot push out
+  other callers; the MCP bridge never sends a call twice on its own; `approve` shows the schema the
+  model reads; error text and structured data from MCP servers and A2A agents are marked untrusted;
+  outside JSON Schemas run within a work budget and unsafe `pattern`s are refused; in the C core the
+  transport refuses to work without keys, a pinned static key is enforced in `XX`, token arguments
+  must be canonical, and the lamp firmware keeps its session until a new `hello` is verified.
+- CodeQL (security-extended) for C, Python and workflows: results are printed in the public job log;
+  all actions are pinned to commits; two more fuzz targets (`roundtrip`, `issue`) and a model check
+  of the replay window run in CI. Audit tags are created by the workflow "Audit tags" from
+  `docs/audits/TAGS`.
 - Internal AI-assisted audit of v0.4.0 (`docs/audits/2026-12-19-internal-audit.md`): 17 findings,
   15 fixed with regression tests (`python/tests/test_audit_2026_12_19.py`, `test_audit_2026_12_19`
   in `c/tests/test_axl.c`). Notable: datagram mode can no longer repeat nonces (C and Python),
@@ -30,6 +45,15 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   the TCP link and the bridge CLI (`--pattern XXhfs`). Optional extra `axl-proto[pq]`. Not in Nano.
 
 ### Changed
+- Results through `McpGateway`: text values inside `res.data` and the text of errors are now
+  `{"$untrusted": ...}` (`mark_data=False` restores plain structured data for your own server).
+  `A2aGateway` returns `task_id` and `context_id` marked untrusted; pass them back as they are.
+- `IdemStore(per_principal=, max_principals=)`; `get(peer, key)`, `put(principal, peer, key, ...)`.
+- `link.Server`: `idle_timeout` defaults to 300 s and `max_per_address` to 32; `Connection.request`
+  has one deadline for the whole exchange and closes the connection when it passes.
+- `A2aServer(max_tasks=256)` is now per bearer key.
+- C: `AXL_MAX_SORT` default 32 (was 64); `axl_token_issue` builds the token in the caller's buffer;
+  new `axl_seq_accept`; `axl_hs_fixed_ephemeral` can be compiled out with `-DAXL_NO_TEST_HOOKS`.
 - `serve-mcp`/`approve` refuse `--peer` without an `@ed25519_pub` pin unless `--insecure-no-pin`.
 - `A2aServer(public_skills=False)` by default; `A2aClient(allow_cross_origin=False)` by default.
 - `link.Server` limits concurrent connections (default 256) and has an optional idle timeout.

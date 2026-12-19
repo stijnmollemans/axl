@@ -1,0 +1,4 @@
+# Audit tags: name, full commit hash, report in that commit.
+# The workflow "Audit tags" creates every tag listed here that does not exist yet.
+# Tags are never moved: correct a mistake with a new line and a new name.
+audit-2026-12-19 c4fbe50aa188f3449dd3cce06fac936ddf47a097 docs/audits/2026-12-19-internal-audit.md

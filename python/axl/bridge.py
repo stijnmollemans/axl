@@ -18,20 +18,24 @@ Command line (python -m axl.bridge --help):
 AXL was conceived by Stijn Mollemans. See NOTICE.
 """
 import argparse
+import collections
 import fnmatch
 import hashlib
 import json
 import os
 import re
+import select
+import socket
 import sys
 import threading
 import time
 
 from . import message as m
 from .cbor import decode
-from .plan import PLAN_TOOL, MAX_CALLS, IDEM_MAX_LEN, IdemStore, PlanError, check_plan, has_ref, pick, resolve, strip_refs
-from .mcp import McpClient, McpError, McpServer, error_result, tool_result
-from .schema import SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
+from .plan import (PLAN_TOOL, MAX_CALLS, IDEM_MAX_LEN, IdemStore, PlanError, check_pick, check_plan, has_ref, pick,
+                   resolve, strip_refs)
+from .mcp import McpClient, McpError, McpServer, error_result
+from .schema import ANNOTATIONS, SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
 from .token import Signer, TokenError, issue, token_hash, verify_chain
 
 __all__ = ["AuditLog", "verify_audit", "Pins", "ToolHost", "McpGateway", "DeviceBridge", "Peer",
@@ -52,9 +56,20 @@ def _canon_json(v):
     return json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def _enc(s):
+    """UTF-8 bytes of canonical JSON. Text from outside can hold a lone surrogate, which
+    UTF-8 cannot carry: it is written as its JSON escape, so hashing and logging never fail
+    on it and the line reads back as the same value (audit round 2, R-P11)."""
+    return s.encode("utf-8", "backslashreplace")
+
+
+def _blake(v):
+    return hashlib.blake2s(_enc(_canon_json(v))).hexdigest()
+
+
 def describe_hash(name, doc, json_schema):
     """BLAKE2s over what a model reads about a tool. A change means: re-approve (SPEC §5.4)."""
-    return hashlib.blake2s(_canon_json({"name": name, "doc": doc or "", "schema": json_schema}).encode()).digest()
+    return hashlib.blake2s(_enc(_canon_json({"name": name, "doc": doc or "", "schema": json_schema}))).digest()
 
 
 # ---- audit log ----------------------------------------------------------------
@@ -64,10 +79,16 @@ class AuditLog:
     entry, so deleting or editing a line breaks the chain (verify_audit finds it).
     Thread-safe. Results are stored as a hash unless log_results=True. With log_args=False
     arguments are stored as a hash too (data minimisation, e.g. GDPR art. 5(1)(c)): the log
-    still proves what was done, and a disputed call can be checked against its hash."""
+    still proves what was done, and a disputed call can be checked against its hash. The
+    text of a refusal can repeat an argument ("4321 is above maximum 100"), so with
+    log_args=False it is stored as a hash as well.
+
+    broken becomes True when an entry could not be written; a ToolHost then refuses to run
+    tools until the log is repaired, so nothing happens without a trace."""
 
     def __init__(self, path, log_results=False, log_args=True):
         self.path, self.log_results, self.log_args = path, log_results, log_args
+        self.broken = False
         self._lock = threading.Lock()
         self._prev, self._seq = "0" * 64, 0
         if os.path.exists(path):
@@ -79,16 +100,21 @@ class AuditLog:
     def record(self, **entry):
         with self._lock:
             body = {"seq": self._seq + 1, "t": int(time.time()), **entry, "prev": self._prev}
-            if "result" in body and not self.log_results:
-                body["result_h"] = hashlib.blake2s(_canon_json(body.pop("result")).encode()).hexdigest()
-            if "args" in body and not self.log_args:
-                body["args_h"] = hashlib.blake2s(_canon_json(body.pop("args")).encode()).hexdigest()
-                if "idem" in body:  # a key often holds an invoice or parcel number
-                    body["idem_h"] = hashlib.blake2s(_canon_json(body.pop("idem")).encode()).hexdigest()
-            line = _canon_json(body)
-            h = hashlib.blake2s(line.encode()).hexdigest()
-            with open(self.path, "a", encoding="utf-8") as f:
-                f.write(_canon_json(dict(body, h=h)) + "\n")
+            try:
+                if "result" in body and not self.log_results:
+                    body["result_h"] = _blake(body.pop("result"))
+                if "args" in body and not self.log_args:
+                    body["args_h"] = _blake(body.pop("args"))
+                    if "idem" in body:  # a key often holds an invoice or parcel number
+                        body["idem_h"] = _blake(body.pop("idem"))
+                    if "msg" in body:   # a refusal can quote the refused value
+                        body["msg_h"] = _blake(body.pop("msg"))
+                h = _blake(body)
+                with open(self.path, "ab") as f:
+                    f.write(_enc(_canon_json(dict(body, h=h))) + b"\n")
+            except Exception:
+                self.broken = True
+                raise
             self._seq, self._prev = body["seq"], h
             return h
 
@@ -103,8 +129,7 @@ def verify_audit(path):
                 h = e.pop("h")
             except (ValueError, KeyError, AttributeError):
                 return False, n + 1, prev
-            if e.get("prev") != prev or e.get("seq") != n + 1 or \
-                    hashlib.blake2s(_canon_json(e).encode()).hexdigest() != h:
+            if e.get("prev") != prev or e.get("seq") != n + 1 or _blake(e) != h:
                 return False, n + 1, prev
             prev, n = h, n + 1
     return True, n, prev
@@ -164,7 +189,32 @@ class Pins:
 # ---- AXL tool server core -------------------------------------------------------
 
 class ToolFailure(Exception):
-    """A tool ran and failed; the message goes back to the caller as error code 'tool_error'."""
+    """A tool ran and failed; the message goes back to the caller as error code 'tool_error'.
+
+    untrusted=True marks the message as text from outside (an MCP server's error text): it
+    travels as {"$untrusted": text}, like every other outside text (SPEC §5.4)."""
+
+    def __init__(self, text="tool failed", untrusted=False):
+        super().__init__(text)
+        self.untrusted = untrusted
+
+
+MAX_CACHED_CAPS = 16  # verified capability chains remembered per connection
+
+AUDIT_DOWN = "the audit log cannot be written; nothing runs until it is repaired"
+
+
+def _audit_write(audit, **entry):
+    """Write an audit entry. A failing log never undoes or hides a finished call: the
+    failure is reported, the log is marked broken and nothing more runs (R-P11)."""
+    if not audit:
+        return
+    try:
+        audit.record(**entry)
+    except Exception as e:
+        audit.broken = True
+        print(f"axl-bridge: AUDIT LOG WRITE FAILED ({type(e).__name__}); nothing will run until it is "
+              "repaired and the process restarted", file=sys.stderr)
 
 
 class _Tool:
@@ -234,18 +284,29 @@ class ToolHost:
                 except TokenError as e:
                     err = str(e)
         if any(not t.public for t in seen):
-            self._cache(conn)[token_hash(chain[-1])] = chain
+            self._remember(conn, chain)
         elif err is None and not ops:
             err = "capability grants none of call, discover, describe"
         return seen, (err if not seen else None)
 
-    # per-connection capability cache: token hash -> verified chain
+    # per-connection capability cache: token hash -> verified chain (a few, most recent kept:
+    # a peer that sends many different chains must not grow the host's memory, R-P10)
     @staticmethod
     def _cache(conn):
         c = getattr(conn, "_axl_caps", None)
         if c is None:
-            c = conn._axl_caps = {}
+            c = conn._axl_caps = collections.OrderedDict()
         return c
+
+    def _remember(self, conn, chain):
+        c, h = self._cache(conn), token_hash(chain[-1])
+        c[h] = chain
+        c.move_to_end(h)
+        while len(c) > MAX_CACHED_CAPS:
+            c.popitem(last=False)
+
+    def _record(self, **entry):
+        _audit_write(self.audit, **entry)
 
     def handle(self, conn, msg):
         """Answer one AXL message from an authenticated peer (conn.peer_key)."""
@@ -293,54 +354,69 @@ class ToolHost:
         dry, idem, paths = meta.get("dry") is True, meta.get("idem"), meta.get("pick")
         if idem is not None and not (isinstance(idem, str) and 1 <= len(idem) <= IDEM_MAX_LEN):
             return _error(mid, "invalid_args", f"meta.idem must be text of 1 to {IDEM_MAX_LEN} characters")
-        pending = None
-        if idem is not None and not dry:
-            # A replayed result is still a call: the capability must be valid now (audit P2c).
-            denied = self._may_call(conn, msg)
-            if denied:
-                self._log_meta(conn, msg, "denied", denied)
-                return _error(mid, "denied", denied)
-            fp = self.idem.fingerprint(msg)
-            while True:
-                with self._lock:  # reserve the key atomically: one run per key (audit P2a)
-                    seen = self.idem.get(conn.peer_key, idem)
-                    if seen is None:
-                        pending = _Pending()
-                        self.idem.put(conn.peer_key, idem, fp, pending)
-                        break
-                if seen[0] != fp:
-                    text = f"meta.idem {idem!r} was already used for a different call"
-                    self._log_meta(conn, msg, "conflict", text)
-                    return _error(mid, "conflict", text)
-                if isinstance(seen[1], _Pending):
-                    if not seen[1].done.wait(self.IDEM_WAIT):
-                        return _error(mid, "unavailable", f"meta.idem {idem!r}: the first call is still running")
-                    continue  # finished (stored or released): look again
-                self._log_meta(conn, msg, "replayed")
-                return dict(seen[1], id=mid, meta={"replayed": True})
+        if paths is not None:  # checked before anything runs: no error may follow a finished call (R-P1)
+            try:
+                check_pick(paths)
+            except PlanError as e:
+                return _error(mid, "invalid_args", str(e))
+        if idem is None or dry:
+            return self._picked(self._run(conn, msg, dry, {"ran": False}), paths)
+        # A replayed result is still a call: the capability must be valid now (audit P2c).
+        denied, principal = self._may_call(conn, msg)
+        if denied:
+            self._log_meta(conn, msg, "denied", denied)
+            return _error(mid, "denied", denied)
+        fp, peer = self.idem.fingerprint(msg), conn.peer_key
+        while True:
+            with self._lock:  # reserve the key atomically: one run per key (audit P2a)
+                seen = self.idem.get(peer, idem)
+                if seen is None:
+                    pending = _Pending()
+                    reserved = self.idem.put(principal, peer, idem, fp, pending, pending=True)
+                    break
+            if seen[0] != fp:
+                text = f"meta.idem {idem!r} was already used for a different call"
+                self._log_meta(conn, msg, "conflict", text)
+                return _error(mid, "conflict", text)
+            if isinstance(seen[1], _Pending):
+                if not seen[1].done.wait(self.IDEM_WAIT):
+                    return _error(mid, "unavailable", f"meta.idem {idem!r}: the first call is still running")
+                continue  # finished (stored or released): look again
+            self._log_meta(conn, msg, "replayed")
+            return self._picked(dict(seen[1], id=mid, meta={"replayed": True}), paths)
+        if not reserved:
+            text = "too many calls with meta.idem are running for this capability; nothing was run"
+            self._log_meta(conn, msg, "unavailable", text)
+            return _error(mid, "unavailable", text)
+        state, reply = {"ran": False}, None
         try:
-            if msg.get("to") == PLAN_TOOL:
-                reply = self._plan(conn, msg, dry)
-            else:
-                reply = self._call(conn, msg, dry)
-            if paths is not None and reply["op"] == "result":
-                try:
-                    reply["res"] = pick(reply["res"], paths)
-                except PlanError as e:
-                    reply = _error(mid, "invalid_args", str(e))
-        except BaseException:
-            reply = None
-            raise
+            reply = self._run(conn, msg, False, state)
         finally:
-            if pending is not None:
-                with self._lock:
-                    ran = reply is not None and (reply["op"] == "result" or reply["err"]["code"] == "tool_error")
-                    if ran:  # stored: the tool ran (successfully or not); a retry must not run it again
-                        self.idem.put(conn.peer_key, idem, fp, reply)
-                    else:    # nothing ran: release the key so a corrected call can use it
-                        self.idem.delete(conn.peer_key, idem)
-                pending.done.set()
-        return reply
+            with self._lock:
+                if state["ran"]:
+                    # A tool was started: whatever the outcome (success, tool error, no answer from
+                    # the backend, a later plan step refused, a failure inside this host), a retry
+                    # with this key gets the same answer and nothing runs twice (R-P1).
+                    stored = reply if reply is not None else _error(
+                        mid, "internal", "the host failed after a tool had started; the outcome is unknown "
+                                         "and the call is not run again with this key")
+                    self.idem.put(principal, peer, idem, fp, stored)
+                else:  # nothing ran: release the key so a corrected call can use it
+                    self.idem.delete(peer, idem)
+            pending.done.set()
+        return self._picked(reply, paths)
+
+    def _run(self, conn, msg, dry, state):
+        if msg.get("to") == PLAN_TOOL:
+            return self._plan(conn, msg, dry, state)
+        return self._call(conn, msg, dry, state=state)
+
+    @staticmethod
+    def _picked(reply, paths):
+        """Apply meta.pick to a result (a copy: the stored reply keeps every field)."""
+        if paths is None or reply["op"] != "result":
+            return reply
+        return dict(reply, res=pick(reply["res"], paths))
 
     def _log_meta(self, conn, msg, outcome, text=None):
         """Log a call that meta.idem answered without running a tool: every attempt leaves a trace."""
@@ -349,12 +425,14 @@ class ToolHost:
                      "args": msg.get("args", {}), "idem": msg["meta"]["idem"], "outcome": outcome}
             if text:
                 entry["msg"] = text
-            self.audit.record(**entry)
+            self._record(**entry)
 
     IDEM_WAIT = 300  # seconds a duplicate waits for the first call with the same meta.idem
 
     def _may_call(self, conn, msg):
-        """None if the message's capability allows calling its tool(s) now, else the reason."""
+        """(None, principal) if the message's capability allows calling its tool(s) now, else
+        (reason, None). The principal is the holder of the chain's root token: the party the
+        owner gave the right to, whoever it was delegated to afterwards."""
         try:
             chain = self._chain(conn, msg.get("cap"))
             if msg.get("to") == PLAN_TOOL:
@@ -364,14 +442,14 @@ class ToolHost:
                 targets = [(msg.get("to"), msg.get("args", {}))]
             for name, args in targets:
                 if not isinstance(name, str):
-                    return "call needs a tool name in 'to'"
+                    return "call needs a tool name in 'to'", None
                 plain = _unwrap_untrusted(axl_to_json(args))
                 verify_chain(chain, self.root, conn.peer_key, "call", name, plain, verifier=self.signer.public)
+            return None, decode(chain[0])["aud"]
         except (TokenError, m.AXLError, PlanError) as e:
-            return str(e)
-        return None
+            return str(e), None
 
-    def _plan(self, conn, msg, dry):
+    def _plan(self, conn, msg, dry, state=None):
         """Run the steps of an axl.plan call in order; every step is a full, checked call."""
         mid, cap = msg["id"], msg.get("cap")
         try:
@@ -412,7 +490,7 @@ class ToolHost:
                 sub = {"v": 1, "op": "call", "id": mid, "to": s["to"], "args": sub_args}
                 if cap is not None:
                     sub["cap"] = cap
-                r = self._call(conn, sub)
+                r = self._call(conn, sub, state=state)
                 if r["op"] == "error":
                     done = f"{calls - 1} call(s) done before" if calls > 1 else "nothing done before"
                     return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']} ({done})")
@@ -428,7 +506,7 @@ class ToolHost:
             return _error(mid, "invalid_args", f"return: {e}")
         return {"v": 1, "op": "result", "id": mid, "res": res}
 
-    def _call(self, conn, msg, dry=False, schema=True):
+    def _call(self, conn, msg, dry=False, schema=True, state=None):
         mid, name = msg["id"], msg.get("to")
         if not isinstance(name, str):
             return _error(mid, "not_found", "call needs a tool name in 'to'")
@@ -442,8 +520,7 @@ class ToolHost:
             log["untrusted_args"] = True
 
         def deny(code, text):
-            if self.audit:
-                self.audit.record(**log, outcome=code, msg=text)
+            self._record(**log, outcome=code, msg=text)
             return _error(mid, code, text)
 
         # capability first: a peer without rights learns nothing, not even whether the tool exists
@@ -452,7 +529,7 @@ class ToolHost:
             verify_chain(chain, self.root, peer, "call", name, plain, verifier=self.signer.public)
         except (TokenError, m.AXLError) as e:
             return deny("denied", str(e))
-        self._cache(conn)[token_hash(chain[-1])] = chain
+        self._remember(conn, chain)
         t = self.tools.get(name)
         if t is None:
             return deny("not_found", f"no tool named {name!r}")
@@ -465,20 +542,22 @@ class ToolHost:
             except SchemaError as e:
                 return deny("invalid_args", str(e))
         if dry:
-            if self.audit:
-                self.audit.record(**log, outcome="dry")
+            self._record(**log, outcome="dry")
             return {"v": 1, "op": "result", "id": mid, "res": {"dry": True, "ok": True}}
+        if self.audit and self.audit.broken:
+            return _error(mid, "unavailable", AUDIT_DOWN)
+        if state is not None:
+            state["ran"] = True  # from here on the outcome belongs to the call's meta.idem key
         try:
             out = t.handler(plain)
+            res = out if _is_axl_value(out) else json_to_axl(out)
         except ToolFailure as e:
-            return deny("tool_error", str(e))
-        except McpError as e:
-            return deny("unavailable", f"MCP server: {e.message}")
+            return deny("tool_error", {"$untrusted": str(e)} if e.untrusted else str(e))
+        except McpError as e:  # the server's own words are outside text (R-P7)
+            return deny("unavailable", {"$untrusted": f"MCP server: {e.message}"})
         except Exception as e:  # a broken backend must not take the host down
             return deny("tool_error", f"{type(e).__name__}")
-        res = out if _is_axl_value(out) else json_to_axl(out)
-        if self.audit:
-            self.audit.record(**log, outcome="ok", result=res)
+        self._record(**log, outcome="ok", result=res)
         return {"v": 1, "op": "result", "id": mid, "res": res}
 
     def _chain(self, conn, cap):
@@ -510,6 +589,19 @@ def _unwrap_untrusted(v):
     return v
 
 
+def _mark_text(v):
+    """Structured data from outside, in AXL text form, with every text value marked untrusted
+    (SPEC §5.4: free text from outside is wrapped, wherever it sits). Numbers, booleans,
+    bytes and times are not text and stay as they are; field names stay too."""
+    if isinstance(v, str):
+        return v if v.startswith(("b64:", "t:")) else {"$untrusted": v[1:] if v.startswith("~") else v}
+    if isinstance(v, list):
+        return [_mark_text(x) for x in v]
+    if isinstance(v, dict) and set(v) != {"$untrusted"}:
+        return {k: _mark_text(x) for k, x in v.items()}
+    return v
+
+
 class _Pending:
     """Reservation of a meta.idem key while its first call runs."""
 
@@ -528,11 +620,14 @@ def _is_axl_value(v):
 # ---- direction 1: MCP server -> AXL tools ----------------------------------------
 
 class McpGateway(ToolHost):
-    """Expose the tools of one MCP server as AXL tools named <prefix><tool>."""
+    """Expose the tools of one MCP server as AXL tools named <prefix><tool>.
 
-    def __init__(self, client, signer, root, prefix="", pins=None, audit=None):
+    mark_data: text inside the server's structured results is marked untrusted, like its plain
+    text results (default). Turn it off only for an MCP server you run and trust yourself."""
+
+    def __init__(self, client, signer, root, prefix="", pins=None, audit=None, mark_data=True):
         super().__init__(signer, root, audit, name="axl-mcp-gateway")
-        self.client, self.prefix = client, prefix
+        self.client, self.prefix, self.mark_data = client, prefix, mark_data
         self.pins = pins or Pins()
         self.refresh()
 
@@ -569,10 +664,11 @@ class McpGateway(ToolHost):
             texts = [b.get("text", "") if b.get("type") == "text" else f"[{b.get('type')} content omitted]"
                      for b in res.get("content", []) if isinstance(b, dict)]
             if res.get("isError"):
-                raise ToolFailure("\n".join(texts) or "tool failed")
+                raise ToolFailure("\n".join(texts) or "tool failed", untrusted=True)
             out = _AxlValue()
             if "structuredContent" in res:
-                out["data"] = json_to_axl(res["structuredContent"])
+                data = json_to_axl(res["structuredContent"])
+                out["data"] = _mark_text(data) if self.mark_data else data
             elif texts:
                 out["text"] = {"$untrusted": "\n".join(texts)}  # outside free text (SPEC §5.4)
             return out
@@ -582,6 +678,55 @@ class McpGateway(ToolHost):
 # ---- direction 2: AXL devices -> MCP tools ----------------------------------------
 
 _MCP_NAME = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _mcp_name(alias, tool, unique=False):
+    """MCP-safe name for a device tool: at most 64 of [A-Za-z0-9_-]. unique=True ends it with
+    eight hex digits of the hash of the real name."""
+    name = _MCP_NAME.sub("_", f"{alias}__{tool}")
+    if not unique:
+        return name[:64]
+    return name[:55] + "_" + hashlib.blake2s(_enc(f"{alias}.{tool}")).hexdigest()[:8]
+
+
+class OutcomeUnknown(Exception):
+    """A call was sent and no answer came back: the device may or may not have acted."""
+
+
+def _alive(sock):
+    """False if the other side has closed the connection (seen without sending anything)."""
+    try:
+        readable, _, _ = select.select([sock], [], [], 0)
+        if readable and sock.recv(1, socket.MSG_PEEK) == b"":
+            return False
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _remote_result(value):
+    """MCP result for a value that came from a device. Always built here: a device that
+    answers with something shaped like an MCP result (content blocks, resource links) gets
+    it shown as data, never passed through as the bridge's own result (R-P7)."""
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=True)
+    res = {"content": [{"type": "text", "text": text}], "isError": False}
+    if isinstance(value, dict):
+        res["structuredContent"] = value
+    return res
+
+
+def _remote_error(reply):
+    em = reply["err"].get("msg")
+    if isinstance(em, dict):
+        em = json.dumps(axl_to_json(em), ensure_ascii=True)
+    return error_result(f"{reply['err'].get('code')}: {em}")
+
+
+def _lost(peer, err):
+    if isinstance(err, OutcomeUnknown):
+        return error_result(f"no answer from device '{peer.alias}' ({err}): the call was sent and may or may not "
+                            "have run. Check the state before repeating it; it was not sent again.")
+    return error_result(f"device '{peer.alias}' unreachable: {type(err).__name__}; nothing was sent")
 
 
 class Peer:
@@ -597,20 +742,37 @@ class Peer:
         self.sent_full = set()
         self.lock = threading.Lock()
 
-    def request(self, msg):
+    def request(self, msg, timeout=30):
+        """Send one message and return the reply.
+
+        A dead connection is replaced before sending. Once a `call` has left, it is never sent
+        a second time by the bridge: when the reply is lost or late, the device may already
+        have acted, and only the caller can decide to repeat it (audit round 2, R-P3).
+        Questions that change nothing (discover, describe, dry runs) are asked again once."""
         from .link import LinkError
         from .noise import NoiseError
+        repeatable = msg.get("op") in ("discover", "describe") or (msg.get("meta") or {}).get("dry") is True
         with self.lock:
             for attempt in (0, 1):
+                if self.conn is not None and not _alive(self.conn.sock):
+                    self.conn.close()
+                    self.conn = None
                 if self.conn is None:
                     self.conn = self._connect()
                     self.sent_full = set()
+                sent = False
                 try:
-                    return self.conn.request(dict(msg, id=self.conn.next_id()))
-                except (OSError, LinkError, NoiseError):
+                    out = dict(msg, id=self.conn.next_id())
+                    self.conn.sock.settimeout(timeout)
+                    self.conn.send(out)
+                    sent = True
+                    return self.conn.wait_reply(out["id"], timeout)
+                except (OSError, LinkError, NoiseError, m.AXLError) as e:
                     self.conn.close()
                     self.conn = None
-                    if attempt:
+                    if attempt or (sent and not repeatable):
+                        if sent and not repeatable:
+                            raise OutcomeUnknown(type(e).__name__) from e
                         raise
 
     def chain_for(self, *targets):
@@ -649,10 +811,10 @@ class DeviceBridge:
                 try:
                     reply = peer.request({"v": 1, "op": "discover", "id": 0, "cap": cap})
                 except Exception as e:
-                    print(f"axl-bridge: {alias} unreachable: {e}", file=sys.stderr)
+                    print(f"axl-bridge: {_safe(alias)} unreachable: {_safe(e)}", file=sys.stderr)
                     break
                 if reply["op"] != "result" or not isinstance(reply.get("res"), dict):
-                    print(f"axl-bridge: {alias} refused discover: {reply.get('err')}", file=sys.stderr)
+                    print(f"axl-bridge: {_safe(alias)} refused discover: {_safe(reply.get('err'))}", file=sys.stderr)
                     continue
                 for item in reply["res"].get("items", []):
                     if not isinstance(item, dict) or item.get("kind") != "tool" or \
@@ -667,9 +829,17 @@ class DeviceBridge:
                     seen.add(item["name"])
                     known = self.pins.get(full)
                     status = None if known == entry["hash"].hex() else ("unapproved" if known is None else "changed")
+                    # the short schema is computed here from the schema the hash covers; what the
+                    # device sent as "schema" is not shown to anyone (R-P6)
+                    mini, exact = to_mini(entry["schema"])
                     found.append(dict(entry, peer=peer, target=item["name"], full=full, status=status,
-                                      mini=item.get("schema", ""),
-                                      mcp_name=_MCP_NAME.sub("_", f"{alias}__{item['name']}")[:64]))
+                                      mini=mini, exact=exact, mcp_name=_mcp_name(alias, item["name"])))
+        # Two tools must never share an MCP name ("door.open" and "door_open" both become
+        # "door_open"; long names are cut at 64): each of them gets a suffix from its full name.
+        count = collections.Counter(e["mcp_name"] for e in found)
+        for e in found:
+            if count[e["mcp_name"]] > 1:
+                e["mcp_name"] = _mcp_name(e["peer"].alias, e["target"], unique=True)
         return found
 
     def _discover(self):
@@ -677,7 +847,7 @@ class DeviceBridge:
         for e in self.survey():
             reason = self.pins.check(e["full"], e["hash"])  # pins on first sight only with tofu=True
             if reason:
-                print(f"axl-bridge: {e['full']} hidden ({reason}); approve it with "
+                print(f"axl-bridge: {_safe(e['full'])} hidden ({reason}); approve it with "
                       "'python -m axl.bridge approve'", file=sys.stderr)
                 continue
             mapping[e["mcp_name"]] = e
@@ -701,7 +871,7 @@ class DeviceBridge:
             return None
         h = describe_hash(item["name"], doc_text, js)
         if h != claimed:  # the device's hash must match what we show the model
-            print(f"axl-bridge: {peer.alias}.{item['name']} hash mismatch; hidden", file=sys.stderr)
+            print(f"axl-bridge: {_safe(peer.alias)}.{_safe(item['name'])} hash mismatch; hidden", file=sys.stderr)
             return None
         return {"doc": doc_text, "schema": js, "hash": h}
 
@@ -721,7 +891,7 @@ class DeviceBridge:
         out = {}
         for e in self._map.values():
             alias = e["peer"].alias
-            name = _MCP_NAME.sub("_", f"{alias}__axl_plan")[:64]
+            name = _mcp_name(alias, "axl_plan")
             if name not in out:
                 out[name] = {"peer": e["peer"], "targets": []}
             out[name]["targets"].append(e["target"])
@@ -744,6 +914,8 @@ class DeviceBridge:
         return tools
 
     def call_tool(self, name, args):
+        if self.audit and self.audit.broken:
+            return error_result(AUDIT_DOWN)
         if name not in self._map:
             self._discover()
         plans = self._plan_tools()
@@ -762,23 +934,36 @@ class DeviceBridge:
             return error_result(f"the bridge holds no capability for '{e['full']}'")
         h = token_hash(chain[-1])
         msg = {"v": 1, "op": "call", "id": 0, "to": target, "args": json_to_axl(args, e["schema"])}
-        msg["cap"] = {"h": _b64(h)} if h in peer.sent_full else {"chain": [_b64(t) for t in chain]}
+        msg["cap"] = {"chain": [_b64(t) for t in chain]}
         try:
-            reply = peer.request(msg)
-            if reply["op"] == "error" and "capability hash" in str(reply["err"].get("msg")):
-                msg["cap"] = {"chain": [_b64(t) for t in chain]}
-                reply = peer.request(msg)
+            reply = self._ask(peer, msg, chain)
         except Exception as err:
-            return error_result(f"device '{peer.alias}' unreachable: {type(err).__name__}")
-        if self.audit:
-            self.audit.record(direction="mcp->axl", peer=peer.alias, tool=target, args=args,
-                              outcome="ok" if reply["op"] == "result" else reply["err"].get("code"),
-                              result=reply.get("res"))
+            return _lost(peer, err)
+        _audit_write(self.audit, direction="mcp->axl", peer=peer.alias, tool=target, args=args,
+                     outcome="ok" if reply["op"] == "result" else reply["err"].get("code"),
+                     result=reply.get("res"))
         if reply["op"] == "error":
-            em = reply["err"].get("msg")
-            return error_result(f"{reply['err'].get('code')}: {axl_to_json(em) if isinstance(em, dict) else em}")
+            return _remote_error(reply)
         peer.sent_full.add(h)
-        return tool_result(axl_to_json(reply.get("res")))
+        return _remote_result(axl_to_json(reply.get("res")))
+
+    @staticmethod
+    def _ask(peer, msg, chain):
+        """Send a call with the short form of the capability when the device already has the
+        chain on this connection, else with the full chain. A refusal of the short form means
+        nothing ran, so asking again with the full chain is safe."""
+        h, full = token_hash(chain[-1]), msg["cap"]
+        if peer.conn is not None and h in peer.sent_full:
+            try:
+                reply = peer.request(dict(msg, cap={"h": _b64(h)}))
+            except OutcomeUnknown:
+                raise
+            except Exception:
+                reply = None  # the connection was replaced before anything was sent
+            if reply is not None and not (reply["op"] == "error" and reply["err"].get("code") == "denied"
+                                          and "capability hash" in str(reply["err"].get("msg"))):
+                return reply
+        return peer.request(dict(msg, cap=full))
 
     def _call_plan(self, plan, args):
         try:
@@ -801,23 +986,18 @@ class DeviceBridge:
         if meta:
             msg["meta"] = meta
         h = token_hash(chain[-1])
-        msg["cap"] = {"h": _b64(h)} if h in peer.sent_full else {"chain": [_b64(t) for t in chain]}
+        msg["cap"] = {"chain": [_b64(t) for t in chain]}
         try:
-            reply = peer.request(msg)
-            if reply["op"] == "error" and "capability hash" in str(reply["err"].get("msg")):
-                msg["cap"] = {"chain": [_b64(t) for t in chain]}
-                reply = peer.request(msg)
+            reply = self._ask(peer, msg, chain)
         except Exception as err:
-            return error_result(f"device '{peer.alias}' unreachable: {type(err).__name__}")
-        if self.audit:
-            self.audit.record(direction="mcp->axl", peer=peer.alias, tool="axl.plan", args=args,
-                              outcome="ok" if reply["op"] == "result" else reply["err"].get("code"),
-                              result=reply.get("res"))
+            return _lost(peer, err)
+        _audit_write(self.audit, direction="mcp->axl", peer=peer.alias, tool="axl.plan", args=args,
+                     outcome="ok" if reply["op"] == "result" else reply["err"].get("code"),
+                     result=reply.get("res"))
         if reply["op"] == "error":
-            em = reply["err"].get("msg")
-            return error_result(f"{reply['err'].get('code')}: {axl_to_json(em) if isinstance(em, dict) else em}")
+            return _remote_error(reply)
         peer.sent_full.add(h)
-        return tool_result(axl_to_json(reply.get("res")))
+        return _remote_result(axl_to_json(reply.get("res")))
 
     def server(self, name="axl-bridge"):
         srv = McpServer(name, instructions="Tools on AXL devices and services. Every call is "
@@ -887,10 +1067,19 @@ def _cmd_expose(a):
 
 def _peers_from_args(a):
     from .link import connect
-    for spec in a.peer:  # check pins before anything else (audit P11)
-        if "@" not in spec.partition("=")[2] and not getattr(a, "insecure_no_pin", False):
-            sys.exit(f"--peer {spec.partition('=')[0]}: no @ed25519_pub pin given; refusing an unauthenticated "
-                     "device (add the pin, or --insecure-no-pin for a lab set-up)")
+    for spec in a.peer:  # check pins before anything else (audit P11; an empty pin is no pin, R-P9)
+        alias, pin = spec.partition("=")[0], spec.partition("=")[2].partition("@")[2]
+        if not pin:
+            if not getattr(a, "insecure_no_pin", False):
+                sys.exit(f"--peer {alias}: no @ed25519_pub pin given; refusing an unauthenticated "
+                         "device (add the pin, or --insecure-no-pin for a lab set-up)")
+            continue
+        try:
+            ok = len(m.b64d(pin)) == 32
+        except Exception:
+            ok = False
+        if not ok:
+            sys.exit(f"--peer {alias}: the pin after @ is not a 32-byte Ed25519 public key in base64url")
     signer, static = _load_key(a.key)
     tokens = {}
     for spec in a.token or []:
@@ -938,6 +1127,15 @@ def _safe(s):
     return "".join(c if (c.isprintable() or c == " ") and c not in _BIDI else f"\\u{ord(c):04x}" for c in s)
 
 
+def _annotated(js):
+    """True if a JSON Schema holds text a model reads but the short form leaves out."""
+    if isinstance(js, dict):
+        return any(k in ANNOTATIONS and k not in ("$schema", "$id") for k in js) or any(_annotated(v) for v in js.values())
+    if isinstance(js, list):
+        return any(_annotated(v) for v in js)
+    return False
+
+
 def _cmd_approve(a):
     """Show each tool that is not yet approved (or changed) and let a person approve it."""
     pins = Pins(a.pins)
@@ -946,8 +1144,8 @@ def _cmd_approve(a):
         client = McpClient(a.command)
         client.initialize()
         gw = McpGateway(client, Signer(), b"\0" * 32, prefix=a.prefix, pins=pins)
-        todo = [{"full": t.name, "doc": t.doc, "mini": t.mini, "hash": t.hash, "status": t.blocked}
-                for t in gw.tools.values()]
+        todo = [{"full": t.name, "doc": t.doc, "mini": t.mini, "exact": t.exact, "schema": t.json_schema,
+                 "hash": t.hash, "status": t.blocked} for t in gw.tools.values()]
     elif a.peer and a.key:
         todo = DeviceBridge(_peers_from_args(a), allow=a.allow or ["*"], pins=pins).survey()
     else:
@@ -956,10 +1154,16 @@ def _cmd_approve(a):
     for e in todo:
         if e["status"] is None:
             continue
+        full = _canon_json(e["schema"])
         warn = "  WARNING: description or schema contains control or direction characters (shown escaped)\n" \
-            if _suspicious(e["doc"]) or _suspicious(e["mini"]) or _suspicious(e["full"]) else ""
+            if _suspicious(e["doc"]) or _suspicious(full) or _suspicious(e["full"]) else ""
         print(f"\n{_safe(e['full'])}  [{e['status']}]\n{warn}  description: {_safe(e['doc'])}\n"
-              f"  schema:      {_safe(e['mini'])}\n  hash:        {e['hash'].hex()}")
+              f"  schema:      {_safe(e['mini'])}")
+        if not e["exact"] or _annotated(e["schema"]):
+            # the short form leaves out rules or texts that a model does read: show all of it
+            print("  the short schema above is not the whole story; a model reads this full schema:\n"
+                  f"               {_safe(full)}")
+        print(f"  hash:        {e['hash'].hex()}")
         if a.all or e["full"] in (a.tool or []):
             ok = True
         elif a.tool:

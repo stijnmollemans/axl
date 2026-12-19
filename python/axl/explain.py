@@ -51,7 +51,10 @@ _T = {
 def _val(v, t, depth=0, quote=False):
     if isinstance(v, dict) and set(v) == {"$untrusted"}:
         s = str(v["$untrusted"])
-        return f"«{s[:60] + '…' if len(s) > 60 else s}» ({t['untrusted']})"
+        s = s[:60] + "…" if len(s) > 60 else s
+        if _hidden(s) or "«" in s or "»" in s:  # it must not be able to close its own quotes (R-P5)
+            s = json.dumps(s, ensure_ascii=True)[1:-1]
+        return f"«{s}» ({t['untrusted']})"
     if v is True:
         return t["true"]
     if v is False:
@@ -86,6 +89,20 @@ def _key(k):
     return k if _PLAIN_KEY.fullmatch(k) else json.dumps(k, ensure_ascii=True)
 
 
+_PLAIN_REF = re.compile(r"@[A-Za-z0-9_.]+")
+
+
+def _q(v):
+    """Any text the sender chose (tool name, key, path, error code), safe inside the sentence:
+    plain names as they are, everything else quoted with hidden characters escaped. Without
+    this a key such as "k; dry run: nothing is executed" would read as a note of the
+    sentence itself (audit round 2, R-P5)."""
+    s = str(v)
+    if _PLAIN_KEY.fullmatch(s) or _PLAIN_REF.fullmatch(s):
+        return s
+    return json.dumps(s[:60] + "…" if len(s) > 60 else s, ensure_ascii=True)
+
+
 def _pairs(d, t, depth=0):
     items = list(d.items())
     s = ", ".join(f"{_key(k)} = {_val(v, t, depth, True)}" for k, v in items[:8])
@@ -107,10 +124,11 @@ def explain(msg, lang="en"):
             name = _key(s.get("to"))
             if isinstance(s.get("args"), dict) and s["args"]:
                 name += "(" + _pairs(s["args"], t, 1) + ")"  # step arguments are shown too (audit P9)
-            parts.append(t["each"].format(to=name, ref=s["each"]) if "each" in s else name)
+            parts.append(t["each"].format(to=name, ref=_q(s["each"])) if "each" in s else name)
         text = t["plan"].format(n=len(args["steps"]), steps=" → ".join(parts))
     elif op == "call":
-        text = (t["call"] if args else t["call0"]).format(to=to, args=_pairs(args, t))
+        text = (t["call"] if args else t["call0"]).format(to=_q(to), args=_pairs(args, t) if isinstance(args, dict)
+                                                         else _val(args, t))
     elif op in ("result", "event"):
         res = msg.get("res")
         if op == "result" and res in (None, {}):
@@ -119,22 +137,22 @@ def explain(msg, lang="en"):
             text = t[op].format(res=_pairs(res, t) if isinstance(res, dict) else _val(res, t))
     elif op == "error":
         e = msg.get("err") or {}
-        text = t["error"].format(code=e.get("code"), msg=_val(e.get("msg"), t))
-    elif op in t:
-        text = t[op].format(to=to)
+        text = t["error"].format(code=_q(e.get("code")), msg=_val(e.get("msg"), t))
+    elif op in ("discover", "describe", "hello", "sub", "cancel", "delegate"):
+        text = t[op].format(to=_q(to))
     else:
-        text = str(op)
+        text = _q(op)
     notes = []
     if meta.get("dry") is True:
         notes.append(t["dry"])
     if "idem" in meta:
-        notes.append(t["idem"].format(k=meta["idem"]))
+        notes.append(t["idem"].format(k=_q(meta["idem"])))
     if isinstance(meta.get("pick"), list):
-        notes.append(t["pick"].format(p=", ".join(map(str, meta["pick"]))))
+        notes.append(t["pick"].format(p=", ".join(_q(p) for p in meta["pick"])))
     if meta.get("replayed") is True:
         notes.append(t["replayed"])
     tail = f" ({'; '.join(notes)})" if notes else ""
-    return f"{text}{tail} (#{msg.get('id')})."
+    return f"{text}{tail} (#{_q(msg.get('id'))})."
 
 
 def catalog_text(items, lang="en"):

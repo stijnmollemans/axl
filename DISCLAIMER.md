@@ -16,8 +16,9 @@ suitable for your purpose and you carry the consequences of that decision.
   8 (Limitation of Liability) apply in full: see [LICENSE](LICENSE).
 - The specification text is licensed under CC BY 4.0, whose section 5 holds the same kind of
   disclaimer and limitation: see [LICENSE-SPEC.md](LICENSE-SPEC.md).
-- The audit of 2026-12-19 is an internal, AI-assisted review
-  ([report](docs/audits/2026-12-19-internal-audit.md)). It is not an independent external audit
+- The audit of 2026-12-19 is an internal, AI-assisted review in two rounds
+  ([round 1](docs/audits/2026-12-19-internal-audit.md),
+  [round 2](docs/audits/2026-12-19-internal-audit-round-2.md)). It is not an independent external audit
   and not a certification. No external audit has been done yet.
 - Do not use AXL for safety-critical systems (people's safety, medical devices, vehicles, robots
   working near people without their own certified safety system) or as the only safeguard for
@@ -49,8 +50,9 @@ gevolgen van die beslissing.
   (beperking van aansprakelijkheid) gelden volledig: zie [LICENSE](LICENSE).
 - De tekst van de specificatie valt onder CC BY 4.0, met in artikel 5 een gelijkaardige
   uitsluiting en beperking: zie [LICENSE-SPEC.md](LICENSE-SPEC.md).
-- De audit van 19 december 2026 is een interne, AI-ondersteunde controle
-  ([rapport](docs/audits/2026-12-19-internal-audit.md)). Het is geen onafhankelijke externe
+- De audit van 19 december 2026 is een interne, AI-ondersteunde controle in twee rondes
+  ([ronde 1](docs/audits/2026-12-19-internal-audit.md),
+  [ronde 2](docs/audits/2026-12-19-internal-audit-round-2.md)). Het is geen onafhankelijke externe
   audit en geen certificering. Er is nog geen externe audit gebeurd.
 - Gebruik AXL niet voor veiligheidskritische systemen (veiligheid van personen, medische
   toestellen, voertuigen, robots die bij mensen werken zonder eigen gecertificeerd

@@ -30,7 +30,7 @@ import uuid
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .bridge import Pins, ToolFailure, ToolHost, _AxlValue, _Tool
+from .bridge import AUDIT_DOWN, Pins, ToolFailure, ToolHost, _AxlValue, _Tool, _audit_write, _mark_text
 from .schema import json_to_axl
 
 __all__ = ["A2A_VERSION", "A2aError", "A2aClient", "A2aGateway", "A2aServer", "TERMINAL", "INTERRUPTED"]
@@ -263,7 +263,7 @@ class A2aGateway(ToolHost):
             msg = res["message"]
             out["state"] = "message"
             if msg.get("contextId"):
-                out["context_id"] = msg["contextId"]
+                out["context_id"] = _untrusted(str(msg["contextId"]))  # the agent chose it (R-P13)
             parts = msg.get("parts", [])
         else:
             task = res.get("task", res)
@@ -271,11 +271,13 @@ class A2aGateway(ToolHost):
             if state not in STATES:
                 raise ToolFailure("A2A agent returned an unknown task state")
             if state in ("TASK_STATE_FAILED", "TASK_STATE_REJECTED"):
-                raise ToolFailure(f"A2A task {task.get('id')} ended in state {_short(state)}")
+                raise ToolFailure(f"A2A task {str(task.get('id'))[:80]} ended in state {_short(state)}", untrusted=True)
             out["state"] = _short(state)
-            out["task_id"] = str(task.get("id", ""))
+            # ids are chosen by the remote agent: marked like its text, so a model never reads
+            # them as instructions and a value such as "b64:..." stays plain text (R-P13)
+            out["task_id"] = _untrusted(str(task.get("id", "")))
             if task.get("contextId"):
-                out["context_id"] = task["contextId"]
+                out["context_id"] = _untrusted(str(task["contextId"]))
             status_text = text_of((task.get("status", {}).get("message") or {}).get("parts"))
             if status_text:
                 out["status"] = _untrusted(status_text)  # e.g. the question when input is required
@@ -285,7 +287,7 @@ class A2aGateway(ToolHost):
             out["text"] = _untrusted(txt)
         data = data_of(parts)
         if data:
-            out["data"] = json_to_axl(data[0] if len(data) == 1 else data)
+            out["data"] = _mark_text(json_to_axl(data[0] if len(data) == 1 else data))  # text inside is outside text too
         return out
 
     def _send(self, client, skill_id):
@@ -342,14 +344,17 @@ class A2aServer:
     """
 
     def __init__(self, backend, keys, name="AXL bridge", description=None, url=None,
-                 version="1.0.0", audit=None, max_tasks=1000, public_skills=False):
+                 version="1.0.0", audit=None, max_tasks=256, public_skills=False, max_task_bytes=65536):
         self.backend, self.audit = backend, audit
         self._keys = {hashlib.sha256(k.encode()).digest(): list(v) for k, v in keys.items()}
         self.name, self.version, self.url = name, version, url
         self.description = description or ("AXL devices and services (robots, sensors, business systems). "
                                            "Every call is checked against a signed AXL capability and logged.")
-        self.tasks = OrderedDict()   # task id -> (key hash, task)
-        self.max_tasks = max_tasks
+        # Tasks are kept per bearer key, max_tasks each (oldest dropped first): one caller
+        # cannot push out another caller's tasks (audit round 2, R-P12). A request message
+        # larger than max_task_bytes is not kept in the task history.
+        self.tasks = {}              # key hash -> OrderedDict(task id -> task)
+        self.max_tasks, self.max_task_bytes = max_tasks, max_task_bytes
         self.public_skills = public_skills
         self._lock = threading.Lock()
         self.httpd = None
@@ -433,10 +438,10 @@ class A2aServer:
 
     def _get(self, key, task_id):
         with self._lock:
-            entry = self.tasks.get(task_id) if isinstance(task_id, str) else None
-        if entry is None or entry[0] != key:   # other callers' tasks are invisible
+            task = self.tasks.get(key, {}).get(task_id) if isinstance(task_id, str) else None
+        if task is None:   # other callers' tasks are invisible
             raise _RpcError(TASK_NOT_FOUND, "task not found", taskId=task_id)
-        return entry[1]
+        return task
 
     @staticmethod
     def _view(task, history_length=None, artifacts=True):
@@ -451,7 +456,7 @@ class A2aServer:
         size = p.get("pageSize", 50)
         size = max(1, min(100, size if isinstance(size, int) else 50))
         with self._lock:
-            items = [t for k, t in reversed(self.tasks.values()) if k == key]
+            items = list(reversed(self.tasks.get(key, {}).values()))
         if p.get("contextId"):
             items = [t for t in items if t["contextId"] == p["contextId"]]
         if p.get("status"):
@@ -500,10 +505,15 @@ class A2aServer:
         skill, args = call["skill"], call.get("arguments", {})
         tid = str(uuid.uuid4())
         user_msg = dict(msg, contextId=ctx, taskId=tid)
+        size = len(json.dumps(user_msg, default=str))
+        if size > self.max_task_bytes:
+            user_msg = dict(user_msg, parts=[{"text": f"[message of {size} bytes not kept]"}])
         task = {"id": tid, "contextId": ctx, "history": [user_msg], "artifacts": []}
         if not any(fnmatch.fnmatchcase(skill, p) for p in allowed) or not isinstance(args, dict):
             state, reply = "TASK_STATE_REJECTED", f"skill {skill!r} is not allowed for this key" \
                 if isinstance(args, dict) else "arguments must be an object"
+        elif self.audit and self.audit.broken:
+            state, reply = "TASK_STATE_REJECTED", AUDIT_DOWN
         else:
             try:
                 res = self.backend.call_tool(skill, args)
@@ -527,12 +537,12 @@ class A2aServer:
             task["history"].append(status["message"])
         task["status"] = status
         with self._lock:
-            self.tasks[tid] = (key, task)
-            while len(self.tasks) > self.max_tasks:
-                self.tasks.popitem(last=False)
-        if self.audit:
-            self.audit.record(direction="a2a->axl", caller=hashlib.sha256(key).hexdigest()[:16], skill=skill,
-                              args=args, outcome=_short(state))
+            mine = self.tasks.setdefault(key, OrderedDict())
+            mine[tid] = task
+            while len(mine) > self.max_tasks:
+                mine.popitem(last=False)
+        _audit_write(self.audit, direction="a2a->axl", caller=hashlib.sha256(key).hexdigest()[:16], skill=skill,
+                     args=args, outcome=_short(state))
         cfg = params.get("configuration") if isinstance(params.get("configuration"), dict) else {}
         return {"task": self._view(task, cfg.get("historyLength"))}
 

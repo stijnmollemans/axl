@@ -19,6 +19,8 @@ from .session import Session, frame
 PATTERNS = ("XX", "IK", "KK", "NN", "XXhfs", "IKhfs", "KKhfs", "NNhfs")  # *hfs: post-quantum hybrid
 MAX_FRAME = 0xFFFF
 MAX_CONNECTIONS = 256   # Server default: concurrent connections (each has one thread)
+MAX_PER_ADDRESS = 32    # Server default: concurrent connections from one IP address
+IDLE_TIMEOUT = 300      # Server default: seconds without a message before a connection is closed
 
 
 class LinkError(Exception):
@@ -69,18 +71,31 @@ class Connection:
         with self._send_lock:
             self.sock.sendall(frame(self.session.seal(msg)))
 
-    def recv(self):
+    def recv(self, deadline=None):
         with self._recv_lock:
-            return self.session.open(recv_frame(self.sock))
+            return self.session.open(recv_frame(self.sock, deadline))
 
     def request(self, msg, timeout=30):
-        """Send one message and wait for the result or error with the same id."""
+        """Send one message and wait for the result or error with the same id.
+
+        timeout covers the whole exchange. After a timeout the connection is closed: part of a
+        frame may have been read, so the stream cannot be used again."""
         self.sock.settimeout(timeout)
         self.send(msg)
-        while True:
-            reply = self.recv()
-            if reply.get("id") == msg["id"] and reply["op"] in ("result", "error"):
-                return reply
+        return self.wait_reply(msg["id"], timeout)
+
+    def wait_reply(self, msg_id, timeout=30):
+        """Wait for the result or error with this id. One deadline for the whole wait, however
+        many other messages the peer sends in between (audit round 2, R-P14)."""
+        deadline = time.monotonic() + timeout
+        try:
+            while True:
+                reply = self.recv(deadline)
+                if reply.get("id") == msg_id and reply["op"] in ("result", "error"):
+                    return reply
+        except (LinkError, OSError):
+            self.close()
+            raise
 
     def close(self):
         try:
@@ -108,7 +123,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
         static = static or KeyPair()
         base = pattern.removesuffix("hfs")
         hs = Handshake(pattern, True, s=None if base == "NN" else static,
-                       rs=remote_static if base in ("IK", "KK") else None)
+                       rs=remote_static if base != "NN" else None)  # for XX a given key is a pin
         sess = Session(_handshake(sock, hs), signer, profile)
         conn = Connection(sock, sess)
         conn.send(sess.hello())
@@ -127,7 +142,7 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
     sock.settimeout(timeout)
     base = pattern.removesuffix("hfs")
     hs = Handshake(pattern, False, s=None if base == "NN" else static,
-                   rs=remote_static if base == "KK" else None)
+                   rs=remote_static if base != "NN" else None)
     sess = Session(_handshake(sock, hs, deadline), signer, profile)
     conn = Connection(sock, sess)
     sess.accept_hello(sess.open(recv_frame(sock, deadline)))
@@ -137,7 +152,7 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
 
 
 def serve_connection(sock, signer, static, handler, pattern="XX", profile="full", on_error=None,
-                     idle_timeout=None):
+                     idle_timeout=IDLE_TIMEOUT):
     """Handle one client until it disconnects. handler(conn, msg) returns a reply or None.
 
     idle_timeout: seconds without a message before the connection is closed (None = never)."""
@@ -177,10 +192,19 @@ def serve_connection(sock, signer, static, handler, pattern="XX", profile="full"
 class Server:
     """Threaded TCP server. Use as a context manager or call close()."""
 
+    """A handshake needs no permission, so anyone who can reach the port can hold connections.
+    Three limits keep that from locking everyone else out (audit round 2, R-P4): a total
+    (max_connections), a share per IP address (max_per_address), and idle_timeout, after which
+    a silent connection is closed (None = never; clients reconnect on their next request).
+    Many senders can still fill the total: put a firewall or allow-list in front of a host
+    that must stay reachable."""
+
     def __init__(self, host, port, signer, static, handler, pattern="XX", profile="full",
-                 max_connections=MAX_CONNECTIONS, idle_timeout=None):
+                 max_connections=MAX_CONNECTIONS, idle_timeout=IDLE_TIMEOUT, max_per_address=None):
         self._slots = threading.BoundedSemaphore(max_connections)
         self.idle_timeout = idle_timeout
+        self.max_per_address = max_per_address or min(MAX_PER_ADDRESS, max(1, max_connections // 2))
+        self._per_address, self._count_lock = {}, threading.Lock()
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((host, port))
@@ -193,19 +217,37 @@ class Server:
     def _loop(self):
         while True:
             try:
-                client, _ = self.sock.accept()
+                client, addr = self.sock.accept()
             except OSError:
                 return
-            if not self._slots.acquire(blocking=False):  # too many connections: refuse (audit P8)
+            ip = addr[0]
+            with self._count_lock:
+                over = self._per_address.get(ip, 0) >= self.max_per_address
+                if not over:
+                    self._per_address[ip] = self._per_address.get(ip, 0) + 1
+            if over:
                 client.close()
                 continue
-            threading.Thread(target=self._serve, args=(client,), daemon=True).start()
+            if not self._slots.acquire(blocking=False):  # too many connections: refuse (audit P8)
+                self._leave(ip)
+                client.close()
+                continue
+            threading.Thread(target=self._serve, args=(client, ip), daemon=True).start()
 
-    def _serve(self, client):
+    def _leave(self, ip):
+        with self._count_lock:
+            n = self._per_address.get(ip, 1) - 1
+            if n > 0:
+                self._per_address[ip] = n
+            else:
+                self._per_address.pop(ip, None)
+
+    def _serve(self, client, ip):
         try:
             serve_connection(client, *self.args, idle_timeout=self.idle_timeout)
         finally:
             self._slots.release()
+            self._leave(ip)
 
     def close(self):
         self.sock.close()

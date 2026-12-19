@@ -20,15 +20,21 @@ typedef struct {
     uint8_t owner_noise[32];    /* paired server's Noise key (KK) */
     uint8_t owner_ed[32];       /* root of trust for capabilities */
     axl_handshake hs;
-    axl_transport tr;
+    axl_transport tr;           /* live session (valid only if have_tr) */
+    axl_transport next;         /* new handshake, not yet proven by a hello (valid only if have_next) */
     uint8_t peer_ed[32];
-    int have_peer;
+    int have_tr, have_next, have_peer;
     int lamp_pct;
 } nano_device;
 
 static uint8_t dev_io[AXL_NANO_MAX + 64];
 
-/* message 1 of KK in, message 2 + encrypted hello out */
+/* message 1 of KK in, message 2 + encrypted hello out.
+ *
+ * The new channel goes into d->next and replaces the live one only when the
+ * peer proves it is there now by sending a valid hello on it. A recorded
+ * message 1 replayed by an attacker therefore cannot cut off the live session
+ * (the attacker cannot produce that hello). */
 static int nano_device_accept(nano_device *d, const uint8_t *m1, size_t n1,
                               uint8_t *out, size_t cap, size_t *out_len, uint8_t *hello, size_t hcap, size_t *hlen)
 {
@@ -36,13 +42,17 @@ static int nano_device_accept(nano_device *d, const uint8_t *m1, size_t n1,
     axl_msg early;
     axl_slice none = {0, 0};
     int rc;
+    d->have_next = 0;
+    axl_wipe(&d->next, sizeof d->next);
     if ((rc = axl_hs_init(&d->hs, AXL_NOISE_KK, 0, &d->noise, d->owner_noise))) return rc;
     if ((rc = axl_hs_read(&d->hs, m1, n1, dev_io, sizeof dev_io, &pn))) return rc;
     if ((rc = axl_accept_early(&early, dev_io, pn, AXL_NANO_MAX))) return rc; /* only hello/discover */
     if ((rc = axl_hs_write(&d->hs, NULL, 0, out, cap, out_len))) return rc;
-    if ((rc = axl_hs_split(&d->hs, &d->tr))) return rc;
-    if ((rc = axl_hello_build(&d->tr, d->ed_sk, none, dev_io, sizeof dev_io, &n, AXL_NANO_MAX))) return rc;
-    return axl_tr_encrypt(&d->tr, dev_io, n, hello, hcap, hlen);
+    if ((rc = axl_hs_split(&d->hs, &d->next))) return rc;
+    if ((rc = axl_hello_build(&d->next, d->ed_sk, none, dev_io, sizeof dev_io, &n, AXL_NANO_MAX))) return rc;
+    if ((rc = axl_tr_encrypt(&d->next, dev_io, n, hello, hcap, hlen))) return rc;
+    d->have_next = 1;
+    return AXL_OK;
 }
 
 static int reply(nano_device *d, int op, uint64_t id, const uint8_t *body, size_t blen,
@@ -52,6 +62,28 @@ static int reply(nano_device *d, int op, uint64_t id, const uint8_t *body, size_
     int rc = axl_msg_simple(op, id, NULL, 0, body, blen, dev_io, sizeof dev_io, &n, AXL_NANO_MAX);
     if (rc) return rc;
     return axl_tr_encrypt(&d->tr, dev_io, n, out, cap, out_len);
+}
+
+/* First message on a pending channel: it must be the peer's hello. On success the
+ * pending channel becomes the live one and the identity of the old session is gone. */
+static int nano_device_promote(nano_device *d, const uint8_t *in, size_t n)
+{
+    size_t pn;
+    axl_msg m;
+    uint8_t peer[32];
+    axl_transport probe = d->next; /* a failed attempt must not advance the pending nonce */
+    int rc;
+    if ((rc = axl_tr_decrypt(&probe, in, n, dev_io, sizeof dev_io, &pn)) == AXL_OK &&
+        (rc = axl_msg_decode(&m, dev_io, pn, AXL_NANO_MAX)) == AXL_OK &&
+        (rc = axl_hello_verify(&probe, &m, d->ed_pk, peer)) == AXL_OK) {
+        d->tr = probe;
+        memcpy(d->peer_ed, peer, 32);
+        d->have_tr = d->have_peer = 1;
+        d->have_next = 0;
+        axl_wipe(&d->next, sizeof d->next);
+    }
+    axl_wipe(&probe, sizeof probe);
+    return rc;
 }
 
 static int deny(nano_device *d, uint64_t id, const char *code, uint8_t *out, size_t cap, size_t *out_len)
@@ -76,14 +108,14 @@ static int nano_device_handle(nano_device *d, const uint8_t *in, size_t n, int64
     axl_slice chain[AXL_MAX_CHAIN], pct;
     axl_item v;
     int rc;
-    if ((rc = axl_tr_decrypt(&d->tr, in, n, dev_io, sizeof dev_io, &pn))) return rc;
-    if ((rc = axl_msg_decode(&m, dev_io, pn, AXL_NANO_MAX))) return rc;
-    if (m.op == AXL_OP_HELLO) {
-        if ((rc = axl_hello_verify(&d->tr, &m, d->ed_pk, d->peer_ed))) return rc;
-        d->have_peer = 1;
+    if (d->have_next && nano_device_promote(d, in, n) == AXL_OK) {
         *out_len = 0;
         return AXL_OK;
     }
+    if (!d->have_tr) return AXL_E_STATE; /* no session yet: nothing is decrypted with an unset key */
+    if ((rc = axl_tr_decrypt(&d->tr, in, n, dev_io, sizeof dev_io, &pn))) return rc;
+    if ((rc = axl_msg_decode(&m, dev_io, pn, AXL_NANO_MAX))) return rc;
+    if (m.op == AXL_OP_HELLO) return deny(d, m.id, "unsupported", out, cap, out_len); /* one hello per session */
     if (m.op != AXL_OP_CALL) return deny(d, m.id, "unsupported", out, cap, out_len);
     if (!d->have_peer) return deny(d, m.id, "no-hello", out, cap, out_len);
     if (!(m.fields & AXL_F_CAP) || axl_cap_chain(m.cap, chain, AXL_MAX_CHAIN, &cn))
@@ -93,9 +125,12 @@ static int nano_device_handle(nano_device *d, const uint8_t *in, size_t n, int64
                                           d->ed_pk, NULL))
         return deny(d, m.id, "denied", out, cap, out_len);
     if (m.to_text.n == 8 && memcmp(m.to_text.p, "lamp.set", 8) == 0 &&
+        (m.fields & AXL_F_ARGS) &&
         axl_map_get(m.args, "pct", &pct) == AXL_OK && axl_item_of(pct, &v) == AXL_OK && v.type == AXL_T_UINT) {
         uint8_t res[16];
         axl_writer w;
+        /* the device checks its own physical range; the token's lim is the owner's extra bound */
+        if (v.u > 100) return deny(d, m.id, "invalid_args", out, cap, out_len);
         d->lamp_pct = (int)v.u; /* here the real firmware drives the PWM output */
         axl_w_init(&w, res, sizeof res);
         axl_w_map(&w, 1); axl_w_str(&w, "pct"); axl_w_uint(&w, v.u);

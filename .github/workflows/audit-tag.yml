@@ -1,0 +1,74 @@
+name: Audit tags
+
+# Creates the annotated tags listed in docs/audits/TAGS, so that every audit report points at
+# a fixed commit. A tag is only ever created, never moved or deleted: an existing tag that
+# points somewhere else makes the job fail. Only names that start with "audit-" are accepted,
+# and only for commits that are part of main.
+#
+# These tags are made by GitHub Actions and are not signed with the maintainer's key. A
+# maintainer who wants a signed tag creates it by hand (see the audit report).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/audits/TAGS
+      - .github/workflows/audit-tag.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-tags
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: create missing audit tags
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Create missing tags
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --tags --quiet origin
+          status=0
+          while read -r tag commit report rest; do
+            case "$tag" in ""|\#*) continue ;; esac
+            if ! printf '%s' "$tag" | grep -Eq '^audit-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[a-z0-9]+)*$'; then
+              echo "refused: tag name '$tag'"; status=1; continue
+            fi
+            if ! printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+              echo "refused: '$tag' needs a full 40-character commit hash"; status=1; continue
+            fi
+            if ! git merge-base --is-ancestor "$commit" HEAD; then
+              echo "refused: $commit is not part of main"; status=1; continue
+            fi
+            if ! git cat-file -e "$commit:$report" 2>/dev/null; then
+              echo "refused: $report does not exist in $commit"; status=1; continue
+            fi
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              have=$(git rev-parse "refs/tags/$tag^{commit}")
+              if [ "$have" = "$commit" ]; then
+                echo "ok: $tag already points at $commit"
+              else
+                echo "refused: $tag exists and points at $have, not $commit (tags are never moved)"; status=1
+              fi
+              continue
+            fi
+            git tag -a "$tag" "$commit" -m "AXL audit $tag" -m "Report: $report" -m "Created by the workflow 'Audit tags' from docs/audits/TAGS. Not signed with a maintainer key."
+            git push origin "refs/tags/$tag"
+            echo "created: $tag at $commit"
+          done < docs/audits/TAGS
+          exit $status
+      - name: List audit tags
+        if: always()
+        run: git for-each-ref --format='%(refname:short) %(*objectname) %(taggerdate:iso8601)' 'refs/tags/audit-*'

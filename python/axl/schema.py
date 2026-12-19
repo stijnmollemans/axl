@@ -41,9 +41,11 @@ mini-notation when the mapping is not exact. validate() checks a value against a
 Schema subset (everything above plus pattern, oneOf, allOf, $ref into $defs) using the
 standard library only.
 """
+import functools
 import json
 import math
 import re
+import threading
 
 __all__ = ["SchemaError", "parse", "to_json_schema", "from_mini", "to_mini", "validate",
            "json_to_axl", "axl_to_json"]
@@ -295,6 +297,28 @@ class _Lossy(Exception):
     pass
 
 
+class _TooComplex(Exception):
+    """The schema asks for more work than the budget allows (audit round 2, R-P8)."""
+
+
+# A schema is outside input (an MCP server, a device). References can fan out: 30 definitions
+# that each name the next one twice describe 2**30 nodes. Every schema node visited counts
+# against a budget, so the work stays bounded whatever the schema says.
+MAX_MINI_WORK = 20000       # nodes visited by one to_mini()
+MAX_VALIDATE_WORK = 200000  # (value, schema) pairs visited by one validate()
+_work = threading.local()
+
+
+def _budget(n):
+    _work.left = n
+
+
+def _tick():
+    _work.left = getattr(_work, "left", MAX_VALIDATE_WORK) - 1
+    if _work.left < 0:
+        raise _TooComplex()
+
+
 def _resolve(js, root, seen):
     while isinstance(js, dict) and "$ref" in js:
         ref = js["$ref"]
@@ -310,6 +334,7 @@ def _resolve(js, root, seen):
 
 
 def _mini(js, root, seen, depth=0):
+    _tick()
     if depth > 32:
         raise _Lossy()
     if js is True or js == {}:
@@ -389,6 +414,7 @@ def _mini(js, root, seen, depth=0):
 
 
 def _inline(js, root, seen=frozenset(), depth=0):
+    _tick()
     if depth > 64:
         raise _Lossy()
     if isinstance(js, dict):
@@ -440,19 +466,24 @@ def to_mini(js):
     if not isinstance(js, (dict, bool)):
         raise SchemaError("JSON Schema must be an object")
     root = js if isinstance(js, dict) else {}
+    _budget(MAX_MINI_WORK)
     try:
-        mini = _mini(js, root, frozenset())
-    except _Lossy:
-        return _approx(js, root, 0), False
-    try:
-        exact = _canon(parse(mini)) == _canon(_inline(js, root))
-    except (_Lossy, SchemaError):
-        exact = False
-    return mini, exact
+        try:
+            mini = _mini(js, root, frozenset())
+        except _Lossy:
+            return _approx(js, root, 0), False
+        try:
+            exact = _canon(parse(mini)) == _canon(_inline(js, root))
+        except (_Lossy, SchemaError):
+            exact = False
+        return mini, exact
+    except (_TooComplex, RecursionError):
+        return "any", False  # too large to summarise: the JSON Schema stays authoritative
 
 
 def _approx(js, root, depth):
     """Best-effort mini form: keep the shape, drop what cannot be said."""
+    _tick()
     if depth > 16 or not isinstance(js, dict):
         return "any"
     try:
@@ -500,10 +531,13 @@ _DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}
 
 def validate(value, schema, path="$"):
     """Raise SchemaError naming the first place where value does not fit schema."""
+    _budget(MAX_VALIDATE_WORK)
     try:
         _validate(value, schema, schema if isinstance(schema, dict) else {}, path, 0)
     except SchemaError:
         raise
+    except _TooComplex:
+        raise SchemaError(f"{path}: schema is too complex to check (more than {MAX_VALIDATE_WORK} steps)") from None
     except (re.error, ZeroDivisionError, TypeError, ValueError, KeyError, AttributeError,
             RecursionError, OverflowError) as e:
         # a broken schema (bad regex, multipleOf 0, wrong keyword types) rejects the value
@@ -513,6 +547,7 @@ def validate(value, schema, path="$"):
 
 
 def _validate(v, js, root, path, depth):
+    _tick()
     if depth > 64:
         raise SchemaError(f"{path}: value or schema nested too deep")
     if js is True or js == {}:
@@ -541,8 +576,8 @@ def _validate(v, js, root, path, depth):
             raise SchemaError(f"{path}: text shorter than {js['minLength']}")
         if "maxLength" in js and len(v) > js["maxLength"]:
             raise SchemaError(f"{path}: text longer than {js['maxLength']}")
-        if "pattern" in js and not re.search(js["pattern"], v):
-            raise SchemaError(f"{path}: text does not match {js['pattern']!r}")
+        if "pattern" in js:
+            _match_pattern(js["pattern"], v, path)
         if js.get("format") == "date-time" and not _DATETIME.match(v):
             raise SchemaError(f"{path}: expected RFC 3339 date-time")
     if type(v) in (int, float):
@@ -603,6 +638,94 @@ def _validate(v, js, root, path, depth):
                 pass
         if ok != 1:
             raise SchemaError(f"{path}: must match exactly one alternative, matched {ok}")
+
+
+# ---- patterns from outside (audit round 2, R-P8) ------------------------------------
+#
+# Python's regular expressions backtrack and cannot be interrupted: "^(a+)+$" on thirty
+# characters keeps a whole host busy for minutes. A pattern in a schema comes from outside,
+# and the text it is applied to comes from the caller. So only patterns whose worst case is
+# known are applied, and the text length is limited so that the worst case stays small.
+# A pattern outside this subset rejects the value (fail closed) and names the reason.
+
+MAX_PATTERN_LEN = 512
+PATTERN_WORK = 20_000_000  # upper bound on matching steps for one value
+
+try:  # Python 3.11+
+    from re import _parser as _sre
+    from re import _constants as _srec
+except ImportError:  # Python 3.9, 3.10
+    import sre_parse as _sre
+    import sre_constants as _srec
+
+
+def _pattern_cost(items, inside):
+    """Count the repeats of a parsed pattern; raise ValueError for a risky construct.
+
+    inside: we are in the body of a repeat that can run more than once."""
+    n = 0
+    for op, av in items:
+        name = str(op)
+        if name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
+            lo, hi, body = av
+            variable = hi != lo
+            many = hi == _srec.MAXREPEAT or hi > 1
+            if many and variable:
+                if inside:
+                    raise ValueError("a repeat inside a repeat")
+                n += 1
+            n += _pattern_cost(body, inside or many)
+        elif name == "SUBPATTERN":
+            n += _pattern_cost(av[-1], inside)
+        elif name == "ATOMIC_GROUP":
+            n += _pattern_cost(av, inside)
+        elif name == "BRANCH":
+            firsts = []
+            for alt in av[1]:
+                if inside:  # each round of the repeat must have one way to go
+                    first = alt[0] if len(alt) else None
+                    if first is None or str(first[0]) != "LITERAL" or first[1] in firsts:
+                        raise ValueError("alternatives inside a repeat that can start alike")
+                    firsts.append(first[1])
+                n += _pattern_cost(alt, inside)
+        elif name in ("GROUPREF", "GROUPREF_EXISTS"):
+            raise ValueError("a back-reference")
+        elif name in ("ASSERT", "ASSERT_NOT"):
+            n += _pattern_cost(av[1], inside)
+    return n
+
+
+@functools.lru_cache(maxsize=256)
+def _pattern_plan(pattern):
+    """(compiled pattern, longest text it may be applied to) or (None, reason)."""
+    if not isinstance(pattern, str):
+        return None, "is not text"
+    if len(pattern) > MAX_PATTERN_LEN:
+        return None, f"is longer than {MAX_PATTERN_LEN} characters"
+    try:
+        parsed = _sre.parse(pattern)
+        repeats = _pattern_cost(parsed, False)
+        rx = re.compile(pattern)
+    except ValueError as e:
+        return None, f"contains {e}"
+    except (re.error, RecursionError, OverflowError, TypeError, AttributeError, IndexError):
+        return None, "is not a supported regular expression"
+    items = list(parsed)
+    anchored = bool(items) and str(items[0][0]) == "AT" and str(items[0][1]) in ("AT_BEGINNING", "AT_BEGINNING_STRING")
+    degree = repeats + (0 if anchored else 1)  # an unanchored search retries at every position
+    limit = 0xFFFF if degree <= 1 else int(PATTERN_WORK ** (1.0 / degree))
+    return rx, limit
+
+
+def _match_pattern(pattern, text, path):
+    rx, limit = _pattern_plan(pattern)
+    if rx is None:
+        raise SchemaError(f"{path}: pattern {str(pattern)[:60]!r} {limit}; it cannot be checked safely")
+    if len(text) > limit:
+        raise SchemaError(f"{path}: text longer than {limit} characters cannot be checked safely against "
+                          f"{pattern[:60]!r}")
+    if not rx.search(text):
+        raise SchemaError(f"{path}: text does not match {pattern!r}")
 
 
 def _same(a, b):

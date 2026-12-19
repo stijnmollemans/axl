@@ -3,13 +3,13 @@
 [![Security checks](https://github.com/stijnmollemans/axl/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/security.yml)
 [![CodeQL](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stijnmollemans/axl/badge)](https://scorecard.dev/viewer/?uri=github.com/stijnmollemans/axl)
-[![Audit: internal, AI-assisted, 2026-12-19](https://img.shields.io/badge/audit-internal%20(AI--assisted)%202026--12--19-blue)](docs/audits/2026-12-19-internal-audit.md)
+[![Audit: internal, AI-assisted, 2 rounds, 2026-12-19](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%202%20rounds%2C%202026--12--19-blue)](docs/audits/2026-12-19-internal-audit-round-2.md)
 
 **Originated by Stijn Mollemans.** A compact, always-encrypted language that lets AI agents (Claude, Grok,
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.4, experimental. Internal AI-assisted audit done ([report](docs/audits/2026-12-19-internal-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v0.4, experimental. Internal AI-assisted audit done in two rounds ([round 1](docs/audits/2026-12-19-internal-audit.md), [round 2](docs/audits/2026-12-19-internal-audit-round-2.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md)
 

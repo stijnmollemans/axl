@@ -28,6 +28,16 @@ static const pattern_t PAT[6] = {
 static const char PROLOGUE[] = "AXL/1";
 static const char SUITE[] = "_25519_ChaChaPoly_BLAKE2s";
 
+/* Do [a, a+an) and [b, b+bn) share a byte? Compared as integers, so a huge
+ * length cannot wrap a pointer (audit round 2, R-C3). */
+static int overlaps(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
+{
+    uintptr_t x = (uintptr_t)a, y = (uintptr_t)b;
+    if (!a || !b || !an || !bn) return 0;
+    if (x <= y) return y - x < an;
+    return x - y < bn;
+}
+
 /* ---- symmetric state ---------------------------------------------------------- */
 
 static void mix_hash(axl_handshake *hs, const uint8_t *d, size_t n)
@@ -138,11 +148,14 @@ int axl_hs_init(axl_handshake *hs, int pattern, int initiator, const axl_keypair
     return AXL_OK;
 }
 
+#ifndef AXL_NO_TEST_HOOKS
+/* Test vectors only. Firmware builds can compile this out with -DAXL_NO_TEST_HOOKS. */
 void axl_hs_fixed_ephemeral(axl_handshake *hs, const axl_keypair *e)
 {
     hs->fixed = *e;
     hs->fixed_e = 1;
 }
+#endif
 
 int axl_hs_done(const axl_handshake *hs) { return hs->done; }
 
@@ -179,6 +192,13 @@ static void advance(axl_handshake *hs)
     if (hs->step == PAT[hs->pattern].nmsg) hs->done = 1;
 }
 
+/* A failed handshake keeps no key material (audit round 2, R-C13). */
+static void hs_fail(axl_handshake *hs)
+{
+    axl_wipe(hs, sizeof *hs);
+    hs->failed = 1;
+}
+
 static int hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
                     uint8_t *out, size_t cap, size_t *out_len)
 {
@@ -190,8 +210,11 @@ static int hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
         switch (toks[t]) {
         case T_E:
             if (cap - off < 32) return AXL_E_SPACE;
+#ifndef AXL_NO_TEST_HOOKS
             if (hs->fixed_e) hs->e = hs->fixed;
-            else if ((rc = axl_keypair_generate(&hs->e))) return rc;
+            else
+#endif
+            if ((rc = axl_keypair_generate(&hs->e))) return rc;
             hs->has_e = 1;
             memcpy(out + off, hs->e.pub, 32);
             mix_hash(hs, hs->e.pub, 32);
@@ -222,9 +245,10 @@ int axl_hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
     if (!hs || !out || !out_len || (!payload && plen)) return AXL_E_ARG;
     if (hs->failed) return AXL_E_STATE;
     if (!axl_hs_my_turn(hs)) return AXL_E_STATE;
-    if (payload && payload < out + cap && payload + plen > out) return AXL_E_ARG; /* no overlap */
+    if (plen > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT; /* before any size arithmetic (R-C3) */
+    if (overlaps(payload, plen, out, cap)) return AXL_E_ARG;
     rc = hs_write(hs, payload, plen, out, cap, out_len);
-    if (rc) hs->failed = 1;
+    if (rc) hs_fail(hs);
     return rc;
 }
 
@@ -248,6 +272,9 @@ static int hs_read(axl_handshake *hs, const uint8_t *msg, size_t len,
             uint8_t tmp[32];
             if (len - i < need) return AXL_E_NOISE;
             if ((rc = decrypt_and_hash(hs, msg + i, need, tmp, &n))) return rc;
+            /* A remote static key given to axl_hs_init for a pattern that also
+             * transmits it is a pin: the peer must present exactly that key (R-C6). */
+            if (hs->has_rs && !axl_ct_equal(tmp, hs->rs, 32)) { axl_wipe(tmp, 32); return AXL_E_KEY; }
             memcpy(hs->rs, tmp, 32);
             hs->has_rs = 1;
             i += need;
@@ -288,10 +315,11 @@ int axl_hs_read(axl_handshake *hs, const uint8_t *msg, size_t n,
     if (hs->failed) return AXL_E_STATE;
     if (hs->done || axl_hs_my_turn(hs)) return AXL_E_STATE;
     if (!payload) { payload = &dummy; cap = 0; }
-    if (n > AXL_MAX_NOISE_MSG) { hs->failed = 1; return AXL_E_LIMIT; }
-    if (payload != msg && payload < msg + n && payload + cap > msg) return AXL_E_ARG;
+    if (!msg) msg = &dummy; /* empty message: keep pointer arithmetic defined (R-C10) */
+    if (n > AXL_MAX_NOISE_MSG) { hs_fail(hs); return AXL_E_LIMIT; }
+    if (payload != msg && overlaps(msg, n, payload, cap)) return AXL_E_ARG;
     rc = hs_read(hs, msg, n, payload, cap, plen);
-    if (rc) hs->failed = 1;
+    if (rc) hs_fail(hs);
     return rc;
 }
 
@@ -323,12 +351,13 @@ int axl_hs_split(axl_handshake *hs, axl_transport *t)
 int axl_tr_encrypt(axl_transport *t, const uint8_t *pt, size_t n, uint8_t *out, size_t cap, size_t *out_len)
 {
     if (!t || !out || !out_len || (!pt && n)) return AXL_E_ARG;
+    if (!t->send.has_k) return AXL_E_STATE; /* never encrypt with an unset (zero) key (R-C1) */
     if (t->dgram) return AXL_E_STATE;
     if (t->one_way && !t->initiator) return AXL_E_STATE;
-    if (n + 16 > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT;
+    if (n > AXL_MAX_NOISE_MSG - 16) return AXL_E_LIMIT;
     if (cap < n + 16) return AXL_E_SPACE;
     if (t->send.n >= MAX_NONCE) return AXL_E_NOISE;
-    if (pt != out && pt && pt < out + cap && pt + n > out) return AXL_E_ARG;
+    if (pt != out && overlaps(pt, n, out, n + 16)) return AXL_E_ARG;
     axl_aead_encrypt(t->send.k, t->send.n, 0, 0, pt, n, out);
     t->send.n++;
     *out_len = n + 16;
@@ -339,13 +368,14 @@ int axl_tr_decrypt(axl_transport *t, const uint8_t *ct, size_t n, uint8_t *out, 
 {
     int rc;
     if (!t || !out_len || (!ct && n)) return AXL_E_ARG;
+    if (!t->recv.has_k) return AXL_E_STATE; /* (R-C1) */
     if (t->dgram) return AXL_E_STATE;
     if (t->one_way && t->initiator) return AXL_E_STATE;
     if (n > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT;
     if (n < 16) return AXL_E_DECRYPT;
     if (cap < n - 16 || (!out && n > 16)) return AXL_E_SPACE;
     if (t->recv.n >= MAX_NONCE) return AXL_E_NOISE;
-    if (out && out != ct && out < ct + n && out + cap > ct) return AXL_E_ARG;
+    if (out != ct && overlaps(ct, n, out, n - 16)) return AXL_E_ARG;
     rc = axl_aead_decrypt(t->recv.k, t->recv.n, 0, 0, ct, n, out);
     if (rc) return rc;
     t->recv.n++;
@@ -362,6 +392,7 @@ int axl_dg_init(axl_datagram *d, axl_transport *t)
      * entered only once and only before any stream message: a second init would
      * reuse (key, nonce) pairs and reset the replay window (audit 2026-12-19 C1). */
     if (t->dgram || t->send.n || t->recv.n) return AXL_E_STATE;
+    if (!t->send.has_k || !t->recv.has_k) return AXL_E_STATE; /* not from a finished handshake (R-C1) */
     memset(d, 0, sizeof *d);
     d->t = t;
     t->dgram = 1;
@@ -376,11 +407,12 @@ int axl_dg_encrypt(axl_datagram *d, const uint8_t *pt, size_t n, uint8_t *out, s
 {
     uint64_t c;
     if (!d || !d->t || !out || !out_len || (!pt && n)) return AXL_E_ARG;
+    if (!d->t->send.has_k || !d->t->dgram) return AXL_E_STATE;
     if (d->t->one_way && !d->t->initiator) return AXL_E_STATE;
     if (d->send_n >= MAX_NONCE) return AXL_E_NOISE;
-    if (n + 24 > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT;
+    if (n > AXL_MAX_NOISE_MSG - 24) return AXL_E_LIMIT;
     if (cap < n + 24) return AXL_E_SPACE;
-    if (pt && pt < out + cap && pt + n > out) return AXL_E_ARG;
+    if (overlaps(pt, n, out, n + 24)) return AXL_E_ARG;
     c = d->send_n++;
     for (int i = 0; i < 8; i++) out[i] = (uint8_t)(c >> (56 - 8 * i));
     axl_aead_encrypt(d->t->send.k, c, 0, 0, pt, n, out + 8);
@@ -393,10 +425,11 @@ int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n, uint8_t *out, 
     uint64_t c = 0;
     int rc;
     if (!d || !d->t || !pkt || !out_len) return AXL_E_ARG;
+    if (!d->t->recv.has_k || !d->t->dgram) return AXL_E_STATE;
     if (d->t->one_way && d->t->initiator) return AXL_E_STATE;
     if (n < 24 || n > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT;
     if (cap < n - 24 || (!out && n > 24)) return AXL_E_SPACE; /* audit C2: no NULL write */
-    if (out && out < pkt + n && out + cap > pkt) return AXL_E_ARG;
+    if (overlaps(pkt, n, out, n - 24)) return AXL_E_ARG;
     for (int i = 0; i < 8; i++) c = c << 8 | pkt[i];
     if (c >= MAX_NONCE) return AXL_E_REPLAY;
     if (d->has_max && c <= d->max &&

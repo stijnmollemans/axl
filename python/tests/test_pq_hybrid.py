@@ -45,11 +45,10 @@ def test_hybrid_differs_from_classic_and_both_secrets_count():
     # A classic responder cannot read a hybrid first message (no silent downgrade or upgrade).
     i = Handshake("XXhfs", True, s=si)
     r = Handshake("XX", False, s=sr)
-    m1 = i.write()
+    r.read(i.write())   # the classic side takes the 1184-byte KEM key for a payload ...
+    m2 = r.write()
     with pytest.raises(NoiseError):
-        r.read(m1)  # payload would be 1184 bytes of KEM key; the transcript then breaks
-        r.write()
-        i.read(r.write())
+        i.read(m2)      # ... so the transcripts differ and the hybrid side refuses the answer
 
 
 def test_tampered_kem_ciphertext_fails():

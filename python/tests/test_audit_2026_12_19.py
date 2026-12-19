@@ -82,10 +82,11 @@ def test_p2a_concurrent_duplicates_run_the_tool_once():
 
 
 def test_p2b_one_peer_cannot_evict_another_peers_keys():
-    s = IdemStore(per_peer=4, max_peers=10)
-    s.put(b"victim", "k", b"fp", {"op": "result"})
+    # since audit round 2 the quota belongs to the principal (holder of the root token)
+    s = IdemStore(per_principal=4, max_principals=10)
+    s.put(b"victim", b"victim", "k", b"fp", {"op": "result"})
     for i in range(1000):
-        s.put(b"attacker", f"k{i}", b"fp", {"op": "result"})
+        s.put(b"attacker", b"attacker", f"k{i}", b"fp", {"op": "result"})
     assert s.get(b"victim", "k") is not None
 
 

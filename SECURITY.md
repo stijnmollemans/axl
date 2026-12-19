@@ -49,9 +49,13 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 - Signed, attenuable capability tokens, optionally bound to one device (`rsc`)
 
 Past reviews:
+- [docs/audits/2026-12-19-internal-audit-round-2.md](docs/audits/2026-12-19-internal-audit-round-2.md):
+  second internal, AI-assisted round on the fixed code, by two reviewers that had not seen the first
+  round (29 findings, none critical or high, all fixed; CodeQL results listed). Not an external audit.
 - [docs/audits/2026-12-19-internal-audit.md](docs/audits/2026-12-19-internal-audit.md): internal,
   AI-assisted audit of v0.4.0 (17 findings, fixed; reproducible checks in CI). Not an external audit.
 - [docs/security-review-2026-12-19.md](docs/security-review-2026-12-19.md): first review (v0.1.1).
 
 Continuous checks: `.github/workflows/security.yml` (sanitizers, fuzzing, static analysis),
-`codeql.yml` and `scorecard.yml`.
+`codeql.yml` (its results are also printed in the public job log) and `scorecard.yml`. Every action
+is pinned to a commit. Each audit report has a tag (`audit-*`, listed in `docs/audits/TAGS`).

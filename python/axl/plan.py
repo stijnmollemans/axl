@@ -148,12 +148,17 @@ def check_plan(args):
     return steps
 
 
-def pick(res, paths):
-    """meta.pick: keep only the listed dotted paths of a result ({path: value}, null if absent)."""
+def check_pick(paths):
+    """Validate meta.pick before anything runs (a bad pick must never follow a finished call)."""
     if not (isinstance(paths, list) and 1 <= len(paths) <= MAX_PICK and all(isinstance(p, str) for p in paths)):
         raise PlanError(f"meta.pick must be a list of 1 to {MAX_PICK} field paths")
+    return paths
+
+
+def pick(res, paths):
+    """meta.pick: keep only the listed dotted paths of a result ({path: value}, null if absent)."""
     out = {}
-    for p in paths:
+    for p in check_pick(paths):
         try:
             out[p] = path_get(res, p)
         except KeyError:
@@ -162,17 +167,27 @@ def pick(res, paths):
 
 
 class IdemStore:
-    """Results of calls that carried meta.idem, per peer key. Bounded, oldest dropped first.
+    """Replies to calls that carried meta.idem. Bounded; callers hold their own lock.
 
-    Each peer has its own quota (per_peer entries), so one peer cannot push out another
-    peer's entries; at most max_peers peers are tracked (least recently active dropped).
+    A key belongs to one peer (its Ed25519 identity): two peers can use the same key text
+    without seeing each other's replies. The *quota* belongs to the principal: the holder of
+    the root token of the capability the peer used. A holder can create as many delegated
+    identities as it likes, so a quota per peer would let it push out everyone else's keys
+    (audit round 2, R-P2); now it can only fill its own share.
+
+    When a principal's share is full its oldest finished entry is dropped. An entry whose
+    call is still running is never dropped; if nothing can be dropped, put() returns False
+    and the host answers `unavailable` without running anything.
     A host for finance or legal work SHOULD keep these for at least 24 hours and persist them;
-    this in-memory store is the reference behaviour. Callers hold their own lock.
+    this in-memory store is the reference behaviour.
     """
 
-    def __init__(self, per_peer=1024, max_peers=1024):
-        self.per_peer, self.max_peers = per_peer, max_peers
-        self._d = OrderedDict()  # peer -> OrderedDict(key -> (fp, reply))
+    def __init__(self, per_principal=1024, max_principals=1024, per_peer=None, max_peers=None):
+        # per_peer / max_peers: the names used before audit round 2
+        self.per_principal = per_peer if per_peer is not None else per_principal
+        self.max_principals = max_peers if max_peers is not None else max_principals
+        self._d = OrderedDict()  # principal -> OrderedDict((peer, key) -> (fp, reply, pending))
+        self._owner = {}         # (peer, key) -> principal whose share holds the entry
 
     @staticmethod
     def fingerprint(msg):
@@ -182,22 +197,51 @@ class IdemStore:
         return hashlib.blake2s(encode(body)).digest()
 
     def get(self, peer, key):
-        d = self._d.get(peer)
-        return None if d is None else d.get(key)
+        """(fingerprint, reply) of the entry for this peer and key, or None."""
+        principal = self._owner.get((peer, key))
+        if principal is None:
+            return None
+        return self._d[principal][(peer, key)][:2]
 
-    def put(self, peer, key, fp, reply):
-        d = self._d.get(peer)
+    def put(self, principal, peer, key, fp, reply, pending=False):
+        """Store or replace an entry. False if the principal's share is full of running calls.
+
+        An existing entry stays in the share of the principal that created it, whichever
+        capability the peer presents later: one key, one entry."""
+        k = (peer, key)
+        principal = self._owner.get(k, principal)
+        d = self._d.get(principal)
         if d is None:
-            d = self._d[peer] = OrderedDict()
-        self._d.move_to_end(peer)
-        d[key] = (fp, reply)
-        d.move_to_end(key)
-        while len(d) > self.per_peer:
-            d.popitem(last=False)
-        while len(self._d) > self.max_peers:
-            self._d.popitem(last=False)
+            if len(self._d) >= self.max_principals and not self._drop_principal():
+                return False
+            d = self._d[principal] = OrderedDict()
+        self._d.move_to_end(principal)
+        if k not in d and len(d) >= self.per_principal:
+            old = next((x for x, e in d.items() if not e[2]), None)
+            if old is None:
+                return False
+            del d[old]
+            del self._owner[old]
+        d[k] = (fp, reply, pending)
+        d.move_to_end(k)
+        self._owner[k] = principal
+        return True
+
+    def _drop_principal(self):
+        """Forget the least recently active principal that has no running call."""
+        for principal, d in self._d.items():
+            if not any(e[2] for e in d.values()):
+                for k in d:
+                    del self._owner[k]
+                del self._d[principal]
+                return True
+        return False
 
     def delete(self, peer, key):
-        d = self._d.get(peer)
-        if d is not None:
-            d.pop(key, None)
+        k = (peer, key)
+        principal = self._owner.pop(k, None)
+        if principal is not None:
+            d = self._d[principal]
+            del d[k]
+            if not d:
+                del self._d[principal]

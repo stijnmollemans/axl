@@ -35,9 +35,19 @@ cmake -B build && cmake --build build && ctest --test-dir build   # MSVC, MinGW,
 Cross builds: `make CC=aarch64-linux-gnu-gcc`, `make CC=arm-none-eabi-gcc CFLAGS="-Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG"`.
 On bare metal, register the hardware random generator once with `axl_set_random()`.
 
+Build switches: `-DAXL_NO_OS_RNG` (no operating-system random source), `-DAXL_NO_TEST_HOOKS` (leaves
+out `axl_hs_fixed_ephemeral`, which exists only for test vectors: use it for every firmware build),
+`-DAXL_REPLAY_WINDOW=<bits>` (datagram replay window, a multiple of 8, default 2048),
+`-DAXL_MAX_SORT=<n>` (most map entries `axl_w_map_sorted` sorts on the stack, default 32).
+
+Checks beyond the test-suite (all in CI, `.github/workflows/security.yml`): seven libFuzzer targets
+(`make fuzz CC=clang`: `cbor`, `msg`, `token`, `token_signed`, `noise`, `roundtrip`, `issue`) with
+ASan and UBSan, MemorySanitizer, cppcheck, clang-tidy, GCC `-fanalyzer`, and `make window-model`,
+which runs the replay window against a simple reference model for six window sizes.
+
 ## Verified platforms
 
-Every row below runs the full test-suite (14,530 checks; 111,834 with assembly) unless marked "build".
+Every row below runs the full test-suite (14,611 checks; 111,919 with assembly) unless marked "build".
 
 | Platform | How it is checked |
 | --- | --- |
@@ -70,8 +80,14 @@ Nano firmware (the lamp example's device side: KK responder, hello, token verifi
 
 | Target | Flash | Static RAM | Peak stack (approx.) |
 | --- | --- | --- | --- |
-| Cortex-M4 | 38.3 kB | 3.1 kB | ~3 kB |
-| Cortex-M0 | 46.7 kB | 3.1 kB | ~3 kB |
+| Cortex-M4 | 38.3 kB | 3.1 kB | ~4 kB |
+| Cortex-M0 | 46.7 kB | 3.1 kB | ~4 kB |
+
+Flash and RAM were measured before audit round 2; the CI job "firmware size" prints the current
+figures on every push. The device now keeps a second transport state (about 0.3 kB) so that a new
+handshake replaces the running session only after its `hello` is verified. The stack figure is the
+worst case of `nano_device_handle` (decoding a message and verifying a three-token chain, about
+3.9 kB by static analysis): reserve 6 kB of stack on a device.
 
 So the provisional Nano target in the spec (32 kB flash, 8 kB RAM) holds for RAM; flash is ~38 kB
 because a device that signs `hello` needs both Ed25519 signing and verification.
