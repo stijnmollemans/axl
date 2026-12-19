@@ -22,7 +22,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   tagged ggwave transmissions of at most 140 bytes; longer messages go in equal pieces. Replayed
   recordings, changed packets and a device's own echo are dropped. ggwave 0.4.3 (MIT) is included in
   `c/third_party/ggwave` and built with `make -C c sound`; no new Python dependency. Tested on real
-  ggwave audio in memory (29 tests), not yet on real loudspeakers and microphones.
+  ggwave audio in memory (34 tests), not yet on real loudspeakers and microphones. ggwave misses
+  about one clean transmission in 1,700; `SoundPeer.retry()` repeats a lost handshake step or
+  `hello`, and every single lost transmission of the handshake is tested to recover.
 - Gibberlink translator in both directions (`python/axl/gibberlink.py`, SPEC §8.2,
   `python -m axl.gibberlink say|listen`, `python/examples/gibberlink_demo.py`): Gibberlink sentences
   arrive as AXL events marked untrusted; AXL messages are spoken as text or in their sentence form,

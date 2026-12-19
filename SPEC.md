@@ -609,12 +609,14 @@ byte is a tag:
 | --- | --- | --- |
 | `0xA1` | beacon | `"AXL"`, version byte, profile byte (0 Nano, 1 Core, 2 Full), then the first 10 bytes of BLAKE2s(`"AXL/1 beacon"` ‖ the 6 bytes before). 16 bytes in total. |
 | `0xA2` | handshake | one Noise handshake message |
-| `0xA4` | data, more follows | a piece of an encrypted packet |
+| `0xA5` | data, first | the first piece of an encrypted packet that needs several transmissions |
+| `0xA4` | data, more follows | a further piece |
 | `0xA3` | data, last | the last or only piece of an encrypted packet |
 
 The encrypted packet is the datagram form of §5.1 (8-byte counter, ciphertext, 16-byte tag). A
-packet longer than 139 bytes is cut into pieces of about equal size; the receiver joins the pieces
-up to and including the one tagged "last" and then opens the packet. A lost or damaged piece makes
+packet longer than 139 bytes is cut into pieces of about equal size; the receiver starts afresh at
+a piece tagged "first", joins the pieces up to and including the one tagged "last" and then opens
+the packet. A lost or damaged piece makes
 the packet fail its check and costs that one message. A receiver MUST drop a joined packet longer
 than 600 bytes.
 
@@ -628,6 +630,16 @@ in three at 3 bytes on the fast protocols; none in 300 runs each at 15, 20 and 3
 and data packets are at least 33 bytes and are checked by Noise in any case; the beacon carries its
 own check for this reason. A receiver MUST ignore its own transmissions heard back, and after a
 handshake message that fails it MUST start the handshake again (a Noise handshake cannot continue).
+
+Transmissions get lost: ggwave missed 10 of 17,000 packets of 33 to 140 bytes on a clean loop
+("audible fast"), about one in 1,700, and which one depends on the exact samples. During the
+handshake the side that waits for an answer repeats its last handshake message unchanged; a side
+that receives the same handshake message again repeats its own answer unchanged. An initiator that
+waits for the `hello` of the responder sends its own `hello` again in a new packet, and the
+responder answers a `hello` that equals the one it accepted with its own `hello` again; any other
+`hello` on a ready channel is dropped. A repeat SHOULD start a few milliseconds off the frame grid
+of the first attempt. After the handshake, repeating a request is the application's task
+(`meta.idem` keeps a repeated call from being carried out twice).
 
 Not measured yet: real loudspeakers, microphones and rooms (the tests pass audio in memory, with
 and without added noise), and a telephone line. A simulated narrow-band line (300 to 3400 Hz)
