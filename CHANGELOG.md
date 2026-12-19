@@ -4,6 +4,29 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- AXL over sound (`python/axl/sound.py`, SPEC §8 and §8.1, guide in `docs/sound.md` and
+  `docs/geluid.md`): a 16-byte beacon, Noise `NN`, `KK`, `IK` and `XX`, `hello` and messages as
+  tagged ggwave transmissions of at most 140 bytes; longer messages go in equal pieces. Replayed
+  recordings, changed packets and a device's own echo are dropped. ggwave 0.4.3 (MIT) is included in
+  `c/third_party/ggwave` and built with `make -C c sound`; no new Python dependency. Tested on real
+  ggwave audio in memory (29 tests), not yet on real loudspeakers and microphones.
+- Gibberlink translator in both directions (`python/axl/gibberlink.py`, SPEC §8.2,
+  `python -m axl.gibberlink say|listen`, `python/examples/gibberlink_demo.py`): Gibberlink sentences
+  arrive as AXL events marked untrusted; AXL messages are spoken as text or in their sentence form,
+  never with capability tokens. Follows the published demo source; not yet tested against a running
+  Gibberlink agent.
+- Finding: ggwave delivers payloads under 15 bytes wrongly now and then, without an error, even on a
+  clean loop (about one in three at 3 bytes). AXL packets are longer and checked by the encryption;
+  the beacon got its own check and the translator pads short sentences.
+- Roadmap reviewed (`docs/wiki/Roadmap.md`): order, reason and next action for every open step, a
+  design for token revocation, a plan per port for phones, tablets and Macs, and routes to an
+  external audit.
+
+### Changed
+- SPEC §8: the beacon is 16 bytes (was 3), `hello` is the default over sound, and the open question
+  about anonymous `NN` is settled: allowed, but without capability tokens.
+
 ### Security
 - Second internal AI-assisted audit round (`docs/audits/2026-12-19-internal-audit-round-2.md`) on the
   code as fixed after round 1: 29 findings (0 critical, 0 high, 11 medium, 16 low, 2 info), all

@@ -95,6 +95,20 @@ example: $(BUILD)/nano_lamp$(EXE)
 	$(RUN) $(BUILD)/nano_lamp$(EXE)
 .PHONY: example
 
+# ggwave modem for the sound binding (python/axl/sound.py, SPEC 7 and 8). C++11; not part of the
+# C99 core and not linked into it. On Windows (MinGW): make sound SOUNDLIB=build/ggwave.dll
+CXX ?= c++
+SOEXT := so
+ifeq ($(shell uname -s 2>/dev/null),Darwin)
+  SOEXT := dylib
+endif
+SOUNDLIB ?= $(BUILD)/libggwave.$(SOEXT)
+$(SOUNDLIB): third_party/ggwave/ggwave.cpp third_party/ggwave/ggwave/ggwave.h
+	@mkdir -p $(dir $@)
+	$(CXX) -O2 -std=c++11 -fPIC -shared -Ithird_party/ggwave third_party/ggwave/ggwave.cpp -o $@
+sound: $(SOUNDLIB)
+.PHONY: sound
+
 # libFuzzer targets (clang only): make fuzz CC=clang; then e.g. build-fuzz/fuzz_msg fuzz/corpus/msg
 FUZZ_TARGETS := cbor msg token token_signed noise roundtrip issue
 FUZZ_FLAGS := -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined

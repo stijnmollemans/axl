@@ -80,6 +80,7 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |
 | `python/examples/mcp_bridge_demo.py` | Belgian bookkeeping MCP server used by an AXL agent (invoice limit EUR 5,000 in the token), and a robot arm used from MCP |
 | [`c/`](c/README.md) | C core for every chip (Nano profile and up): C99, no malloc, byte-compatible with Python, Monocypher crypto; Fortran binding; assembly hot paths for x86-64, AArch64, RISC-V and Cortex-M; tested on Linux, macOS, Windows, ARM, RISC-V, big-endian and Cortex-M0/M4 |
+| `python/axl/sound.py`, `gibberlink.py`, [`docs/sound.md`](docs/sound.md) | AXL over sound (ggwave tones): beacon, handshake, `hello` and messages between a loudspeaker and a microphone, with replay and damage checks; and a translator between Gibberlink text and AXL in both directions. Tested on real ggwave audio in memory, not yet on real loudspeakers. Dutch guide: [docs/geluid.md](docs/geluid.md) |
 | `python/examples/lamp_demo.py` | An agent controls a lamp over UDP: Noise IK, datagram mode, mutual hello, device-bound capability, token-hash caching |
 
 ## Try it
@@ -132,11 +133,14 @@ care home, a maintenance window on one machine, a parcel locker, and IT operatio
 1. C implementation for the Nano profile, portable to ARM and non-ARM, Windows and Linux, with size measurements (done, see [c/README.md](c/README.md))
 2. Fortran binding and assembly hot paths per architecture (done)
 3. Bridges: MCP ⇄ AXL (done, see [docs/mcp-bridge.md](docs/mcp-bridge.md)) and A2A ⇄ AXL (done, see [docs/a2a-bridge.md](docs/a2a-bridge.md))
-4. Sound binding on ggwave with a Gibberlink translator in both directions (in progress)
+4. Sound binding on ggwave with a Gibberlink translator in both directions (done in Python, see [docs/sound.md](docs/sound.md); tests on real loudspeakers and a C example for small chips are open)
 5. Hybrid protection in the C core (in progress)
 6. Token revocation (planned, design ready)
 7. Phones, tablets and Macs: WebSocket and HTTP, AXL in the browser, serial, Bluetooth LE, QR and NFC discovery (planned)
-8. External security audit (planned; needs an independent party)
+8. Smaller hybrid and post-quantum messages, then a new check, a new internal audit and updated sites (planned)
+9. External security audit (last; needs an independent party)
+
+The classic mode stays available in every step, for small, old or otherwise incompatible devices.
 
 The order, the reason each step is still needed and the design notes are in the [roadmap](docs/wiki/Roadmap.md), last reviewed on 2026-12-19.
 

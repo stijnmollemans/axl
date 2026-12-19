@@ -3,9 +3,9 @@ name: Python reference
 on:
   push:
     branches: [main]
-    paths: ["python/**", "interop/**", ".github/workflows/python.yml"]
+    paths: ["python/**", "interop/**", "c/third_party/ggwave/**", "c/Makefile", ".github/workflows/python.yml"]
   pull_request:
-    paths: ["python/**", "interop/**", ".github/workflows/python.yml"]
+    paths: ["python/**", "interop/**", "c/third_party/ggwave/**", "c/Makefile", ".github/workflows/python.yml"]
 
 permissions:
   contents: read
@@ -32,10 +32,15 @@ jobs:
         run: |
           pip install cryptography pytest noiseprotocol==0.3.1
           pip install mcp || echo "official MCP SDK unavailable here; interop tests will be skipped"
+      - name: Build the ggwave modem for the sound tests
+        if: runner.os != 'Windows'
+        run: make -C c sound
       - name: Test
         working-directory: python
         env:
           PYTHONPATH: .
+          # the sound tests must run where the modem was built; on Windows they are skipped
+          AXL_REQUIRE_SOUND: ${{ runner.os != 'Windows' && '1' || '0' }}
         run: python -m pytest -q
       - name: Demo
         working-directory: python
@@ -44,6 +49,7 @@ jobs:
         run: |
           python examples/lamp_demo.py
           python examples/mcp_bridge_demo.py
+          python examples/gibberlink_demo.py
 
   pq-interop:
     # The post-quantum patterns (SPEC 5.5) against an independent implementation: the Rust crate clatter.
