@@ -91,7 +91,20 @@ Long tasks: `call` with `meta.async = true` returns a `result` holding a task ha
 handle streams progress.
 
 Argument schemas use a one-line notation: `{name: text, pct?: int<0..100>, colors: list<text>}`,
-with a defined mapping to JSON Schema 2020-12 so MCP tools bridge 1:1.
+with a defined mapping to JSON Schema 2020-12 so MCP tools bridge 1:1:
+
+| Notation | Meaning |
+| --- | --- |
+| `text<a..b>`, `int<a..b>`, `num<a..b>` | string with length bounds, integer, number with value bounds (either side may be empty) |
+| `bool`, `null`, `any`, `bytes`, `time` | boolean, null, anything, bytes (base64url), RFC 3339 time |
+| `list<T, a..b>`, `map<T>` | array with item count bounds, object with free keys and values `T` |
+| `{a: T, b?: U}` | object; `?` marks an optional field; closed unless the last entry is `...` |
+| `0\|6\|12\|21`, `"on"`, `T\|null` | one of these literals (`enum`), one literal (`const`), any of these types (`anyOf`) |
+
+Annotations (title, description, examples, default) are not part of the notation. When a JSON Schema
+says more than the notation can (for example `pattern`), the `discover` item carries `"exact": false`
+and `describe` returns the full JSON Schema in `jsonschema`; that schema is then authoritative. The
+grammar and the full mapping table are in `python/axl/schema.py` and `docs/mcp-bridge.md`.
 
 ## 5. Security
 
@@ -243,10 +256,27 @@ AXL targets repetitive work where time savings and certainty matter most: roboti
 and white-collar processes such as administration, finance and legal. Every action is signed,
 scoped by a capability and loggable in text form, so it can be audited afterwards.
 
-## 13. Open questions
+## 13. MCP bridge
+
+A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `docs/mcp-bridge.md`).
+
+- Names: MCP tool `t` behind prefix `p.` is AXL tool `p.t`. AXL tool `x.y` on peer `a` is MCP tool
+  `a__x_y` (characters outside `[A-Za-z0-9_-]` become `_`, at most 64 characters).
+- The item `hash` is BLAKE2s over the canonical JSON (sorted keys, no spaces, UTF-8) of
+  `{"name", "doc", "schema"}`, where `schema` is the JSON Schema (for a notation-only device: the
+  JSON Schema the notation maps to). Bridges MUST recompute it, refuse items whose hash does not
+  match, and pin it (§5.4).
+- A bridge MUST check the capability and the JSON Schema before forwarding a call, and MUST wrap
+  MCP descriptions and text results as untrusted. MCP `structuredContent` maps to `res.data`, text
+  content to `res.text`, and `isError` to error code `tool_error`.
+- Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`.
+- Plain JSON values are converted to text form with the `~` escape (§3), so they arrive unchanged.
+
+## 14. Open questions
 
 - Validate Nano limits on ESP32 / RP2040 with a C implementation.
 - Register a CBOR tag for untrusted text with IANA.
 - Should the acoustic `NN` mode always require `hello` identity proof?
 - Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
-- MCP and A2A bridges.
+- A2A bridge.
+- Should `discover` require a capability, so that tool names stay private?
