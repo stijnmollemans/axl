@@ -16,10 +16,14 @@ suitable for your purpose and you carry the consequences of that decision.
   8 (Limitation of Liability) apply in full: see [LICENSE](LICENSE).
 - The specification text is licensed under CC BY 4.0, whose section 5 holds the same kind of
   disclaimer and limitation: see [LICENSE-SPEC.md](LICENSE-SPEC.md).
-- The audit of 2026-12-19 is an internal, AI-assisted review in two rounds
+- The audits of 2026-12-19 are internal, AI-assisted reviews
   ([round 1](docs/audits/2026-12-19-internal-audit.md),
-  [round 2](docs/audits/2026-12-19-internal-audit-round-2.md)). It is not an independent external audit
-  and not a certification. No external audit has been done yet.
+  [round 2](docs/audits/2026-12-19-internal-audit-round-2.md),
+  [post-quantum report](docs/audits/2026-12-19-post-quantum-audit.md)). They are not independent
+  external audits and not a certification. No external audit has been done yet.
+- The post-quantum and hybrid modes use algorithms standardised by NIST (ML-KEM, ML-DSA) through
+  a third-party library. AXL itself is not certified or validated under any scheme (for example
+  FIPS 140, Common Criteria or CNSA 2.0).
 - Do not use AXL for safety-critical systems (people's safety, medical devices, vehicles, robots
   working near people without their own certified safety system) or as the only safeguard for
   payments or legal obligations.
@@ -50,10 +54,14 @@ gevolgen van die beslissing.
   (beperking van aansprakelijkheid) gelden volledig: zie [LICENSE](LICENSE).
 - De tekst van de specificatie valt onder CC BY 4.0, met in artikel 5 een gelijkaardige
   uitsluiting en beperking: zie [LICENSE-SPEC.md](LICENSE-SPEC.md).
-- De audit van 19 december 2026 is een interne, AI-ondersteunde controle in twee rondes
+- De audits van 19 december 2026 zijn interne, AI-ondersteunde controles
   ([ronde 1](docs/audits/2026-12-19-internal-audit.md),
-  [ronde 2](docs/audits/2026-12-19-internal-audit-round-2.md)). Het is geen onafhankelijke externe
-  audit en geen certificering. Er is nog geen externe audit gebeurd.
+  [ronde 2](docs/audits/2026-12-19-internal-audit-round-2.md),
+  [post-quantumrapport](docs/audits/2026-12-19-post-quantum-audit.md)). Het zijn geen
+  onafhankelijke externe audits en geen certificering. Er is nog geen externe audit gebeurd.
+- De post-quantum- en de hybride modus gebruiken algoritmen die NIST heeft gestandaardiseerd
+  (ML-KEM, ML-DSA), via een bibliotheek van derden. AXL zelf is onder geen enkele regeling
+  gecertificeerd of gevalideerd (bijvoorbeeld FIPS 140, Common Criteria of CNSA 2.0).
 - Gebruik AXL niet voor veiligheidskritische systemen (veiligheid van personen, medische
   toestellen, voertuigen, robots die bij mensen werken zonder eigen gecertificeerd
   veiligheidssysteem) en niet als enige beveiliging voor betalingen of wettelijke verplichtingen.
@@ -63,3 +71,41 @@ gevolgen van die beslissing.
 
 Niets in deze disclaimer sluit aansprakelijkheid uit die volgens de wet niet kan worden
 uitgesloten.
+
+---
+
+## Avertissement (français)
+
+**Vous utilisez AXL à vos risques et périls.**
+
+AXL (spécification, code, documentation, site web et exemples) est expérimental et est proposé
+gratuitement, « en l'état », sans aucune garantie, expresse ou implicite, y compris quant à
+l'adéquation à un usage particulier, à l'exactitude, à la sécurité et à l'absence de contrefaçon.
+
+Dans toute la mesure permise par le droit applicable, Stijn Mollemans et tous les contributeurs
+déclinent toute responsabilité pour les dommages, pertes, coûts ou réclamations qui résultent de
+l'utilisation d'AXL ou de l'impossibilité de l'utiliser. Cela comprend la perte de données,
+d'argent ou de bénéfices, l'interruption d'activité, les écritures ou paiements erronés, les
+dommages causés par des machines ou des robots et les incidents de sécurité. C'est vous qui
+décidez si AXL convient à votre usage, et vous assumez les conséquences de cette décision.
+
+- Le code est sous licence Apache 2.0. Ses articles 7 (exclusion de garantie) et 8 (limitation
+  de responsabilité) s'appliquent pleinement : voir [LICENSE](LICENSE).
+- Le texte de la spécification est sous licence CC BY 4.0, dont l'article 5 contient une
+  exclusion et une limitation du même ordre : voir [LICENSE-SPEC.md](LICENSE-SPEC.md).
+- Les audits du 19 décembre 2026 sont des examens internes assistés par IA
+  ([rapport](docs/audits/2026-12-19-internal-audit.md),
+  [rapport post-quantique](docs/audits/2026-12-19-post-quantum-audit.md)). Ce ne sont ni des
+  audits externes indépendants ni une certification. Aucun audit externe n'a encore eu lieu.
+- Les modes post-quantique et hybride utilisent des algorithmes normalisés par le NIST (ML-KEM,
+  ML-DSA), via une bibliothèque tierce. AXL lui-même n'est certifié ni validé dans aucun cadre
+  (par exemple FIPS 140, Critères communs ou CNSA 2.0).
+- N'utilisez pas AXL pour des systèmes critiques pour la sécurité (sécurité des personnes,
+  dispositifs médicaux, véhicules, robots travaillant près de personnes sans leur propre système
+  de sécurité certifié), ni comme seule protection pour des paiements ou des obligations légales.
+- Les scénarios, les mesures et les références à la législation (par exemple les règles belges
+  sur la facturation électronique, les réductions de prix ou la protection des données) sont des
+  illustrations. Ce ne sont pas des conseils juridiques, fiscaux, financiers ou de sécurité.
+
+Rien dans cet avertissement n'exclut une responsabilité qui ne peut pas être exclue en vertu de
+la loi.

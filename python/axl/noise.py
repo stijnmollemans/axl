@@ -1,9 +1,16 @@
 """Noise Protocol Framework (rev 34) subset for AXL v1.
 
-Fixed suite: 25519_ChaChaPoly_BLAKE2s. Patterns: NN, KK, IK, XX, N, K.
-Optional post-quantum hybrid forward secrecy (SPEC §5.5): NNhfs, XXhfs, IKhfs, KKhfs add an
-ephemeral ML-KEM-768 exchange (FIPS 203) to the X25519 exchanges, following the Noise "hfs"
-extension (tokens e1 and ekem1). Suite name 25519+MLKEM768_ChaChaPoly_BLAKE2s.
+Three security modes, chosen by the pattern (SPEC §5.5):
+
+classic   25519_ChaChaPoly_BLAKE2s. Patterns NN, KK, IK, XX, N, K.
+hybrid    25519+MLKEM768_ChaChaPoly_BLAKE2s. Patterns NNhfs, XXhfs, IKhfs, KKhfs add an ephemeral
+          ML-KEM-768 exchange (FIPS 203) to the X25519 exchanges, following the Noise "hfs"
+          extension (tokens e1 and ekem1). Secret as long as X25519 or ML-KEM holds.
+pq        MLKEM1024_ChaChaPoly_BLAKE2s. Patterns pqNN, pqXX, pqIK, pqKK replace every
+          Diffie-Hellman by ML-KEM-1024, following PQNoise (Angel, Dowling, Hülsing, Schwabe,
+          Wiggers, CCS 2022; tokens ekem and skem). Static keys are ML-KEM keys (KemKeyPair).
+          No elliptic curve is used; security rests on ML-KEM alone.
+
 Only primitives from the `cryptography` package (ML-KEM needs version 48 or later) and hashlib
 are used.
 """
@@ -37,6 +44,42 @@ PATTERNS = {
 SUITE_HFS = "25519+MLKEM768_ChaChaPoly_BLAKE2s"
 KEM_PUBLEN, KEM_CTLEN = 1184, 1088  # ML-KEM-768 (FIPS 203)
 
+# pure post-quantum (PQNoise): e = ephemeral ML-KEM-1024 public key, ekem = encapsulation to it,
+# s = static ML-KEM-1024 public key, skem = encapsulation to the receiver's static key.
+PATTERNS.update({
+    "pqNN": ([], [], [["e"], ["ekem"]]),
+    "pqXX": ([], [], [["e"], ["ekem", "s"], ["skem", "s"], ["skem"]]),
+    "pqIK": ([], ["s"], [["skem", "e", "s"], ["ekem", "skem"]]),
+    "pqKK": (["s"], ["s"], [["skem", "e"], ["ekem", "skem"]]),
+})
+SUITE_PQ = "MLKEM1024_ChaChaPoly_BLAKE2s"
+PQ_PUBLEN, PQ_CTLEN = 1568, 1568  # ML-KEM-1024 (FIPS 203)
+
+MODES = ("classic", "hybrid", "pq")
+
+
+def mode_of(pattern):
+    """The security mode a pattern belongs to: 'classic', 'hybrid' or 'pq'."""
+    if pattern not in PATTERNS:
+        raise NoiseError(f"unsupported pattern {pattern}")
+    return "pq" if pattern.startswith("pq") else "hybrid" if pattern.endswith("hfs") else "classic"
+
+
+def base_of(pattern):
+    """The Noise base pattern: 'XXhfs' and 'pqXX' are both 'XX'."""
+    mode_of(pattern)
+    return pattern.removeprefix("pq").removesuffix("hfs")
+
+
+def pattern_for(base, mode="classic"):
+    """The pattern name for a base pattern (XX, IK, KK, NN) in a security mode."""
+    if mode not in MODES:
+        raise NoiseError(f"security mode must be one of {MODES}")
+    name = {"classic": base, "hybrid": base + "hfs", "pq": "pq" + base}[mode]
+    if name not in PATTERNS:
+        raise NoiseError(f"pattern {base} is not available in mode {mode}")
+    return name
+
 
 _MLKEM = None
 
@@ -50,13 +93,14 @@ def _mlkem():
             from cryptography.hazmat.primitives.asymmetric import mlkem
             mlkem.MLKEM768PrivateKey.generate()
         except Exception as e:  # pragma: no cover - depends on the installed cryptography
-            raise NoiseError("hybrid (hfs) patterns need cryptography >= 48 with ML-KEM support") from e
+            raise NoiseError("hybrid (hfs) and post-quantum (pq) patterns need cryptography >= 48 "
+                             "with ML-KEM support") from e
         _MLKEM = mlkem
     return _MLKEM
 
 
 def hybrid_available():
-    """True if the post-quantum hybrid (hfs) patterns can be used here."""
+    """True if the hybrid (hfs) and post-quantum (pq) patterns can be used here."""
     try:
         _mlkem()
         return True
@@ -84,6 +128,39 @@ class KeyPair:
             return self._sk.exchange(X25519PublicKey.from_public_bytes(bytes(public)))
         except ValueError as e:  # wrong length or low-order point (all-zero shared secret)
             raise NoiseError("invalid public key") from e
+
+
+pq_available = hybrid_available
+
+
+class KemKeyPair:
+    """Static ML-KEM-1024 key pair for the post-quantum patterns (pqXX, pqIK, pqKK).
+
+    private: the 64-byte seed (FIPS 203 d || z). public: the 1568-byte encapsulation key.
+    """
+
+    def __init__(self, private=None):
+        k = _mlkem().MLKEM1024PrivateKey
+        try:
+            self._sk = k.from_seed_bytes(bytes(private)) if private else k.generate()
+        except ValueError as e:
+            raise NoiseError("an ML-KEM-1024 private key is a 64-byte seed") from e
+        self.public = self._sk.public_key().public_bytes_raw()
+
+    @property
+    def private(self):
+        return self._sk.private_bytes_raw()
+
+    def decapsulate(self, ct):
+        return self._sk.decapsulate(ct)
+
+
+def _kem_public(data):
+    """Parse and check an ML-KEM-1024 public key (FIPS 203 input validation)."""
+    try:
+        return _mlkem().MLKEM1024PublicKey.from_public_bytes(bytes(data))
+    except ValueError as e:
+        raise NoiseError("invalid ML-KEM public key") from e
 
 
 def _hash(data):
@@ -144,6 +221,11 @@ class SymmetricState:
     def mix_hash(self, data):
         self.h = _hash(self.h + data)
 
+    def mix_key_and_hash(self, ikm):
+        self.ck, temp_h, temp_k = _hkdf(self.ck, ikm, 3)
+        self.mix_hash(temp_h)
+        self.cs = CipherState(temp_k)
+
     def encrypt_and_hash(self, pt):
         ct = self.cs.encrypt(self.h, pt)
         self.mix_hash(ct)
@@ -162,7 +244,8 @@ class SymmetricState:
 class Handshake:
     """One side of a Noise handshake.
 
-    s: our static KeyPair (if the pattern uses one); rs: remote static public key (if known).
+    s: our static key pair (if the pattern uses one): a KeyPair, or a KemKeyPair for the pq
+    patterns; rs: remote static public key (if known), 32 bytes or 1568 bytes for pq.
     """
 
     def __init__(self, pattern, initiator, s=None, rs=None, prologue=b"AXL/1", _e=None):
@@ -175,6 +258,18 @@ class Handshake:
             raise NoiseError(f"pattern {pattern} needs our static key")
         if need_rs and rs is None:
             raise NoiseError(f"pattern {pattern} needs the remote static key")
+        self.pq = pattern.startswith("pq")
+        if self.pq:
+            _mlkem()  # fail early if ML-KEM is unavailable
+            if need_s and not isinstance(s, KemKeyPair):
+                raise NoiseError(f"pattern {pattern} needs an ML-KEM static key (KemKeyPair)")
+            if need_rs:
+                _kem_public(rs)
+        else:
+            if need_s and not isinstance(s, KeyPair):
+                raise NoiseError(f"pattern {pattern} needs an X25519 static key (KeyPair)")
+            if need_rs and len(rs) != DHLEN:
+                raise NoiseError("the remote static key must be 32 bytes")
         self.failed = False
         self.pattern, self.initiator = pattern, initiator
         self.s, self.rs, self.e, self.re = s, rs, None, None
@@ -183,7 +278,8 @@ class Handshake:
         self.e1, self.re1 = None, None  # our ML-KEM private key, their ML-KEM public key
         if self.hfs:
             _mlkem()  # fail early if ML-KEM is unavailable
-        self.ss = SymmetricState(f"Noise_{pattern}_{SUITE_HFS if self.hfs else SUITE}")
+        suite = SUITE_PQ if self.pq else SUITE_HFS if self.hfs else SUITE
+        self.ss = SymmetricState(f"Noise_{pattern}_{suite}")
         self.ss.mix_hash(prologue)
         pre_i, pre_r, self.msgs = PATTERNS[pattern]
         for token in pre_i:
@@ -224,7 +320,76 @@ class Handshake:
             self.failed = True
             raise
 
+    def _write_pq(self, payload):
+        out = b""
+        for t in self.msgs[self.step]:
+            if t == "e":
+                self.e = _mlkem().MLKEM1024PrivateKey.generate()
+                pub = self.e.public_key().public_bytes_raw()
+                out += pub
+                self.ss.mix_hash(pub)
+            elif t == "ekem":
+                if self.re is None:
+                    raise NoiseError("missing key for ekem")
+                shared, ct = self.re.encapsulate()
+                out += ct
+                self.ss.mix_hash(ct)
+                self.ss.mix_key(shared)
+            elif t == "s":
+                out += self.ss.encrypt_and_hash(self.s.public)
+            elif t == "skem":
+                if self.rs is None:
+                    raise NoiseError("missing key for skem")
+                shared, ct = _kem_public(self.rs).encapsulate()
+                out += self.ss.encrypt_and_hash(ct)
+                self.ss.mix_key_and_hash(shared)
+            else:  # pragma: no cover - the pattern table holds no other token
+                raise NoiseError(f"unexpected token {t}")
+        return out
+
+    def _read_pq(self, message):
+        i = 0
+
+        def take(n, encrypted):
+            nonlocal i
+            n += 16 if encrypted and self.ss.cs.k else 0
+            if len(message) < i + n:
+                raise NoiseError("truncated handshake message")
+            part, i = message[i:i + n], i + n
+            return part
+
+        for t in self.msgs[self.step]:
+            if t == "e":
+                pub = take(PQ_PUBLEN, False)
+                self.re = _kem_public(pub)
+                self.ss.mix_hash(pub)
+            elif t == "ekem":
+                ct = take(PQ_CTLEN, False)
+                if self.e is None:
+                    raise NoiseError("missing key for ekem")
+                self.ss.mix_hash(ct)
+                self.ss.mix_key(self.e.decapsulate(ct))
+                self.e = None  # used once
+            elif t == "s":
+                rs = self.ss.decrypt_and_hash(take(PQ_PUBLEN, True))
+                if self.rs is not None and not hmac.compare_digest(rs, self.rs):
+                    raise NoiseError("the peer's static key is not the expected one")  # a given key is a pin
+                self.rs = rs
+                _kem_public(self.rs)
+            elif t == "skem":
+                ct = self.ss.decrypt_and_hash(take(PQ_CTLEN, True))
+                self.ss.mix_key_and_hash(self.s.decapsulate(ct))
+            else:  # pragma: no cover
+                raise NoiseError(f"unexpected token {t}")
+        return i
+
     def _write(self, payload):
+        if self.pq:
+            out = self._write_pq(payload) + self.ss.encrypt_and_hash(payload)
+            if len(out) > MAX_MESSAGE:
+                raise NoiseError("handshake message exceeds 65535 bytes")
+            self._advance()
+            return out
         out = b""
         for t in self.msgs[self.step]:
             if t == "e":
@@ -265,6 +430,10 @@ class Handshake:
             raise NoiseError(f"malformed handshake message: {e}") from e
 
     def _read(self, message):
+        if self.pq:
+            payload = self.ss.decrypt_and_hash(message[self._read_pq(message):])
+            self._advance()
+            return payload
         i = 0
         for t in self.msgs[self.step]:
             if t == "e":
@@ -310,7 +479,13 @@ class Handshake:
             send, recv = (c1, c2) if self.initiator else (c2, c1)
             self.result = Transport(send, recv, self.ss.h, self.rs, one_way=len(self.msgs) == 1,
                                     initiator=self.initiator,
-                                    local_static=self.s.public if self.s else None)
+                                    local_static=self.s.public if self.s else None,
+                                    pattern=self.pattern,
+                                    # pq: the responder's last message carried skem, so the initiator's
+                                    # static key is proven only by the first message it sends afterwards
+                                    confirm_first=self.pq and not self.initiator
+                                    and "skem" in self.msgs[-1] and len(self.msgs) % 2 == 0)
+            self.e = self.e1 = None  # ephemeral private keys are not kept
 
 
 class Transport:
@@ -321,8 +496,13 @@ class Transport:
     """
 
     def __init__(self, send, recv, handshake_hash, remote_static, one_way=False,
-                 initiator=True, local_static=None):
+                 initiator=True, local_static=None, pattern=None, confirm_first=False):
         self._send, self._recv = send, recv
+        self.pattern = pattern
+        self.mode = mode_of(pattern) if pattern else "classic"
+        # False until the peer's first message has been decrypted, on a pq responder whose peer has
+        # not yet shown that it owns its static key (SPEC §5.5.2). Sending is refused until then.
+        self.peer_confirmed = not confirm_first
         self.handshake_hash = handshake_hash
         self.remote_static = remote_static
         self.local_static = local_static
@@ -337,7 +517,13 @@ class Transport:
             raise NoiseError("one-way pattern: the responder cannot send")
         if len(plaintext) + 16 > MAX_MESSAGE:
             raise NoiseError("transport message exceeds 65535 bytes")
+        self._check_confirmed()
         return self._send.encrypt(b"", plaintext)
+
+    def _check_confirmed(self):
+        if not self.peer_confirmed:
+            raise NoiseError("the initiator has not proven its static key yet: read its first message "
+                             "before sending (post-quantum patterns)")
 
     def decrypt(self, ciphertext):
         if self._dgram is not None:
@@ -346,7 +532,9 @@ class Transport:
             raise NoiseError("one-way pattern: the initiator cannot receive")
         if len(ciphertext) > MAX_MESSAGE:
             raise NoiseError("transport message exceeds 65535 bytes")
-        return self._recv.decrypt(b"", bytes(ciphertext))
+        out = self._recv.decrypt(b"", bytes(ciphertext))
+        self.peer_confirmed = True
+        return out
 
     def datagram(self, window=2048):
         """Switch to datagram mode (UDP, LoRa, sound): explicit 8-byte counter + replay window.
@@ -395,6 +583,14 @@ class DatagramTransport:
     def initiator(self):
         return self.s.initiator
 
+    @property
+    def pattern(self):
+        return self.s.pattern
+
+    @property
+    def mode(self):
+        return self.s.mode
+
     def encrypt(self, plaintext):
         if self.s.one_way and not self.s.initiator:
             raise NoiseError("one-way pattern: the responder cannot send")
@@ -402,6 +598,7 @@ class DatagramTransport:
             raise NoiseError("nonce exhausted; rekey with a new handshake")
         if len(plaintext) + 24 > MAX_MESSAGE:
             raise NoiseError("datagram exceeds 65535 bytes")
+        self.s._check_confirmed()
         n = self._send_n
         self._send_n += 1
         nonce = b"\x00" * 4 + n.to_bytes(8, "little")
@@ -421,6 +618,7 @@ class DatagramTransport:
             pt = ChaCha20Poly1305(self.s._recv.k).decrypt(nonce, packet[8:], b"")
         except Exception as e:
             raise NoiseError("decryption failed") from e
+        self.s.peer_confirmed = True
         # only authenticated packets move the window
         if n > self._max:
             shift = n - self._max

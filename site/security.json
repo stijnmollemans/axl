@@ -1,0 +1,331 @@
+{
+ "modes": {
+  "classic": {
+   "key_exchange": "X25519",
+   "channel_keys": "X25519",
+   "signatures": "Ed25519",
+   "nano": true,
+   "datagram": true,
+   "quantum_safe_secrecy": false,
+   "quantum_safe_identity": false,
+   "pattern": "XX",
+   "handshake_bytes": 192,
+   "handshake_messages": 3,
+   "handshake_ms": 0.48,
+   "hello_bytes": 117,
+   "token_bytes": 195,
+   "channel_bytes": 468
+  },
+  "hybrid": {
+   "key_exchange": "X25519 + ML-KEM-768",
+   "channel_keys": "X25519",
+   "signatures": "Ed25519, optional ML-DSA-87",
+   "nano": false,
+   "datagram": false,
+   "quantum_safe_secrecy": true,
+   "quantum_safe_identity": false,
+   "pattern": "XXhfs",
+   "handshake_bytes": 2480,
+   "handshake_messages": 3,
+   "handshake_ms": 0.79,
+   "hello_bytes": 117,
+   "token_bytes": 195,
+   "channel_bytes": 2756
+  },
+  "pq": {
+   "key_exchange": "ML-KEM-1024",
+   "channel_keys": "ML-KEM-1024",
+   "signatures": "Ed25519 + ML-DSA-87",
+   "nano": false,
+   "datagram": false,
+   "quantum_safe_secrecy": true,
+   "quantum_safe_identity": true,
+   "pattern": "pqXX",
+   "handshake_bytes": 9520,
+   "handshake_messages": 4,
+   "handshake_ms": 1.24,
+   "hello_bytes": 7350,
+   "token_bytes": 7466,
+   "channel_bytes": 24264
+  }
+ },
+ "text": {
+  "en": {
+   "title": "AXL security modes, measured on this machine",
+   "rows": {
+    "key_exchange": "Key exchange",
+    "channel_keys": "Device keys in the handshake",
+    "signatures": "Signatures (identity, rights)",
+    "handshake": "Handshake (XX), bytes",
+    "messages": "Handshake messages",
+    "ms": "Handshake, CPU both sides",
+    "hello": "Proof of identity (hello), bytes",
+    "token": "One right (token), bytes",
+    "secrecy": "Recorded traffic safe from a future quantum computer",
+    "identity": "Identity and rights safe from a quantum computer",
+    "breaks": "Stays secret if ...",
+    "nano": "Runs on the smallest chips (Nano)"
+   },
+   "yes": "yes",
+   "no": "no",
+   "breaks_v": {
+    "classic": "X25519 holds",
+    "hybrid": "X25519 or ML-KEM holds",
+    "pq": "ML-KEM holds"
+   },
+   "sig_v": {
+    "hybrid": "Ed25519, ML-DSA-87 optional"
+   },
+   "names": {
+    "classic": "classic",
+    "hybrid": "hybrid",
+    "pq": "post-quantum"
+   },
+   "suggest": "Suggestion for your case",
+   "because": "because",
+   "unavailable": "ML-KEM/ML-DSA not available here (needs cryptography >= 48): only classic was measured.",
+   "reasons": {
+    "nano": "the device is a Nano chip or the link carries small packets only (LoRa, sound, one UDP datagram): the larger handshakes do not fit. Put a gateway in front and use hybrid or post-quantum from there on",
+    "rules_pure": "your rules ask for post-quantum algorithms without a classical part (for example NSA CNSA 2.0, or the Australian ISM)",
+    "rules_eu": "European guidance (BSI, ANSSI, the EU's agreed mechanisms) asks to combine ML-KEM with a classical algorithm",
+    "no_curves": "you do not want to depend on elliptic curves at all",
+    "years": "the data must stay secret for years, and traffic recorded today can be decrypted later",
+    "default": "it costs about 2 kB and a fraction of a millisecond once per connection, and it is safe as long as one of the two algorithms holds"
+   }
+  },
+  "nl": {
+   "title": "Beveiligingsmodi van AXL, gemeten op deze machine",
+   "rows": {
+    "key_exchange": "Sleuteluitwisseling",
+    "channel_keys": "Toestelsleutels in de handshake",
+    "signatures": "Handtekeningen (identiteit, rechten)",
+    "handshake": "Handshake (XX), bytes",
+    "messages": "Berichten in de handshake",
+    "ms": "Handshake, rekentijd beide kanten",
+    "hello": "Identiteitsbewijs (hello), bytes",
+    "token": "Eén recht (token), bytes",
+    "secrecy": "Opgenomen verkeer veilig voor een toekomstige kwantumcomputer",
+    "identity": "Identiteit en rechten veilig voor een kwantumcomputer",
+    "breaks": "Blijft geheim als ...",
+    "nano": "Draait op de kleinste chips (Nano)"
+   },
+   "yes": "ja",
+   "no": "nee",
+   "breaks_v": {
+    "classic": "X25519 standhoudt",
+    "hybrid": "X25519 of ML-KEM standhoudt",
+    "pq": "ML-KEM standhoudt"
+   },
+   "sig_v": {
+    "hybrid": "Ed25519, ML-DSA-87 optioneel"
+   },
+   "names": {
+    "classic": "klassiek",
+    "hybrid": "hybride",
+    "pq": "post-quantum"
+   },
+   "suggest": "Suggestie voor uw geval",
+   "because": "omdat",
+   "unavailable": "ML-KEM/ML-DSA is hier niet beschikbaar (vereist cryptography >= 48): alleen klassiek is gemeten.",
+   "reasons": {
+    "nano": "het toestel een Nano-chip is of de verbinding alleen kleine pakketten draagt (LoRa, geluid, één UDP-datagram): de grotere handshakes passen niet. Zet er een gateway voor en gebruik vanaf daar hybride of post-quantum",
+    "rules_pure": "uw regels post-quantumalgoritmen zonder klassiek deel vragen (bijvoorbeeld NSA CNSA 2.0 of de Australische ISM)",
+    "rules_eu": "Europese richtlijnen (BSI, ANSSI, de afgesproken mechanismen van de EU) vragen om ML-KEM te combineren met een klassiek algoritme",
+    "no_curves": "u helemaal niet van elliptische curven wilt afhangen",
+    "years": "de gegevens jaren geheim moeten blijven, en verkeer dat vandaag wordt opgenomen later ontcijferd kan worden",
+    "default": "het één keer per verbinding ongeveer 2 kB en een fractie van een milliseconde kost, en veilig is zolang één van de twee algoritmen standhoudt"
+   }
+  },
+  "fr": {
+   "title": "Modes de sécurité d'AXL, mesurés sur cette machine",
+   "rows": {
+    "key_exchange": "Échange de clés",
+    "channel_keys": "Clés des appareils dans la poignée de main",
+    "signatures": "Signatures (identité, droits)",
+    "handshake": "Poignée de main (XX), octets",
+    "messages": "Messages de la poignée de main",
+    "ms": "Poignée de main, calcul des deux côtés",
+    "hello": "Preuve d'identité (hello), octets",
+    "token": "Un droit (jeton), octets",
+    "secrecy": "Trafic enregistré à l'abri d'un futur ordinateur quantique",
+    "identity": "Identité et droits à l'abri d'un ordinateur quantique",
+    "breaks": "Reste secret si ...",
+    "nano": "Fonctionne sur les plus petites puces (Nano)"
+   },
+   "yes": "oui",
+   "no": "non",
+   "breaks_v": {
+    "classic": "X25519 tient",
+    "hybrid": "X25519 ou ML-KEM tient",
+    "pq": "ML-KEM tient"
+   },
+   "sig_v": {
+    "hybrid": "Ed25519, ML-DSA-87 en option"
+   },
+   "names": {
+    "classic": "classique",
+    "hybrid": "hybride",
+    "pq": "post-quantique"
+   },
+   "suggest": "Suggestion pour votre cas",
+   "because": "parce que",
+   "unavailable": "ML-KEM/ML-DSA n'est pas disponible ici (cryptography >= 48 requis) : seul le mode classique a été mesuré.",
+   "reasons": {
+    "nano": "l'appareil est une puce Nano ou la liaison ne porte que de petits paquets (LoRa, son, un seul datagramme UDP) : les poignées de main plus grandes n'y tiennent pas. Placez une passerelle devant et utilisez l'hybride ou le post-quantique à partir de là",
+    "rules_pure": "vos règles demandent des algorithmes post-quantiques sans partie classique (par exemple NSA CNSA 2.0 ou l'ISM australien)",
+    "rules_eu": "les recommandations européennes (BSI, ANSSI, mécanismes agréés de l'UE) demandent de combiner ML-KEM avec un algorithme classique",
+    "no_curves": "vous ne voulez dépendre d'aucune courbe elliptique",
+    "years": "les données doivent rester secrètes pendant des années, et le trafic enregistré aujourd'hui peut être déchiffré plus tard",
+    "default": "cela coûte environ 2 ko et une fraction de milliseconde, une fois par connexion, et reste sûr tant que l'un des deux algorithmes tient"
+   }
+  }
+ },
+ "advice": {
+  "0||0": [
+   "hybrid",
+   [
+    "default"
+   ]
+  ],
+  "0||1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "0|eu|0": [
+   "hybrid",
+   [
+    "rules_eu"
+   ]
+  ],
+  "0|eu|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "0|pure|0": [
+   "pq",
+   [
+    "rules_pure"
+   ]
+  ],
+  "0|pure|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "0|nocurves|0": [
+   "pq",
+   [
+    "no_curves"
+   ]
+  ],
+  "0|nocurves|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "1||0": [
+   "hybrid",
+   [
+    "years"
+   ]
+  ],
+  "1||1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "1|eu|0": [
+   "hybrid",
+   [
+    "rules_eu",
+    "years"
+   ]
+  ],
+  "1|eu|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "1|pure|0": [
+   "pq",
+   [
+    "rules_pure"
+   ]
+  ],
+  "1|pure|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "1|nocurves|0": [
+   "pq",
+   [
+    "no_curves"
+   ]
+  ],
+  "1|nocurves|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "10||0": [
+   "hybrid",
+   [
+    "years"
+   ]
+  ],
+  "10||1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "10|eu|0": [
+   "hybrid",
+   [
+    "rules_eu",
+    "years"
+   ]
+  ],
+  "10|eu|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "10|pure|0": [
+   "pq",
+   [
+    "rules_pure"
+   ]
+  ],
+  "10|pure|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ],
+  "10|nocurves|0": [
+   "pq",
+   [
+    "no_curves"
+   ]
+  ],
+  "10|nocurves|1": [
+   "classic",
+   [
+    "nano"
+   ]
+  ]
+ }
+}

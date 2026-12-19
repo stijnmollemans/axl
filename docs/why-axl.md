@@ -1,7 +1,8 @@
 # Why AXL: practical use cases and what they gain
 
 Originated by **Stijn Mollemans**. Numbers from [`bench/`](../bench/README.md), reproducible.
-Nederlandse versie: [waarom-axl.md](waarom-axl.md).
+Nederlandse versie: [waarom-axl.md](waarom-axl.md). Version française : [pourquoi-axl.md](pourquoi-axl.md).
+Choosing between post-quantum and hybrid: [security-modes.md](security-modes.md).
 
 ## AXL is an interpreter
 
@@ -96,8 +97,20 @@ suite, with simulated backends ([scenarios.md](scenarios.md)):
 - **IT operations**: an agent sees and uses staging only; a plan that touches production fails
   its dry run; a spawned helper gets less than its parent.
 
+### 7. Data that must stay secret for a long time
+
+Annual accounts, contracts or care records must stay secret for years. Whoever records the
+traffic today could decrypt it on the day a quantum computer exists. AXL lets you choose per
+connection: classic, hybrid (X25519 and ML-KEM-768 together) or post-quantum (ML-KEM-1024 and
+ML-DSA-87). Opening a channel costs 468 bytes in classic, 2,756 in hybrid and 24,264 in
+post-quantum; after that, messages are the same size. How to choose:
+[security-modes.md](security-modes.md).
+
+![Bytes to open a channel in each security mode](img/bytes-security.svg)
+
 ## What AXL is not
 
 - Not a replacement for MCP or A2A: it bridges to them and adds a secure, compact layer.
 - Not a way for models to exchange raw thoughts: models share no vector space; AXL stays readable.
-- Not audited yet: experimental, not for safety-critical use.
+- Not audited by a third party: two internal, AI-assisted audits were done
+  ([reports](audits/)), no independent external audit. Experimental, not for safety-critical use.

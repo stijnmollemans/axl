@@ -1,6 +1,6 @@
 # Tested scenarios
 
-Twelve cases from daily practice, run end to end against the Python reference implementation.
+Thirteen cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
@@ -13,7 +13,7 @@ capabilities, the Noise encryption in the robot and field scenarios, the MCP gat
 ones. These runs show that the protocol behaves as promised. They are not a test on real
 hardware or against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (80 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (87 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (80 check
 | 10 | **Maintenance window on one machine** (industry) | A contractor's agent services press A with a right delegated plant → firm → technician | Reading counters and a setpoint inside the limit work. A setpoint inside the firm's limit but outside the technician's is refused. The firm cannot hand out a higher limit or a longer validity than it got. Starting production, using the right on press B, and using tomorrow's right today are refused |
 | 11 | **Parcel locker** (logistics) | A courier's agent opens one compartment with a right valid ten minutes | Dry run opens nothing. The compartment opens once; a retry gets the stored answer; the same key with another parcel is a `conflict`. The neighbouring compartment, a copied right on another phone and a late attempt are refused. All 7 attempts are in the log |
 | 12 | **Staging yes, production no** (IT operations) | Deploys a release to staging in one plan and spawns a helper that may only restart services | The agent sees 2 of 5 tools. A plan that touches production, and one with a typo in a service name, fail their dry run. The same release key with a different plan is a `conflict`. Dropping a database is refused. The helper cannot deploy and cannot pass on more than it has. Nothing ran on production |
+| 13 | **Annual accounts that must stay secret for ten years** (security modes) | Files the same document over TCP in the classic, the hybrid and the post-quantum mode ([how to choose](security-modes.md)) | The filing works in all three modes. A peer set to another mode never gets a channel (6 of 6 combinations refused), so nothing can be downgraded. Hybrid costs about 2.3 kB more per connection. On the post-quantum channel a right without the ML-DSA-87 signature is refused, and so is a right forged with the office's Ed25519 key alone, which is what a quantum computer could produce. The signed limit of 7 to 10 years still holds. The advice command gives hybrid for EU guidance and 10 years, post-quantum for post-quantum-only rules, classic for a Nano chip. |
 
 ## What the test runs found
 

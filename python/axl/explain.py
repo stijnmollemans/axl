@@ -8,8 +8,10 @@ not for sending.
     'Call lamp.set with on = true, pct = 40 (#7).'
     >>> explain({"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}, lang="nl")
     'Roep lamp.set aan met pct = 40 (#7).'
+    >>> explain({"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}, lang="fr")
+    'Appelle lamp.set avec pct = 40 (#7).'
 
-Command line: python -m axl.explain [--lang nl] '<json message>'   (or the message on stdin)
+Command line: python -m axl.explain [--lang nl|fr] '<json message>'   (or the message on stdin)
 
 AXL was conceived by Stijn Mollemans. See NOTICE.
 """
@@ -44,6 +46,19 @@ _T = {
         "idem": "hooguit één keer, sleutel {k}", "pick": "geef enkel {p} terug", "untrusted": "onbetrouwbaar",
         "replayed": "herhaald antwoord, niet opnieuw uitgevoerd", "true": "waar", "false": "onwaar",
         "with": "met",
+    },
+    "fr": {
+        "call": "Appelle {to} avec {args}", "call0": "Appelle {to}", "result": "Résultat {res}",
+        "result0": "Terminé", "error": "Refusé ou échoué ({code}) : {msg}",
+        "discover": "Demande quels outils ce droit permet d'utiliser",
+        "describe": "Demande la description complète de {to}", "hello": "Prouve l'identité pour ce canal",
+        "sub": "S'abonne à {to}", "event": "Mise à jour {res}", "cancel": "Annule la demande",
+        "delegate": "Transmet un droit plus restreint", "plan": "Exécute un plan de {n} étape(s) : {steps}",
+        "each": "{to} pour chaque élément de {ref}",
+        "dry": "essai à blanc : seuls les droits et les arguments sont vérifiés, rien n'est exécuté",
+        "idem": "une seule fois au plus, clé {k}", "pick": "ne renvoie que {p}", "untrusted": "non fiable",
+        "replayed": "réponse répétée, pas exécutée à nouveau", "true": "vrai", "false": "faux",
+        "with": "avec",
     },
 }
 
@@ -112,7 +127,7 @@ def _pairs(d, t, depth=0):
 
 
 def explain(msg, lang="en"):
-    """One sentence for a message in text form (a dict). lang: 'en' or 'nl'."""
+    """One sentence for a message in text form (a dict). lang: 'en', 'nl' or 'fr'."""
     t = _T.get(lang, _T["en"])
     op, to, args = msg.get("op"), msg.get("to"), msg.get("args") or {}
     meta = msg.get("meta") or {}

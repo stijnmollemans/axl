@@ -3,9 +3,9 @@ name: Python reference
 on:
   push:
     branches: [main]
-    paths: ["python/**", ".github/workflows/python.yml"]
+    paths: ["python/**", "interop/**", ".github/workflows/python.yml"]
   pull_request:
-    paths: ["python/**", ".github/workflows/python.yml"]
+    paths: ["python/**", "interop/**", ".github/workflows/python.yml"]
 
 permissions:
   contents: read
@@ -44,3 +44,24 @@ jobs:
         run: |
           python examples/lamp_demo.py
           python examples/mcp_bridge_demo.py
+
+  pq-interop:
+    # The post-quantum patterns (SPEC 5.5) against an independent implementation: the Rust crate clatter.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build the Rust peer
+        run: cargo build --release --locked --manifest-path interop/clatter/Cargo.toml
+      - name: Install
+        run: pip install "cryptography>=48" pytest
+      - name: Python and Rust agree on pqNN, pqXX, pqIK and pqKK
+        working-directory: python
+        env:
+          PYTHONPATH: .
+          AXL_REQUIRE_PQ: "1"
+        run: |
+          python -m pytest -q tests/test_pq_interop.py tests/test_pq.py tests/test_pq_hybrid.py
+          python -m axl.security

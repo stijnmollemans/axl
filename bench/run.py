@@ -208,6 +208,17 @@ def axl_handshake():
             "handshake_bytes": len(m1) + len(m2), "hello_bytes": 2 * hb}
 
 
+def security_modes():
+    """The three security modes (SPEC 5.5), measured by python/axl/security.py: XX handshake,
+    hello and one capability token per mode. channel_bytes = handshake + both hellos, framed."""
+    from axl.security import compare
+    out = compare(repeat=25)
+    for v in out.values():
+        v["channel_bytes"] = (v["handshake_bytes"] + 2 * v["handshake_messages"]
+                              + 2 * (v["hello_bytes"] + AXL_TCP))
+    return out
+
+
 def tls_handshake():
     """A real TLS 1.3 handshake with a small ECDSA P-256 chain (leaf + intermediate), in memory."""
     import datetime
@@ -395,7 +406,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tokenizer", help="tokenizer.json (HuggingFace tokenizers format)")
     ap.add_argument("--out", default=os.path.join(HERE, "results.json"))
+    ap.add_argument("--only-security", action="store_true",
+                    help="measure only the security modes and update that part of --out")
     a = ap.parse_args()
+    if a.only_security:
+        with open(a.out) as f:
+            res = json.load(f)
+        res["security"] = security_modes()
+        with open(a.out, "w") as f:
+            json.dump(res, f, indent=2)
+        print(json.dumps(res["security"], indent=2))
+        return
     tok_name = "bytes/4 estimate"
     if a.tokenizer:
         from tokenizers import Tokenizer
@@ -403,6 +424,7 @@ def main():
         tok_name = "Claude tokenizer from anthropic==0.18.1 (legacy; ratios matter, not absolute counts)"
     res = {"generated": time.strftime("%Y-%m-%d"), "tokenizer": tok_name, "assumptions": ASSUME,
            "wire": wire_bytes(), "handshake": {"axl_ik_hello": axl_handshake(), "tls13": tls_handshake()},
+           "security": security_modes(),
            "catalog": catalog(), "workflow": workflow(), "acoustic": acoustic()}
     with open(a.out, "w") as f:
         json.dump(res, f, indent=2)

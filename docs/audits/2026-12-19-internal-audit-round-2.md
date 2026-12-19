@@ -4,7 +4,8 @@
 | --- | --- |
 | Kind | **Internal, AI-assisted audit.** Not an independent external audit and not a certification. |
 | Why a second round | Round 1 ([report](2026-12-19-internal-audit.md)) changed security-relevant code and added the post-quantum handshake. This round looks at the code *as fixed*, with reviewers that had not seen round 1's reasoning. |
-| Reviewed tree | commit `1747fea` (round-1 fixes, post-quantum handshake, scenarios). Fixes were made on top of `80a9336`, the head of `main` at that moment; the commits in between (`76650cc`, `9540e60`, website) were read while fixing and are covered by the re-runs below. |
+| Reviewed tree | commit `1747fea` (round-1 fixes, hybrid handshake, scenarios). Fixes were made on top of `80a9336` (commit `1338575`) and then merged with `b538745`, the head of `main`, which had meanwhile received v0.5 from parallel work. |
+| Not in this round | The post-quantum mode of v0.5 (`pq` patterns, ML-DSA-87 identities and tokens, `python/axl/security.py`, the Rust interop peer) was written while this round ran. It has its own [report](2026-12-19-post-quantum-audit.md). This round only applied the static-key pin (R-C6) to the `pq` path and re-ran every check on the merged tree. |
 | Scope | Same as round 1: SPEC.md, the Python reference (`python/axl`, 4,400 lines), the C core, Fortran binding and assembly helpers (`c/`), the MCP and A2A bridges, the example firmware, the GitHub workflows. Vendored Monocypher and BLAKE2 were scanned by the tools but not reviewed by hand. |
 | Result | **29 findings: 0 critical, 0 high, 11 medium, 16 low, 2 informational. All 29 fixed, each with a regression test.** One item left open in round 1 (P12, structured data unmarked) is now closed. CodeQL: 6 alerts, 2 fixed, 4 false positives in vendored code. |
 | Still open | P10 of round 1 (the audit log's last hash is not signed or anchored outside the host) and the shared bearer key of the A2A gateway. See "Limits". |
@@ -105,8 +106,8 @@ The reviewers were asked to say what they tried without success, because that is
 
 | Check | Result |
 | --- | --- |
-| Python tests | 243 passed (36 new in `test_audit_round2.py`), with the official A2A SDK and `noiseprotocol` installed |
-| Scenarios | 80 of 80 checks in 12 scenarios |
+| Python tests | 301 passed, 1 skipped on the merged tree (37 new in `test_audit_round2.py`); the skipped test needs the Rust interop peer, which CI builds |
+| Scenarios | 87 of 87 checks in 13 scenarios |
 | C tests, gcc and clang with ASan+UBSan; clang with MemorySanitizer | 14,611 checks, 0 failed (each) |
 | C tests with assembly hot paths | 111,919 checks, 0 failed |
 | Test vectors (`c/tools/gen_vectors.py`) | identical to `c/tests/vectors.h` |

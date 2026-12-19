@@ -1,4 +1,4 @@
-"""Twelve real-life scenarios, run end to end against the reference implementation.
+"""Thirteen real-life scenarios, run end to end against the reference implementation.
 
 Each scenario builds a small service or device with the tools it would have in practice, gives
 an agent a signed capability, and checks what AXL promises: fewer messages, limits enforced by
@@ -761,12 +761,93 @@ def it_operations():
                 ["nothing ever ran on production", not any(d[0] != "staging" for d in done)]]}
 
 
+# ---- 13. long-term secrecy: the same filing in three security modes -----------------------
+
+def long_term_secrecy():
+    """Annual accounts must stay secret for ten years. The office chooses hybrid or post-quantum."""
+    from axl import security
+    from axl.link import LinkError, connect, serve
+    from axl.noise import KemKeyPair, pq_available
+    from axl.token import PQSigner, pq_signatures_available
+    if not (pq_available() and pq_signatures_available()):  # cryptography older than 48
+        return {"id": "quantum", "numbers": {"skipped": True}, "checks": []}
+    office, archive, agent = Signer(), Signer(), Signer()
+    office_pq, archive_pq, agent_pq = PQSigner(), PQSigner(), PQSigner()
+    filed = []
+    host = ToolHost(archive, office.public, name="archive", root_pq=office_pq.id)
+    host.add_tool("archive.file", "File a document with its retention period in years.",
+                  "{doc: text<1..60>, keep_years: int<1..30>}",
+                  lambda a: filed.append(a["doc"]) or {"filed": a["doc"], "until": 2026 + a["keep_years"]})
+    exp = int(time.time()) + 3600
+    right = issue(office, agent.public, "archive.*", ["call"], exp, lim={"keep_years": [7, 10]}, rsc=archive.public)
+    right_pq = issue(office, agent.public, "archive.*", ["call"], exp, lim={"keep_years": [7, 10]},
+                     rsc=archive.public, pq=office_pq, aud_pq=agent_pq.id)
+    numbers = security.compare(repeat=5)
+    doc = {"doc": "annual-accounts-2026.xbrl", "keep_years": 10}
+
+    def file_once(conn, cap, args=doc):
+        return conn.request({"v": 1, "op": "call", "id": conn.next_id(), "to": "archive.file", "args": args,
+                             "cap": cap_of(cap)})
+
+    def keys(mode):
+        static = KemKeyPair() if mode == "pq" else KeyPair()
+        return static, ({"pq_signer": archive_pq} if mode == "pq" else {})
+
+    results, crossed = {}, []
+    for mode in ("classic", "hybrid", "pq"):
+        static, kw = keys(mode)
+        with serve("127.0.0.1", 0, archive, static, host.handle, security=mode, **kw) as srv:
+            ckw = {"pq_signer": agent_pq, "expect_peer_pq": archive_pq.id} if mode == "pq" else {}
+            conn = connect(*srv.address, agent, security=mode, expect_peer=archive.public, **ckw)
+            results[mode] = file_once(conn, right_pq if mode == "pq" else right)
+            if mode == "pq":
+                r_classic_right = file_once(conn, right)
+                r_limit = file_once(conn, right_pq, {"doc": "payroll-2026.pdf", "keep_years": 30})
+                # what a quantum computer would give an attacker: the office's Ed25519 key, not its ML-DSA key
+                mallory_pq = PQSigner()
+                forged = issue(office, agent.public, "*", ["call"], exp, pq=mallory_pq, aud_pq=agent_pq.id)
+                r_forged = file_once(conn, forged, {"doc": "forged.pdf", "keep_years": 7})
+            conn.close()
+            for other in ("classic", "hybrid", "pq"):  # a peer set to another mode never gets a channel
+                if other == mode:
+                    continue
+                okw = {"pq_signer": agent_pq} if other == "pq" else {}
+                try:
+                    connect(*srv.address, agent, security=other, timeout=3, **okw).close()
+                    crossed.append((mode, other))
+                except (LinkError, NoiseError, m.AXLError, OSError):
+                    pass
+    advice = [security.advise(keep_years=10, rules="eu")[0], security.advise(rules="pure")[0],
+              security.advise(nano=True)[0]]
+    return {"id": "quantum",
+            "numbers": {"handshake_bytes": {k: v["handshake_bytes"] for k, v in numbers.items()},
+                        "handshake_ms": {k: v["handshake_ms"] for k, v in numbers.items()},
+                        "right_bytes": {k: v["token_bytes"] for k, v in numbers.items()},
+                        "mode_mismatches_refused": 6 - len(crossed), "filed": len(filed)},
+            "checks": [
+                ["the same filing works in all three modes: classic, hybrid and post-quantum",
+                 all(ok(results[k]) for k in results) and len(results) == 3],
+                ["a peer set to another mode never gets a channel (6 of 6 combinations refused): no downgrade",
+                 not crossed],
+                ["hybrid adds ML-KEM-768 to X25519 for about 2.3 kB once per connection",
+                 2000 < numbers["hybrid"]["handshake_bytes"] - numbers["classic"]["handshake_bytes"] < 2600],
+                ["on the post-quantum channel a right without the ML-DSA signature is refused",
+                 denied(r_classic_right, "no post-quantum signature")],
+                ["a right forged with the office's Ed25519 key alone (what a quantum computer could do) is refused",
+                 denied(r_forged, "trusted post-quantum key") and "forged.pdf" not in filed],
+                ["limits still hold in the post-quantum mode: 30 years is outside the signed 7 to 10",
+                 denied(r_limit, "outside [7, 10]")],
+                ["the advice follows the case: EU guidance and 10 years give hybrid, post-quantum-only rules give "
+                 "post-quantum, a Nano chip stays classic", advice == ["hybrid", "pq", "classic"]]]}
+
+
 SCENARIOS = [bank_reconciliation, payment_fraud, shelf_labels, ev_charging, robot_cell, gdpr_request,
-             smart_home, field_irrigation, care_night_round, maintenance_window, parcel_locker, it_operations]
+             smart_home, field_irrigation, care_night_round, maintenance_window, parcel_locker, it_operations,
+             long_term_secrecy]
 
 
 def run_all():
-    return [s() for s in SCENARIOS]
+    return [r for r in (s() for s in SCENARIOS) if not r["numbers"].get("skipped")]
 
 
 def main(argv=None):
