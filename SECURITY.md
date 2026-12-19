@@ -6,7 +6,7 @@ AXL is a security protocol, so we take reports seriously and handle them quickly
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x (main) | Yes |
+| 0.4.x (main) | Yes |
 | older | No |
 
 AXL is experimental. Do not use it for safety-critical systems until an external audit is done.
@@ -46,4 +46,10 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 - Early data limited to `hello` and `discover`
 - Signed, attenuable capability tokens, optionally bound to one device (`rsc`)
 
-Past reviews: [docs/security-review-2026-12-19.md](docs/security-review-2026-12-19.md).
+Past reviews:
+- [docs/audits/2026-12-19-internal-audit.md](docs/audits/2026-12-19-internal-audit.md): internal,
+  AI-assisted audit of v0.4.0 (17 findings, fixed; reproducible checks in CI). Not an external audit.
+- [docs/security-review-2026-12-19.md](docs/security-review-2026-12-19.md): first review (v0.1.1).
+
+Continuous checks: `.github/workflows/security.yml` (sanitizers, fuzzing, static analysis),
+`codeql.yml` and `scorecard.yml`.

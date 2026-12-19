@@ -4,6 +4,21 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Security
+- Internal AI-assisted audit of v0.4.0 (`docs/audits/2026-12-19-internal-audit.md`): 17 findings,
+  15 fixed with regression tests (`python/tests/test_audit_2026_12_19.py`, `test_audit_2026_12_19`
+  in `c/tests/test_axl.c`). Notable: datagram mode can no longer repeat nonces (C and Python),
+  `meta.idem` is now truly exactly-once, plan results cannot amplify memory, approval text escapes
+  terminal control characters, the A2A client refuses redirects and cross-origin endpoints, the
+  A2A Agent Card lists skills only to authenticated callers.
+- New CI: libFuzzer targets (`c/fuzz/`), ASan/UBSan/MSan, cppcheck, clang-tidy, GCC `-fanalyzer`,
+  Bandit, pip-audit, CodeQL and OpenSSF Scorecard.
+
+### Changed
+- `serve-mcp`/`approve` refuse `--peer` without an `@ed25519_pub` pin unless `--insecure-no-pin`.
+- `A2aServer(public_skills=False)` by default; `A2aClient(allow_cross_origin=False)` by default.
+- `link.Server` limits concurrent connections (default 256) and has an optional idle timeout.
+
 ### Added
 - MCP bridge offers `<alias>__axl_plan` per device, so Claude and other MCP clients can send plans
   (with `dry` and `idem`); steps must be exposed, approved tools (SPEC §13, `docs/mcp-bridge.md`).
