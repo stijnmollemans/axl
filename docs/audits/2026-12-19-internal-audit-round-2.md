@@ -9,7 +9,7 @@
 | Scope | Same as round 1: SPEC.md, the Python reference (`python/axl`, 4,400 lines), the C core, Fortran binding and assembly helpers (`c/`), the MCP and A2A bridges, the example firmware, the GitHub workflows. Vendored Monocypher and BLAKE2 were scanned by the tools but not reviewed by hand. |
 | Result | **29 findings: 0 critical, 0 high, 11 medium, 16 low, 2 informational. All 29 fixed, each with a regression test.** One item left open in round 1 (P12, structured data unmarked) is now closed. CodeQL: 6 alerts, 2 fixed, 4 false positives in vendored code. |
 | Still open | P10 of round 1 (the audit log's last hash is not signed or anchored outside the host) and the shared bearer key of the A2A gateway. See "Limits". |
-| Tag | `audit-2026-12-19-round-2`, created by the workflow "Audit tags" from [`TAGS`](TAGS). |
+| Tag | `audit-2026-12-19-round-2`, created by the workflow "Audit tags" from [`TAGS`](TAGS), on the commit that holds this report and passed all CI workflows. |
 
 Read this together with the [disclaimer](../../DISCLAIMER.md): AXL is experimental, has had no external
 audit, and must not be used for anything safety-critical.
@@ -163,11 +163,15 @@ the public record that the checks passed on exactly this tree.
   signed or stored outside the host, so someone with write access to the file can cut off the tail.
   Copy the last hash to a second place (documented in `docs/mcp-bridge.md`). The A2A gateway uses one
   bearer key towards a remote agent for all AXL peers, so the remote agent cannot tell them apart.
+- **Firmware size.** The extra checks cost flash: the lamp firmware is now 39.0 kB on Cortex-M4 and
+  48.3 kB on Cortex-M0 (CI job "microcontrollers"), the latter 0.3 kB above the provisional 48 kB
+  Nano target of the specification.
 - **Availability.** A host reachable from the internet can still be filled with connections from many
   addresses (R-P4). AXL does not replace a firewall.
 - **Patterns.** The safe subset for `pattern` (R-P8) refuses some harmless expressions, for example a
   repeat inside a repeat such as `^([a-z]+\.)+[a-z]+$`. Values then fail closed with a message that
   names the pattern.
-- **Tags.** The tags of both rounds are created by a GitHub workflow, not signed with the
-  maintainer's key. A maintainer who wants signed tags can add them by hand
+- **Tags.** The tag of round 2 is created by a GitHub workflow; the tag of round 1 through a GitHub
+  pre-release (a workflow may not tag a commit whose workflow files differ from those on `main`).
+  Neither is signed with the maintainer's key. A maintainer who wants signed tags can add them by hand
   (`git tag -s audit-2026-12-19-round-2-signed <commit>`).

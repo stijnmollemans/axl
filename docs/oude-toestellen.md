@@ -23,17 +23,18 @@ is *waar* het draait: in het toestel als het toestel dat aankan, naast het toest
 
 De C-kern is gewone C99, zonder besturingssysteem, zonder `malloc` en zonder aannames over de
 bytevolgorde. Hij is gebouwd en uitgevoerd voor deze processorfamilies, telkens met de volledige
-testreeks (14.611 controles, met vectoren uit de Python-referentie):
+testreeks (15.296 controles op 19-12-2026, met vectoren uit de Python-referentie, de hybride
+post-quantum-handshake inbegrepen):
 
 | Processorfamilie | Op de markt | Waar je ze vindt | Bytevolgorde | Resultaat |
 | --- | --- | --- | --- | --- |
-| Motorola 68000-familie (68020) | 1979 / 1984 | Amiga, Atari ST, oude Macintosh, industriële VME-kaarten | big | 14.611 van 14.611 |
-| MIPS (32 bit) | 1985 | Silicon Graphics, oude routers en decoders | big | 14.611 van 14.611 |
-| SPARC (64 bit) | 1987 / 1995 | Werkstations en servers van Sun | big | 14.611 van 14.611 |
-| PA-RISC | 1986 | Werkstations en servers van HP | big | 14.611 van 14.611 |
-| PowerPC (32 bit) | 1992 | Power Macintosh, spelconsoles, elektronica in wagens en vliegtuigen | big | 14.611 van 14.611 |
-| Alpha | 1992 | Werkstations en servers van DEC | little | 14.611 van 14.611 |
-| SuperH (SH-4) | 1998 | Dreamcast, autonavigatie, industriële sturingen | little | 14.611 van 14.611 |
+| Motorola 68000-familie (68020) | 1979 / 1984 | Amiga, Atari ST, oude Macintosh, industriële VME-kaarten | big | alles geslaagd |
+| MIPS (32 bit) | 1985 | Silicon Graphics, oude routers en decoders | big | alles geslaagd |
+| SPARC (64 bit) | 1987 / 1995 | Werkstations en servers van Sun | big | alles geslaagd |
+| PA-RISC | 1986 | Werkstations en servers van HP | big | alles geslaagd |
+| PowerPC (32 bit) | 1992 | Power Macintosh, spelconsoles, elektronica in wagens en vliegtuigen | big | alles geslaagd |
+| Alpha | 1992 | Werkstations en servers van DEC | little | alles geslaagd |
+| SuperH (SH-4) | 1998 | Dreamcast, autonavigatie, industriële sturingen | little | alles geslaagd |
 
 Al eerder gecontroleerd en nog steeds in de automatische controles: x86 32 bit (i686, de
 Pentium-lijn), ARMv7, POWER 64 bit, s390x (mainframe), RISC-V, Cortex-M0 en M4.
@@ -51,14 +52,15 @@ een Amiga of een pc met Windows 98 is dit nodig:
    Windows XP en ouder hebben dit ook nodig: de Windows-bron die de C-kern gebruikt, bestaat
    daar niet.
 3. **Een klok die ongeveer juist loopt**, want rechten vervallen.
-4. **Een draad.** Een seriële poort volstaat (SPEC §7: COBS-framing met CRC-16).
+4. **Een draad.** Een seriële poort volstaat. SPEC §7 beschrijft de framing (COBS met CRC-16);
+   de code daarvoor staat op de roadmap, TCP en geluid bestaan vandaag.
 
 De Python-referentie vraagt Python 3.9 of later; op een oude computer gebruik je dus de C-kern.
 
 ## Groep 2: chips die te klein zijn
 
 De cryptografie van AXL (X25519, Ed25519, ChaCha20-Poly1305, BLAKE2s) is licht voor een
-32-bitchip: het Nano-profiel past in 38 kB. Op een 8-bitchip moet hetzelfde rekenwerk acht bits
+32-bitchip: het Nano-profiel past in 39 kB op een Cortex-M4. Op een 8-bitchip moet hetzelfde rekenwerk acht bits
 per keer gebeuren. Gemeten op een gesimuleerde ATmega1284P op 16 MHz (`make -C c avr-measure`,
 draait mee in de automatische controles):
 
@@ -120,7 +122,7 @@ Wat de adapter kan zijn:
 
 - Een Raspberry Pi, een mini-pc of een oude pc met Python: [`python/axl/legacy.py`](../python/axl/legacy.py)
   (alleen de standaardbibliotheek; `pyserial` voor een echte seriële poort).
-- Een 32-bitmicrocontroller met de C-kern (Nano-profiel, 38 kB) en een seriële poort. De C-kern
+- Een 32-bitmicrocontroller met de C-kern (Nano-profiel, 39 kB) en een seriële poort. De C-kern
   is klaar; een Modbus-master in C is nog niet geschreven.
 
 Protocollen die de adapter vandaag spreekt:
@@ -152,6 +154,11 @@ code komt, want het geeft iets op.
 | Tijd per bericht op een 8-bitchip | niet werkbaar | 15 ms (gemeten) |
 | Flash op een 8-bitchip | meer dan 120 kB | 40 kB met de huidige bibliotheken, waarvan 27 kB de referentiecode van BLAKE2s; met een compacte BLAKE2s naar schatting 15 kB |
 | Wat het opgeeft | niets | Forward secrecy (een gestolen toestelsleutel opent opgenomen verkeer van dat toestel) en het bewijs van identiteit met een handtekening |
+
+De vooraf gedeelde sleutel die de klassieke modus nu aanvaardt (`KKpsk0` en de andere
+`psk`-patronen) is iets anders: die wordt in een gewone handshake gemengd, en die doet nog steeds
+het X25519-rekenwerk dat een 8-bitchip 4,5 seconden per stap kost. Pico zou een vooraf gedeelde
+sleutel gebruiken *in plaats van* dat rekenwerk.
 
 Zolang dat niet beslist, gespecificeerd en nagekeken is, krijgen kleine chips een adapter.
 

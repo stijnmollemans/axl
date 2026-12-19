@@ -31,21 +31,22 @@ jobs:
       - name: Tools
         run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
       - name: cppcheck
-        run: cppcheck -q --std=c99 --enable=warning,portability,performance --inline-suppr --error-exitcode=1 -Iinclude -Isrc src/
+        run: cppcheck -q --std=c99 --enable=warning,portability,performance --inline-suppr --error-exitcode=1 -DAXL_HYBRID -Iinclude -Isrc src/
       - name: clang-tidy (clang static analyzer + bugprone)
         run: |
           clang-tidy --quiet src/*.c --warnings-as-errors='*' \
             -checks='-*,clang-analyzer-*,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-assignment-in-if-condition,-bugprone-switch-missing-default-case' \
-            -- -std=c99 -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2
+            -- -std=c99 -DAXL_HYBRID -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native
       - name: GCC -fanalyzer
         run: |
           for f in src/*.c; do
-            gcc -fanalyzer -Werror -std=c99 -O1 -c -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 "$f" -o /dev/null
+            gcc -fanalyzer -Werror -std=c99 -O1 -c -DAXL_HYBRID -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native "$f" -o /dev/null
           done
       - name: Strict warnings as errors (gcc and clang)
         run: |
           make BUILD=build-gcc CC=gcc CFLAGS="-O2 -Werror"
           make BUILD=build-clang CC=clang CFLAGS="-O2 -Werror"
+          make BUILD=build-gcc-classic CC=gcc CFLAGS="-O2 -Werror" HYBRID=0
 
   sanitizers:
     name: sanitizers (${{ matrix.san }})
@@ -73,7 +74,9 @@ jobs:
         run: make window-model CC=clang BUILD=build-model CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all" LDLIBS="-fsanitize=address,undefined"
       - name: Build without test hooks (as firmware should)
         if: matrix.san == 'address+undefined'
-        run: make build-nohooks/libaxl.a BUILD=build-nohooks CFLAGS="-O2 -Werror -DAXL_NO_TEST_HOOKS"
+        run: |
+          make build-nohooks/libaxl.a BUILD=build-nohooks CFLAGS="-O2 -Werror -DAXL_NO_TEST_HOOKS"
+          make build-nohooks-classic/libaxl.a BUILD=build-nohooks-classic HYBRID=0 CFLAGS="-O2 -Werror -DAXL_NO_TEST_HOOKS"
 
   fuzz:
     name: fuzz (${{ matrix.target }})
@@ -89,7 +92,7 @@ jobs:
           python-version: "3.13"
       - name: Seed corpus from the Python reference
         run: |
-          pip install cryptography
+          pip install "cryptography>=48"
           PYTHONPATH=python python c/fuzz/gen_seeds.py c/fuzz/corpus
       - name: Build (libFuzzer + ASan + UBSan)
         working-directory: c
@@ -118,7 +121,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install
-        run: pip install cryptography pytest noiseprotocol==0.3.1 bandit pip-audit
+        run: pip install cryptography pytest noiseprotocol==0.3.1 kyber-py==1.2.0 bandit pip-audit
       - name: Bandit (medium and high severity fail the build)
         run: bandit -r python/axl -ll
       - name: pip-audit (known vulnerabilities in the dependencies)
@@ -126,4 +129,4 @@ jobs:
       - name: Audit regression tests
         env:
           PYTHONPATH: python
-        run: python -m pytest -q python/tests/test_audit_2026_12_19.py python/tests/test_audit_round2.py python/tests/test_pq_hybrid.py
+        run: python -m pytest -q python/tests/test_audit_2026_12_19.py python/tests/test_audit_round2.py python/tests/test_pq_hybrid.py python/tests/test_psk.py

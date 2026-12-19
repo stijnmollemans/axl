@@ -20,6 +20,7 @@ const char *axl_strerror(int s)
     case AXL_E_EARLY: return "not allowed as early data";
     case AXL_E_RNG: return "no random source";
     case AXL_E_KEY: return "invalid public key";
+    case AXL_E_UNSUPPORTED: return "not in this build";
     default: return "unknown error";
     }
 }

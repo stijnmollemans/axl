@@ -6,11 +6,18 @@ against python/axl on every platform it runs on (including cross targets under
 QEMU). Run from the repository root:
 
     PYTHONPATH=python python3 c/tools/gen_vectors.py > c/tests/vectors.h
+
+Needs cryptography >= 48 (ML-KEM) and kyber-py: the hybrid handshakes are made repeatable with
+a fixed ML-KEM key seed (OpenSSL, through cryptography) and a fixed encapsulation randomness
+(kyber-py, an independent pure-Python ML-KEM; OpenSSL has no interface for that). The C core is
+so checked against two other ML-KEM implementations.
 """
 import hashlib
 import random
 import struct
 import sys
+
+from kyber_py.ml_kem import ML_KEM_768
 
 from axl import cbor, message as m, noise, session, token
 from axl.noise import Handshake, KeyPair
@@ -159,7 +166,9 @@ for t in texts[:3]:
     enc.append(arr(m.to_binary(t)))
 
 # ---- Noise --------------------------------------------------------------------
-PATS = ["N", "K", "NN", "KK", "IK", "XX"]
+PATS = ["N", "K", "NN", "KK", "IK", "XX",                                # same order as axl_pattern
+        "Npsk0", "Kpsk0", "NNpsk0", "KKpsk0", "IKpsk2", "XXpsk3",
+        "NNhfs", "KKhfs", "IKhfs", "XXhfs"]
 noise_v = []
 for pi, p in enumerate(PATS):
     si, sr = KeyPair(seed("si" + p)), KeyPair(seed("sr" + p))
@@ -167,8 +176,15 @@ for pi, p in enumerate(PATS):
     pre_i, pre_r, msgs = noise.PATTERNS[p]
     use_si = bool(pre_i) or any("s" in mm for j, mm in enumerate(msgs) if j % 2 == 0)
     use_sr = bool(pre_r) or any("s" in mm for j, mm in enumerate(msgs) if j % 2 == 1)
-    i = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei)
-    r = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er)
+    psk = seed("psk" + p) if noise.has_psk(p) else None
+    kem_seed = kem_m = b""
+    kem = None
+    if p.endswith("hfs"):
+        kem_seed, kem_m = seed("kem-d" + p) + seed("kem-z" + p), seed("kem-m" + p)
+        kem = {"seed": kem_seed, "encaps": lambda pk, mm=kem_m: ML_KEM_768._encaps_internal(pk, mm)}
+    extra = dict(psk=psk, _kem=kem)
+    i = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei, **extra)
+    r = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er, **extra)
     hs_msgs = []
     payloads = []
     for step in range(len(msgs)):
@@ -190,8 +206,8 @@ for pi, p in enumerate(PATS):
             tmsgs.append((1, pt, tr.encrypt(pt)))
             ti.decrypt(tmsgs[-1][2])
     # datagram: fresh handshake so counters start at 0
-    i2 = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei)
-    r2 = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er)
+    i2 = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei, **extra)
+    r2 = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er, **extra)
     for step in range(len(msgs)):
         a, b = (i2, r2) if step % 2 == 0 else (r2, i2)
         b.read(a.write(b""))
@@ -201,7 +217,9 @@ for pi, p in enumerate(PATS):
         p=pi, si=arr(si.private), sr=arr(sr.private), ei=arr(ei.private), er=arr(er.private),
         use_si=int(use_si), use_sr=int(use_sr), pre_i=int(bool(pre_i)), pre_r=int(bool(pre_r)),
         hs=[arr(x) for x in hs_msgs], pl=[arr(x) for x in payloads], hh=arr(ti.handshake_hash),
-        tm=[(d, arr(pt), arr(ct)) for d, pt, ct in tmsgs], dg=[arr(x) for x in dpk]))
+        tm=[(d, arr(pt), arr(ct)) for d, pt, ct in tmsgs], dg=[arr(x) for x in dpk],
+        psk=arr(psk) if psk else "{0, 0}", kem_seed=arr(kem_seed) if kem_seed else "{0, 0}",
+        kem_m=arr(kem_m) if kem_m else "{0, 0}"))
 
 # ---- hello (KK) ----------------------------------------------------------------
 si, sr = KeyPair(seed("hello-si")), KeyPair(seed("hello-sr"))
@@ -329,15 +347,17 @@ w(f"static const vec_msg MSGS[] = {{{', '.join('{%s, %d, %d}' % x for x in msgca
 w(f"static const axl_slice ENC[] = {{{', '.join(enc)}}};")
 w("typedef struct { int dir; axl_slice pt, ct; } vec_tmsg;")
 w("typedef struct { int pattern; axl_slice si, sr, ei, er; int use_si, use_sr, pre_i, pre_r;"
-  " int nhs; axl_slice hs[3], pl[3]; axl_slice hh; int ntm; vec_tmsg tm[6]; axl_slice dg[4]; } vec_noise;")
+  " int nhs; axl_slice hs[3], pl[3]; axl_slice hh; int ntm; vec_tmsg tm[6]; axl_slice dg[4];"
+  " axl_slice psk, kem_seed, kem_m; } vec_noise;")
 items = []
 for v in noise_v:
     hs = v["hs"] + ["{0, 0}"] * (3 - len(v["hs"]))
     pl = v["pl"] + ["{0, 0}"] * (3 - len(v["pl"]))
     tm = ["{%d, %s, %s}" % t for t in v["tm"]] + ["{0, {0, 0}, {0, 0}}"] * (6 - len(v["tm"]))
-    items.append("{%d, %s, %s, %s, %s, %d, %d, %d, %d, %d, {%s}, {%s}, %s, %d, {%s}, {%s}}" % (
+    items.append("{%d, %s, %s, %s, %s, %d, %d, %d, %d, %d, {%s}, {%s}, %s, %d, {%s}, {%s}, %s, %s, %s}" % (
         v["p"], v["si"], v["sr"], v["ei"], v["er"], v["use_si"], v["use_sr"], v["pre_i"], v["pre_r"],
-        len(v["hs"]), ", ".join(hs), ", ".join(pl), v["hh"], len(v["tm"]), ", ".join(tm), ", ".join(v["dg"])))
+        len(v["hs"]), ", ".join(hs), ", ".join(pl), v["hh"], len(v["tm"]), ", ".join(tm), ", ".join(v["dg"]),
+        v["psk"], v["kem_seed"], v["kem_m"]))
 w(f"static const vec_noise NOISE[] = {{{', '.join(items)}}};")
 w(HELLO_STR)
 w("typedef struct { int n; axl_slice chain[9]; axl_slice root, holder; int op; const char *target;"

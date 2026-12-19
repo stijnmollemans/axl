@@ -7,6 +7,10 @@ name: Audit tags
 #
 # These tags are made by GitHub Actions and are not signed with the maintainer's key. A
 # maintainer who wants a signed tag creates it by hand (see the audit report).
+#
+# A workflow may not push a tag to a commit whose workflow files differ from those on the
+# default branch. So list a tag in TAGS in a commit that does not touch .github/workflows,
+# and point it at a commit that already has the current workflow files.
 
 on:
   push:
@@ -35,12 +39,15 @@ jobs:
         with:
           fetch-depth: 0
       - name: Create missing tags
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch --tags --quiet origin
           status=0
+          pending=""
           while read -r tag commit report rest; do
             case "$tag" in ""|\#*) continue ;; esac
             if ! printf '%s' "$tag" | grep -Eq '^audit-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[a-z0-9]+)*$'; then
@@ -64,10 +71,23 @@ jobs:
               fi
               continue
             fi
-            git tag -a "$tag" "$commit" -m "AXL audit $tag" -m "Report: $report" -m "Created by the workflow 'Audit tags' from docs/audits/TAGS. Not signed with a maintainer key."
-            git push origin "refs/tags/$tag"
-            echo "created: $tag at $commit"
+            note="Created by the workflow 'Audit tags' from docs/audits/TAGS. Not signed with a maintainer key."
+            git tag -a "$tag" "$commit" -m "AXL audit $tag" -m "Report: $report" -m "$note"
+            if git push origin "refs/tags/$tag"; then
+              echo "created: $tag at $commit"; continue
+            fi
+            # GitHub refuses a push by a workflow when the tagged commit holds other workflow
+            # files than the default branch has now. Try the API, which adds no new objects.
+            git tag -d "$tag" >/dev/null
+            if obj=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$tag" -f object="$commit" -f type=commit \
+                       -f message="AXL audit $tag. Report: $report. $note" --jq .sha) \
+               && gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$obj" >/dev/null; then
+              echo "created through the API: $tag at $commit"; continue
+            fi
+            echo "::warning::$tag could not be created by this workflow (the commit holds older workflow files). A maintainer runs: git tag -a $tag $commit -m 'AXL audit $tag' && git push origin $tag"
+            pending="$pending $tag"
           done < docs/audits/TAGS
+          if [ -n "$pending" ]; then echo "Waiting for a maintainer:$pending" >> "$GITHUB_STEP_SUMMARY"; fi
           exit $status
       - name: List audit tags
         if: always()

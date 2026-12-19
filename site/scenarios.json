@@ -457,9 +457,9 @@
      "pq": 9520
     },
     "handshake_ms": {
-     "classic": 0.39,
-     "hybrid": 0.65,
-     "pq": 0.77
+     "classic": 0.45,
+     "hybrid": 0.68,
+     "pq": 0.8
     },
     "right_bytes": {
      "classic": 195,

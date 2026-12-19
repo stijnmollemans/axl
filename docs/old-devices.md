@@ -23,17 +23,18 @@ is *where* it runs: in the device when the device can carry it, next to the devi
 
 The C core is plain C99 without an operating system, without `malloc` and without assumptions
 about byte order. It was built and run for these processor families, each with the complete
-test-suite (14,611 checks, with vectors from the Python reference):
+test-suite (15,296 checks on 2026-12-19, with vectors from the Python reference, the hybrid
+post-quantum handshake included):
 
 | Processor family | First sold | Where you find it | Byte order | Result |
 | --- | --- | --- | --- | --- |
-| Motorola 68000 family (68020) | 1979 / 1984 | Amiga, Atari ST, old Macintosh, industrial VME boards | big | 14,611 of 14,611 |
-| MIPS (32 bit) | 1985 | Silicon Graphics, old routers and set-top boxes | big | 14,611 of 14,611 |
-| SPARC (64 bit) | 1987 / 1995 | Sun workstations and servers | big | 14,611 of 14,611 |
-| PA-RISC | 1986 | HP workstations and servers | big | 14,611 of 14,611 |
-| PowerPC (32 bit) | 1992 | Power Macintosh, game consoles, car and aircraft electronics | big | 14,611 of 14,611 |
-| Alpha | 1992 | DEC workstations and servers | little | 14,611 of 14,611 |
-| SuperH (SH-4) | 1998 | Dreamcast, car navigation, industrial controllers | little | 14,611 of 14,611 |
+| Motorola 68000 family (68020) | 1979 / 1984 | Amiga, Atari ST, old Macintosh, industrial VME boards | big | all pass |
+| MIPS (32 bit) | 1985 | Silicon Graphics, old routers and set-top boxes | big | all pass |
+| SPARC (64 bit) | 1987 / 1995 | Sun workstations and servers | big | all pass |
+| PA-RISC | 1986 | HP workstations and servers | big | all pass |
+| PowerPC (32 bit) | 1992 | Power Macintosh, game consoles, car and aircraft electronics | big | all pass |
+| Alpha | 1992 | DEC workstations and servers | little | all pass |
+| SuperH (SH-4) | 1998 | Dreamcast, car navigation, industrial controllers | little | all pass |
 
 Checked before and still in CI: x86 32 bit (i686, the Pentium line), ARMv7, POWER 64 bit,
 s390x (mainframe), RISC-V, Cortex-M0 and M4.
@@ -49,14 +50,15 @@ original operating system. For a real port to, say, an Amiga or a Windows 98 PC 
    random numbers the encryption is worthless, whatever the processor. Windows XP and older need
    this too: the Windows source the C core uses does not exist there.
 3. **A clock that is roughly right**, because rights expire.
-4. **A wire.** A serial port is enough (SPEC §7: COBS framing with CRC-16).
+4. **A wire.** A serial port is enough. SPEC §7 describes the framing (COBS with CRC-16); the
+   code for it is on the roadmap, TCP and sound exist today.
 
 The Python reference needs Python 3.9 or later, so on an old computer use the C core.
 
 ## Group 2: chips that are too small
 
 The cryptography of AXL (X25519, Ed25519, ChaCha20-Poly1305, BLAKE2s) is light for a 32-bit
-chip: the Nano profile fits in 38 kB. On an 8-bit chip the same arithmetic has to be done eight
+chip: the Nano profile fits in 39 kB on a Cortex-M4. On an 8-bit chip the same arithmetic has to be done eight
 bits at a time. Measured on a simulated ATmega1284P at 16 MHz (`make -C c avr-measure`, run in
 CI):
 
@@ -116,7 +118,7 @@ What can be the adapter:
 
 - A Raspberry Pi, a mini PC or an old PC with Python: [`python/axl/legacy.py`](../python/axl/legacy.py)
   (standard library only; `pyserial` for a real serial port).
-- A 32-bit microcontroller with the C core (Nano profile, 38 kB) and a serial port. The C core is
+- A 32-bit microcontroller with the C core (Nano profile, 39 kB) and a serial port. The C core is
   ready; a Modbus master in C is not written yet.
 
 Protocols the adapter speaks today:
@@ -160,6 +162,11 @@ something up.
 | Time per message on an 8-bit chip | not practical | 15 ms (measured) |
 | Flash on an 8-bit chip | over 120 kB | 40 kB with today's libraries, of which 27 kB is the BLAKE2s reference code; with a compact BLAKE2s an estimated 15 kB |
 | What it gives up | nothing | Forward secrecy (a stolen device key opens recorded traffic of that device) and proof of identity by signature |
+
+The pre-shared key that the classic mode now accepts (`KKpsk0` and the other `psk` patterns) is
+something else: it is mixed into a normal handshake, which still does the X25519 arithmetic that
+takes an 8-bit chip 4.5 seconds per step. Pico would use a pre-shared key *instead of* that
+arithmetic.
 
 Until that is decided, specified and reviewed, small chips get an adapter.
 

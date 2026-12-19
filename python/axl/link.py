@@ -13,6 +13,12 @@ family. Both ends must be configured the same; there is no negotiation and so no
     connect(host, port, signer, KeyPair(), security="hybrid")                  # X25519 + ML-KEM-768
     connect(host, port, signer, KemKeyPair(), security="pq", pq_signer=PQSigner(),
             expect_peer_pq=server_pq_id)                                      # ML-KEM-1024, ML-DSA-87
+
+Pre-shared key (SPEC §5.5.3): psk=<32 bytes> on both ends adds a symmetric key to the classic
+handshake. Nothing gets bigger, so it also fits the smallest chips; recorded traffic then stays
+secret from a quantum computer as long as that key stays secret.
+
+    connect(host, port, signer, KeyPair(), psk=shared_key)
 """
 import socket
 import sys
@@ -20,10 +26,11 @@ import threading
 import time
 
 from . import message as m
-from .noise import Handshake, KemKeyPair, KeyPair, NoiseError, base_of, mode_of, pattern_for
+from .noise import Handshake, KemKeyPair, KeyPair, NoiseError, base_of, has_psk, mode_of, pattern_for
 from .session import Session, frame
 
 PATTERNS = ("XX", "IK", "KK", "NN",                 # classic: X25519
+            "XXpsk3", "IKpsk2", "KKpsk0", "NNpsk0", # classic with a pre-shared key
             "XXhfs", "IKhfs", "KKhfs", "NNhfs",     # hybrid: X25519 + ML-KEM-768
             "pqXX", "pqIK", "pqKK", "pqNN")         # post-quantum: ML-KEM-1024 only
 MAX_FRAME = 0xFFFF
@@ -84,6 +91,11 @@ class Connection:
         return self.session.t.mode
 
     @property
+    def psk(self):
+        """True if a pre-shared key was mixed into this channel."""
+        return self.session.t.psk
+
+    @property
     def remote_static(self):
         return self.session.t.remote_static
 
@@ -136,29 +148,37 @@ def _handshake(sock, hs, deadline=None):
     return hs.result
 
 
-def resolve_pattern(pattern="XX", security=None):
+def resolve_pattern(pattern="XX", security=None, psk=None):
     """The pattern to use: `pattern` as given, or its base moved to the family of `security`
-    ('classic', 'hybrid' or 'pq')."""
+    ('classic', 'hybrid' or 'pq'). With a pre-shared key the classic pattern becomes its psk form
+    (XX -> XXpsk3)."""
     if pattern not in PATTERNS:
         raise LinkError(f"pattern must be one of {PATTERNS}")
-    if security is None:
-        return pattern
     try:
-        return pattern_for(base_of(pattern), security)
+        if security is not None:
+            pattern = pattern_for(base_of(pattern), security, psk=has_psk(pattern))
+        if psk is not None and not has_psk(pattern):
+            pattern = pattern_for(base_of(pattern), mode_of(pattern), psk=True)
     except NoiseError as e:
         raise LinkError(str(e)) from e
+    if has_psk(pattern) and psk is None:
+        raise LinkError(f"pattern {pattern} needs psk (a 32-byte pre-shared key)")
+    return pattern
 
 
 def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
             expect_peer=None, profile="full", timeout=10, security=None, pq_signer=None,
-            expect_peer_pq=None, require_pq=None):
+            expect_peer_pq=None, require_pq=None, psk=None):
     """Open an AXL channel as initiator.
+
+    psk: a 32-byte key both ends hold (classic mode only). The channel then also stays secret from
+    a quantum computer as long as that key stays secret; sizes do not change (SPEC §5.5.3).
 
     expect_peer pins the peer's Ed25519 key; expect_peer_pq pins its pq id (token.pq_id of its
     ML-DSA-87 key). security: 'classic', 'hybrid' or 'pq' (see the module text). The pq mode
     needs a KemKeyPair as static key and a PQSigner as pq_signer.
     """
-    pattern = resolve_pattern(pattern, security)
+    pattern = resolve_pattern(pattern, security, psk)
     base, mode = base_of(pattern), mode_of(pattern)
     if mode == "pq" and pq_signer is None:
         raise LinkError("the post-quantum mode needs pq_signer (an ML-DSA-87 identity, token.PQSigner)")
@@ -172,7 +192,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     try:
         static = static or (KemKeyPair() if mode == "pq" else KeyPair())
         hs = Handshake(pattern, True, s=None if base == "NN" else static,
-                       rs=remote_static if base != "NN" else None)  # for XX a given key is a pin
+                       rs=remote_static if base != "NN" else None, psk=psk)  # for XX a given key is a pin
         sess = Session(_handshake(sock, hs), signer, profile, pq_signer=pq_signer, require_pq=require_pq)
         conn = Connection(sock, sess)
         conn.send(sess.hello())
@@ -188,7 +208,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
 
 
 def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full", timeout=10,
-           pq_signer=None, require_pq=None):
+           pq_signer=None, require_pq=None, psk=None):
     """Run the responder side of a handshake on an accepted socket.
 
     In the pq patterns the initiator's static key is confirmed by its first transport message,
@@ -197,7 +217,7 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
     sock.settimeout(timeout)
     base = base_of(pattern)
     hs = Handshake(pattern, False, s=None if base == "NN" else static,
-                   rs=remote_static if base != "NN" else None)
+                   rs=remote_static if base != "NN" else None, psk=psk)
     sess = Session(_handshake(sock, hs, deadline), signer, profile, pq_signer=pq_signer, require_pq=require_pq)
     conn = Connection(sock, sess)
     sess.accept_hello(sess.open(recv_frame(sock, deadline)))
@@ -207,13 +227,13 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
 
 
 def serve_connection(sock, signer, static, handler, pattern="XX", profile="full", on_error=None,
-                     idle_timeout=IDLE_TIMEOUT, pq_signer=None, require_pq=None):
+                     idle_timeout=IDLE_TIMEOUT, pq_signer=None, require_pq=None, psk=None):
     """Handle one client until it disconnects. handler(conn, msg) returns a reply or None.
 
     idle_timeout: seconds without a message before the connection is closed (None = never)."""
     try:
         conn = accept(sock, signer, static, pattern, profile=profile, pq_signer=pq_signer,
-                      require_pq=require_pq)
+                      require_pq=require_pq, psk=psk)
     except (LinkError, NoiseError, m.AXLError, OSError) as e:
         sock.close()
         if on_error:
@@ -257,8 +277,8 @@ class Server:
 
     def __init__(self, host, port, signer, static, handler, pattern="XX", profile="full",
                  max_connections=MAX_CONNECTIONS, idle_timeout=IDLE_TIMEOUT, security=None, pq_signer=None,
-                 require_pq=None, max_per_address=None):
-        pattern = resolve_pattern(pattern, security)
+                 require_pq=None, max_per_address=None, psk=None):
+        pattern = resolve_pattern(pattern, security, psk)
         mode = mode_of(pattern)
         if mode == "pq" and pq_signer is None:
             raise LinkError("the post-quantum mode needs pq_signer (an ML-DSA-87 identity, token.PQSigner)")
@@ -266,7 +286,7 @@ class Server:
             raise LinkError("the post-quantum mode needs an ML-KEM static key (KemKeyPair)" if mode == "pq"
                             else f"pattern {pattern} needs an X25519 static key (KeyPair)")
         self.pattern, self.mode = pattern, mode
-        self._pq = {"pq_signer": pq_signer, "require_pq": require_pq}
+        self._pq = {"pq_signer": pq_signer, "require_pq": require_pq, "psk": psk}
         self._slots = threading.BoundedSemaphore(max_connections)
         self.idle_timeout = idle_timeout
         self.max_per_address = max_per_address or min(MAX_PER_ADDRESS, max(1, max_connections // 2))

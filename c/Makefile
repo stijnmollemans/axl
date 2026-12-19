@@ -7,13 +7,20 @@ CC      ?= cc
 AR      ?= ar
 CFLAGS  ?= -O2
 WARN    := -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
-INC     := -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2
+INC     := -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native
+# HYBRID=1 (default) adds the hybrid handshakes: X25519 + ML-KEM-768 from the vendored mlkem-native.
+# HYBRID=0 leaves them out (Nano profile: smallest flash); the pre-shared key patterns stay.
+HYBRID  ?= 1
 BUILD   ?= build
 
 SRC  := src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c \
         src/axl_session.c src/axl_crypto.c src/axl_util.c
 TP   := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
         third_party/blake2/axl_blake2s.c
+ifeq ($(HYBRID),1)
+  TP     += third_party/mlkem-native/axl_mlkem.c
+  DEFS   += -DAXL_HYBRID
+endif
 
 ARCH := $(shell $(CC) -dumpmachine 2>/dev/null)
 ASMSRC :=
@@ -42,11 +49,11 @@ all: $(BUILD)/libaxl.a $(BUILD)/test_axl$(EXE)
 
 $(BUILD)/src/%.o: src/%.c include/axl.h src/axl_internal.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(INC) -c $< -o $@
+	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(DEFS) $(INC) -c $< -o $@
 
 $(BUILD)/third_party/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -std=c99 $(INC) -c $< -o $@
+	$(CC) $(CFLAGS) -std=c99 $(DEFS) $(INC) -c $< -o $@
 
 $(BUILD)/asm/%.o: asm/%.S
 	@mkdir -p $(dir $@)
@@ -56,15 +63,15 @@ $(BUILD)/libaxl.a: $(OBJ)
 	$(AR) rcs $@ $^
 
 $(BUILD)/test_axl$(EXE): tests/test_axl.c tests/vectors.h $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(INC) tests/test_axl.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(DEFS) $(INC) tests/test_axl.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 $(BUILD)/bench$(EXE): bench/bench.c $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(ASMDEF) $(INC) bench/bench.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(ASMDEF) $(DEFS) $(INC) bench/bench.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 # shared library for the Python differential tests (ctypes)
 $(BUILD)/libaxl.so: $(SRC) $(TP) $(ASMSRC)
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -fPIC -shared $(ASMDEF) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) -fPIC -shared $(ASMDEF) $(DEFS) $(INC) $^ -o $@
 
 # Fortran binding test (gfortran or any Fortran 2008 compiler)
 ifeq ($(origin FC),default)
@@ -83,17 +90,37 @@ test: $(BUILD)/test_axl$(EXE)
 bench: $(BUILD)/bench$(EXE)
 	$(RUN) $(BUILD)/bench$(EXE)
 
+# Stack and state the handshakes need on this machine (bench/stack.c has the microcontroller command)
+$(BUILD)/stack$(EXE): bench/stack.c $(BUILD)/libaxl.a
+	$(CC) $(CFLAGS) $(DEFS) $(INC) bench/stack.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+stack: $(BUILD)/stack$(EXE)
+	$(RUN) $(BUILD)/stack$(EXE)
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test bench fortran clean
+.PHONY: all test bench fortran clean stack
 
 $(BUILD)/nano_lamp$(EXE): examples/nano_lamp.c $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(WARN) $(INC) examples/nano_lamp.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) examples/nano_lamp.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 example: $(BUILD)/nano_lamp$(EXE)
 	$(RUN) $(BUILD)/nano_lamp$(EXE)
 .PHONY: example
+
+# ggwave modem for the sound binding (python/axl/sound.py, SPEC 7 and 8). C++11; not part of the
+# C99 core and not linked into it. On Windows (MinGW): make sound SOUNDLIB=build/ggwave.dll
+CXX ?= c++
+SOEXT := so
+ifeq ($(shell uname -s 2>/dev/null),Darwin)
+  SOEXT := dylib
+endif
+SOUNDLIB ?= $(BUILD)/libggwave.$(SOEXT)
+$(SOUNDLIB): third_party/ggwave/ggwave.cpp third_party/ggwave/ggwave/ggwave.h
+	@mkdir -p $(dir $@)
+	$(CXX) -O2 -std=c++11 -fPIC -shared -Ithird_party/ggwave third_party/ggwave/ggwave.cpp -o $@
+sound: $(SOUNDLIB)
+.PHONY: sound
 
 # libFuzzer targets (clang only): make fuzz CC=clang; then e.g. build-fuzz/fuzz_msg fuzz/corpus/msg
 FUZZ_TARGETS := cbor msg token token_signed noise roundtrip issue
@@ -101,14 +128,14 @@ FUZZ_FLAGS := -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=u
 fuzz: $(FUZZ_TARGETS:%=build-fuzz/fuzz_%)
 build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h
 	@mkdir -p build-fuzz
-	$(CC) $(FUZZ_FLAGS) $(INC) $< $(SRC) $(TP) -o $@
+	$(CC) $(FUZZ_FLAGS) $(DEFS) $(INC) $< $(SRC) $(TP) -o $@
 .PHONY: fuzz
 
 # Replay-window model check for several window sizes (audit round 2)
 window-model:
 	@mkdir -p $(BUILD)
 	@for w in 64 72 200 1000 2048 4096; do \
-	  $(CC) $(CFLAGS) -std=c99 -DAXL_REPLAY_WINDOW=$$w $(INC) tests/test_window_model.c $(SRC) $(TP) -o $(BUILD)/window_model_$$w$(EXE) $(LDLIBS) && \
+	  $(CC) $(CFLAGS) -std=c99 -DAXL_REPLAY_WINDOW=$$w $(DEFS) $(INC) tests/test_window_model.c $(SRC) $(TP) -o $(BUILD)/window_model_$$w$(EXE) $(LDLIBS) && \
 	  $(BUILD)/window_model_$$w$(EXE) || exit 1; done
 .PHONY: window-model
 
@@ -117,8 +144,9 @@ AVR_MCU ?= atmega1284p
 avr-measure:
 	@mkdir -p $(BUILD)
 	avr-gcc -Os -std=gnu99 -mmcu=$(AVR_MCU) -DF_CPU=16000000UL -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS \
-	  -ffunction-sections -fdata-sections -Wl,--gc-sections $(INC) tools/avr_measure.c $(TP) \
-	  src/axl_crypto.c src/axl_util.c -o $(BUILD)/avr_measure.elf
+	  -ffunction-sections -fdata-sections -Wl,--gc-sections $(INC) tools/avr_measure.c \
+	  third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
+	  third_party/blake2/axl_blake2s.c src/axl_crypto.c src/axl_util.c -o $(BUILD)/avr_measure.elf
 	avr-size $(BUILD)/avr_measure.elf
 	simavr -m $(AVR_MCU) -f 16000000 $(BUILD)/avr_measure.elf
 .PHONY: avr-measure

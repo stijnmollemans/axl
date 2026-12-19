@@ -5,6 +5,35 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Hybrid handshake in the C core**: `NNhfs`, `KKhfs`, `IKhfs` and `XXhfs` (X25519 + ML-KEM-768),
+  byte for byte equal to the Python reference. ML-KEM comes from the vendored `mlkem-native`
+  (portable C). Built by default; `make HYBRID=0` (CMake `-DAXL_HYBRID=OFF`) leaves it out for the
+  smallest chips. Measured on a Cortex-M4 (`-Os`): about 9 kB more flash, 2.9 kB handshake state
+  and at most 17.2 kB of stack during the handshake (classic `XX`: 2.0 kB).
+- **Pre-shared key on the classic mode** (SPEC §5.5.3), in Python and C: `Npsk0`, `Kpsk0`,
+  `NNpsk0`, `KKpsk0`, `IKpsk2`, `XXpsk3`. A 32-byte key that both ends hold keeps recorded traffic
+  secret from a quantum computer on chips too small for ML-KEM, at no cost in bytes (16 for `NN`
+  and `XX`) and about 0.6 kB of flash. `link.connect(psk=)`, `Server(psk=)`, `axl_hs_set_psk`,
+  bridge `keygen-psk` and `--psk FILE`.
+- C: `axl_hybrid_available`, `axl_hs_remote_static`, error `AXL_E_UNSUPPORTED`; `make stack`
+  measures the stack and state of the handshakes (`c/bench/stack.c`).
+- AXL over sound (`python/axl/sound.py`, SPEC §8 and §8.1, guide in `docs/sound.md` and
+  `docs/geluid.md`): a 16-byte beacon, Noise `NN`, `KK`, `IK` and `XX`, `hello` and messages as
+  tagged ggwave transmissions of at most 140 bytes; longer messages go in equal pieces. Replayed
+  recordings, changed packets and a device's own echo are dropped. ggwave 0.4.3 (MIT) is included in
+  `c/third_party/ggwave` and built with `make -C c sound`; no new Python dependency. Tested on real
+  ggwave audio in memory (29 tests), not yet on real loudspeakers and microphones.
+- Gibberlink translator in both directions (`python/axl/gibberlink.py`, SPEC §8.2,
+  `python -m axl.gibberlink say|listen`, `python/examples/gibberlink_demo.py`): Gibberlink sentences
+  arrive as AXL events marked untrusted; AXL messages are spoken as text or in their sentence form,
+  never with capability tokens. Follows the published demo source; not yet tested against a running
+  Gibberlink agent.
+- Finding: ggwave delivers payloads under 15 bytes wrongly now and then, without an error, even on a
+  clean loop (about one in three at 3 bytes). AXL packets are longer and checked by the encryption;
+  the beacon got its own check and the translator pads short sentences.
+- Roadmap reviewed (`docs/wiki/Roadmap.md`): order, reason and next action for every open step, a
+  design for token revocation, a plan per port for phones, tablets and Macs, and routes to an
+  external audit.
 - **Old equipment** ([docs/old-devices.md](docs/old-devices.md), Dutch: `docs/oude-toestellen.md`):
   which old devices run AXL as it is and which need another form. The C core passes its full
   test-suite on seven more processor families (Motorola 68k, MIPS big-endian, PowerPC 32-bit,
@@ -43,6 +72,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   `docs/audits/TAGS`.
 
 ### Changed
+- SPEC §8: the beacon is 16 bytes (was 3), `hello` is the default over sound, and the open question
+  about anonymous `NN` is settled: allowed, but without capability tokens.
 - Results through `McpGateway`: text values inside `res.data` and the text of errors are now
   `{"$untrusted": ...}` (`mark_data=False` restores plain structured data for your own server).
   `A2aGateway` returns `task_id` and `context_id` marked untrusted; pass them back as they are.

@@ -9,6 +9,9 @@
  *   - Byte-compatible with the Python reference implementation in python/axl.
  *   - Cryptography comes from Monocypher 4 (X25519, Ed25519, ChaCha20-Poly1305)
  *     and the BLAKE2 reference code (BLAKE2s). Nothing is hand-written here.
+ *   - Build with AXL_HYBRID (library and application alike) to add the hybrid
+ *     handshakes: X25519 + ML-KEM-768 from the vendored mlkem-native. Leave it
+ *     out for the Nano profile; a pre-shared key (the psk patterns) is always there.
  */
 #ifndef AXL_H
 #define AXL_H
@@ -28,7 +31,7 @@ extern "C" {
 #  define AXL_API
 #endif
 
-#define AXL_LIB_VERSION "0.1.1"
+#define AXL_LIB_VERSION "0.2.0"
 #define AXL_PROTOCOL_VERSION 1
 
 /* ---- limits --------------------------------------------------------------- */
@@ -60,7 +63,8 @@ typedef enum {
     AXL_E_HELLO = -11,   /* hello identity proof invalid */
     AXL_E_EARLY = -12,   /* message not allowed as replayable early data */
     AXL_E_RNG = -13,     /* no random source available */
-    AXL_E_KEY = -14      /* invalid public key (low-order point) */
+    AXL_E_KEY = -14,     /* invalid public key (low-order point, or a bad ML-KEM key) */
+    AXL_E_UNSUPPORTED = -15 /* not in this build (a hybrid pattern without AXL_HYBRID) */
 } axl_status;
 
 AXL_API const char *axl_strerror(int status);
@@ -213,11 +217,34 @@ AXL_API int axl_msg_simple(int op, uint64_t id, const char *target, size_t targe
                            const uint8_t *body, size_t body_len,
                            uint8_t *out, size_t cap, size_t *out_len, size_t limit);
 
-/* ---- Noise (25519_ChaChaPoly_BLAKE2s, prologue "AXL/1") -------------------- */
+/* ---- Noise (25519_ChaChaPoly_BLAKE2s, prologue "AXL/1") --------------------
+ * Three families, chosen by the user and never negotiated (SPEC 5.5):
+ *   classic            N K NN KK IK XX
+ *   classic + shared   Npsk0 Kpsk0 NNpsk0 KKpsk0 IKpsk2 XXpsk3: a 32-byte pre-shared key is mixed
+ *     key              in (axl_hs_set_psk). Same message sizes, except that a handshake payload
+ *                      that was sent in clear is now encrypted (+16 bytes). Recorded traffic stays
+ *                      secret from a quantum computer as long as that key stays secret.
+ *   hybrid             NNhfs KKhfs IKhfs XXhfs: X25519 + ML-KEM-768 (suite
+ *                      25519+MLKEM768_ChaChaPoly_BLAKE2s). Needs AXL_HYBRID; the first message
+ *                      grows by 1184 or 1200 bytes and the second by 1104.                      */
 
 typedef enum {
-    AXL_NOISE_N = 0, AXL_NOISE_K, AXL_NOISE_NN, AXL_NOISE_KK, AXL_NOISE_IK, AXL_NOISE_XX
+    AXL_NOISE_N = 0, AXL_NOISE_K, AXL_NOISE_NN, AXL_NOISE_KK, AXL_NOISE_IK, AXL_NOISE_XX,
+    AXL_NOISE_NPSK0 = 6, AXL_NOISE_KPSK0, AXL_NOISE_NNPSK0, AXL_NOISE_KKPSK0, AXL_NOISE_IKPSK2,
+    AXL_NOISE_XXPSK3,
+    AXL_NOISE_NNHFS = 12, AXL_NOISE_KKHFS, AXL_NOISE_IKHFS, AXL_NOISE_XXHFS
 } axl_pattern;
+#define AXL_PATTERN_COUNT 16
+#define AXL_PSK_LEN 32u
+#define AXL_MLKEM_PUB 1184u   /* ML-KEM-768 public key (FIPS 203) */
+#define AXL_MLKEM_PRIV 2400u  /* ML-KEM-768 private key */
+#define AXL_MLKEM_CT 1088u    /* ML-KEM-768 ciphertext */
+/* Room for the largest handshake message without its payload: classic and psk 96 bytes,
+ * hybrid 1296 (first message of IKhfs). Add the payload and 16 bytes for its tag. */
+#define AXL_HS_MSG_MAX_CLASSIC 96u
+#define AXL_HS_MSG_MAX_HYBRID (AXL_HS_MSG_MAX_CLASSIC + AXL_MLKEM_PUB + 16u)
+/* 1 if the hybrid patterns are in this build (AXL_HYBRID), else 0. */
+AXL_API int axl_hybrid_available(void);
 
 typedef struct {
     uint8_t priv[32];
@@ -251,6 +278,17 @@ typedef struct {
     uint8_t pattern, initiator, step, failed, done;
     uint8_t fixed_e;         /* test vectors only */
     axl_keypair fixed;
+    uint8_t has_psk;
+    uint8_t psk[32];         /* pre-shared key (psk patterns) */
+#ifdef AXL_HYBRID
+    uint8_t has_kem;         /* 1: our ML-KEM private key is in kem.sk; 2: the peer's public key is in kem.re1 */
+    uint8_t fixed_kem;       /* test vectors only */
+    uint8_t kem_coins[96];   /* test vectors only: key seed (64) and encapsulation randomness (32) */
+    union {
+        uint8_t sk[AXL_MLKEM_PRIV];   /* initiator: our one-time ML-KEM private key */
+        uint8_t re1[AXL_MLKEM_PUB];   /* responder: the initiator's one-time ML-KEM public key */
+    } kem;
+#endif
 } axl_handshake;
 
 /* s: our static key or NULL; rs: remote static public key or NULL.
@@ -259,10 +297,20 @@ typedef struct {
  * unless the peer presents exactly that key. */
 AXL_API int axl_hs_init(axl_handshake *hs, int pattern, int initiator,
                         const axl_keypair *s, const uint8_t *rs);
+/* Set the 32-byte pre-shared key of a psk pattern. Call it after axl_hs_init and before the
+ * message that mixes the key in: at the start for Npsk0, Kpsk0, NNpsk0 and KKpsk0; for IKpsk2
+ * and XXpsk3 it may wait until the peer's static key is known (axl_hs_remote_static), so a
+ * device can hold one key per peer. Other patterns refuse it. */
+AXL_API int axl_hs_set_psk(axl_handshake *hs, const uint8_t psk[AXL_PSK_LEN]);
+/* The peer's static key, once the handshake has it; AXL_E_STATE before that. */
+AXL_API int axl_hs_remote_static(const axl_handshake *hs, uint8_t rs[32]);
 /* Test vectors only: use a fixed ephemeral key. Build firmware with
- * -DAXL_NO_TEST_HOOKS to leave this function out. */
+ * -DAXL_NO_TEST_HOOKS to leave these functions out. */
 #ifndef AXL_NO_TEST_HOOKS
 AXL_API void axl_hs_fixed_ephemeral(axl_handshake *hs, const axl_keypair *e);
+/* Test vectors only (hybrid): fixed ML-KEM key seed (64 bytes) and encapsulation randomness (32).
+ * AXL_E_UNSUPPORTED without AXL_HYBRID. */
+AXL_API int axl_hs_fixed_kem(axl_handshake *hs, const uint8_t seed[64], const uint8_t m[32]);
 #endif
 AXL_API int axl_hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
                          uint8_t *out, size_t cap, size_t *out_len);
