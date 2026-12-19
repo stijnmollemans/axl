@@ -396,7 +396,7 @@ support ML-DSA.
 
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
-| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 38 kB and ~6 kB on Cortex-M4) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
+| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 39 kB and ~7 kB on Cortex-M4; 48.3 kB on Cortex-M0) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
 | Core | Linux device, gateway, app | all verbs except delegate; all patterns; `hybrid` or `pq` recommended for long-lived data (§5.5) | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
