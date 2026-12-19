@@ -67,7 +67,9 @@ $(BUILD)/libaxl.so: $(SRC) $(TP) $(ASMSRC)
 	$(CC) $(CFLAGS) -fPIC -shared $(ASMDEF) $(INC) $^ -o $@
 
 # Fortran binding test (gfortran or any Fortran 2008 compiler)
-FC ?= gfortran
+ifeq ($(origin FC),default)
+  FC := gfortran   # make's built-in default is f77
+endif
 $(BUILD)/test_axl_f$(EXE): fortran/axl.f90 fortran/test_axl.f90 $(BUILD)/libaxl.a
 	@mkdir -p $(BUILD)/fmod
 	$(FC) -std=f2008 -Wall -O2 -J$(BUILD)/fmod fortran/axl.f90 fortran/test_axl.f90 $(BUILD)/libaxl.a -o $@ $(LDLIBS)
