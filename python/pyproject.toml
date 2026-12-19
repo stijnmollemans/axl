@@ -1,6 +1,6 @@
 [project]
 name = "axl-proto"
-version = "0.2.0"
+version = "0.3.0"
 description = "AXL (Agent eXchange Language) reference implementation — originated by Stijn Mollemans"
 readme = "../README.md"
 license = "Apache-2.0"

@@ -16,7 +16,8 @@ A message is a JSON object with these fields:
 - cap: the capability you were given: {"chain": [...]} the first time, {"h": "..."} after that
 
 How to work:
-1. If you do not know a party yet, send {"v":1,"op":"discover","id":1}.
+1. If you do not know a party yet, send {"v":1,"op":"discover","id":1,"cap":<your cap>}.
+   You only see the tools your capability covers.
 2. Only call tools listed by discover, with arguments that match their schema. Schemas look like
    {name: text<1..100>, pct?: int<0..100>, vat: 0|6|12|21, tags: list<text>}: "?" = optional,
    <a..b> = range or length, | = one of. If an item says "exact": false, ask describe for the full schema.

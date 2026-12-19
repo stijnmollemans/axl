@@ -12,7 +12,8 @@ Target: [A2A protocol](https://a2a-protocol.org/latest/specification/) v1.0, JSO
 | Who calls | robots, agents, devices speaking AXL | any A2A client (Google ADK, LangGraph, the a2a-sdk, ...) |
 | Authentication | Noise XX/IK + hello, owner's capability token bound to the gateway with `rsc` | bearer key → allow-list of skills (globs), per key |
 | Who checks the capability | the gateway, before the A2A agent sees anything | the devices; the bridge holds the AXL tokens |
-| Description pinning | skill name, description and examples hashed and pinned; a change blocks the tool | via `DeviceBridge` (a change hides the tool) |
+| Approval and pinning | a person approves each skill (name, description, examples hashed); a change blocks it again | via `DeviceBridge`: unapproved or changed device tools stay hidden |
+| Discovery | `discover` needs a capability and shows only covered tools | the Agent Card lists approved tools; each key can call only its allow-list |
 | Untrusted text | skill descriptions, status messages and text artifacts arrive as `{"$untrusted": ...}` | A2A input is just arguments; schema and token limits apply on the device |
 | Audit | hash-chained JSON lines log | hash-chained JSON lines log (`direction: "a2a->axl"`) |
 
@@ -31,6 +32,8 @@ PYTHONPATH=. python examples/a2a_bridge_demo.py
 ```
 Part 1: AXL devices as one A2A agent
 
+  approved by a person: books.invoice.book, robot.arm.move
+
   Agent Card: Warehouse and bookkeeping, skills: ['books__invoice_book', 'robot__arm_move']
   books__invoice_book {"customer": "Bakkerij Peeters BV", "net_eur": "1250.00", "vat_pct": 21} -> COMPLETED {... 'vat_eur': '262.50', 'total_eur': '1512.50', 'ogm': '+++202/6000/17875+++'}
   robot__arm_move    {"x": 10, "z": 100}  -> REJECTED  skill 'robot__arm_move' is not allowed for this key
@@ -39,7 +42,7 @@ Part 1: AXL devices as one A2A agent
 
 Part 2: the same A2A agent as AXL tools
 
-  tools: a2a.wh.books__invoice_book, a2a.wh.robot__arm_move, a2a.wh.task
+  tools: a2a.wh.books__invoice_book
   a2a.wh.books__invoice_book -> result: {"data":{... "vat_eur":"4.80", "total_eur":"84.80"}, "state":"completed", ...}
   a2a.wh.robot__arm_move     -> error: denied (token scope)
 ```
@@ -82,6 +85,10 @@ gw = A2aGateway({"legal": A2aClient("https://contracts.example.be", bearer="..."
                 signer=gw_identity, root=owner.public, pins=Pins("pins.json"), audit=AuditLog("gw.jsonl"))
 ```
 
+- Strict by default, like the MCP bridge: every skill is blocked until a person approves it
+  (`gw.approve(name)`, a pins file, or `python -m axl.bridge approve`); approvals written by another
+  process are picked up while the gateway runs. `Pins(tofu=True)` trusts on first use, for
+  low-risk set-ups only.
 - Each skill becomes the AXL tool `a2a.<alias>.<skill id>` with arguments
   `{text?: text<..20000>, data?: any, task_id?: text<1..200>, context_id?: text<1..200>}`.
   `a2a.<alias>.task` reads (`{task_id}`) or cancels (`{task_id, cancel: true}`) a task.

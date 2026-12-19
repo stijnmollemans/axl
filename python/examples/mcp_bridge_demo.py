@@ -43,15 +43,22 @@ def part1(tmp):
     mcp.initialize()
     gw = McpGateway(mcp, gw_id, owner.public, prefix="fin.", pins=Pins(os.path.join(tmp, "pins.json")),
                     audit=audit)
+    # strict by default: nothing is usable until a person has reviewed and approved it
+    print(f"  waiting for approval: {', '.join(n for n, t in gw.tools.items() if t.blocked)}")
+    for name in ("fin.vat_number_check", "fin.invoice_create"):   # the bookkeeper approves two tools
+        gw.approve(name)
+    print("  approved by a person: fin.vat_number_check, fin.invoice_create\n")
+    token = issue(owner, agent_id.public, "fin.*", ["call"], time.time() + 3600,
+                  lim={"amount_eur": [0, 5000]}, rsc=gw_id.public)
+    full = {"chain": ["b64:" + b64(token)]}
     with Server("127.0.0.1", 0, gw_id, gw_dh, gw.handle) as srv:
         conn = connect(*srv.address, agent_id, KeyPair(), pattern="XX", expect_peer=gw_id.public)
-        items = conn.request({"v": 1, "op": "discover", "id": conn.next_id()})["res"]["items"]
+        r = conn.request({"v": 1, "op": "discover", "id": conn.next_id()})
+        print(f"  discover without a capability             -> {r['op']}: {r['err']['code']}")
+        items = conn.request({"v": 1, "op": "discover", "id": conn.next_id(), "cap": full})["res"]["items"]
         for it in items:
             print(f"  tool {it['name']:22} {it['schema']}")
         print()
-        token = issue(owner, agent_id.public, "fin.*", ["call"], time.time() + 3600,
-                      lim={"amount_eur": [0, 5000]}, rsc=gw_id.public)
-        full = {"chain": ["b64:" + b64(token)]}
 
         def call(label, to, args, cap=full):
             msg = {"v": 1, "op": "call", "id": conn.next_id(), "to": to, "args": args}
@@ -66,7 +73,9 @@ def part1(tmp):
              {"customer": "Groot Warenhuis", "amount_eur": 12000, "vat_pct": 21})
         call("invoice at 7% VAT (not a Belgian rate)", "fin.invoice_create",
              {"customer": "Bakkerij Peeters", "amount_eur": 100, "vat_pct": 7})
-        call("ledger balance without a capability", "fin.ledger_balance", {"account": "550000"}, cap=None)
+        call("invoice without a capability", "fin.invoice_create",
+             {"customer": "Bakkerij Peeters", "amount_eur": 100, "vat_pct": 6}, cap=None)
+        call("ledger balance (not approved yet)", "fin.ledger_balance", {"account": "550000"})
         conn.close()
     mcp.close()
     ok, n, _ = verify_audit(audit.path)
@@ -108,6 +117,11 @@ def part2(tmp):
                "--peer", f"robot={srv.address[0]}:{srv.address[1]}@{b64(arm_id.public)}",
                "--token", f"robot={tokfile}", "--audit", os.path.join(tmp, "bridge-audit.jsonl")]
         env = dict(os.environ, PYTHONPATH=os.path.abspath(ROOT))
+        pins = ["--pins", os.path.join(tmp, "bridge-pins.json")]
+        with contextlib.redirect_stdout(io.StringIO()):
+            bridge_cli(["approve", "--all", "--key", keyfile, "--token", f"robot={tokfile}",
+                        "--peer", cmd[7]] + pins)     # a person reviews and approves the arm's tools
+        cmd += pins
         with McpClient(cmd, env=env) as claude:      # this is what Claude would do
             for t in claude.list_tools():
                 print(f"  MCP tool {t['name']:18} {json.dumps(t['inputSchema'])[:90]}")

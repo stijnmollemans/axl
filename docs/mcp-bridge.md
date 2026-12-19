@@ -11,7 +11,8 @@ The bridge works in both directions with one rule set:
 | Who calls | robots, agents, devices speaking AXL | Claude or any MCP client |
 | Who checks the capability | the gateway (owner's token, bound to the gateway with `rsc`) | the device (the bridge holds the token) |
 | Schema check | before the MCP server sees the call | in the bridge and again on the device |
-| Description pinning | MCP tool descriptions hashed and pinned; a change blocks the tool | device tools hashed and pinned; a change hides the tool |
+| Who sees which tools | `discover`/`describe` list only tools the peer's capability covers | the bridge discovers with its own tokens |
+| Approval by a person | every MCP tool is blocked until approved; a changed description blocks it again | every device tool is hidden until approved; a change hides it again |
 | Untrusted text | MCP descriptions and text results are wrapped as `{"$untrusted": ...}` | results keep their `$untrusted` marker; descriptions carry a warning |
 | Audit | hash-chained JSON lines log | hash-chained JSON lines log |
 
@@ -30,17 +31,21 @@ PYTHONPATH=. python examples/mcp_bridge_demo.py
 ```
 Part 1: MCP bookkeeping server exposed as AXL tools
 
+  waiting for approval: fin.vat_number_check, fin.invoice_create, fin.ledger_balance
+  approved by a person: fin.vat_number_check, fin.invoice_create
+
+  discover without a capability             -> error: denied
   tool fin.vat_number_check   {vat_number: text<9..14>, ...}
   tool fin.invoice_create     {customer: text<1..100>, amount_eur: num<0.01..1000000>, vat_pct: 0|6|12|21, vat_number?: text<9..14>, description?: text<..200>}
-  tool fin.ledger_balance     {account: text}
 
   check VAT number BE0403170701                -> result: {"data":{"valid":true,"normalised":"BE0403170701"}}
   invoice EUR 1,200 at 21%                     -> result: {"data":{"ogm":"+++020/2600/00178+++","net_eur":1200.0,"vat_eur":252.0,...}}
   invoice EUR 12,000 (token allows 5,000)      -> error: {"msg":"argument 'amount_eur'=12000 outside [0, 5000]","code":"denied"}
   invoice at 7% VAT (not a Belgian rate)       -> error: {"msg":"args.vat_pct: must be one of [0, 6, 12, 21]","code":"invalid_args"}
-  ledger balance without a capability          -> error: {"msg":"this tool needs a capability: ...","code":"denied"}
+  invoice without a capability                 -> error: {"msg":"this tool needs a capability: ...","code":"denied"}
+  ledger balance (not approved yet)            -> error: {"msg":"tool 'fin.ledger_balance' is blocked (unapproved): ...","code":"changed"}
 
-  audit log: 5 entries, hash chain intact
+  audit log: 6 entries, hash chain intact
 
 Part 2: AXL robot arm exposed as MCP tools (for Claude)
 
@@ -61,7 +66,14 @@ python -m axl.bridge keygen owner.json
 python -m axl.bridge keygen gateway.json
 python -m axl.bridge keygen agent.json
 
-# 1. expose an MCP server over AXL
+# 1. a person reviews the MCP server's tools and approves them (writes pins.json)
+python -m axl.bridge approve --pins pins.json --prefix fin. -- python examples/finance_mcp_server.py
+#    fin.invoice_create  [unapproved]
+#      description: Create an invoice: net amount, Belgian VAT rate, structured communication.
+#      schema:      {customer: text<1..100>, amount_eur: num<0.01..1000000>, vat_pct: 0|6|12|21, ...}
+#      approve? [y/N]
+
+#    expose the MCP server over AXL (approvals made later are picked up while it runs)
 python -m axl.bridge expose-mcp --key gateway.json --owner-pub <owner ed25519_pub> \
     --listen 127.0.0.1:7400 --prefix fin. --pins pins.json --audit audit.jsonl \
     -- python examples/finance_mcp_server.py
@@ -70,7 +82,9 @@ python -m axl.bridge expose-mcp --key gateway.json --owner-pub <owner ed25519_pu
 python -m axl.bridge issue --owner owner.json --holder <agent ed25519_pub> \
     --target "fin.invoice_create" --lim amount_eur=0:5000 --rsc <gateway ed25519_pub> --hours 8 > agent.token
 
-# 2. expose AXL devices to Claude (MCP stdio server)
+# 2. expose AXL devices to Claude (MCP stdio server); approve the device tools first
+python -m axl.bridge approve --key bridge.json --peer robot=192.168.1.40:7400@<robot ed25519_pub> \
+    --token robot=robot.token --pins pins.json
 python -m axl.bridge serve-mcp --key bridge.json \
     --peer robot=192.168.1.40:7400@<robot ed25519_pub> --token robot=robot.token \
     --allow "robot.arm.*" --pins pins.json --audit audit.jsonl
@@ -134,10 +148,13 @@ back to `server/discover`. Tested against the official MCP Python SDK in both er
 
 ## Security notes
 
-- Description pinning is trust-on-first-use by default. Use `--strict` (or `Pins(tofu=False)`) in
-  finance and legal settings so that every tool is approved by a person before first use.
-- `discover` and `describe` need no capability, so tool names and schemas are visible to any
-  authenticated peer. Put sensitive tools behind a separate gateway if names alone are confidential.
+- Every tool must be approved by a person before first use (`approve`), and again after any change
+  to its description or schema. `--tofu` (trust on first use) exists for low-risk set-ups only; do
+  not use it for finance, legal or safety-relevant tools.
+- `discover` and `describe` show a tool only to a peer whose capability covers it (ops `call`,
+  `discover` or `describe`). A token with only `discover` lets an agent see tools without calling
+  them. A `call` without rights is answered `denied` before the tool is looked up, so unknown and
+  hidden tools look the same. `ToolHost.add_tool(..., public=True)` lists a tool without a capability.
 - Capability `lim` bounds only top-level numeric arguments. Use the schema for everything else.
 - The audit log stores arguments in clear by default and results as a hash. Arguments can hold
   personal data: under the GDPR, use `AuditLog(path, log_args=False)` where clear arguments are not

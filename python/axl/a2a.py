@@ -184,6 +184,8 @@ class A2aGateway(ToolHost):
 
     agents: {alias: A2aClient}. Each skill becomes "<prefix><alias>.<skill id>" with arguments
     {text?, data?, task_id?, context_id?}; "<prefix><alias>.task" reads or cancels a task.
+    Strict by default: a skill is blocked until a person approves it (approve(), a pins file
+    or `python -m axl.bridge approve`); Pins(tofu=True) trusts skills on first use.
     """
 
     def __init__(self, agents, signer, root, prefix="a2a.", pins=None, audit=None):
@@ -223,6 +225,12 @@ class A2aGateway(ToolHost):
         t = self._tool(name)
         self.pins.approve(name, t.hash)
         t.blocked = None
+
+    def handle(self, conn, msg):
+        for t in list(self.tools.values()):
+            if t.blocked:  # approvals can arrive while the gateway runs
+                t.blocked = self.pins.check(t.name, t.hash)
+        return super().handle(conn, msg)
 
     @staticmethod
     def _convert(res):

@@ -149,12 +149,31 @@ def test_client_refuses_plain_http():
 
 # ---- gateway: A2A agents -> AXL tools ----------------------------------------------
 
-def gateway_setup(server, tmp_path, pins=None):
+def gateway_setup(server, tmp_path, pins=None, approve=True):
     owner, gw_id, gw_dh, agent = Signer(), Signer(), KeyPair(), Signer()
     client = A2aClient(server.url.rsplit("/a2a", 1)[0], bearer="ops-key")
     gw = A2aGateway({"books": client}, gw_id, owner.public, pins=pins or Pins(str(tmp_path / "pins.json")),
                     audit=AuditLog(str(tmp_path / "gw.jsonl")))
+    if approve:   # a person reviewed the skills
+        for name, t in gw.tools.items():
+            if t.blocked == "unapproved":
+                gw.approve(name)
     return gw, owner, gw_id, gw_dh, agent
+
+
+def test_gateway_is_strict_by_default(server, tmp_path):
+    gw, owner, gw_id, gw_dh, agent = gateway_setup(server, tmp_path, approve=False)
+    assert gw.tools["a2a.books.fin.invoice"].blocked == "unapproved"
+    with Server("127.0.0.1", 0, gw_id, gw_dh, gw.handle) as srv:
+        conn = connect(*srv.address, agent, KeyPair(), expect_peer=gw_id.public)
+        token = issue(owner, agent.public, "a2a.books.*", ["call"], time.time() + 600, rsc=gw_id.public)
+        msg = {"v": 1, "op": "call", "id": 1, "to": "a2a.books.fin.invoice", "cap": {"chain": [b64(token)]},
+               "args": {"data": {"amount": 1}}}
+        assert conn.request(msg)["err"]["code"] == "changed"
+        Pins(str(tmp_path / "pins.json")).approve("a2a.books.fin.invoice", gw.tools["a2a.books.fin.invoice"].hash)
+        msg["id"] = 2   # an approval written by another process is picked up while running
+        assert conn.request(msg)["res"]["state"] == "completed"
+        conn.close()
 
 
 def test_gateway_end_to_end(server, tmp_path):
@@ -162,10 +181,12 @@ def test_gateway_end_to_end(server, tmp_path):
     assert set(gw.tools) == {"a2a.books.fin.invoice", "a2a.books.robot.move", "a2a.books.task"}
     with Server("127.0.0.1", 0, gw_id, gw_dh, gw.handle) as srv:
         conn = connect(*srv.address, agent, KeyPair(), expect_peer=gw_id.public)
-        items = {i["name"]: i for i in conn.request({"v": 1, "op": "discover", "id": 1})["res"]["items"]}
-        assert items["a2a.books.fin.invoice"]["doc"]["$untrusted"].startswith("fin.invoice: Book an invoice.")
         token = issue(owner, agent.public, "a2a.books.fin.*", ["call"], time.time() + 600, rsc=gw_id.public)
         cap = {"chain": [b64(token)]}
+        assert conn.request({"v": 1, "op": "discover", "id": 1})["err"]["code"] == "denied"  # needs a capability
+        items = {i["name"]: i for i in conn.request({"v": 1, "op": "discover", "id": 2, "cap": cap})["res"]["items"]}
+        assert "a2a.books.robot.move" not in items   # the token does not cover it
+        assert items["a2a.books.fin.invoice"]["doc"]["$untrusted"].startswith("fin.invoice: Book an invoice.")
 
         def call(to, args, c=cap):
             msg = {"v": 1, "op": "call", "id": conn.next_id(), "to": to, "args": args}
@@ -216,6 +237,9 @@ def test_full_chain_to_real_axl_device(tmp_path):
         me, dh = Signer(), KeyPair()
         t = issue(owner, me.public, "arm.*", ["call"], time.time() + 600, lim={"z": [0, 200]}, rsc=arm_id.public)
         bridge = DeviceBridge([Peer("robot", lambda: connect(*dev.address, me, dh, expect_peer=arm_id.public), [[t]])])
+        assert bridge.list_tools() == []              # nothing until a person approves it
+        for e in bridge.survey():
+            bridge.pins.approve(e["full"], e["hash"])
         srv = A2aServer(bridge, {"k": ["robot__*"]})
         srv.serve()
         try:

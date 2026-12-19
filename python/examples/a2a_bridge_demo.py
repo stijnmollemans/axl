@@ -65,6 +65,7 @@ def main():
 
     with Server("127.0.0.1", 0, books_id, books_dh, books.handle) as s1, \
          Server("127.0.0.1", 0, arm_id, arm_dh, arm.handle) as s2:
+        print("Part 1: AXL devices as one A2A agent\n")
         me, dh = Signer(), KeyPair()                   # the bridge's own AXL identity
         exp = time.time() + 3600
         t_books = issue(owner, me.public, "invoice.*", ["call"], exp, lim={"vat_pct": [0, 21]}, rsc=books_id.public)
@@ -73,12 +74,14 @@ def main():
             Peer("books", lambda: connect(*s1.address, me, dh, expect_peer=books_id.public), [[t_books]]),
             Peer("robot", lambda: connect(*s2.address, me, dh, expect_peer=arm_id.public), [[t_arm]]),
         ])
+        for e in bridge.survey():                      # strict by default: a person reviews and approves
+            bridge.pins.approve(e["full"], e["hash"])
+        print("  approved by a person: " + ", ".join(e["full"] for e in bridge.survey()) + "\n")
         srv = A2aServer(bridge, {"finance-key": ["books__*"], "ops-key": ["robot__*"]},
                         name="Warehouse and bookkeeping", audit=AuditLog(os.path.join(tmp, "a2a.jsonl")))
         srv.serve()
         base = srv.url.rsplit("/a2a", 1)[0]
         try:
-            print("Part 1: AXL devices as one A2A agent\n")
             fin = A2aClient(base, bearer="finance-key")
             card = fin.fetch_card()
             print(f"  Agent Card: {card['name']}, skills: {[s['id'] for s in card['skills']]}")
@@ -99,6 +102,9 @@ def main():
             gw_id, gw_dh, agent = Signer(), KeyPair(), Signer()
             gw = A2aGateway({"wh": A2aClient(base, bearer="finance-key")}, gw_id, owner.public,
                             pins=Pins(os.path.join(tmp, "pins.json")), audit=AuditLog(os.path.join(tmp, "gw.jsonl")))
+            for name, t in gw.tools.items():           # the owner reviews the remote skills once
+                if t.blocked:
+                    gw.approve(name)
             with Server("127.0.0.1", 0, gw_id, gw_dh, gw.handle) as s3:
                 conn = connect(*s3.address, agent, KeyPair(), pattern="XX", expect_peer=gw_id.public)
                 tok = issue(owner, agent.public, "a2a.wh.books__*", ["call"], exp, rsc=gw_id.public)
