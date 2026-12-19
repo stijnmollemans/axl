@@ -188,7 +188,9 @@ def test_blake2s_agree():
 
 # ---- live Noise interop ------------------------------------------------------------
 
-PATTERNS = ["N", "K", "NN", "KK", "IK", "XX"]
+PATTERNS = ["N", "K", "NN", "KK", "IK", "XX",                       # same order as axl_pattern in axl.h
+            "Npsk0", "Kpsk0", "NNpsk0", "KKpsk0", "IKpsk2", "XXpsk3",   # with a pre-shared key
+            "NNhfs", "KKhfs", "IKhfs", "XXhfs"]                         # hybrid: X25519 + ML-KEM-768
 
 
 def c_kp(priv):
@@ -205,15 +207,21 @@ def test_live_handshake(pattern, c_is_initiator):
     use_si = bool(pre_i) or any("s" in x for j, x in enumerate(msgs) if j % 2 == 0)
     use_sr = bool(pre_r) or any("s" in x for j, x in enumerate(msgs) if j % 2 == 1)
     hs = buf(HS)
+    if pattern.endswith("hfs") and not lib.axl_hybrid_available():
+        assert lib.axl_hs_init(hs, PATTERNS.index(pattern), 1, None, None) == -15  # AXL_E_UNSUPPORTED
+        pytest.skip("libaxl built without AXL_HYBRID")
+    psk = os.urandom(32) if noise.has_psk(pattern) else None
     if c_is_initiator:
         rc = lib.axl_hs_init(hs, PATTERNS.index(pattern), 1, c_kp(si.private) if use_si else None,
                              sr.public if pre_r else None)
-        py = noise.Handshake(pattern, False, s=sr if use_sr else None, rs=si.public if pre_i else None)
+        py = noise.Handshake(pattern, False, s=sr if use_sr else None, rs=si.public if pre_i else None, psk=psk)
     else:
         rc = lib.axl_hs_init(hs, PATTERNS.index(pattern), 0, c_kp(sr.private) if use_sr else None,
                              si.public if pre_i else None)
-        py = noise.Handshake(pattern, True, s=si if use_si else None, rs=sr.public if pre_r else None)
+        py = noise.Handshake(pattern, True, s=si if use_si else None, rs=sr.public if pre_r else None, psk=psk)
     assert rc == 0
+    if psk:
+        assert lib.axl_hs_set_psk(hs, psk) == 0
     out, n = buf(70000), SZ()
     for step in range(len(msgs)):
         payload = os.urandom(step * 5)

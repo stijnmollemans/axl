@@ -7,13 +7,20 @@ CC      ?= cc
 AR      ?= ar
 CFLAGS  ?= -O2
 WARN    := -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
-INC     := -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2
+INC     := -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native
+# HYBRID=1 (default) adds the hybrid handshakes: X25519 + ML-KEM-768 from the vendored mlkem-native.
+# HYBRID=0 leaves them out (Nano profile: smallest flash); the pre-shared key patterns stay.
+HYBRID  ?= 1
 BUILD   ?= build
 
 SRC  := src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c \
         src/axl_session.c src/axl_crypto.c src/axl_util.c
 TP   := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
         third_party/blake2/axl_blake2s.c
+ifeq ($(HYBRID),1)
+  TP     += third_party/mlkem-native/axl_mlkem.c
+  DEFS   += -DAXL_HYBRID
+endif
 
 ARCH := $(shell $(CC) -dumpmachine 2>/dev/null)
 ASMSRC :=
@@ -42,11 +49,11 @@ all: $(BUILD)/libaxl.a $(BUILD)/test_axl$(EXE)
 
 $(BUILD)/src/%.o: src/%.c include/axl.h src/axl_internal.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(INC) -c $< -o $@
+	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(DEFS) $(INC) -c $< -o $@
 
 $(BUILD)/third_party/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -std=c99 $(INC) -c $< -o $@
+	$(CC) $(CFLAGS) -std=c99 $(DEFS) $(INC) -c $< -o $@
 
 $(BUILD)/asm/%.o: asm/%.S
 	@mkdir -p $(dir $@)
@@ -56,15 +63,15 @@ $(BUILD)/libaxl.a: $(OBJ)
 	$(AR) rcs $@ $^
 
 $(BUILD)/test_axl$(EXE): tests/test_axl.c tests/vectors.h $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(INC) tests/test_axl.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(DEFS) $(INC) tests/test_axl.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 $(BUILD)/bench$(EXE): bench/bench.c $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(ASMDEF) $(INC) bench/bench.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(ASMDEF) $(DEFS) $(INC) bench/bench.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 # shared library for the Python differential tests (ctypes)
 $(BUILD)/libaxl.so: $(SRC) $(TP) $(ASMSRC)
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -fPIC -shared $(ASMDEF) $(INC) $^ -o $@
+	$(CC) $(CFLAGS) -fPIC -shared $(ASMDEF) $(DEFS) $(INC) $^ -o $@
 
 # Fortran binding test (gfortran or any Fortran 2008 compiler)
 ifeq ($(origin FC),default)
@@ -89,7 +96,7 @@ clean:
 .PHONY: all test bench fortran clean
 
 $(BUILD)/nano_lamp$(EXE): examples/nano_lamp.c $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(WARN) $(INC) examples/nano_lamp.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) examples/nano_lamp.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 example: $(BUILD)/nano_lamp$(EXE)
 	$(RUN) $(BUILD)/nano_lamp$(EXE)
@@ -101,5 +108,5 @@ FUZZ_FLAGS := -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=u
 fuzz: $(FUZZ_TARGETS:%=build-fuzz/fuzz_%)
 build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h
 	@mkdir -p build-fuzz
-	$(CC) $(FUZZ_FLAGS) $(INC) $< $(SRC) $(TP) -o $@
+	$(CC) $(FUZZ_FLAGS) $(DEFS) $(INC) $< $(SRC) $(TP) -o $@
 .PHONY: fuzz

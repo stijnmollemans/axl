@@ -29,6 +29,16 @@ int axl_aead_decrypt(const uint8_t k[32], uint64_t n, const uint8_t *ad, size_t 
 /* returns AXL_E_KEY if the shared secret is all zero (low-order point) */
 int axl_x25519(uint8_t out[32], const uint8_t priv[32], const uint8_t pub[32]);
 
+#ifdef AXL_HYBRID
+/* ML-KEM-768 (FIPS 203) from the vendored mlkem-native (third_party/mlkem-native/axl_mlkem.c).
+ * The caller supplies the random bytes: seed = d || z, m = the encapsulation randomness. */
+int axl_mlkem_keypair(uint8_t pk[AXL_MLKEM_PUB], uint8_t sk[AXL_MLKEM_PRIV], const uint8_t seed[64]);
+int axl_mlkem_check_pk(const uint8_t pk[AXL_MLKEM_PUB]); /* AXL_E_KEY if not a valid key */
+int axl_mlkem_encaps(uint8_t ct[AXL_MLKEM_CT], uint8_t ss[32], const uint8_t pk[AXL_MLKEM_PUB],
+                     const uint8_t m[32]);
+int axl_mlkem_decaps(uint8_t ss[32], const uint8_t ct[AXL_MLKEM_CT], const uint8_t sk[AXL_MLKEM_PRIV]);
+#endif
+
 int axl_ed25519_verify3(const uint8_t sig[64], const uint8_t pk[32],
                         const uint8_t *a, size_t an, const uint8_t *b, size_t bn,
                         const uint8_t *c, size_t cn);

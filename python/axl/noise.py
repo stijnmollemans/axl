@@ -3,6 +3,9 @@
 Three security modes, chosen by the pattern (SPEC §5.5):
 
 classic   25519_ChaChaPoly_BLAKE2s. Patterns NN, KK, IK, XX, N, K.
+          With a pre-shared key (32 bytes, the Noise "psk" modifier): Npsk0, Kpsk0, NNpsk0, KKpsk0,
+          IKpsk2, XXpsk3. Same sizes, so it fits the smallest chips and one-packet links; recorded
+          traffic stays secret from a quantum computer as long as that key stays secret (SPEC §5.5.3).
 hybrid    25519+MLKEM768_ChaChaPoly_BLAKE2s. Patterns NNhfs, XXhfs, IKhfs, KKhfs add an ephemeral
           ML-KEM-768 exchange (FIPS 203) to the X25519 exchanges, following the Noise "hfs"
           extension (tokens e1 and ekem1). Secret as long as X25519 or ML-KEM holds.
@@ -41,6 +44,20 @@ PATTERNS = {
     "IKhfs": ([], ["s"], [["e", "es", "e1", "s", "ss"], ["e", "ee", "ekem1", "se"]]),
     "KKhfs": (["s"], ["s"], [["e", "es", "e1", "ss"], ["e", "ee", "ekem1", "se"]]),
 }
+# classic with a pre-shared symmetric key (Noise rev 34 §9): "psk" = MixKeyAndHash(psk), and every
+# "e" is also mixed into the key. psk0 where both sides know each other beforehand (everything is
+# covered from the first byte); psk2/psk3 for IK and XX, so the key can be chosen per peer once its
+# static key is known (as WireGuard does with IKpsk2).
+PSK_PATTERNS = {"N": "Npsk0", "K": "Kpsk0", "NN": "NNpsk0", "KK": "KKpsk0", "IK": "IKpsk2", "XX": "XXpsk3"}
+PATTERNS.update({
+    "Npsk0": ([], ["s"], [["psk", "e", "es"]]),
+    "Kpsk0": (["s"], ["s"], [["psk", "e", "es", "ss"]]),
+    "NNpsk0": ([], [], [["psk", "e"], ["e", "ee"]]),
+    "KKpsk0": (["s"], ["s"], [["psk", "e", "es", "ss"], ["e", "ee", "se"]]),
+    "IKpsk2": ([], ["s"], [["e", "es", "s", "ss"], ["e", "ee", "se", "psk"]]),
+    "XXpsk3": ([], [], [["e"], ["e", "ee", "s", "es"], ["s", "se", "psk"]]),
+})
+PSKLEN = 32
 SUITE_HFS = "25519+MLKEM768_ChaChaPoly_BLAKE2s"
 KEM_PUBLEN, KEM_CTLEN = 1184, 1088  # ML-KEM-768 (FIPS 203)
 
@@ -65,19 +82,31 @@ def mode_of(pattern):
     return "pq" if pattern.startswith("pq") else "hybrid" if pattern.endswith("hfs") else "classic"
 
 
+def has_psk(pattern):
+    """True for the classic patterns that mix in a pre-shared key (Npsk0 ... XXpsk3)."""
+    mode_of(pattern)
+    return pattern in PSK_PATTERNS.values()
+
+
 def base_of(pattern):
     """The Noise base pattern: 'XXhfs' and 'pqXX' are both 'XX'."""
     mode_of(pattern)
+    if pattern in PSK_PATTERNS.values():
+        return pattern[:-4]
     return pattern.removeprefix("pq").removesuffix("hfs")
 
 
-def pattern_for(base, mode="classic"):
-    """The pattern name for a base pattern (XX, IK, KK, NN) in a security mode."""
+def pattern_for(base, mode="classic", psk=False):
+    """The pattern name for a base pattern (XX, IK, KK, NN, K, N) in a security mode.
+
+    psk=True gives the classic pattern with a pre-shared key (XX -> XXpsk3)."""
     if mode not in MODES:
         raise NoiseError(f"security mode must be one of {MODES}")
-    name = {"classic": base, "hybrid": base + "hfs", "pq": "pq" + base}[mode]
+    if psk and mode != "classic":
+        raise NoiseError("a pre-shared key goes with the classic mode only")
+    name = {"classic": PSK_PATTERNS.get(base, "?") if psk else base, "hybrid": base + "hfs", "pq": "pq" + base}[mode]
     if name not in PATTERNS:
-        raise NoiseError(f"pattern {base} is not available in mode {mode}")
+        raise NoiseError(f"pattern {base} is not available in mode {mode}" + (" with a pre-shared key" if psk else ""))
     return name
 
 
@@ -246,9 +275,12 @@ class Handshake:
 
     s: our static key pair (if the pattern uses one): a KeyPair, or a KemKeyPair for the pq
     patterns; rs: remote static public key (if known), 32 bytes or 1568 bytes for pq.
+    psk: the 32-byte pre-shared key for the psk patterns, or a function that gets the peer's static
+    key (None if not known yet) and returns the key, to choose one per peer in IKpsk2 and XXpsk3.
     """
 
-    def __init__(self, pattern, initiator, s=None, rs=None, prologue=b"AXL/1", _e=None):
+    def __init__(self, pattern, initiator, s=None, rs=None, prologue=b"AXL/1", _e=None, psk=None,
+                 _kem=None):
         if pattern not in PATTERNS:
             raise NoiseError(f"unsupported pattern {pattern}")
         pre_i, pre_r, _ = PATTERNS[pattern]
@@ -274,6 +306,16 @@ class Handshake:
         self.pattern, self.initiator = pattern, initiator
         self.s, self.rs, self.e, self.re = s, rs, None, None
         self._fixed_e = _e  # test vectors only
+        self._kem = _kem or {}  # test vectors only: {"seed": 64 bytes, "encaps": f(public) -> (secret, ct)}
+        self.psk_mode = pattern in PSK_PATTERNS.values()
+        if self.psk_mode:
+            if psk is None:
+                raise NoiseError(f"pattern {pattern} needs a pre-shared key")
+            if not callable(psk) and len(psk) != PSKLEN:
+                raise NoiseError("the pre-shared key must be 32 bytes")
+        elif psk is not None:
+            raise NoiseError(f"pattern {pattern} takes no pre-shared key: use {PSK_PATTERNS.get(pattern, 'a psk pattern')}")
+        self._psk = psk
         self.hfs = pattern.endswith("hfs")
         self.e1, self.re1 = None, None  # our ML-KEM private key, their ML-KEM public key
         if self.hfs:
@@ -393,13 +435,19 @@ class Handshake:
                 self.e = self._fixed_e or KeyPair()
                 out += self.e.public
                 self.ss.mix_hash(self.e.public)
+                if self.psk_mode:
+                    self.ss.mix_key(self.e.public)
+            elif t == "psk":
+                self._mix_psk()
             elif t == "s":
                 out += self.ss.encrypt_and_hash(self.s.public)
             elif t == "e1":
-                self.e1 = _mlkem().MLKEM768PrivateKey.generate()
+                k = _mlkem().MLKEM768PrivateKey
+                self.e1 = k.from_seed_bytes(self._kem["seed"]) if "seed" in self._kem else k.generate()
                 out += self.ss.encrypt_and_hash(self.e1.public_key().public_bytes_raw())
             elif t == "ekem1":
-                shared, ct = self.re1.encapsulate()
+                shared, ct = self._kem["encaps"](self.re1.public_bytes_raw()) if "encaps" in self._kem \
+                    else self.re1.encapsulate()
                 out += self.ss.encrypt_and_hash(ct)
                 self.ss.mix_key(shared)
             else:
@@ -439,6 +487,10 @@ class Handshake:
                     raise NoiseError("truncated handshake message")
                 i += DHLEN
                 self.ss.mix_hash(self.re)
+                if self.psk_mode:
+                    self.ss.mix_key(self.re)
+            elif t == "psk":
+                self._mix_psk()
             elif t == "s":
                 n = DHLEN + (16 if self.ss.cs.k else 0)
                 if len(message) < i + n:
@@ -463,6 +515,12 @@ class Handshake:
         payload = self.ss.decrypt_and_hash(message[i:])
         self._advance()
         return payload
+
+    def _mix_psk(self):
+        psk = self._psk(self.rs) if callable(self._psk) else self._psk
+        if psk is None or len(psk) != PSKLEN:
+            raise NoiseError("no 32-byte pre-shared key for this peer")
+        self.ss.mix_key_and_hash(bytes(psk))
 
     def _advance(self):
         self.step += 1
@@ -492,6 +550,7 @@ class Transport:
         self._send, self._recv = send, recv
         self.pattern = pattern
         self.mode = mode_of(pattern) if pattern else "classic"
+        self.psk = has_psk(pattern) if pattern else False  # a pre-shared key was mixed in
         # False until the peer's first message has been decrypted, on a pq responder whose peer has
         # not yet shown that it owns its static key (SPEC §5.5.2). Sending is refused until then.
         self.peer_confirmed = not confirm_first

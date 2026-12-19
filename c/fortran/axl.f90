@@ -15,6 +15,12 @@ module axl
   ! Noise patterns
   integer(c_int), parameter :: AXL_NOISE_N = 0, AXL_NOISE_K = 1, AXL_NOISE_NN = 2, &
                                AXL_NOISE_KK = 3, AXL_NOISE_IK = 4, AXL_NOISE_XX = 5
+  ! the same with a 32-byte pre-shared key (axl_hs_set_psk)
+  integer(c_int), parameter :: AXL_NOISE_NPSK0 = 6, AXL_NOISE_KPSK0 = 7, AXL_NOISE_NNPSK0 = 8, &
+                               AXL_NOISE_KKPSK0 = 9, AXL_NOISE_IKPSK2 = 10, AXL_NOISE_XXPSK3 = 11
+  ! hybrid, X25519 + ML-KEM-768 (library built with AXL_HYBRID; see axl_hybrid_available)
+  integer(c_int), parameter :: AXL_NOISE_NNHFS = 12, AXL_NOISE_KKHFS = 13, AXL_NOISE_IKHFS = 14, &
+                               AXL_NOISE_XXHFS = 15
   ! verbs
   integer(c_int), parameter :: AXL_OP_HELLO = 0, AXL_OP_DISCOVER = 1, AXL_OP_DESCRIBE = 2, &
                                AXL_OP_CALL = 3, AXL_OP_RESULT = 4, AXL_OP_ERROR = 5, &
@@ -194,6 +200,18 @@ module axl
       integer(c_int), value :: pattern, initiator
       type(c_ptr), value :: s, rs      ! c_loc(keypair) / c_loc(pub) or c_null_ptr
       integer(c_int) :: rc
+    end function
+    ! 32-byte pre-shared key of a psk pattern (after axl_hs_init)
+    function axl_hs_set_psk(hs, psk) bind(c) result(rc)
+      import :: c_int, c_int64_t, c_int8_t
+      integer(c_int64_t), intent(inout) :: hs(*)
+      integer(c_int8_t), intent(in) :: psk(32)
+      integer(c_int) :: rc
+    end function
+    ! 1 if the hybrid patterns (X25519 + ML-KEM-768) are in this build
+    function axl_hybrid_available() bind(c) result(yes)
+      import :: c_int
+      integer(c_int) :: yes
     end function
     function axl_hs_write(hs, payload, plen, out, cap, out_len) bind(c) result(rc)
       import :: c_int, c_int64_t, c_ptr, c_size_t

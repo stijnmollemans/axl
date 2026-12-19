@@ -2,9 +2,10 @@
 # Works with MSVC, clang-cl, MinGW, GCC and Clang; Windows, Linux, macOS, cross toolchains.
 #   cmake -B build && cmake --build build && ctest --test-dir build
 cmake_minimum_required(VERSION 3.13)
-project(axl VERSION 0.1.1 LANGUAGES C)
+project(axl VERSION 0.2.0 LANGUAGES C)
 
 option(AXL_ASM "Use assembly hot paths where available (GCC/Clang-style assemblers)" OFF)
+option(AXL_HYBRID "Hybrid handshakes: X25519 + ML-KEM-768 (vendored mlkem-native). OFF for the Nano profile" ON)
 option(AXL_FORTRAN "Build and test the Fortran binding" OFF)
 option(AXL_TESTS "Build tests and benchmarks" ON)
 option(AXL_NO_OS_RNG "No operating-system random source (bare metal; register one with axl_set_random)" OFF)
@@ -18,7 +19,12 @@ add_library(axl STATIC
   third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
   third_party/blake2/axl_blake2s.c)
 target_include_directories(axl PUBLIC include
-  PRIVATE src third_party/monocypher third_party/blake2)
+  PRIVATE src third_party/monocypher third_party/blake2 third_party/mlkem-native)
+if(AXL_HYBRID)
+  target_sources(axl PRIVATE third_party/mlkem-native/axl_mlkem.c)
+  # PUBLIC: the handshake state in axl.h is larger with AXL_HYBRID, so applications need it too
+  target_compile_definitions(axl PUBLIC AXL_HYBRID)
+endif()
 if(WIN32 AND NOT AXL_NO_OS_RNG)
   target_link_libraries(axl PUBLIC bcrypt)
 endif()

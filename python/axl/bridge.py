@@ -873,20 +873,45 @@ def _channel(a, pattern):
     from .link import resolve_pattern
     from .noise import mode_of
     signer, static = _load_key(a.key)
-    pattern = resolve_pattern(pattern, getattr(a, "security", None))
-    mode, kw = mode_of(pattern), {}
+    kw = {}
+    if getattr(a, "psk", None):
+        kw["psk"] = _load_psk(a.psk)
+    try:
+        pattern = resolve_pattern(pattern, getattr(a, "security", None), kw.get("psk"))
+    except Exception as e:
+        sys.exit(f"axl-bridge: {e}")
+    mode = mode_of(pattern)
     if mode == "pq":
         static, kw["pq_signer"] = _load_pq(a.key)
-    if mode == "classic":
+    if mode == "classic" and "psk" not in kw:
         print("axl-bridge: security mode 'classic': traffic recorded today could be decrypted by a future "
-              "quantum computer. For data that must stay secret for years use --security hybrid or pq "
-              "(python -m axl.security explains the choice).", file=sys.stderr)
+              "quantum computer. For data that must stay secret for years use --security hybrid or pq, "
+              "or add a pre-shared key with --psk (python -m axl.security explains the choice).", file=sys.stderr)
     return signer, static, pattern, kw
 
 
 def _hostport(s):
     host, _, port = s.rpartition(":")
     return host or "127.0.0.1", int(port)
+
+
+def _load_psk(path):
+    """A pre-shared key file: 32 bytes as base64url (made by keygen-psk)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            psk = m.b64d(f.read().strip())
+    except (OSError, ValueError) as e:
+        sys.exit(f"axl-bridge: cannot read the pre-shared key {path}: {e}")
+    if len(psk) != 32:
+        sys.exit(f"axl-bridge: the pre-shared key in {path} must be 32 bytes (make one with keygen-psk)")
+    return psk
+
+
+def _cmd_keygen_psk(a):
+    fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(m.b64e(os.urandom(32)) + "\n")
+    print(f"wrote {a.out}: copy this file to both ends over a safe path, and keep it secret", file=sys.stderr)
 
 
 def _cmd_keygen(a):
@@ -1091,6 +1116,12 @@ def main(argv=None):
                                       "for the post-quantum mode)")
     s.add_argument("out")
     s.set_defaults(fn=_cmd_keygen)
+    s = sub.add_parser("keygen-psk", help="create a 32-byte pre-shared key file for --psk (both ends need the same file)")
+    s.add_argument("out")
+    s.set_defaults(fn=_cmd_keygen_psk)
+    psk = dict(metavar="FILE", help="pre-shared key file (keygen-psk), classic mode: recorded traffic then stays "
+                                    "secret from a quantum computer as long as this key stays secret; nothing gets bigger")
+
     s = sub.add_parser("issue", help="issue a capability token (prints base64url)")
     s.add_argument("--owner", required=True, help="owner key file")
     s.add_argument("--holder", required=True, help="holder Ed25519 public key (base64url)")
@@ -1108,6 +1139,7 @@ def main(argv=None):
     s.add_argument("--prefix", default="")
     s.add_argument("--owner-pq", help="pq_id of that key (ML-DSA-87); required with --security pq")
     s.add_argument("--security", **sec)
+    s.add_argument("--psk", **psk)
     s.add_argument("--pattern", default="XX", choices=["XX", "IK", "XXhfs", "IKhfs", "pqXX", "pqIK"],
                    help="handshake pattern; --security moves it to that mode (XX + hybrid = XXhfs, XX + pq = pqXX)")
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
@@ -1122,6 +1154,7 @@ def main(argv=None):
     s.add_argument("--insecure-no-pin", action="store_true",
                    help="allow --peer without @ed25519_pub (lab only: no protection against impersonation)")
     s.add_argument("--security", **sec)
+    s.add_argument("--psk", **psk)
     s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs", "pqXX"],
                    help="handshake with the devices; see --security")
     s.add_argument("--token", action="append", help="alias=token_file[,delegated_token_file...]")
@@ -1138,6 +1171,7 @@ def main(argv=None):
     s.add_argument("--peer", action="append", help="alias=host:port[@ed25519_pub[+pq_id]] (AXL devices)")
     s.add_argument("--insecure-no-pin", action="store_true", help="allow --peer without a pin (lab only)")
     s.add_argument("--security", **sec)
+    s.add_argument("--psk", **psk)
     s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs", "pqXX"], help="handshake with the devices")
     s.add_argument("--token", action="append", help="alias=token_file[,...] (AXL devices)")
     s.add_argument("--allow", action="append")
