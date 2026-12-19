@@ -26,11 +26,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Security
 - Internal AI-assisted audit of the post-quantum code
-  (`docs/audits/2026-12-19-post-quantum-audit.md`): 5 findings, all fixed with regression tests.
+  (`docs/audits/2026-12-19-post-quantum-audit.md`): 6 findings, all fixed with regression tests.
   A responder in a `pq` pattern cannot send before the initiator has proven its static key; token
   signatures are checked once per connection (a large `discover` with post-quantum chains took
   430 ms of CPU, now 57 ms); pins must be 32 bytes; the Rust test peer no longer pulls in
-  unmaintained packages.
+  unmaintained packages; the command line accepts keys that start with `-` (one in 64 does).
 - Internal AI-assisted audit of v0.4.0 (`docs/audits/2026-12-19-internal-audit.md`): 17 findings,
   15 fixed with regression tests (`python/tests/test_audit_2026_12_19.py`, `test_audit_2026_12_19`
   in `c/tests/test_axl.c`). Notable: datagram mode can no longer repeat nonces (C and Python),

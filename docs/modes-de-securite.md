@@ -138,7 +138,7 @@ Il vous faut `cryptography` 48 ou plus récent (`pip install "axl-proto[pq]"`).
 - Les quatre schémas post-quantiques (`pqNN`, `pqXX`, `pqIK`, `pqKK`) sont vérifiés octet par octet
   contre une implémentation indépendante, la bibliothèque Rust `clatter`, dans les deux rôles, à
   chaque modification.
-- 72 tests couvrent les trois modes : mélanger les modes ne donne jamais de canal, les messages de
+- 73 tests couvrent les trois modes : mélanger les modes ne donne jamais de canal, les messages de
   poignée de main abîmés ou tronqués échouent, un droit falsifié avec une clé Ed25519 volée seule
   est refusé, une signature post-quantique retirée est refusée.
 - Le scénario 13 de [scenarios.md](scenarios.md) archive le même document dans les trois modes.

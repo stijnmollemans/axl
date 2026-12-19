@@ -74,7 +74,7 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
 | [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
-| `python/tests/` | 271 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/tests/` | 272 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/axl/a2a.py` | [A2A ⇄ AXL bridge](docs/a2a-bridge.md) (A2A v1.0, JSON-RPC): A2A agents as AXL tools and AXL devices as one A2A agent with an Agent Card, per-key skill allow-lists, untrusted-text marking, skill pinning and audit; interop-tested with the official `a2a-sdk` |
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |

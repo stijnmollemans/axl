@@ -15,7 +15,7 @@
 | Baseline | `a784bb5` (first complete version of the post-quantum mode) |
 | Fixes | In the commit that adds this report (see `git log -- docs/audits/2026-12-19-post-quantum-audit.md`) |
 | Auditor | Claude Fable 5.2 (AI), for Stijn Mollemans |
-| Result | 5 findings: 0 critical, 0 high, 0 medium, 4 low, 1 informational. All fixed, each with a regression test. 4 design limits are listed as open. |
+| Result | 6 findings: 0 critical, 0 high, 0 medium, 5 low, 1 informational. All fixed, each with a regression test. 4 design limits are listed as open. |
 
 ## Scope
 
@@ -39,7 +39,7 @@ package, version 50.0.1 here), the C core (it has no hybrid or post-quantum code
    `clatter` 2.2.0 (an independent PQNoise implementation with the RustCrypto ML-KEM), with Python
    as initiator and as responder: handshake messages, payloads, handshake hash, the peer's static
    key and one transport message in each direction. 8 of 8 combinations agree, on the first run.
-3. **Attack tests** written as regression tests (`python/tests/test_pq.py`, 56 tests): mixing modes,
+3. **Attack tests** written as regression tests (`python/tests/test_pq.py`, 57 tests): mixing modes,
    tampering with every part of every message, truncation, invalid ML-KEM keys, an initiator that
    claims a static key it does not own, stripped or swapped post-quantum signatures, and a forger
    who holds every Ed25519 private key but no ML-DSA key.
@@ -49,7 +49,7 @@ package, version 50.0.1 here), the C core (it has no hybrid or post-quantum code
    that cannot carry a message; no other exception occurred. A smaller version (360 cases) is part
    of the test suite.
 5. **Tools.** Bandit on `python/axl` (no medium or high findings), pip-audit on the Python
-   dependency (none), cargo-audit on the Rust peer (see PQ-4), the full Python suite (271 tests),
+   dependency (none), cargo-audit on the Rust peer (see PQ-4), the full Python suite (272 tests),
    the 13 scenarios (87 checks), the C suite (14,558 checks) and the check that the C test vectors
    generated from Python are unchanged.
 
@@ -62,6 +62,7 @@ package, version 50.0.1 here), the C core (it has no hybrid or post-quantum code
 | PQ-3 | Low | `--peer alias=host:port@key+pq_id` accepted pins of any length. A mistyped pin could never match, so the connection failed closed, but with a misleading error. | Pins must be 32 bytes; clear error before any connection. Test `test_pq3_*`. |
 | PQ-4 | Low | The Rust test peer pulled in the PQClean bindings through `clatter`'s default features. RustSec lists them as unmaintained (RUSTSEC-2026-0161, RUSTSEC-2026-0162). Test tooling only; nothing of it ships in AXL. | Default features switched off; only ChaCha20-Poly1305, BLAKE2 and the RustCrypto ML-KEM remain. `cargo audit`: no advisories. `Cargo.lock` is committed and CI builds with `--locked`. |
 | PQ-5 | Info | The audit log named a peer by its Ed25519 key only. On a post-quantum channel that key alone does not say who called: a refused attempt by someone presenting the same Ed25519 name with another ML-DSA key looked like the real holder's. (Such a peer gets no call through: the leaf token is bound to the holder's pq id, and that check comes before the exactly-once store is consulted.) | Log entries carry `peer_pq` when the peer proved a post-quantum identity. Test `test_pq5_*`. |
+| PQ-6 | Low | Found by the test run on GitHub after publication (one job in nine failed): the command line refused a key or pq id that starts with `-`. Keys are written in base64url, so one key in 64 does; argparse then read the key as an option and `issue`, `expose-mcp` stopped with "expected one argument". No security impact (nothing was issued), but a user with such a key could not issue rights, and the test that used fresh keys failed at random. | `--holder`, `--holder-pq`, `--rsc`, `--owner-pub` and `--owner-pq` accept such values. Test `test_keys_that_start_with_a_dash_work_on_the_command_line`. |
 
 ### Checked and found sound
 
@@ -111,7 +112,7 @@ pip install "cryptography>=48" pytest noiseprotocol==0.3.1 bandit pip-audit
 cargo build --release --locked --manifest-path interop/clatter/Cargo.toml
 cd python
 AXL_REQUIRE_PQ=1 PYTHONPATH=. python -m pytest -q tests/test_pq.py tests/test_pq_hybrid.py tests/test_pq_interop.py
-PYTHONPATH=. python -m pytest -q                      # everything: 271 tests
+PYTHONPATH=. python -m pytest -q                      # everything: 272 tests
 PYTHONPATH=. python examples/scenarios.py             # 13 scenarios, 87 checks
 PYTHONPATH=. python -m axl.security                   # the three modes measured on your machine
 bandit -r axl -ll

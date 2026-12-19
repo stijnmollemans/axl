@@ -490,6 +490,19 @@ def test_keygen_makes_pq_keys_and_issue_signs_with_them(tmp_path, capsys):
                  require_pq=True, root_pq=m.b64d(owner_pub["pq_id"]), holder_pq=m.b64d(holder_pub["pq_id"]))
 
 
+def test_keys_that_start_with_a_dash_work_on_the_command_line(tmp_path, capsys):
+    """One base64url key in 64 starts with "-"; argparse must not read it as an option."""
+    key = str(tmp_path / "owner.json")
+    bridge_main(["keygen", key])
+    capsys.readouterr()
+    dash = "-" + "A" * 42
+    bridge_main(["issue", "--owner", key, "--holder", dash, "--holder-pq", dash, "--rsc", dash,
+                 "--target", "lamp.*"])
+    from axl.cbor import decode
+    tok = decode(m.b64d(capsys.readouterr().out.strip()))
+    assert tok["aud"] == m.b64d(dash) and tok["apq"] == m.b64d(dash) and tok["rsc"] == m.b64d(dash)
+
+
 def test_pq_mode_on_the_command_line_needs_pq_pins(tmp_path):
     key = str(tmp_path / "k.json")
     bridge_main(["keygen", key])

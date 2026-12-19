@@ -134,7 +134,7 @@ U hebt `cryptography` 48 of nieuwer nodig (`pip install "axl-proto[pq]"`).
 - De vier post-quantumpatronen (`pqNN`, `pqXX`, `pqIK`, `pqKK`) worden byte per byte gecontroleerd
   tegen een onafhankelijke implementatie, de Rust-bibliotheek `clatter`, in beide rollen, bij elke
   wijziging.
-- 72 tests dekken de drie modi: modi mengen geeft nooit een kanaal, beschadigde of afgekapte
+- 73 tests dekken de drie modi: modi mengen geeft nooit een kanaal, beschadigde of afgekapte
   handshakeberichten falen, een recht dat alleen met een gestolen Ed25519-sleutel is vervalst wordt
   geweigerd, een weggehaalde post-quantumhandtekening wordt geweigerd.
 - Scenario 13 in [scenarios.md](scenarios.md) archiveert hetzelfde document in de drie modi.

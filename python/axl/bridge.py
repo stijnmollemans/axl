@@ -1057,6 +1057,30 @@ def _cmd_audit(a):
     sys.exit(0 if ok else 1)
 
 
+_KEY_OPTIONS = ("--holder", "--holder-pq", "--rsc", "--owner-pub", "--owner-pq")
+
+
+def _join_key_options(argv):
+    """Write `--holder KEY` as `--holder=KEY`.
+
+    One base64url key in 64 starts with "-", and argparse would then read the key as an option and
+    stop with "expected one argument".
+    """
+    out, i = [], 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":
+            out.extend(argv[i:])
+            break
+        if arg in _KEY_OPTIONS and i + 1 < len(argv) and re.fullmatch(r"-[A-Za-z0-9_-]{42}", argv[i + 1]):
+            out.append(arg + "=" + argv[i + 1])
+            i += 2
+            continue
+        out.append(arg)
+        i += 1
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m axl.bridge", description="MCP <-> AXL bridge")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1124,7 +1148,7 @@ def main(argv=None):
     s = sub.add_parser("audit-verify", help="check an audit log's hash chain")
     s.add_argument("file")
     s.set_defaults(fn=_cmd_audit)
-    a = p.parse_args(argv)
+    a = p.parse_args(_join_key_options(list(sys.argv[1:] if argv is None else argv)))
     if getattr(a, "command", None) and a.command[:1] == ["--"]:
         a.command = a.command[1:]
     a.fn(a)

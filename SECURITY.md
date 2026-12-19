@@ -52,7 +52,7 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 
 Past reviews:
 - [docs/audits/2026-12-19-post-quantum-audit.md](docs/audits/2026-12-19-post-quantum-audit.md):
-  internal, AI-assisted audit of the hybrid and post-quantum code of v0.5.0 (5 findings, fixed).
+  internal, AI-assisted audit of the hybrid and post-quantum code of v0.5.0 (6 findings, fixed).
   Not an external audit.
 - [docs/audits/2026-12-19-internal-audit.md](docs/audits/2026-12-19-internal-audit.md): internal,
   AI-assisted audit of v0.4.0 (17 findings, fixed; reproducible checks in CI). Not an external audit.

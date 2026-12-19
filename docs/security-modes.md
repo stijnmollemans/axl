@@ -133,7 +133,7 @@ You need `cryptography` 48 or newer (`pip install "axl-proto[pq]"`).
 
 - The four post-quantum patterns (`pqNN`, `pqXX`, `pqIK`, `pqKK`) are checked byte for byte against
   an independent implementation, the Rust library `clatter`, in both roles, on every change.
-- 72 tests cover the three modes: mixing modes never gives a channel, damaged or truncated
+- 73 tests cover the three modes: mixing modes never gives a channel, damaged or truncated
   handshake messages fail, a right forged with a stolen Ed25519 key alone is refused, a stripped
   post-quantum signature is refused.
 - Scenario 13 in [scenarios.md](scenarios.md) files the same document in all three modes.

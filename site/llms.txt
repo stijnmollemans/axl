@@ -29,6 +29,6 @@ Security modes: the user chooses classic (X25519), hybrid (X25519 + ML-KEM-768; 
 
 ## Optional
 
-- Status: experimental. Internal AI-assisted audits done on 2026-12-19: core (17 findings, 15 fixed, 2 open) https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit.md and post-quantum code (5 findings, all fixed) https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-post-quantum-audit.md . No independent external audit and no certification. Do not use for safety-critical systems.
+- Status: experimental. Internal AI-assisted audits done on 2026-12-19: core (17 findings, 15 fixed, 2 open) https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit.md and post-quantum code (6 findings, all fixed) https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-post-quantum-audit.md . No independent external audit and no certification. Do not use for safety-critical systems.
 - Disclaimer: use at your own risk; offered as is, without warranty or liability to the extent the law allows: https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md
 - License: code Apache 2.0 (keep the NOTICE crediting Stijn Mollemans), specification CC BY 4.0.
