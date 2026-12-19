@@ -29,6 +29,7 @@ tools or capabilities. AXL is one thin language on proven building blocks for bo
 | `python/tests/` | 144 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/examples/mcp_bridge_demo.py` | Belgian bookkeeping MCP server used by an AXL agent (invoice limit EUR 5,000 in the token), and a robot arm used from MCP |
+| [`c/`](c/README.md) | C core for every chip (Nano profile and up): C99, no malloc, byte-compatible with Python, Monocypher crypto; Fortran binding; assembly hot paths for x86-64, AArch64, RISC-V and Cortex-M; tested on Linux, macOS, Windows, ARM, RISC-V, big-endian and Cortex-M0/M4 |
 | `python/examples/lamp_demo.py` | An agent controls a lamp over UDP: Noise IK, datagram mode, mutual hello, device-bound capability, token-hash caching |
 
 ## Try it
@@ -52,6 +53,13 @@ agent -> lamp {"pct":10}                86 bytes on the wire | lamp says: {"on":
 The first call carries the full capability token; later calls send only its 32-byte hash.
 Each UDP packet carries an 8-byte counter so lost or reordered packets do not break the channel.
 
+C core (any platform with a C99 compiler; see [c/README.md](c/README.md) for cross builds and Windows):
+
+```sh
+cd c
+make test && make example && make fortran
+```
+
 ## Focus
 
 Repetitive work where time savings and certainty matter: robotics and machines, and white-collar
@@ -59,8 +67,8 @@ processes such as administration, finance and legal.
 
 ## Roadmap
 
-1. C implementation for the Nano profile, portable to ARM and non-ARM, Windows and Linux, with size measurements
-2. Fortran binding and assembly hot paths per architecture
+1. C implementation for the Nano profile, portable to ARM and non-ARM, Windows and Linux, with size measurements (done, see [c/README.md](c/README.md))
+2. Fortran binding and assembly hot paths per architecture (done)
 3. Bridges: MCP ⇄ AXL (done, see [docs/mcp-bridge.md](docs/mcp-bridge.md)) and A2A ⇄ AXL
 4. Acoustic binding on ggwave (Gibberlink-style AI-to-AI mode)
 5. External security audit

@@ -117,7 +117,9 @@ AXL_API void axl_w_raw(axl_writer *w, const uint8_t *p, size_t n);
 /* Write a map from `count` key/value item pairs in any order (`pairs` holds
  * them back to back); sorts them canonically and rejects duplicates.
  * At most AXL_MAX_SORT pairs. */
-#define AXL_MAX_SORT 64
+#ifndef AXL_MAX_SORT
+#  define AXL_MAX_SORT 64 /* stack use: 4 pointers per pair; lower it on tiny MCUs */
+#endif
 AXL_API void axl_w_map_sorted(axl_writer *w, const uint8_t *pairs, size_t len, size_t count);
 
 /* Validation modes */

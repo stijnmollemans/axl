@@ -85,3 +85,10 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: all test bench fortran clean
+
+$(BUILD)/nano_lamp$(EXE): examples/nano_lamp.c $(BUILD)/libaxl.a
+	$(CC) $(CFLAGS) $(WARN) $(INC) examples/nano_lamp.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+
+example: $(BUILD)/nano_lamp$(EXE)
+	$(RUN) $(BUILD)/nano_lamp$(EXE)
+.PHONY: example

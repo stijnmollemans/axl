@@ -9,3 +9,7 @@ This project is non-commercial in spirit. The only request of its originator
 is that this credit is preserved in all copies and derivative works, as
 required by section 4(d) of the Apache License 2.0 (code) and by the
 attribution terms of CC BY 4.0 (specification text).
+
+Third-party code in c/third_party (see c/third_party/README.md):
+- Monocypher, Copyright (c) 2017-2020 Loup Vaillant, BSD-2-Clause or CC0-1.0.
+- BLAKE2 reference code, Copyright 2012 Samuel Neves, CC0-1.0, OpenSSL or Apache-2.0.

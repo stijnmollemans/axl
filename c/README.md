@@ -1,0 +1,117 @@
+# AXL C core
+
+**Originated by Stijn Mollemans.** Portable C99 implementation of AXL for every class of computer,
+from a Cortex-M0 sensor to a server: the Nano profile and up.
+
+- No `malloc`, no global mutable state, all buffers owned by the caller.
+- Byte-compatible with the Python reference in `python/axl`, checked on every build.
+- Cryptography from audited libraries only: [Monocypher 4](https://monocypher.org) (X25519, Ed25519,
+  ChaCha20-Poly1305) and the official [BLAKE2](https://blake2.net) reference code (BLAKE2s).
+  The C core composes them (HMAC, Noise) but implements no primitive itself.
+- Optional assembly hot paths per architecture with a portable C fallback, plus a Fortran binding.
+
+## What it does
+
+| Area | API | Notes |
+| --- | --- | --- |
+| Deterministic CBOR | `axl_writer`, `axl_w_*`, `axl_cbor_check`, `axl_reader` | Shortest ints and floats, sorted keys, strict UTF-8, depth ≤ 16; `axl_w_map_sorted` sorts for you |
+| Messages | `axl_msg_encode`, `axl_msg_decode`, `axl_msg_simple` | Accepts exactly what the reference accepts; the encoder re-validates its own output |
+| Noise | `axl_hs_*`, `axl_tr_*`, `axl_dg_*` | `25519_ChaChaPoly_BLAKE2s`, prologue `AXL/1`, patterns N, K, NN, KK, IK, XX; datagram mode with 8-byte counter and 2048-packet replay window |
+| Capabilities | `axl_token_verify`, `axl_token_issue`, `axl_cap_chain` | Offline chain verification (narrowing, `rsc`, limits, time); issuing is byte-identical to Python |
+| Sessions | `axl_hello_build`, `axl_hello_verify`, `axl_accept_early`, `axl_frame` | Channel-bound, role-bound hello; early data limited to hello/discover |
+
+## Build and test
+
+```sh
+cd c
+make test                 # library + test-suite (vectors from the Python reference)
+make test ASM=1           # with assembly hot paths for the host CPU
+make fortran              # Fortran binding test (gfortran)
+make example              # Nano lamp controller, end to end
+make bench ASM=1          # micro-benchmarks, C vs assembly
+cmake -B build && cmake --build build && ctest --test-dir build   # MSVC, MinGW, IDEs
+```
+
+Cross builds: `make CC=aarch64-linux-gnu-gcc`, `make CC=arm-none-eabi-gcc CFLAGS="-Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG"`.
+On bare metal, register the hardware random generator once with `axl_set_random()`.
+
+## Verified platforms
+
+Every row below runs the full test-suite (14,530 checks; 111,834 with assembly) unless marked "build".
+
+| Platform | How it is checked |
+| --- | --- |
+| Linux x86-64 (GCC, Clang), with x86-64 assembly | native, plus ASan/UBSan, plus differential fuzzing against Python |
+| Linux AArch64, with NEON assembly | native runner in CI, QEMU locally |
+| Linux RISC-V 64, with RV64 assembly | QEMU |
+| Linux ARMv7 (armhf), i686, ppc64le, s390x (big-endian) | QEMU |
+| Cortex-M4 with Thumb-2 assembly, Cortex-M0 (C) | full suite under QEMU (semihosting) |
+| macOS (Apple Silicon) | CI |
+| Windows x64 (MSVC, MinGW with Win64-ABI assembly), Windows ARM64 (MSVC) | CI |
+| ESP32 (Xtensa) and ESP32-C3 (RISC-V) | build in CI (ESP-IDF toolchain) |
+
+## Numbers
+
+Measured 2026-12-19 on one x86-64 cloud core, `-O2`:
+
+| Operation | Time |
+| --- | --- |
+| Decode and validate a 29-byte `call` | 0.5 µs |
+| Encrypt 64 B / 1 KiB | 0.5 µs / 3.1 µs |
+| NN handshake, both sides | 0.41 ms |
+| Verify a 2-token capability chain (2 Ed25519 checks) | 0.31 ms |
+
+Assembly vs C (same machine): constant-time compare of 4 KiB 2,650 → 125 ns (21×); ASCII scan of
+4 KiB 1,490 → 190 ns (8×). On AArch64 and RISC-V (QEMU, relative only) the gain is 4–6×. These are
+helpers; Monocypher's portable C dominates the total cost.
+
+Nano firmware (the lamp example's device side: KK responder, hello, token verification, replies;
+`-Os`, `--gc-sections`, newlib-nano):
+
+| Target | Flash | Static RAM | Peak stack (approx.) |
+| --- | --- | --- | --- |
+| Cortex-M4 | 38.3 kB | 3.1 kB | ~3 kB |
+| Cortex-M0 | 46.7 kB | 3.1 kB | ~3 kB |
+
+So the provisional Nano target in the spec (32 kB flash, 8 kB RAM) holds for RAM; flash is ~38 kB
+because a device that signs `hello` needs both Ed25519 signing and verification.
+
+## Assembly hot paths
+
+| Architecture | File | Functions |
+| --- | --- | --- |
+| x86-64 (SSE2), System V and Win64 ABIs | `asm/x86_64/axl_hot.S` | `axl_ct_equal_asm`, `axl_ascii_prefix_asm` |
+| AArch64 (NEON) | `asm/aarch64/axl_hot.S` | same |
+| RISC-V RV64 | `asm/riscv64/axl_hot.S` | same |
+| Cortex-M3/M4/M7/M33 (Thumb-2) | `asm/armv7m/axl_hot.S` | same |
+
+Only non-cryptographic helpers are in assembly: constant-time comparison of keys and tags (branch-free
+in the data, which a compiler cannot be forced to keep in C) and the ASCII fast path of UTF-8 validation.
+Hand-written assembly for the ciphers themselves would break the "no home-made crypto" rule; Monocypher
+stays the only implementation. MSVC builds use the C fallback.
+
+## Fortran
+
+`fortran/axl.f90` is a Fortran 2008 module on `ISO_C_BINDING`: CBOR writer and reader, messages,
+Noise handshakes and transport, plus helpers `axl_w_reals` / `axl_read_reals` for sending numeric
+vectors. `fortran/test_axl.f90` runs an encrypted session that carries a `real(8)` vector.
+
+## Compatibility notes (for spec v0.1.2)
+
+The C decoder mirrors the reference exactly, including three permissive cases worth tightening in the spec:
+`to` may be a byte string or a time value; `cap.chain` items may be text; `args`, `meta` and `ext` may be
+an untrusted-text tag instead of a map. Each is accepted by `python/axl` today, so the C core accepts it too.
+
+## Layout
+
+```
+include/axl.h            public API
+src/                     CBOR, messages, Noise, tokens, session, crypto wrappers
+asm/<arch>/axl_hot.S     optional hot paths
+fortran/                 Fortran binding and test
+tests/                   C test-suite, vectors.h (generated), differential tests (Python ctypes)
+tools/gen_vectors.py     regenerates tests/vectors.h from python/axl
+examples/nano_lamp.c     Nano device + host demo
+bench/bench.c            benchmarks
+third_party/             Monocypher 4 and BLAKE2 reference code, unmodified (see third_party/README.md)
+```

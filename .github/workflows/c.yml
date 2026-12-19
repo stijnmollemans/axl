@@ -1,0 +1,164 @@
+name: C core
+
+on:
+  push:
+    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml"]
+  pull_request:
+    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.os }} / ${{ matrix.cc }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cc: gcc }
+          - { os: ubuntu-latest, cc: clang }
+          - { os: ubuntu-24.04-arm, cc: gcc }
+          - { os: macos-latest, cc: clang }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Vectors are up to date with the Python reference
+        run: |
+          pip install cryptography pytest noiseprotocol==0.3.1
+          PYTHONPATH=../python python ../c/tools/gen_vectors.py > /tmp/vectors.h
+          diff -q /tmp/vectors.h tests/vectors.h
+      - name: Test (portable C)
+        run: make test CC=${{ matrix.cc }}
+      - name: Test (assembly hot paths)
+        run: make test ASM=1 CC=${{ matrix.cc }} BUILD=build-asm
+      - name: Sanitizers
+        if: runner.os == 'Linux'
+        run: make test CC=${{ matrix.cc }} BUILD=build-san CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all" LDLIBS="-fsanitize=address,undefined"
+      - name: Differential tests against Python (ctypes)
+        if: runner.os == 'Linux'
+        run: |
+          make build/libaxl.so CC=${{ matrix.cc }}
+          cd .. && AXL_FUZZ=20000 PYTHONPATH=python python -m pytest -q c/tests/test_differential.py
+      - name: Fortran binding
+        if: runner.os == 'Linux'
+        run: make fortran CC=${{ matrix.cc }}
+      - name: Example and benchmark
+        run: |
+          make example CC=${{ matrix.cc }}
+          make bench ASM=1 CC=${{ matrix.cc }} BUILD=build-asm
+
+  windows:
+    name: windows / ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: msvc-x64, os: windows-latest, arch: x64 }
+          - { name: msvc-arm64, os: windows-11-arm, arch: ARM64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S c -B build -A ${{ matrix.arch }}
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Benchmark
+        run: build/Release/axl_bench.exe
+
+  mingw:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+        working-directory: c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gcc-fortran
+      - name: Test (C and x86-64 assembly, Win64 ABI)
+        run: |
+          make test EXE=.exe LDLIBS=-lbcrypt
+          make test ASM=1 EXE=.exe LDLIBS=-lbcrypt BUILD=build-asm
+      - name: Fortran binding
+        run: make fortran EXE=.exe LDLIBS=-lbcrypt
+
+  cross:
+    name: cross / ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: riscv64, pkgs: gcc-riscv64-linux-gnu, cc: riscv64-linux-gnu-gcc, qemu: qemu-riscv64 }
+          - { name: armhf, pkgs: gcc-arm-linux-gnueabihf, cc: arm-linux-gnueabihf-gcc, qemu: qemu-arm }
+          - { name: ppc64le, pkgs: gcc-powerpc64le-linux-gnu, cc: powerpc64le-linux-gnu-gcc, qemu: qemu-ppc64le }
+          - { name: s390x-big-endian, pkgs: gcc-s390x-linux-gnu, cc: s390x-linux-gnu-gcc, qemu: qemu-s390x }
+          - { name: i686, pkgs: gcc-i686-linux-gnu, cc: i686-linux-gnu-gcc, qemu: qemu-i386 }
+    defaults:
+      run:
+        working-directory: c
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.pkgs }} qemu-user
+      - name: Test (portable C)
+        run: |
+          make build-x/test_axl CC=${{ matrix.cc }} LDLIBS=-static BUILD=build-x
+          ${{ matrix.qemu }} build-x/test_axl
+      - name: Test (assembly, where available)
+        if: matrix.name == 'riscv64'
+        run: |
+          make build-asm/test_axl ASM=1 CC=${{ matrix.cc }} LDLIBS=-static BUILD=build-asm
+          ${{ matrix.qemu }} build-asm/test_axl
+
+  microcontrollers:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: c
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-user
+      - name: Cortex-M4 (Thumb-2 assembly) and Cortex-M0 (C), full test-suite under QEMU
+        run: |
+          SRC="tests/test_axl.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c"
+          INC="-Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2"
+          arm-none-eabi-gcc -Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG -DAXL_ASM -DAXL_ASM_NAME='"armv7m"' $INC $SRC asm/armv7m/axl_hot.S --specs=rdimon.specs -o m4.elf
+          qemu-arm -cpu cortex-m4 m4.elf
+          arm-none-eabi-gcc -Os -mcpu=cortex-m0 -mthumb -DAXL_NO_OS_RNG $INC $SRC --specs=rdimon.specs -o m0.elf
+          qemu-arm -cpu cortex-m0 m0.elf
+      - name: Firmware size (lamp example, Cortex-M4 and M0)
+        run: |
+          printf '#define AXL_NANO_FIRMWARE\n#include "examples/nano_lamp.c"\nstatic nano_device d; static uint8_t b[600];\nint main(void){size_t x,y; nano_device_accept(&d,b,48,b,600,&x,b,600,&y); for(;;) nano_device_handle(&d,b,100,0,b,600,&x);}\n' > fw.c
+          for cpu in cortex-m4 cortex-m0; do
+            arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -I. fw.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fw-$cpu.elf
+            arm-none-eabi-size fw-$cpu.elf
+          done
+
+  esp32:
+    name: esp32 (Xtensa and RISC-V)
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v5.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for ESP32 (Xtensa LX6) and ESP32-C3 (RISC-V)
+        shell: bash
+        working-directory: c
+        run: |
+          . $IDF_PATH/export.sh
+          make build-xtensa/libaxl.a CC=xtensa-esp32-elf-gcc AR=xtensa-esp32-elf-ar BUILD=build-xtensa CFLAGS="-Os -mlongcalls -DAXL_NO_OS_RNG"
+          xtensa-esp32-elf-size -t build-xtensa/libaxl.a | tail -1
+          make build-c3/libaxl.a CC=riscv32-esp-elf-gcc AR=riscv32-esp-elf-ar BUILD=build-c3 CFLAGS="-Os -march=rv32imc_zicsr_zifencei -mabi=ilp32 -DAXL_NO_OS_RNG"
+          riscv32-esp-elf-size -t build-c3/libaxl.a | tail -1

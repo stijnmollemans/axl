@@ -274,7 +274,8 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
 
 ## 14. Open questions
 
-- Validate Nano limits on ESP32 / RP2040 with a C implementation.
+- Nano limits: the C core (c/README.md) measures 38 kB flash and about 6 kB RAM (static + stack) for a complete device on Cortex-M4. RAM fits the 8 kB target; flash exceeds 32 kB because the device both signs (hello) and verifies (tokens) with Ed25519. Raise the target to 48 kB, or allow Nano devices without their own hello signature? Hardware validation on ESP32 / RP2040 still to do.
+- Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Should the acoustic `NN` mode always require `hello` identity proof?
 - Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).

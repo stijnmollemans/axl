@@ -2,6 +2,17 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- C core (`c/`): portable C99, no malloc, Nano profile and up. Deterministic CBOR, message codec,
+  Noise N/K/NN/KK/IK/XX with datagram mode, capability token verification and issuing, role-bound
+  hello. Crypto from vendored Monocypher 4 and the BLAKE2 reference code.
+- Byte-compatibility with `python/axl`: generated vectors, differential fuzzing via ctypes, live handshakes.
+- Fortran 2008 binding (`c/fortran`), assembly hot paths for x86-64, AArch64, RISC-V 64 and Cortex-M3+.
+- CI for Linux (x86-64, ARM64), macOS, Windows (MSVC x64/ARM64, MinGW), QEMU cross targets
+  (RISC-V, ARMv7, i686, ppc64le, s390x, Cortex-M4/M0) and ESP32 builds.
+
 ## [0.2.0] — 2026-12-19
 
 ### Added
