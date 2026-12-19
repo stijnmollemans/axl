@@ -29,6 +29,7 @@ import time
 
 from . import message as m
 from .cbor import decode
+from .plan import PLAN_TOOL, MAX_CALLS, IDEM_MAX_LEN, IdemStore, PlanError, check_plan, has_ref, pick, resolve, strip_refs
 from .mcp import McpClient, McpError, McpServer, error_result, tool_result
 from .schema import SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
 from .token import Signer, TokenError, issue, token_hash, verify_chain
@@ -196,6 +197,7 @@ class ToolHost:
         self.signer, self.root, self.audit, self.name = signer, root, audit, name
         self.tools = {}
         self._lock = threading.Lock()
+        self.idem = IdemStore()
 
     def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False):
         js = parse(schema) if isinstance(schema, str) else schema
@@ -266,7 +268,7 @@ class ToolHost:
                     "name": t.name, "kind": "tool", "doc": t.doc_value(), "hash": _b64(t.hash),
                     "schema": t.mini, "exact": t.exact, "jsonschema": json_to_axl(t.json_schema)}}
             if op == "call":
-                return self._call(conn, msg)
+                return self._call_meta(conn, msg)
             if op in ("result", "error", "hello"):
                 return None
             return _error(mid, "unsupported", f"'{op}' is not supported by this host")
@@ -278,7 +280,92 @@ class ToolHost:
             raise LookupError(f"no tool named {name!r}")
         return self.tools[name]
 
-    def _call(self, conn, msg):
+    def _call_meta(self, conn, msg):
+        """A call with the optional workflow features of SPEC §15: plan, dry, idem, pick."""
+        mid, meta = msg["id"], msg.get("meta") or {}
+        dry, idem, paths = meta.get("dry") is True, meta.get("idem"), meta.get("pick")
+        if idem is not None and not (isinstance(idem, str) and 1 <= len(idem) <= IDEM_MAX_LEN):
+            return _error(mid, "invalid_args", f"meta.idem must be text of 1 to {IDEM_MAX_LEN} characters")
+        if idem is not None and not dry:
+            fp = self.idem.fingerprint(msg)
+            with self._lock:
+                seen = self.idem.get(conn.peer_key, idem)
+            if seen is not None:
+                if seen[0] != fp:
+                    return _error(mid, "conflict", f"meta.idem {idem!r} was already used for a different call")
+                return dict(seen[1], id=mid, meta={"replayed": True})
+        if msg.get("to") == PLAN_TOOL:
+            reply = self._plan(conn, msg, dry)
+        else:
+            reply = self._call(conn, msg, dry)
+        if paths is not None and reply["op"] == "result":
+            try:
+                reply["res"] = pick(reply["res"], paths)
+            except PlanError as e:
+                return _error(mid, "invalid_args", str(e))
+        if idem is not None and not dry and (reply["op"] == "result" or reply["err"]["code"] == "tool_error"):
+            with self._lock:  # stored: the tool ran (successfully or not); a retry must not run it again
+                self.idem.put(conn.peer_key, idem, fp, reply)
+        return reply
+
+    def _plan(self, conn, msg, dry):
+        """Run the steps of an axl.plan call in order; every step is a full, checked call."""
+        mid, cap = msg["id"], msg.get("cap")
+        try:
+            steps = check_plan(msg.get("args", {}))
+        except PlanError as e:
+            return _error(mid, "invalid_args", str(e))
+        env, calls, report = {}, 0, []
+        for i, s in enumerate(steps, 1):
+            args = s.get("args", {})
+            if dry:
+                # nothing runs, so later steps cannot see earlier results: check what is known
+                partial = has_ref(args) or "each" in s
+                sub = {"v": 1, "op": "call", "id": mid, "to": s["to"],
+                       "args": strip_refs(args) if partial else args}
+                if cap is not None:
+                    sub["cap"] = cap
+                r = self._call(conn, sub, True, schema=not partial)
+                if r["op"] == "error":
+                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']}")
+                report.append({"to": s["to"], "checked": "partial" if partial else "full"})
+                continue
+            try:
+                items = resolve(s["each"], env) if "each" in s else None
+                if items is not None and not isinstance(items, list):
+                    raise PlanError(f"'each' of step {i} is not a list")
+            except PlanError as e:
+                return _error(mid, "invalid_args", f"step {i}: {e}")
+            outs = []
+            for item in (items if items is not None else [None]):
+                calls += 1
+                if calls > MAX_CALLS:
+                    return _error(mid, "invalid_args", f"plan makes more than {MAX_CALLS} calls")
+                scope = dict(env, item=item) if items is not None else env
+                try:
+                    sub_args = resolve(args, scope)
+                except PlanError as e:
+                    return _error(mid, "invalid_args", f"step {i}: {e}")
+                sub = {"v": 1, "op": "call", "id": mid, "to": s["to"], "args": sub_args}
+                if cap is not None:
+                    sub["cap"] = cap
+                r = self._call(conn, sub)
+                if r["op"] == "error":
+                    done = f"{calls - 1} call(s) done before" if calls > 1 else "nothing done before"
+                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']} ({done})")
+                outs.append(r["res"])
+            if "as" in s:
+                env[s["as"]] = outs if items is not None else outs[0]
+        if dry:
+            return {"v": 1, "op": "result", "id": mid, "res": {"dry": True, "ok": True, "steps": report}}
+        ret = msg["args"].get("return")
+        try:
+            res = {"calls": calls} if ret is None else resolve(ret, env)
+        except PlanError as e:
+            return _error(mid, "invalid_args", f"return: {e}")
+        return {"v": 1, "op": "result", "id": mid, "res": res}
+
+    def _call(self, conn, msg, dry=False, schema=True):
         mid, name = msg["id"], msg.get("to")
         if not isinstance(name, str):
             return _error(mid, "not_found", "call needs a tool name in 'to'")
@@ -309,10 +396,15 @@ class ToolHost:
         if t.blocked:
             return deny("changed", f"tool '{t.name}' is blocked ({t.blocked}): a person must approve "
                                    "its description and schema first (python -m axl.bridge approve)")
-        try:
-            validate(plain, t.json_schema, "args")
-        except SchemaError as e:
-            return deny("invalid_args", str(e))
+        if schema:
+            try:
+                validate(plain, t.json_schema, "args")
+            except SchemaError as e:
+                return deny("invalid_args", str(e))
+        if dry:
+            if self.audit:
+                self.audit.record(**log, outcome="dry")
+            return {"v": 1, "op": "result", "id": mid, "res": {"dry": True, "ok": True}}
         try:
             out = t.handler(plain)
         except ToolFailure as e:
