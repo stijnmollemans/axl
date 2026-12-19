@@ -1,0 +1,11 @@
+[package]
+name = "axl-pq-interop"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Test peer: the pqNoise patterns of AXL against the independent Rust implementation clatter"
+license = "Apache-2.0"
+
+[dependencies]
+clatter = "=2.2.0"
+hex = "0.4"

@@ -12,6 +12,8 @@ import scenarios  # noqa: E402
 @pytest.mark.parametrize("scenario", scenarios.SCENARIOS, ids=lambda s: s.__name__)
 def test_scenario(scenario):
     result = scenario()
+    if result["numbers"].get("skipped"):
+        pytest.skip("needs cryptography >= 48 (ML-KEM, ML-DSA)")
     failed = [text for text, passed in result["checks"] if not passed]
     assert not failed, f"{result['id']}: {failed}"
     assert len(result["checks"]) >= 4

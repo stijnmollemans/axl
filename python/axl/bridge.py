@@ -195,8 +195,9 @@ class ToolHost:
     without a capability (calling them still needs one).
     """
 
-    def __init__(self, signer, root, audit=None, name="axl-host"):
+    def __init__(self, signer, root, audit=None, name="axl-host", root_pq=None):
         self.signer, self.root, self.audit, self.name = signer, root, audit, name
+        self.root_pq = root_pq  # pq id of the owner's ML-DSA-87 key; needed on post-quantum channels
         self.tools = {}
         self._lock = threading.Lock()
         self.idem = IdemStore()
@@ -207,6 +208,13 @@ class ToolHost:
             self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public)
 
     SEE_OPS = ("call", "discover", "describe")
+
+    def _verify(self, conn, chain, op, name, args=None):
+        """Check a chain for this peer. On a channel that requires post-quantum identities
+        (the pq mode) every token must also carry a valid ML-DSA-87 signature (SPEC §5.6)."""
+        return verify_chain(chain, self.root, conn.peer_key, op, name, args, verifier=self.signer.public,
+                            require_pq=bool(getattr(conn, "require_pq", False)), root_pq=self.root_pq,
+                            holder_pq=getattr(conn, "peer_pq", None))
 
     def _visible(self, conn, cap):
         """Return (tools this peer may see, error text or None)."""
@@ -229,7 +237,7 @@ class ToolHost:
                 continue
             for op in ops[:1]:  # one verification per tool: the leaf's first seeing verb
                 try:
-                    verify_chain(chain, self.root, conn.peer_key, op, t.name, verifier=self.signer.public)
+                    self._verify(conn, chain, op, t.name)
                     seen.append(t)
                 except TokenError as e:
                     err = str(e)
@@ -366,7 +374,7 @@ class ToolHost:
                 if not isinstance(name, str):
                     return "call needs a tool name in 'to'"
                 plain = _unwrap_untrusted(axl_to_json(args))
-                verify_chain(chain, self.root, conn.peer_key, "call", name, plain, verifier=self.signer.public)
+                self._verify(conn, chain, "call", name, plain)
         except (TokenError, m.AXLError, PlanError) as e:
             return str(e)
         return None
@@ -449,7 +457,7 @@ class ToolHost:
         # capability first: a peer without rights learns nothing, not even whether the tool exists
         try:
             chain = self._chain(conn, msg.get("cap"))
-            verify_chain(chain, self.root, peer, "call", name, plain, verifier=self.signer.public)
+            self._verify(conn, chain, "call", name, plain)
         except (TokenError, m.AXLError) as e:
             return deny("denied", str(e))
         self._cache(conn)[token_hash(chain[-1])] = chain
@@ -530,8 +538,8 @@ def _is_axl_value(v):
 class McpGateway(ToolHost):
     """Expose the tools of one MCP server as AXL tools named <prefix><tool>."""
 
-    def __init__(self, client, signer, root, prefix="", pins=None, audit=None):
-        super().__init__(signer, root, audit, name="axl-mcp-gateway")
+    def __init__(self, client, signer, root, prefix="", pins=None, audit=None, root_pq=None):
+        super().__init__(signer, root, audit, name="axl-mcp-gateway", root_pq=root_pq)
         self.client, self.prefix = client, prefix
         self.pins = pins or Pins()
         self.refresh()
@@ -835,19 +843,57 @@ def _load_key(path):
     return Signer(m.b64d(k["ed25519"])), KeyPair(m.b64d(k["x25519"]))
 
 
+def _load_pq(path):
+    """The post-quantum keys of a key file: (ML-KEM-1024 static key, ML-DSA-87 identity)."""
+    from .noise import KemKeyPair
+    from .token import PQSigner
+    with open(path, encoding="utf-8") as f:
+        k = json.load(f)
+    if "mlkem1024" not in k or "mldsa87" not in k:
+        sys.exit(f"{path} has no post-quantum keys; create a new key file with: python -m axl.bridge keygen <file> "
+                 "(needs cryptography >= 48)")
+    return KemKeyPair(m.b64d(k["mlkem1024"])), PQSigner(m.b64d(k["mldsa87"]))
+
+
+def _channel(a, pattern):
+    """Keys and link arguments for the security mode of a command: (signer, static, extra kwargs)."""
+    from .link import resolve_pattern
+    from .noise import mode_of
+    signer, static = _load_key(a.key)
+    pattern = resolve_pattern(pattern, getattr(a, "security", None))
+    mode, kw = mode_of(pattern), {}
+    if mode == "pq":
+        static, kw["pq_signer"] = _load_pq(a.key)
+    if mode == "classic":
+        print("axl-bridge: security mode 'classic': traffic recorded today could be decrypted by a future "
+              "quantum computer. For data that must stay secret for years use --security hybrid or pq "
+              "(python -m axl.security explains the choice).", file=sys.stderr)
+    return signer, static, pattern, kw
+
+
 def _hostport(s):
     host, _, port = s.rpartition(":")
     return host or "127.0.0.1", int(port)
 
 
 def _cmd_keygen(a):
-    from .noise import KeyPair
+    from .noise import KemKeyPair, KeyPair, pq_available
+    from .token import PQSigner, pq_signatures_available
     ed, x = os.urandom(32), os.urandom(32)
+    secret = {"ed25519": m.b64e(ed), "x25519": m.b64e(x)}
     pub = {"ed25519_pub": m.b64e(Signer(ed).public), "x25519_pub": m.b64e(KeyPair(x).public)}
+    shown = dict(pub)
+    if pq_available() and pq_signatures_available():  # keys for the post-quantum mode (SPEC 5.6)
+        kem, dsa = KemKeyPair(), PQSigner()
+        secret.update(mlkem1024=m.b64e(kem.private), mldsa87=m.b64e(dsa.private))
+        pub.update(pq_id=m.b64e(dsa.id), mlkem1024_pub=m.b64e(kem.public), mldsa87_pub=m.b64e(dsa.public))
+        shown["pq_id"] = pub["pq_id"]
+    else:
+        print("axl-bridge: no post-quantum keys made (needs cryptography >= 48)", file=sys.stderr)
     fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump({"ed25519": m.b64e(ed), "x25519": m.b64e(x), **pub}, f, indent=1)
-    print(json.dumps(pub, indent=1))
+        json.dump({**secret, **pub}, f, indent=1)
+    print(json.dumps(shown, indent=1))
 
 
 def _cmd_issue(a):
@@ -857,23 +903,30 @@ def _cmd_issue(a):
         k, _, rng = spec.partition("=")
         lo, _, hi = rng.partition(":")
         lim[k] = [float(lo) if "." in lo else int(lo), float(hi) if "." in hi else int(hi)]
+    pq = {}
+    if a.holder_pq:  # post-quantum token: also signed with the owner's ML-DSA-87 key
+        pq = {"pq": _load_pq(a.owner)[1], "aud_pq": m.b64d(a.holder_pq)}
     tok = issue(signer, m.b64d(a.holder), a.target, a.ops.split(","), time.time() + a.hours * 3600,
-                lim=lim or None, rsc=m.b64d(a.rsc) if a.rsc else None)
+                lim=lim or None, rsc=m.b64d(a.rsc) if a.rsc else None, **pq)
     print(m.b64e(tok))
 
 
 def _cmd_expose(a):
     from .link import Server
-    signer, static = _load_key(a.key)
+    signer, static, pattern, kw = _channel(a, a.pattern)
+    if "pq_signer" in kw and not a.owner_pq:
+        sys.exit("the post-quantum mode needs --owner-pq (the pq_id of the key that issues capabilities)")
     audit = AuditLog(a.audit) if a.audit else None
     client = McpClient(a.command)
     client.initialize()
     gw = McpGateway(client, signer, m.b64d(a.owner_pub), prefix=a.prefix,
-                    pins=Pins(a.pins, tofu=a.tofu), audit=audit)
+                    pins=Pins(a.pins, tofu=a.tofu), audit=audit,
+                    root_pq=m.b64d(a.owner_pq) if a.owner_pq else None)
     host, port = _hostport(a.listen)
-    srv = Server(host, port, signer, static, gw.handle, pattern=a.pattern)
-    print(f"AXL gateway for MCP server on {srv.address[0]}:{srv.address[1]} ({a.pattern}); "
-          f"static key {m.b64e(static.public)}; tools: {', '.join(gw.tools)}", file=sys.stderr)
+    srv = Server(host, port, signer, static, gw.handle, pattern=pattern, **kw)
+    ident = f"pq_id {m.b64e(kw['pq_signer'].id)}" if "pq_signer" in kw else f"static key {m.b64e(static.public)}"
+    print(f"AXL gateway for MCP server on {srv.address[0]}:{srv.address[1]} ({pattern}, {srv.mode}); "
+          f"{ident}; tools: {', '.join(gw.tools)}", file=sys.stderr)
     blocked = [n for n, t in gw.tools.items() if t.blocked]
     if blocked:
         print(f"blocked until a person approves them (python -m axl.bridge approve --pins {a.pins} "
@@ -887,11 +940,18 @@ def _cmd_expose(a):
 
 def _peers_from_args(a):
     from .link import connect
+    from .link import resolve_pattern
+    from .noise import mode_of
+    pq_mode = mode_of(resolve_pattern(getattr(a, "pattern", "XX"), getattr(a, "security", None))) == "pq"
     for spec in a.peer:  # check pins before anything else (audit P11)
-        if "@" not in spec.partition("=")[2] and not getattr(a, "insecure_no_pin", False):
+        pin = spec.partition("=")[2].partition("@")[2]
+        if not pin and not getattr(a, "insecure_no_pin", False):
             sys.exit(f"--peer {spec.partition('=')[0]}: no @ed25519_pub pin given; refusing an unauthenticated "
                      "device (add the pin, or --insecure-no-pin for a lab set-up)")
-    signer, static = _load_key(a.key)
+        if pin and pq_mode and "+" not in pin:
+            sys.exit(f"--peer {spec.partition('=')[0]}: the post-quantum mode needs the device's pq_id in the pin: "
+                     "alias=host:port@ed25519_pub+pq_id (an Ed25519 pin alone is not quantum-safe)")
+    signer, static, pat, kw = _channel(a, getattr(a, "pattern", "XX"))
     tokens = {}
     for spec in a.token or []:
         alias, _, files = spec.partition("=")
@@ -905,13 +965,13 @@ def _peers_from_args(a):
         alias, _, rest = spec.partition("=")
         addr, _, pin = rest.partition("@")
         host, port = _hostport(addr)
+        pin, _, pq_pin = pin.partition("+")
         expect = m.b64d(pin) if pin else None
+        expect_pq = m.b64d(pq_pin) if pq_pin else None
         if expect is None:  # audit P11: without a pin anyone on the path can pose as the device
             print(f"axl-bridge: WARNING: peer {alias} is not pinned; its identity is not checked", file=sys.stderr)
-        pat = getattr(a, "pattern", "XX")
-        peers.append(Peer(alias, lambda h=host, p=port, e=expect, pt=pat: connect(h, p, signer, static, pattern=pt,
-                                                                               expect_peer=e),
-                          tokens.get(alias, [])))
+        peers.append(Peer(alias, lambda h=host, p=port, e=expect, q=expect_pq: connect(
+            h, p, signer, static, pattern=pat, expect_peer=e, expect_peer_pq=q, **kw), tokens.get(alias, [])))
     return peers
 
 
@@ -985,7 +1045,11 @@ def _cmd_audit(a):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m axl.bridge", description="MCP <-> AXL bridge")
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("keygen", help="create a key file (Ed25519 identity + X25519 Noise key)")
+    sec = dict(choices=["classic", "hybrid", "pq"],
+               help="security mode: classic = X25519; hybrid = X25519 + ML-KEM-768; pq = ML-KEM-1024 and "
+                    "ML-DSA-87, no elliptic curve in the key exchange (SPEC 5.5; python -m axl.security)")
+    s = sub.add_parser("keygen", help="create a key file (Ed25519 + X25519, and ML-KEM-1024 + ML-DSA-87 "
+                                      "for the post-quantum mode)")
     s.add_argument("out")
     s.set_defaults(fn=_cmd_keygen)
     s = sub.add_parser("issue", help="issue a capability token (prints base64url)")
@@ -996,14 +1060,17 @@ def main(argv=None):
     s.add_argument("--hours", type=float, default=24)
     s.add_argument("--lim", action="append", help="argument bound, e.g. amount_eur=0:5000")
     s.add_argument("--rsc", help="Ed25519 key of the one gateway/device the token is for")
+    s.add_argument("--holder-pq", help="holder's pq_id: also sign with ML-DSA-87 (needed in the post-quantum mode)")
     s.set_defaults(fn=_cmd_issue)
     s = sub.add_parser("expose-mcp", help="serve an MCP server's tools over AXL")
     s.add_argument("--key", required=True)
     s.add_argument("--owner-pub", required=True, help="Ed25519 key that issues capabilities")
     s.add_argument("--listen", default="127.0.0.1:7400")
     s.add_argument("--prefix", default="")
-    s.add_argument("--pattern", default="XX", choices=["XX", "IK", "XXhfs", "IKhfs"],
-                   help="*hfs = post-quantum hybrid X25519 + ML-KEM-768 (SPEC 5.5)")
+    s.add_argument("--owner-pq", help="pq_id of that key (ML-DSA-87); required with --security pq")
+    s.add_argument("--security", **sec)
+    s.add_argument("--pattern", default="XX", choices=["XX", "IK", "XXhfs", "IKhfs", "pqXX", "pqIK"],
+                   help="handshake pattern; --security moves it to that mode (XX + hybrid = XXhfs, XX + pq = pqXX)")
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
     s.add_argument("--tofu", action="store_true",
                    help="trust on first use instead of approval by a person (not for finance/legal)")
@@ -1012,11 +1079,12 @@ def main(argv=None):
     s.set_defaults(fn=_cmd_expose)
     s = sub.add_parser("serve-mcp", help="MCP stdio server exposing AXL devices (for Claude)")
     s.add_argument("--key", required=True)
-    s.add_argument("--peer", action="append", required=True, help="alias=host:port[@ed25519_pub]")
+    s.add_argument("--peer", action="append", required=True, help="alias=host:port[@ed25519_pub[+pq_id]]")
     s.add_argument("--insecure-no-pin", action="store_true",
                    help="allow --peer without @ed25519_pub (lab only: no protection against impersonation)")
-    s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs"],
-                   help="handshake with the devices; XXhfs = post-quantum hybrid (SPEC 5.5)")
+    s.add_argument("--security", **sec)
+    s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs", "pqXX"],
+                   help="handshake with the devices; see --security")
     s.add_argument("--token", action="append", help="alias=token_file[,delegated_token_file...]")
     s.add_argument("--allow", action="append", help='glob over "alias.tool", e.g. "arm.*"')
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
@@ -1028,9 +1096,10 @@ def main(argv=None):
     s.add_argument("--pins", default="axl-pins.json")
     s.add_argument("--prefix", default="", help="same prefix as expose-mcp")
     s.add_argument("--key", help="bridge key file (AXL devices)")
-    s.add_argument("--peer", action="append", help="alias=host:port[@ed25519_pub] (AXL devices)")
+    s.add_argument("--peer", action="append", help="alias=host:port[@ed25519_pub[+pq_id]] (AXL devices)")
     s.add_argument("--insecure-no-pin", action="store_true", help="allow --peer without a pin (lab only)")
-    s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs"], help="handshake with the devices")
+    s.add_argument("--security", **sec)
+    s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs", "pqXX"], help="handshake with the devices")
     s.add_argument("--token", action="append", help="alias=token_file[,...] (AXL devices)")
     s.add_argument("--allow", action="append")
     s.add_argument("--tool", action="append", help="approve only this tool (no prompt)")

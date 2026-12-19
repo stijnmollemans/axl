@@ -95,6 +95,15 @@ def charts(r):
         [("TLS 1.3 + TCP (2 round trips)", hs["tls13"]["bytes"], False),
          ("AXL Noise IK + hello (1 round trip)", hs["axl_ik_hello"]["bytes"], True)], "B",
         note="TLS measured with a small 2-certificate ECDSA chain; it authenticates only the server, AXL both sides.")
+    sec = r.get("security")
+    if sec and len(sec) == 3:
+        yield "bytes-security", bar_chart(
+            "Bytes to open a channel in each security mode",
+            "XX handshake and both proofs of identity, once per connection (lower is better).",
+            [("Classic: X25519", sec["classic"]["channel_bytes"], True),
+             ("Hybrid: X25519 + ML-KEM-768", sec["hybrid"]["channel_bytes"], True),
+             ("Post-quantum: ML-KEM-1024, ML-DSA-87", sec["pq"]["channel_bytes"], True)], "B",
+            note="Messages after the handshake are the same size in all three modes.")
     yield "sound", bar_chart(
         "Seconds to send one sensor request over sound",
         f"At {a['ggwave_bytes_per_s']} bytes/s (ggwave), lower is better.",

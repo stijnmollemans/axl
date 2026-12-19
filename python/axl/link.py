@@ -6,6 +6,13 @@ Framing: 2-byte big-endian length before every Noise message (SPEC §7).
     reply = conn.request({"v": 1, "op": "discover", "id": conn.next_id()})
 
     serve("127.0.0.1", 7400, signer, KeyPair(), handler)   # handler(conn, msg) -> reply or None
+
+Security mode (SPEC §5.5): security="classic" (default), "hybrid" or "pq" picks the pattern
+family. Both ends must be configured the same; there is no negotiation and so no downgrade.
+
+    connect(host, port, signer, KeyPair(), security="hybrid")                  # X25519 + ML-KEM-768
+    connect(host, port, signer, KemKeyPair(), security="pq", pq_signer=PQSigner(),
+            expect_peer_pq=server_pq_id)                                      # ML-KEM-1024, ML-DSA-87
 """
 import socket
 import sys
@@ -13,10 +20,12 @@ import threading
 import time
 
 from . import message as m
-from .noise import Handshake, KeyPair, NoiseError
+from .noise import Handshake, KemKeyPair, KeyPair, NoiseError, base_of, mode_of, pattern_for
 from .session import Session, frame
 
-PATTERNS = ("XX", "IK", "KK", "NN", "XXhfs", "IKhfs", "KKhfs", "NNhfs")  # *hfs: post-quantum hybrid
+PATTERNS = ("XX", "IK", "KK", "NN",                 # classic: X25519
+            "XXhfs", "IKhfs", "KKhfs", "NNhfs",     # hybrid: X25519 + ML-KEM-768
+            "pqXX", "pqIK", "pqKK", "pqNN")         # post-quantum: ML-KEM-1024 only
 MAX_FRAME = 0xFFFF
 MAX_CONNECTIONS = 256   # Server default: concurrent connections (each has one thread)
 
@@ -59,6 +68,20 @@ class Connection:
         return self.session.peer_key
 
     @property
+    def peer_pq(self):
+        """pq id (BLAKE2s of the ML-DSA-87 key) the peer proved in hello, or None."""
+        return self.session.peer_pq
+
+    @property
+    def require_pq(self):
+        return self.session.require_pq
+
+    @property
+    def mode(self):
+        """'classic', 'hybrid' or 'pq'."""
+        return self.session.t.mode
+
+    @property
     def remote_static(self):
         return self.session.t.remote_static
 
@@ -98,37 +121,69 @@ def _handshake(sock, hs, deadline=None):
     return hs.result
 
 
-def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
-            expect_peer=None, profile="full", timeout=10):
-    """Open an AXL channel as initiator. expect_peer pins the peer's Ed25519 key."""
+def resolve_pattern(pattern="XX", security=None):
+    """The pattern to use: `pattern` as given, or its base moved to the family of `security`
+    ('classic', 'hybrid' or 'pq')."""
     if pattern not in PATTERNS:
         raise LinkError(f"pattern must be one of {PATTERNS}")
+    if security is None:
+        return pattern
+    try:
+        return pattern_for(base_of(pattern), security)
+    except NoiseError as e:
+        raise LinkError(str(e)) from e
+
+
+def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
+            expect_peer=None, profile="full", timeout=10, security=None, pq_signer=None,
+            expect_peer_pq=None, require_pq=None):
+    """Open an AXL channel as initiator.
+
+    expect_peer pins the peer's Ed25519 key; expect_peer_pq pins its pq id (token.pq_id of its
+    ML-DSA-87 key). security: 'classic', 'hybrid' or 'pq' (see the module text). The pq mode
+    needs a KemKeyPair as static key and a PQSigner as pq_signer.
+    """
+    pattern = resolve_pattern(pattern, security)
+    base, mode = base_of(pattern), mode_of(pattern)
+    if mode == "pq" and pq_signer is None:
+        raise LinkError("the post-quantum mode needs pq_signer (an ML-DSA-87 identity, token.PQSigner)")
+    if mode == "pq" and expect_peer is not None and expect_peer_pq is None \
+            and not (base in ("IK", "KK") and remote_static is not None):
+        raise LinkError("in the post-quantum mode pin the peer with expect_peer_pq (its pq id) or with its "
+                        "static ML-KEM key (pqIK, pqKK): an Ed25519 pin alone is not quantum-safe")
+    if expect_peer_pq is not None and require_pq is None:
+        require_pq = True
     sock = socket.create_connection((host, port), timeout=timeout)
     try:
-        static = static or KeyPair()
-        base = pattern.removesuffix("hfs")
+        static = static or (KemKeyPair() if mode == "pq" else KeyPair())
         hs = Handshake(pattern, True, s=None if base == "NN" else static,
                        rs=remote_static if base in ("IK", "KK") else None)
-        sess = Session(_handshake(sock, hs), signer, profile)
+        sess = Session(_handshake(sock, hs), signer, profile, pq_signer=pq_signer, require_pq=require_pq)
         conn = Connection(sock, sess)
         conn.send(sess.hello())
         key = sess.accept_hello(conn.recv())
         if expect_peer is not None and key != expect_peer:
             raise LinkError("peer identity does not match the pinned key")
+        if expect_peer_pq is not None and sess.peer_pq != expect_peer_pq:
+            raise LinkError("peer identity does not match the pinned post-quantum key")
         return conn
     except BaseException:
         sock.close()
         raise
 
 
-def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full", timeout=10):
-    """Run the responder side of a handshake on an accepted socket."""
+def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full", timeout=10,
+           pq_signer=None, require_pq=None):
+    """Run the responder side of a handshake on an accepted socket.
+
+    In the pq patterns the initiator's static key is confirmed by its first transport message,
+    so the responder reads and checks the initiator's hello before it sends anything."""
     deadline = time.monotonic() + timeout  # handshake + hello must finish within `timeout`
     sock.settimeout(timeout)
-    base = pattern.removesuffix("hfs")
+    base = base_of(pattern)
     hs = Handshake(pattern, False, s=None if base == "NN" else static,
                    rs=remote_static if base == "KK" else None)
-    sess = Session(_handshake(sock, hs, deadline), signer, profile)
+    sess = Session(_handshake(sock, hs, deadline), signer, profile, pq_signer=pq_signer, require_pq=require_pq)
     conn = Connection(sock, sess)
     sess.accept_hello(sess.open(recv_frame(sock, deadline)))
     conn.send(sess.hello())
@@ -137,12 +192,13 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
 
 
 def serve_connection(sock, signer, static, handler, pattern="XX", profile="full", on_error=None,
-                     idle_timeout=None):
+                     idle_timeout=None, pq_signer=None, require_pq=None):
     """Handle one client until it disconnects. handler(conn, msg) returns a reply or None.
 
     idle_timeout: seconds without a message before the connection is closed (None = never)."""
     try:
-        conn = accept(sock, signer, static, pattern, profile=profile)
+        conn = accept(sock, signer, static, pattern, profile=profile, pq_signer=pq_signer,
+                      require_pq=require_pq)
     except (LinkError, NoiseError, m.AXLError, OSError) as e:
         sock.close()
         if on_error:
@@ -178,7 +234,17 @@ class Server:
     """Threaded TCP server. Use as a context manager or call close()."""
 
     def __init__(self, host, port, signer, static, handler, pattern="XX", profile="full",
-                 max_connections=MAX_CONNECTIONS, idle_timeout=None):
+                 max_connections=MAX_CONNECTIONS, idle_timeout=None, security=None, pq_signer=None,
+                 require_pq=None):
+        pattern = resolve_pattern(pattern, security)
+        mode = mode_of(pattern)
+        if mode == "pq" and pq_signer is None:
+            raise LinkError("the post-quantum mode needs pq_signer (an ML-DSA-87 identity, token.PQSigner)")
+        if base_of(pattern) != "NN" and not isinstance(static, KemKeyPair if mode == "pq" else KeyPair):
+            raise LinkError("the post-quantum mode needs an ML-KEM static key (KemKeyPair)" if mode == "pq"
+                            else f"pattern {pattern} needs an X25519 static key (KeyPair)")
+        self.pattern, self.mode = pattern, mode
+        self._pq = {"pq_signer": pq_signer, "require_pq": require_pq}
         self._slots = threading.BoundedSemaphore(max_connections)
         self.idle_timeout = idle_timeout
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -203,7 +269,7 @@ class Server:
 
     def _serve(self, client):
         try:
-            serve_connection(client, *self.args, idle_timeout=self.idle_timeout)
+            serve_connection(client, *self.args, idle_timeout=self.idle_timeout, **self._pq)
         finally:
             self._slots.release()
 

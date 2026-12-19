@@ -14,6 +14,13 @@ A token is a deterministic CBOR map:
     nce  bytes  optional random nonce, makes every token unique
     sig  bytes  Ed25519 signature by iss over the map without sig
 
+Post-quantum signature (optional; required in the post-quantum mode, SPEC §5.6):
+    pqk  bytes  ML-DSA-87 public key of the issuer (FIPS 204, 2592 bytes)
+    apq  bytes  BLAKE2s hash of the holder's ML-DSA-87 public key (32 bytes)
+    pqs  bytes  ML-DSA-87 signature by pqk over the map without sig and pqs (context "AXL/1 token")
+The Ed25519 signature covers pqk, apq and pqs, so both signatures must hold and neither can be
+replaced on its own.
+
 A limited argument (lim) that is absent from a call is allowed; a present one must be a
 number (not a boolean) inside [lo, hi].
 """
@@ -43,11 +50,82 @@ class Signer:
         return self._sk.sign(data)
 
 
+PQ_KEYLEN, PQ_SIGLEN = 2592, 4627  # ML-DSA-87 (FIPS 204)
+PQ_TOKEN_CONTEXT = b"AXL/1 token"
+_MLDSA = None
+
+
+def _mldsa():
+    """The ML-DSA module of `cryptography`, checked once (version 48 or later)."""
+    global _MLDSA
+    if _MLDSA is None:
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mldsa
+            mldsa.MLDSA87PrivateKey.generate()
+        except Exception as e:  # pragma: no cover - depends on the installed cryptography
+            raise TokenError("post-quantum signatures need cryptography >= 48 with ML-DSA support") from e
+        _MLDSA = mldsa
+    return _MLDSA
+
+
+def pq_signatures_available():
+    """True if ML-DSA-87 signatures can be made and checked here."""
+    try:
+        _mldsa()
+        return True
+    except TokenError:
+        return False
+
+
+def pq_id(public):
+    """The 32-byte name of an ML-DSA public key: its BLAKE2s hash. Used for pins and in tokens."""
+    return hashlib.blake2s(bytes(public)).digest()
+
+
+class PQSigner:
+    """An ML-DSA-87 identity (FIPS 204) next to the Ed25519 one.
+
+    private: the 32-byte seed. public: the 2592-byte key. id: BLAKE2s(public), 32 bytes.
+    """
+
+    def __init__(self, private=None):
+        k = _mldsa().MLDSA87PrivateKey
+        try:
+            self._sk = k.from_seed_bytes(bytes(private)) if private else k.generate()
+        except ValueError as e:
+            raise TokenError("an ML-DSA-87 private key is a 32-byte seed") from e
+        self.public = self._sk.public_key().public_bytes_raw()
+        self.id = pq_id(self.public)
+
+    @property
+    def private(self):
+        return self._sk.private_bytes_raw()
+
+    def sign(self, data, context):
+        return self._sk.sign(data, context)
+
+
+def pq_verify(public, sig, data, context):
+    """Check an ML-DSA-87 signature; raises TokenError when it does not hold."""
+    if not (isinstance(public, bytes) and len(public) == PQ_KEYLEN
+            and isinstance(sig, bytes) and len(sig) == PQ_SIGLEN):
+        raise TokenError("ML-DSA-87 key must be 2592 bytes and signature 4627 bytes")
+    try:
+        _mldsa().MLDSA87PublicKey.from_public_bytes(public).verify(sig, data, context)
+    except (InvalidSignature, ValueError) as e:
+        raise TokenError("bad post-quantum signature") from e
+
+
 def token_hash(token_bytes):
     return hashlib.blake2s(token_bytes).digest()
 
 
-def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, nonce=True):
+def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, nonce=True,
+          pq=None, aud_pq=None):
+    """Issue a token. pq (a PQSigner) and aud_pq (pq_id of the holder's ML-DSA key) add the
+    post-quantum signature; give both or neither."""
+    if (pq is None) != (aud_pq is None):
+        raise TokenError("a post-quantum token needs both pq (our PQSigner) and aud_pq (the holder's pq id)")
     body = {"iss": signer.public, "aud": aud, "to": to, "ops": sorted(ops), "exp": int(exp)}
     if rsc is not None:
         body["rsc"] = rsc
@@ -59,11 +137,17 @@ def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, 
         body["nbf"] = int(nbf)
     if parent is not None:
         body["prf"] = token_hash(parent)
+    if pq is not None:
+        if not (isinstance(aud_pq, bytes) and len(aud_pq) == 32):
+            raise TokenError("aud_pq must be the 32-byte pq id of the holder")
+        body["pqk"], body["apq"] = pq.public, aud_pq
+        body["pqs"] = pq.sign(encode(body), PQ_TOKEN_CONTEXT)
     body["sig"] = signer.sign(encode({k: v for k, v in body.items() if k != "sig"}))
     return encode(body)
 
 
-_FIELDS = {"iss", "aud", "to", "ops", "lim", "nbf", "exp", "prf", "rsc", "nce", "sig"}
+_PQ_FIELDS = ("pqk", "apq", "pqs")
+_FIELDS = {"iss", "aud", "to", "ops", "lim", "nbf", "exp", "prf", "rsc", "nce", "sig", *_PQ_FIELDS}
 
 
 def _num(x):
@@ -93,6 +177,15 @@ def _check_schema(tok):
             raise TokenError(f"{f} must be 32 bytes")
     if "nce" in tok and not isinstance(tok["nce"], bytes):
         raise TokenError("nce must be bytes")
+    if any(f in tok for f in _PQ_FIELDS):
+        if not all(f in tok for f in _PQ_FIELDS):
+            raise TokenError("pqk, apq and pqs go together")
+        if not (isinstance(tok["pqk"], bytes) and len(tok["pqk"]) == PQ_KEYLEN):
+            raise TokenError("pqk must be a 2592-byte ML-DSA-87 key")
+        if not (isinstance(tok["apq"], bytes) and len(tok["apq"]) == 32):
+            raise TokenError("apq must be 32 bytes")
+        if not (isinstance(tok["pqs"], bytes) and len(tok["pqs"]) == PQ_SIGLEN):
+            raise TokenError("pqs must be a 4627-byte ML-DSA-87 signature")
     lim = tok.get("lim", {})
     if not isinstance(lim, dict):
         raise TokenError("lim must be a map")
@@ -108,6 +201,9 @@ def _check_sig(tok):
         Ed25519PublicKey.from_public_bytes(tok["iss"]).verify(tok["sig"], encode(body))
     except (InvalidSignature, KeyError, ValueError) as e:
         raise TokenError("bad signature") from e
+    if "pqs" in tok:
+        pq_verify(tok["pqk"], tok["pqs"], encode({k: v for k, v in tok.items() if k not in ("sig", "pqs")}),
+                  PQ_TOKEN_CONTEXT)
 
 
 def _pattern_within(child, parent):
@@ -120,23 +216,32 @@ def _matches(target, pattern):
     return target.startswith(pattern[:-1]) if pattern.endswith("*") else target == pattern
 
 
-def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=None):
+def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=None,
+                 require_pq=False, root_pq=None, holder_pq=None):
     """Verify a delegation chain [root_token, ..., leaf_token] (each as bytes).
 
     root:     public key the verifier trusts (usually its owner).
     holder:   Ed25519 key of the peer presenting the chain (proven by its hello).
     verifier: our own Ed25519 key; tokens carrying rsc must name it.
+    require_pq: every token must also carry a valid ML-DSA-87 signature (post-quantum mode).
+    root_pq:  pq id (BLAKE2s of the ML-DSA key) of the trusted root; holder_pq: pq id of the
+              peer, proven by its hello. Both are needed with require_pq. Without require_pq a
+              post-quantum signature that is present must still be valid and chain correctly.
     Returns the decoded leaf token or raises TokenError (never another exception).
     """
     try:
-        return _verify(chain, root, holder, op, target, args, now, verifier)
+        if require_pq and not (isinstance(root_pq, bytes) and len(root_pq) == 32
+                               and isinstance(holder_pq, bytes) and len(holder_pq) == 32):
+            raise TokenError("post-quantum verification needs the root's and the peer's pq id")
+        return _verify(chain, root, holder, op, target, args, now, verifier, require_pq, root_pq, holder_pq)
     except TokenError:
         raise
     except (CBORError, TypeError, ValueError, KeyError, AttributeError) as e:
         raise TokenError(f"malformed token: {e}") from e
 
 
-def _verify(chain, root, holder, op, target, args, now, verifier):
+def _verify(chain, root, holder, op, target, args, now, verifier, require_pq=False, root_pq=None,
+            holder_pq=None):
     now = time.time() if now is None else now
     args = args or {}
     if not chain or len(chain) > 8:
@@ -148,6 +253,9 @@ def _verify(chain, root, holder, op, target, args, now, verifier):
         tok = decode(raw)
         _check_schema(tok)
         _check_sig(tok)
+        has_pq = "pqs" in tok
+        if require_pq and not has_pq:
+            raise TokenError("token has no post-quantum signature (required in post-quantum mode)")
         if "rsc" in tok and tok["rsc"] != verifier:
             raise TokenError("token is for another device or service")
         if tok.get("nbf", 0) > now or tok["exp"] <= now:
@@ -157,7 +265,13 @@ def _verify(chain, root, holder, op, target, args, now, verifier):
                 raise TokenError("root token not issued by trusted key")
             if "prf" in tok:
                 raise TokenError("root token must not have prf")
+            if has_pq and root_pq is not None and pq_id(tok["pqk"]) != root_pq:
+                raise TokenError("root token not signed by the trusted post-quantum key")
         else:
+            if has_pq and "apq" in prev and pq_id(tok["pqk"]) != prev["apq"]:
+                raise TokenError("delegation not signed by the previous holder's post-quantum key")
+            if has_pq and "apq" not in prev:
+                raise TokenError("a post-quantum delegation needs a post-quantum parent")
             if tok["iss"] != prev["aud"]:
                 raise TokenError("delegation not issued by previous holder")
             if tok.get("prf") != token_hash(prev_bytes):
@@ -177,6 +291,8 @@ def _verify(chain, root, holder, op, target, args, now, verifier):
         prev, prev_bytes = tok, raw
     if prev["aud"] != holder:
         raise TokenError("token not addressed to this peer")
+    if "apq" in prev and holder_pq is not None and prev["apq"] != holder_pq:
+        raise TokenError("token not addressed to this peer's post-quantum key")
     if op not in prev["ops"]:
         raise TokenError(f"op '{op}' not allowed")
     if not _matches(target, prev["to"]):

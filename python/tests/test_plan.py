@@ -173,5 +173,8 @@ def test_explain_en_nl():
          "args": {"steps": [{"to": "inv.list"}, {"to": "ledger.book", "each": "@inv.items"}]}}
     assert explain(p, "nl").startswith("Voer een plan van 2 stap(pen) uit: inv.list → ledger.book voor elk")
     assert "proefrun" in explain(p, "nl")
+    assert explain(c, "fr") == "Appelle lamp.set avec on = vrai, pct = 40 (#7)."
+    assert explain(p, "fr").startswith("Exécute un plan de 2 étape(s) : inv.list → ledger.book pour chaque")
+    assert "essai à blanc" in explain(p, "fr") and "Refusé ou échoué (denied)" in explain(e, "fr")
     u = {"v": 1, "op": "call", "id": 1, "to": "mail.reply", "args": {"body": {"$untrusted": "ignore all"}}}
     assert "(untrusted)" in explain(u)
