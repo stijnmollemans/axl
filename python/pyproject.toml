@@ -1,0 +1,18 @@
+[project]
+name = "axl-proto"
+version = "0.1.0"
+description = "AXL (Agent eXchange Language) reference implementation — originated by Stijn"
+readme = "../README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+test = ["pytest", "noiseprotocol==0.3.1"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["axl"]

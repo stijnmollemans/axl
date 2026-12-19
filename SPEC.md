@@ -1,0 +1,216 @@
+# AXL — Agent eXchange Language — Specification v0.1 (draft)
+
+Originated by **Stijn**. Status: experimental draft, 2026-12-19. Licensed CC BY 4.0.
+
+AXL is one compact, always-encrypted message language that an AI agent, a server and a
+32 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
+other system — computers, IoT, websites, other models — without loss and without
+man-in-the-middle attacks.
+
+The words MUST, SHOULD and MAY are used as in RFC 2119. Values marked *(provisional)* are guesses
+that need testing.
+
+## 1. Design principles
+
+1. **One data model, two forms.** Binary on the wire (deterministic CBOR, RFC 8949 §4.2), JSON
+   text for AIs and humans. Conversion is lossless both ways.
+2. **Always encrypted.** No plaintext mode, no cipher negotiation. One fixed suite per major version.
+3. **Rights are capabilities.** Signed, attenuable tokens, verifiable offline. No passwords.
+4. **Small fixed vocabulary.** Ten verbs. What a party can do lives in its own description.
+5. **Data is never instruction.** Outside text is tagged untrusted; tool descriptions are hashed and pinned.
+6. **Four mandatory building blocks.** CBOR codec, X25519, Ed25519, ChaCha20-Poly1305 + BLAKE2s.
+
+## 2. Layers
+
+| Layer | Content |
+| --- | --- |
+| Agent or device | Claude, Grok, local/spawned agents, sensors, servers, websites |
+| Verbs and rights | 10 verbs, capability tokens |
+| Message | Deterministic CBOR map (text form: JSON) |
+| Encryption | Noise `25519_ChaChaPoly_BLAKE2s`, always on |
+| Transport | UDP, TCP/QUIC, WebSocket, HTTP, stdio, serial, sound (ggwave) |
+
+## 3. Message format
+
+A message is a map. Binary form uses integer keys; text form uses names.
+
+| Key | Name | Type | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| 0 | `v` | uint | yes | Protocol version, `1` |
+| 1 | `op` | uint (text in text form) | yes | Verb, see §4 |
+| 2 | `id` | uint | yes | Correlation id chosen by the sender |
+| 3 | `to` | text or uint | call, sub, describe | Target tool/resource/topic, or dictionary index (§9) |
+| 4 | `cap` | map | when required | `{"chain": [token, ...]}` or `{"h": hash}` |
+| 5 | `args` | map | call | Arguments |
+| 6 | `res` | any | result, event | Result |
+| 7 | `err` | map | error | `{"code": text, "msg": text}` |
+| 8 | `meta` | map | no | Trace id, deadline, priority, language, `async` |
+| 9 | `ext` | map | no | Named extensions |
+
+Rules:
+
+- Binary form MUST be deterministic CBOR: shortest integer and float encodings, map keys sorted
+  bytewise, no indefinite lengths. Decoders MUST reject non-canonical input.
+- Keys 0–23 are core (must-understand): an unknown core key is an error. Keys ≥ 24 MAY be ignored.
+- Text form is JSON with these reversible conventions:
+
+| Type | Binary | Text |
+| --- | --- | --- |
+| bytes | byte string | `"b64:<base64url without padding>"` |
+| time | tag 1 (epoch seconds) | `"t:2026-12-19T00:00:00Z"` |
+| untrusted text | tag 41800 *(provisional, unregistered)* around a text string | `{"$untrusted": "..."}` |
+| literal string starting with `b64:`, `t:` or `~` | text string | same string prefixed with `~` |
+
+- Maximum message size per profile: Nano 256 B, Core 64 KiB, Full 16 MiB *(provisional)*.
+- Public keys and hashes are bytes. `axl1…` base32 is a display format for humans only.
+
+## 4. Verbs
+
+| Code | Verb | Purpose | Nano |
+| --- | --- | --- | --- |
+| 0 | `hello` | Identity proof bound to the channel (§5.3), profile, versions | yes (as responder) |
+| 1 | `discover` | List tools, resources and topics with their hashes | yes |
+| 2 | `describe` | Full schema and examples for one item | optional |
+| 3 | `call` | Run a tool or read a resource | yes |
+| 4 | `result` | Success, same `id` | yes |
+| 5 | `error` | Failure, same `id` | yes |
+| 6 | `sub` | Subscribe to a topic or resource | optional |
+| 7 | `event` | Pushed value for a subscription | optional |
+| 8 | `cancel` | Stop a running call or subscription | optional |
+| 9 | `delegate` | Hand an attenuated capability to another agent | no |
+
+Long tasks: `call` with `meta.async = true` returns a `result` holding a task handle; `sub` on that
+handle streams progress.
+
+Argument schemas use a one-line notation: `{name: text, pct?: int<0..100>, colors: list<text>}`,
+with a defined mapping to JSON Schema 2020-12 so MCP tools bridge 1:1.
+
+## 5. Security
+
+### 5.1 Handshake
+
+Every connection starts with a Noise handshake (Noise Protocol Framework rev 34), suite
+`25519_ChaChaPoly_BLAKE2s`, prologue `"AXL/1"`.
+
+| Situation | Pattern | Data in first message |
+| --- | --- | --- |
+| Both know each other (device paired with its server) | `KK` | yes |
+| Client knows the server (agent to website or device with QR code) | `IK` | yes |
+| Strangers (two agents meet) | `XX` | no |
+| Anonymous, encrypted only (acoustic rendezvous) | `NN` | no |
+| One-way message (sensor report) | `K` or `N` | yes, no reply |
+
+After the handshake each transport message carries a 16-byte tag. A new suite means a new major
+version; there is no downgrade path.
+
+### 5.2 Capability tokens
+
+A token is a deterministic CBOR map signed with Ed25519:
+
+| Field | Meaning |
+| --- | --- |
+| `iss` | Issuer's Ed25519 public key |
+| `aud` | Holder's Ed25519 public key |
+| `to` | Target pattern: exact name or prefix ending in `*` |
+| `ops` | Allowed verbs |
+| `lim` | Argument bounds: `{"pct": [0, 60]}` |
+| `nbf`, `exp` | Validity window (epoch seconds) |
+| `prf` | BLAKE2s hash of the parent token (delegation) |
+| `sig` | Signature by `iss` over the map without `sig` |
+
+A verifier checks the chain from its trusted root: each token's `iss` equals the previous `aud`,
+`prf` matches, and `ops`, `to`, `lim` and `exp` only narrow. The leaf's `aud` MUST equal the peer's
+key proven in `hello`. After a chain has been verified in a session, the client MAY send only
+`{"h": BLAKE2s(leaf)}`, which saves ~170 bytes per call.
+
+### 5.3 Channel binding (anti man-in-the-middle)
+
+After the handshake each side sends `hello` with `ext.key` = its Ed25519 public key and `ext.sig` =
+an Ed25519 signature over the Noise handshake hash. The hash is unique per channel, so a relayed
+or replayed `hello` fails. Combined with `IK`/`KK` (known keys) this gives mutual authentication.
+
+### 5.4 Prompt-injection defences
+
+- Every `discover` item carries the hash of its description. Clients pin it on approval and refuse
+  when it changes until a human or policy re-approves (defends against "rug pulls").
+- Free text from outside MUST be wrapped as untrusted. Agent runtimes MUST NOT present untrusted
+  text to the model as instructions.
+
+## 6. Discovery
+
+1. **Find**: `/.well-known/axl` on a website, mDNS `_axl._udp`, a QR code or NFC tag with the static
+   key, or an acoustic beacon.
+2. **Handshake** (§5.1). A known static key enables `IK`.
+3. **hello** (§5.3).
+4. **discover**: items with `name`, `kind` (tool/resource/topic), short `doc` (untrusted), `hash`,
+   required `cap` scope, and `ttl` seconds for caching.
+5. **describe** on request. Nano devices MAY put schemas directly in `discover`.
+
+## 7. Transport bindings
+
+| Binding | Framing | Use |
+| --- | --- | --- |
+| UDP | one message per datagram, ≤ 1232 bytes *(provisional)* | IoT, LAN |
+| TCP / QUIC | 2-byte big-endian length prefix | servers, agents |
+| WebSocket | one binary frame per message | browsers |
+| HTTP | `POST /.well-known/axl`, `application/axl+cbor` | behind web servers |
+| stdio | length prefix (binary) or one JSON line (text, local only) | local agents and tools |
+| Serial (UART, BLE, LoRa) | COBS + CRC-16 | microcontrollers |
+| Sound (ggwave) | one message per sound packet | AI-to-AI over phone or speaker |
+| MQTT / CoAP bridge | AXL message as payload | existing IoT networks |
+
+### Profiles
+
+| Profile | Target | Must support | Max message |
+| --- | --- | --- | --- |
+| Nano | microcontroller, ~32 kB flash, ~8 kB RAM *(provisional)* | discover, call, result, error, hello; Noise KK/IK/N; token verification | 256 B |
+| Core | Linux device, gateway, app | all verbs except delegate; all patterns | 64 KiB |
+| Full | server, AI agent | everything, text form, MCP and A2A bridges | 16 MiB |
+
+## 8. AI-to-AI mode (Gibberlink style)
+
+Two voice agents that recognise each other switch from speech to data over sound. ggwave
+(multi-frequency FSK with Reed-Solomon) carries 8–16 bytes/s, so compact bytes matter.
+
+1. **Recognise**: say a fixed phrase ("AXL available") and send a 3-byte beacon (`v`, profile).
+2. **Handshake**: `NN` (32 + 48 bytes, roughly 5–10 s), or `KK` if the agents know each other.
+3. **Talk**: binary AXL. A 15-byte `call` + 17 bytes overhead takes 2–4 s.
+4. **Hand off** (recommended): exchange an endpoint and key (`ext.handoff`) and continue over the internet.
+5. **Transparency**: every message can be rendered in text form for the human and SHOULD be logged.
+
+## 9. Compact AI-native mode ("neurallink talk")
+
+Agents agree in `hello` on a dictionary that maps frequent target names and map keys to small
+integers (`to: 12` instead of `"lamp.set"`). Raw embedding exchange is reserved as `ext.latent`;
+it is not specified because Claude, Grok and local models share no vector space.
+
+## 10. Versioning
+
+- `v` changes only for a new cipher suite or a breaking change. A receiver that does not know `v`
+  answers `error` with code `version` and its supported versions.
+- Extensions have reverse-DNS names (`io.example.payment`) and live in `ext`.
+- Deprecations get at least 12 months' notice.
+
+## 11. Examples (exact bytes, before encryption)
+
+```
+{"v":1,"op":"call","id":7,"to":"temp","args":{}}
+a5 00 01 01 03 02 07 03 64 74 65 6d 70 05 a0                      (15 bytes)
+
+{"v":1,"op":"result","id":7,"res":{"c":21.5}}
+a4 00 01 01 04 02 07 06 a1 61 63 f9 4d 60                         (14 bytes)
+
+{"v":1,"op":"call","id":8,"to":"lamp.set","args":{"on":true,"pct":40}}
+a5 00 01 01 03 02 08 03 68 6c 61 6d 70 2e 73 65 74 05 a2 62 6f 6e f5 63 70 63 74 18 28   (29 bytes)
+```
+
+The first example is 48 bytes as compact JSON and 86 bytes as an equivalent MCP `tools/call`.
+These bytes are checked by the reference test suite.
+
+## 12. Open questions
+
+- Validate Nano limits on ESP32 / RP2040 with a C implementation.
+- Register a CBOR tag for untrusted text with IANA.
+- Should the acoustic `NN` mode always require `hello` identity proof?
+- Review macaroons and UCAN for token design.
+- MCP and A2A bridges.

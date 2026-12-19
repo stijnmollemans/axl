@@ -1,0 +1,11 @@
+AXL — Agent eXchange Language
+Copyright 2026 Stijn
+
+AXL was conceived and initiated by Stijn, with the goal of a performant,
+lossless and man-in-the-middle-resistant bridge between AI agents and all
+other systems (computers, servers, websites, IoT devices and other models).
+
+This project is non-commercial in spirit. The only request of its originator
+is that this credit is preserved in all copies and derivative works, as
+required by section 4(d) of the Apache License 2.0 (code) and by the
+attribution terms of CC BY 4.0 (specification text).
