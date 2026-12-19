@@ -12,7 +12,7 @@ Oude apparatuur valt in vier groepen. Elke groep heeft haar eigen vorm van AXL.
 | Groep | Voorbeelden | Vorm | Stand |
 | --- | --- | --- | --- |
 | 1. Oud, maar een 32-bit- of 64-bitprocessor | Pc's uit de Pentium-tijd, Amiga en oude Macintosh (68k), Unix-werkstations (SPARC, MIPS, PA-RISC, Alpha), PowerPC, industriële pc's, oude routers | **De C-kern zoals hij is.** Niets om te zetten: compileren voor die processor | Getest: de volledige testreeks slaagt op 7 processorfamilies die tussen 1979 en 1998 op de markt kwamen (en op 6 die al gecontroleerd waren) |
-| 2. Te klein voor het rekenwerk | 8-bit- en 16-bitchips: AVR, 8051, Z80, 6502, 8086 | Vandaag een **adapter**. Een lichtere **Pico-vorm** is een voorstel (onderaan) | Gemeten: een 8-bitchip heeft zo'n 40 seconden nodig om één sessie op te zetten |
+| 2. Te klein voor het rekenwerk | 8-bit- en 16-bitchips: AVR, 8051, Z80, 6502, 8086 | **Pico-vorm** waar een C-compiler voor de chip ze kan bouwen: een geïnstalleerde sleutel in plaats van een handshake ([pico-vorm.md](pico-vorm.md)). Anders een **adapter** | Gebouwd en gemeten op een 8-bit-AVR: 24,8 kB, een sessie opent in 9 ms in plaats van zo'n 40 seconden. Geeft forward secrecy op; scenario 17 |
 | 3. Het programma kan niet gewijzigd worden | Sturingen (PLC), aandrijvingen, meters, weegschalen, kassa's, etikettenprinters, labotoestellen, boordcomputers van wagens | **Adapter**: een kastje op de laatste meter kabel spreekt AXL in naam van het toestel | Getest: scenario 14 in [scenarios.md](scenarios.md), en tegen een onafhankelijke Modbus-server |
 | 4. Geen rechtstreekse verbinding | Een machine die je alleen bereikt met een usb-stick, op papier of met een sms | **Verzegeld eenrichtingsbericht** (Noise N of K, staat al in de specificatie) als bestand, QR-code of sms | De berichten bestaan en zijn getest (scenario 8): een meting is 51 bytes, een opdracht 94 bytes |
 
@@ -86,7 +86,10 @@ Wat dat betekent:
   compilers: SDCC 4.2 voor Z80 en 8051 weigert de cryptobibliotheek (structuren als argument),
   cc65 voor de 6502 kent geen 64-bitgetallen, en de 8086-compiler `bcc` kent geen `long long`.
 
-Besluit: een chip van deze klasse draait AXL niet zelf. Hij krijgt een adapter.
+Besluit: een chip van deze klasse kan de gewone profielen niet draaien. Waar zijn compiler het
+cijfer kan bouwen (bij AVR lukt dat), draait hij de **Pico-vorm** hieronder: een geïnstalleerde
+sleutel in plaats van het rekenwerk. Waar dat niet lukt (Z80, 8051, 6502, 8086 met de compilers
+hierboven), krijgt hij een adapter.
 
 ## Groepen 2 en 3: de adapter
 
@@ -140,27 +143,32 @@ stand-in delen aan het licht zou komen: `pymodbus` 3.16 (een Modbus-server met R
 Nog niet gedekt: Modbus TCP, BACnet, KNX, DALI, M-Bus, Profibus, CANopen en de vele eigen seriële
 protocollen van fabrikanten. Elk vraagt een eigen kleine module van dezelfde soort.
 
-## Een lichtere vorm voor kleine chips: Pico (voorstel, niet gebouwd)
+## Een lichtere vorm voor kleine chips: Pico
 
 Voor een toestel dat *wel* herprogrammeerd kan worden maar te klein is voor het rekenwerk met
-publieke sleutels, is een vierde profiel onder Nano mogelijk. Dat vraagt een beslissing voor er
-code komt, want het geeft iets op.
+publieke sleutels, is er een vierde profiel onder Nano. Stijn besliste op 2026-12-19 om het te
+bouwen. De volledige beschrijving, de metingen en de regels om zo'n toestel te bouwen staan in
+**[pico-vorm.md](pico-vorm.md)**; de specificatie is SPEC §5.7.
 
-| | Nano (vandaag) | Pico (voorstel) |
+| | Nano | Pico |
 | --- | --- | --- |
-| Sleutels | Per sessie afgesproken met Noise (X25519) | Eén keer geïnstalleerd, via een kabel, bij het koppelen van het toestel |
-| Berichten | Versleutelde datagrammen met teller en herhalingsvenster | Hetzelfde |
-| Rechten | Getekende tokens, door het toestel gecontroleerd | Bij het koppelen geïnstalleerd of één keer gecontroleerd (6,5 s), daarna genoemd met hun hash, zoals `cap.h` al toelaat |
-| Tijd per bericht op een 8-bitchip | niet werkbaar | 15 ms (gemeten) |
-| Flash op een 8-bitchip | meer dan 120 kB | 40 kB met de huidige bibliotheken, waarvan 27 kB de referentiecode van BLAKE2s; met een compacte BLAKE2s naar schatting 15 kB |
-| Wat het opgeeft | niets | Forward secrecy (een gestolen toestelsleutel opent opgenomen verkeer van dat toestel) en het bewijs van identiteit met een handtekening |
+| Sleutels | Per sessie afgesproken met Noise (X25519) | Eén sleutel, één keer geïnstalleerd via een kabel bij het koppelen van het toestel |
+| Cijfer | ChaCha20-Poly1305 | XChaCha20-Poly1305: hetzelfde cijfer met een langere nonce |
+| Rechten | Getekende tokens, door het toestel gecontroleerd | Gecontroleerd door de gateway van het toestel; de chip houdt harde grenzen in zijn eigen programma |
+| Een sessie openen op een 8-bitchip | ongeveer 40 s | 9 ms (gemeten) |
+| Programmageheugen op een 8-bitchip | 94 kB voor de cryptografie alleen | 24,8 kB voor de hele voorbeeldfirmware (gemeten) |
+| Wat het opgeeft | niets | **Forward secrecy**: wie de sleutel uit de chip leest, kan elke opname van dat toestel lezen. En het bewijs van identiteit met een handtekening |
 
-De vooraf gedeelde sleutel die de klassieke modus nu aanvaardt (`KKpsk0` en de andere
+Twee dingen zijn veranderd tegenover het eerste voorstel op deze pagina. De hash BLAKE2s wordt
+helemaal niet gebruikt (dat was 27 kB van de schatting): de geïnstalleerde sleutel verzegelt de
+pakketten rechtstreeks, en wat elke nonce uniek houdt, is een opstartteller in het permanente
+geheugen van de chip. En rechten worden op het toestel niet met hun hash genoemd: een gateway
+die de sleutel kent, kent ook de hashes, dus dat zou bytes kosten en geen bescherming geven.
+
+De vooraf gedeelde sleutel die de klassieke modus aanvaardt (`KKpsk0` en de andere
 `psk`-patronen) is iets anders: die wordt in een gewone handshake gemengd, en die doet nog steeds
-het X25519-rekenwerk dat een 8-bitchip 4,5 seconden per stap kost. Pico zou een vooraf gedeelde
-sleutel gebruiken *in plaats van* dat rekenwerk.
-
-Zolang dat niet beslist, gespecificeerd en nagekeken is, krijgen kleine chips een adapter.
+het X25519-rekenwerk dat een 8-bitchip 4,5 seconden per stap kost. Pico gebruikt een
+geïnstalleerde sleutel *in plaats van* dat rekenwerk.
 
 ## Waar dit nuttig is
 

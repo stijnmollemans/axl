@@ -7,6 +7,11 @@
 
 /* ---- float helpers (no libm) ---------------------------------------------- */
 
+/* AXL_NO_FLOAT (Pico profile, 8-bit chips): no floating-point code at all. A message that
+ * holds a float is refused with AXL_E_UNSUPPORTED and axl_w_float fails the same way; such a
+ * device counts in whole numbers (tenths of a degree, millimetres). */
+#ifndef AXL_NO_FLOAT
+
 /* The float code copies 8 bytes to and from a double: refuse to build where
  * double is not IEEE 754 binary64 (e.g. avr-gcc's default 4-byte double), R-C9. */
 typedef char axl_double_must_be_8_bytes[sizeof(double) == 8 ? 1 : -1];
@@ -93,6 +98,8 @@ static double float_to_double(uint32_t fb)
 
 int axl_is_finite(double x) { return ((dbits(x) >> 52) & 0x7FF) != 0x7FF; }
 
+#endif /* AXL_NO_FLOAT */
+
 /* ---- writer ----------------------------------------------------------------- */
 
 void axl_w_init(axl_writer *w, uint8_t *buf, size_t cap)
@@ -149,8 +156,13 @@ void axl_w_bool(axl_writer *w, int v) { uint8_t b = v ? 0xF5 : 0xF4; axl_w_raw(w
 void axl_w_null(axl_writer *w) { uint8_t b = 0xF6; axl_w_raw(w, &b, 1); }
 void axl_w_float(axl_writer *w, double v)
 {
+#ifdef AXL_NO_FLOAT
+    (void)v;
+    if (!w->err) w->err = AXL_E_UNSUPPORTED;
+#else
     uint8_t b[9];
     axl_w_raw(w, b, float_encode(v, b));
+#endif
 }
 
 static int bytes_cmp(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
@@ -319,6 +331,9 @@ static int check_item(const uint8_t *p, size_t n, size_t *i, int depth, int mode
         case 20: case 21: case 22:
             return AXL_OK;
         case 25: case 26: case 27: {
+#ifdef AXL_NO_FLOAT
+            return AXL_E_UNSUPPORTED;
+#else
             double v = h.info == 25 ? half_to_double((uint32_t)h.arg)
                      : h.info == 26 ? float_to_double((uint32_t)h.arg)
                                     : bitsd(h.arg);
@@ -327,6 +342,7 @@ static int check_item(const uint8_t *p, size_t n, size_t *i, int depth, int mode
             if (en != *i - h.start || memcmp(enc, p + h.start, en) != 0) return AXL_E_CBOR;
             if (mode == AXL_CBOR_VALUE && !axl_is_finite(v)) return AXL_E_MSG;
             return AXL_OK;
+#endif
         }
         default:
             return AXL_E_CBOR;
@@ -416,9 +432,13 @@ int axl_r_next(axl_reader *r, axl_item *it)
         case 20: it->type = AXL_T_FALSE; break;
         case 21: it->type = AXL_T_TRUE; break;
         case 22: it->type = AXL_T_NULL; break;
+#ifdef AXL_NO_FLOAT
+        case 25: case 26: case 27: return AXL_E_UNSUPPORTED;
+#else
         case 25: it->type = AXL_T_FLOAT; it->f = half_to_double((uint32_t)h.arg); break;
         case 26: it->type = AXL_T_FLOAT; it->f = float_to_double((uint32_t)h.arg); break;
         case 27: it->type = AXL_T_FLOAT; it->f = bitsd(h.arg); break;
+#endif
         default: return AXL_E_CBOR;
         }
     }

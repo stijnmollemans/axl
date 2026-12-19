@@ -343,3 +343,126 @@ def test_tokens_agree():
         ok += both(chain, holder, r.choice(["call", "sub"]), r.choice(["lamp.set", "lamp.x", "door"]), args,
                    r.choice([dev.public, sub.public]), now + r.choice([0, 49, 50, 99, 100]))
     assert ok > 10
+
+
+# ---- Pico (SPEC 5.7): an installed key instead of a handshake ---------------------------------
+
+class CPico:
+    """One end of a Pico channel in the C core."""
+
+    def __init__(self, kid, key, boot=None):
+        self.p = buf(lib.axl_sizeof_pico())
+        if boot is None:
+            assert lib.axl_pico_gateway(self.p, kid, key) == 0
+        else:
+            assert lib.axl_pico_device(self.p, kid, key, ctypes.c_uint32(boot)) == 0
+
+    def open(self, nonce):
+        out = buf(18)
+        assert lib.axl_pico_open(self.p, nonce, out) == 0
+        return out.raw
+
+    def accept(self, packet):
+        out = buf(34)
+        rc = lib.axl_pico_accept(self.p, packet, SZ(len(packet)), out)
+        return out.raw if rc == 0 else None
+
+    def finish(self, packet):
+        return lib.axl_pico_finish(self.p, packet, SZ(len(packet))) == 0
+
+    def seal(self, text):
+        out, n = buf(len(text) + 21), SZ()
+        rc = lib.axl_pico_seal(self.p, text, SZ(len(text)), out, SZ(len(out)), ctypes.byref(n))
+        return out.raw[:n.value] if rc == 0 else None
+
+    def unseal(self, packet):
+        out, n = buf(max(len(packet), 1)), SZ()
+        rc = lib.axl_pico_unseal(self.p, packet, SZ(len(packet)), out, SZ(len(out)), ctypes.byref(n))
+        return out.raw[:n.value] if rc == 0 else None
+
+
+def py_try(call, *a):
+    from axl.pico import PicoError
+    try:
+        return call(*a)
+    except PicoError:
+        return None
+
+
+@pytest.mark.parametrize("c_is_device", [True, False])
+def test_pico_live_sessions(c_is_device):
+    """A Python end and a C end talk; every packet a listener could damage or replay is judged
+    the same way by both implementations."""
+    from axl.pico import Pico
+    r = random.Random(77 + c_is_device)
+    for boot in (1, 2, 0xFFFFFFFF):
+        kid, key = r.randbytes(8), r.randbytes(32)
+        if c_is_device:
+            gw, dev = Pico.gateway(kid, key), CPico(kid, key, boot)
+            twin = Pico.device(kid, key, boot)            # the Python device sees the same packets
+            o = gw.open(r.randbytes(8))
+            a = dev.accept(o)
+            assert a == twin.accept(o)
+            gw.finish(a)
+        else:
+            gw, dev = CPico(kid, key), Pico.device(kid, key, boot)
+            twin = Pico.gateway(kid, key)
+            nonce = r.randbytes(8)
+            o = gw.open(nonce)
+            assert o == twin.open(nonce)
+            a = dev.accept(o)
+            assert gw.finish(a)
+            twin.finish(a)
+        for i in range(SEEDS // 40):
+            text = r.randbytes(r.choice([0, 1, 7, 64, 128]))
+            if c_is_device:
+                packet = gw.seal(text)
+                if r.random() < 0.5:
+                    packet = mutate(r, packet)
+                got = dev.unseal(packet)
+                assert got == py_try(twin.unseal, packet)
+                if got is not None:
+                    up = dev.seal(got[::-1])
+                    assert up == twin.seal(got[::-1])
+                    assert gw.unseal(up) == got[::-1]
+                    assert dev.unseal(packet) is None      # the same packet again
+                    assert py_try(twin.unseal, packet) is None
+            else:
+                packet = gw.seal(text)
+                assert packet == twin.seal(text)
+                assert dev.unseal(packet) == text
+                up = dev.seal(text[::-1])
+                if r.random() < 0.5:
+                    up = mutate(r, up)
+                got = gw.unseal(up)
+                assert got == py_try(twin.unseal, up)
+        if c_is_device:                                    # a new offer; the old session until it is used
+            o2 = gw.open(r.randbytes(8))
+            a2 = dev.accept(o2)
+            assert a2 == twin.accept(o2)
+            before = gw.seal(b"old session")
+            assert dev.unseal(before) == twin.unseal(before) == b"old session"
+            gw.finish(a2)
+            first = gw.seal(b"new session")
+            assert dev.unseal(first) == twin.unseal(first) == b"new session"
+            assert dev.unseal(before) is None
+
+
+def test_pico_opening_packets_agree():
+    from axl.pico import Pico
+    r = random.Random(78)
+    kid, key = r.randbytes(8), r.randbytes(32)
+    for _ in range(SEEDS // 4):
+        gw_py, gw_c = Pico.gateway(kid, key), CPico(kid, key)
+        dev_py, dev_c = Pico.device(kid, key, 5), CPico(kid, key, 5)
+        nonce = r.randbytes(8)
+        o = gw_py.open(nonce)
+        assert o == gw_c.open(nonce)
+        bad = mutate(r, o) if r.random() < 0.7 else o
+        a_py, a_c = py_try(dev_py.accept, bad), dev_c.accept(bad)
+        assert a_py == a_c
+        if a_py is None:
+            continue
+        a = mutate(r, a_py) if r.random() < 0.7 else a_py
+        ok_py = py_try(lambda: gw_py.finish(a) or True) is True
+        assert ok_py == gw_c.finish(a), (o.hex(), a.hex())

@@ -192,6 +192,11 @@ jobs:
           make avr-measure 2>&1 | tee avr.txt
           grep -q "both sides agree on the secret: yes" avr.txt
           grep -q "signature accepted, forgery refused: yes" avr.txt
+      - name: Pico profile as firmware for an ATmega328P (it must fit 32 kB), and the same device against the Python packets
+        run: |
+          make avr-pico 2>&1 | tee pico.txt
+          grep -q "every answer the same as the Python reference: yes" pico.txt
+          avr-size build/avr_pico_firmware.elf | awk 'NR==2 { flash = $1 + $2; ram = $2 + $3; print "flash", flash, "fixed RAM", ram; ok = (flash <= 32256 && ram <= 1024) } END { exit !ok }'
 
   esp32:
     name: esp32 (Xtensa and RISC-V)

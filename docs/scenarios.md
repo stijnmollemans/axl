@@ -1,6 +1,6 @@
 # Tested scenarios
 
-Sixteen cases from daily practice, run end to end against the Python reference implementation.
+Seventeen cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
@@ -8,12 +8,12 @@ on Linux, Windows and macOS, on x86-64 and ARM.
 
 What is real and what is simulated: the bank, the ledger, the label gateway, the chargers, the
 robot, the house, the valve, the ward, the presses, the locker, the servers, the cold-room
-controller, the scale and the twenty cars are small in-memory stand-ins. The AXL messages (through their binary form), the signed
+controller, the scale, the twenty cars and the 8-bit chip are small in-memory stand-ins. The AXL messages (through their binary form), the signed
 capabilities, the Noise encryption in the robot and field scenarios, the MCP gateway in the home scenario, and the hash-chained logs are the real
 ones. These runs show that the protocol behaves as promised. They are not a test on real
 hardware or against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (119 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (132 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -33,6 +33,7 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (119 chec
 | 14 | **A 1990s controller and a shop scale** (old equipment) | Reads a cold room and moves its setpoint through an adapter in front of a Modbus RTU controller; reads a counter scale over a serial line ([old-devices.md](old-devices.md)) | The dry run puts nothing on the old wire. Seven values read, one setpoint written and read back in 1 message (9 Modbus frames). A retry writes once. A setpoint above the signed limit never reaches the wire. A read-only right cannot write. A damaged answer and an unknown answer are errors, not values. The controller's own refusal comes back as an error. Text on the scale's display stays `$untrusted` |
 | 15 | **Twenty dashboards through the diagnostic socket** (cars) | Reads speed, engine speed, temperatures, fuel, battery, warning lamp and fault codes of 20 stand-in cars of the best-known makes through an OBD-II adapter ([cars.md](cars.md)) | 19 of 20 read correctly in 1 message each; the 20th has no OBD-II answers and gives an error. Cars from 2001 to 2006 on pre-CAN wires give the same fields. What a car does not report is `null`. An answer with the wrong service byte is dropped. P, C, B and U codes are decoded. The vehicle number needs its own right and is not in the log. Erasing faults is refused without the right, while driving, and by a car with a secure gateway; on a 2003 car standing still it happens once. No raw command can be sent |
 | 16 | **The screen in the car and the maker's cloud** (cars) | An assistant sets the climate, a charging agent sets a charge limit through a gateway that signs for the car, a bookkeeper fetches a month of trips | The door lock is not listed for the assistant. A song title with an instruction stays `$untrusted`. 27 °C is refused by the signed limit although the car allows 28. A destination is refused while driving. The car ignores a command not signed with the enrolled key. 80 % reaches the car once; 100 % and unlocking are refused before anything is signed. 6 trips in 1 message, private trips without addresses; the trips add up to the odometer; the GPS route is another right |
+| 17 | **An 8-bit chip that speaks AXL itself** (Pico) | Reads a freezer thermometer on an 8-bit chip and sets its alarm limit, through a gateway. The chip is too small for a handshake: a key was written into it once ([pico.md](pico.md)) | A session opens with 18 + 34 bytes and no public-key arithmetic. The label text on the chip stays `$untrusted`. A repeated request sets the limit once. A limit outside the signed range and a change with a read-only right stop at the gateway; a limit that the right allows but the chip's own program does not is refused by the chip. A recorded request played again, one changed bit, and the whole recording after a power cut get no answer. A stranger's opening packet does not cut the session. A lost request is reported as unknown and not sent twice. A chip with another key is not believed. **The price is checked too**: with the key read out of the chip, a recorded request can be read back |
 
 ## What the test runs found
 

@@ -288,3 +288,54 @@ class SimScale:
 
     def reset_input_buffer(self):
         self._out.clear()
+
+
+# ---- a Pico device (8-bit chip with an installed key) and the wire to it --------------------------
+
+def sim_freezer(kid, key, boot, state):
+    """A freezer thermometer on an 8-bit chip, as c/examples/pico_freezer.c: it knows "t" (read)
+    and "a" (set the alarm limit, which its own program keeps between -30.0 and -12.0 degrees).
+    state: {"c": tenths of a degree, "door": 0 or 1, "alarm": tenths, "name": text on its label}."""
+    from axl.pico import PicoDevice
+
+    def read(_args):
+        return {"c": state["c"], "door": state["door"], "name": state["name"]}
+
+    def alarm(args):
+        c = args.get("c")
+        if set(args) != {"c"} or isinstance(c, bool) or not isinstance(c, int) or not -300 <= c <= -120:
+            raise ValueError("outside what this device allows")
+        state["alarm"] = c
+        return {"c": c}
+
+    return PicoDevice(kid, key, boot, {"t": read, "a": alarm})
+
+
+class PicoLine:
+    """The wire or radio between a gateway and a Pico device, with someone listening on it.
+
+    heard: every packet that passed, as (direction, bytes). damage_next flips one bit of the next
+    packet towards the device; cut = True makes the device unreachable (a pulled plug)."""
+
+    def __init__(self, device):
+        self.device, self.queue, self.heard = device, [], []
+        self.cut = self.damage_next = False
+
+    def send(self, packet):
+        self.heard.append(("down", bytes(packet)))
+        if self.cut:
+            return
+        if self.damage_next:
+            self.damage_next = False
+            packet = packet[:7] + bytes([packet[7] ^ 0x10]) + packet[8:]
+        reply = self.device.handle(packet)
+        if reply:
+            self.heard.append(("up", reply))
+            self.queue.append(reply)
+
+    def recv(self, timeout=0):
+        return self.queue.pop(0) if self.queue else None
+
+    def inject(self, packet):
+        """A stranger on the line plays a packet to the device; returns what the device answers."""
+        return self.device.handle(packet)

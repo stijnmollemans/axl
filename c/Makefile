@@ -14,7 +14,7 @@ HYBRID  ?= 1
 BUILD   ?= build
 
 SRC  := src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c \
-        src/axl_session.c src/axl_crypto.c src/axl_util.c
+        src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c
 TP   := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
         third_party/blake2/axl_blake2s.c
 ifeq ($(HYBRID),1)
@@ -104,8 +104,12 @@ clean:
 $(BUILD)/nano_lamp$(EXE): examples/nano_lamp.c $(BUILD)/libaxl.a
 	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) examples/nano_lamp.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
-example: $(BUILD)/nano_lamp$(EXE)
+$(BUILD)/pico_freezer$(EXE): examples/pico_freezer.c $(BUILD)/libaxl.a
+	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) examples/pico_freezer.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+
+example: $(BUILD)/nano_lamp$(EXE) $(BUILD)/pico_freezer$(EXE)
 	$(RUN) $(BUILD)/nano_lamp$(EXE)
+	$(RUN) $(BUILD)/pico_freezer$(EXE)
 .PHONY: example
 
 # ggwave modem for the sound binding (python/axl/sound.py, SPEC 7 and 8). C++11; not part of the
@@ -123,10 +127,10 @@ sound: $(SOUNDLIB)
 .PHONY: sound
 
 # libFuzzer targets (clang only): make fuzz CC=clang; then e.g. build-fuzz/fuzz_msg fuzz/corpus/msg
-FUZZ_TARGETS := cbor msg token token_signed noise roundtrip issue
+FUZZ_TARGETS := cbor msg token token_signed noise roundtrip issue pico
 FUZZ_FLAGS := -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
 fuzz: $(FUZZ_TARGETS:%=build-fuzz/fuzz_%)
-build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h
+build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h examples/pico_freezer.c
 	@mkdir -p build-fuzz
 	$(CC) $(FUZZ_FLAGS) $(DEFS) $(INC) $< $(SRC) $(TP) -o $@
 .PHONY: fuzz
@@ -150,3 +154,18 @@ avr-measure:
 	avr-size $(BUILD)/avr_measure.elf
 	simavr -m $(AVR_MCU) -f 16000000 $(BUILD)/avr_measure.elf
 .PHONY: avr-measure
+
+# The Pico profile on an 8-bit chip: the size of the example device as firmware for an ATmega328P (32 kB
+# flash, 2 kB RAM), and the same device measured against the packets of the Python reference (tools/avr_pico.c).
+PICO_MCU ?= atmega328p
+PICO_TEST_MCU ?= atmega1284p
+AVR_PICO := avr-gcc -Os -std=gnu99 -DF_CPU=16000000UL -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -DAXL_NO_FLOAT \
+	  -ffunction-sections -fdata-sections -Wl,--gc-sections $(INC) tools/avr_pico.c \
+	  src/axl_pico.c src/axl_cbor.c src/axl_msg.c src/axl_util.c src/axl_crypto.c third_party/monocypher/monocypher.c
+avr-pico:
+	@mkdir -p $(BUILD)
+	$(AVR_PICO) -mmcu=$(PICO_MCU) -DAVR_PICO_FIRMWARE -o $(BUILD)/avr_pico_firmware.elf
+	avr-size $(BUILD)/avr_pico_firmware.elf
+	$(AVR_PICO) -mmcu=$(PICO_TEST_MCU) -o $(BUILD)/avr_pico.elf
+	simavr -m $(PICO_TEST_MCU) -f 16000000 $(BUILD)/avr_pico.elf
+.PHONY: avr-pico

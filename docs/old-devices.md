@@ -12,7 +12,7 @@ Old equipment falls into four groups. Each has its own form of AXL.
 | Group | Examples | Form | State |
 | --- | --- | --- | --- |
 | 1. Old, but a 32-bit or 64-bit processor | Pentium-era PCs, Amiga and old Macintosh (68k), Unix workstations (SPARC, MIPS, PA-RISC, Alpha), PowerPC, industrial PCs, old routers | **The C core as it is.** Nothing to convert: compile it for that processor | Tested: the full test-suite passes on 7 processor families first sold between 1979 and 1998 (and on 6 more that were already checked) |
-| 2. Too small for the arithmetic | 8-bit and 16-bit chips: AVR, 8051, Z80, 6502, 8086 | **Adapter** today. A lighter **Pico form** is a proposal (below) | Measured: an 8-bit chip needs about 40 seconds to set up one session |
+| 2. Too small for the arithmetic | 8-bit and 16-bit chips: AVR, 8051, Z80, 6502, 8086 | **Pico form** where a C compiler for the chip can build it: an installed key instead of a handshake ([pico.md](pico.md)). Otherwise an **adapter** | Built and measured on an 8-bit AVR: 24.8 kB, a session opens in 9 ms instead of about 40 seconds. It gives up forward secrecy; scenario 17 |
 | 3. The program cannot be changed | Controllers (PLC), drives, meters, scales, tills, label printers, lab instruments, car computers | **Adapter**: a small box on the last metre of cable speaks AXL for the device | Tested: scenario 14 in [scenarios.md](scenarios.md), and against an independent Modbus server |
 | 4. No live connection | A machine that is only reached by USB stick, by paper, or by a text message | **One-way sealed message** (Noise N or K, already in the spec) as a file, a QR code or an SMS | The messages exist and are tested (scenario 8): a reading is 51 bytes, a command 94 bytes |
 
@@ -84,7 +84,9 @@ What that means:
   4.2 for Z80 and 8051 rejects the cryptography library (structure arguments), cc65 for the 6502
   has no 64-bit integers, and the 8086 compiler `bcc` has no `long long`.
 
-Conclusion: a chip of this class does not run AXL itself. It gets an adapter.
+Conclusion: a chip of this class cannot run the normal profiles. Where its compiler can build
+the cipher (AVR can), it runs the **Pico form** below: an installed key instead of the arithmetic.
+Where it cannot (Z80, 8051, 6502, 8086 with the compilers above), it gets an adapter.
 
 ## Groups 2 and 3: the adapter
 
@@ -148,27 +150,31 @@ add_modbus_tools(host, bus, {
 # tools: cold.read {points?: [...]}  and  cold.set.setpoint_c {value: num<-2..8>}
 ```
 
-## A lighter form for small chips: Pico (proposal, not built)
+## A lighter form for small chips: Pico
 
-For a device that *can* be reprogrammed but is too small for public-key arithmetic, a fourth
-profile below Nano is possible. It needs a decision before any code is written, because it gives
-something up.
+For a device that *can* be reprogrammed but is too small for public-key arithmetic there is a
+fourth profile below Nano. Stijn decided on 2026-12-19 to build it. The full description, the
+measurements and the rules for building such a device are in **[pico.md](pico.md)**; the
+specification is SPEC §5.7.
 
-| | Nano (today) | Pico (proposal) |
+| | Nano | Pico |
 | --- | --- | --- |
-| Keys | Agreed per session with Noise (X25519) | Installed once, over a cable, when the device is paired |
-| Messages | Encrypted datagrams with a counter and replay window | The same |
-| Rights | Signed tokens, checked by the device | Installed at pairing or checked once (6.5 s), then named by their hash, as `cap.h` already allows |
-| Time per message on an 8-bit chip | not practical | 15 ms (measured) |
-| Flash on an 8-bit chip | over 120 kB | 40 kB with today's libraries, of which 27 kB is the BLAKE2s reference code; with a compact BLAKE2s an estimated 15 kB |
-| What it gives up | nothing | Forward secrecy (a stolen device key opens recorded traffic of that device) and proof of identity by signature |
+| Keys | Agreed per session with Noise (X25519) | One key, installed once over a cable when the device is paired |
+| Cipher | ChaCha20-Poly1305 | XChaCha20-Poly1305: the same cipher with a longer nonce |
+| Rights | Signed tokens, checked by the device | Checked by the device's gateway; the chip keeps hard limits in its own program |
+| Open a session on an 8-bit chip | about 40 s | 9 ms (measured) |
+| Program memory on an 8-bit chip | 94 kB for the cryptography alone | 24.8 kB for the whole example firmware (measured) |
+| What it gives up | nothing | **Forward secrecy**: whoever reads the key out of the chip can read every recording of that device. And proof of identity by signature |
 
-The pre-shared key that the classic mode now accepts (`KKpsk0` and the other `psk` patterns) is
+Two things changed against the first proposal on this page. The hash BLAKE2s is not used at all
+(it was 27 kB of the estimate): the installed key seals the packets directly, and what keeps
+every nonce unique is a boot counter in the chip's permanent memory. And rights are not named by
+their hash on the device: a gateway that knows the key also knows the hashes, so that would have
+added bytes and no protection.
+
+The pre-shared key that the classic mode accepts (`KKpsk0` and the other `psk` patterns) is
 something else: it is mixed into a normal handshake, which still does the X25519 arithmetic that
-takes an 8-bit chip 4.5 seconds per step. Pico would use a pre-shared key *instead of* that
-arithmetic.
-
-Until that is decided, specified and reviewed, small chips get an adapter.
+takes an 8-bit chip 4.5 seconds per step. Pico uses an installed key *instead of* that arithmetic.
 
 ## Where this is useful
 

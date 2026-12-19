@@ -23,6 +23,8 @@ default; `make HYBRID=0` leaves ML-KEM out).
 All of them are tested here against independent implementations on every build: BLAKE2s against Python's
 `hashlib`, ChaCha20-Poly1305 and X25519 through live Noise handshakes with the Python reference
 (OpenSSL via `cryptography`), and Ed25519 through byte-identical signatures and cross-verification.
+XChaCha20-Poly1305 (Monocypher's `crypto_aead_lock`, used by the Pico profile) is checked against the
+test vector of draft-irtf-cfrg-xchacha-03 and, through the Python reference, against libsodium.
 ML-KEM-768 is checked byte for byte: key generation against OpenSSL and encapsulation against the
 independent `kyber-py`, through fixed hybrid handshakes (`tests/vectors.h`), and live against OpenSSL
 in the differential tests.
