@@ -598,7 +598,7 @@ characters escaped.
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Should the acoustic `NN` mode always require `hello` identity proof?
-- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
+- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet). A design is in the roadmap (docs/wiki/Roadmap.md): a signed record per token hash, checked on every link of a chain, irreversible, kept until the token expires.
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
 - Post-quantum protection (§5.5, §5.6). Open: the C core (needs a vendored ML-KEM and ML-DSA such
   as mlkem-native and mldsa-native) and with it a Core-class C device; cross-implementation test

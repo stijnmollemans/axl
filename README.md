@@ -132,8 +132,13 @@ care home, a maintenance window on one machine, a parcel locker, and IT operatio
 1. C implementation for the Nano profile, portable to ARM and non-ARM, Windows and Linux, with size measurements (done, see [c/README.md](c/README.md))
 2. Fortran binding and assembly hot paths per architecture (done)
 3. Bridges: MCP ⇄ AXL (done, see [docs/mcp-bridge.md](docs/mcp-bridge.md)) and A2A ⇄ AXL (done, see [docs/a2a-bridge.md](docs/a2a-bridge.md))
-4. Acoustic binding on ggwave (Gibberlink-style AI-to-AI mode)
-5. External security audit
+4. Sound binding on ggwave with a Gibberlink translator in both directions (in progress)
+5. Hybrid protection in the C core (in progress)
+6. Token revocation (planned, design ready)
+7. Phones, tablets and Macs: WebSocket and HTTP, AXL in the browser, serial, Bluetooth LE, QR and NFC discovery (planned)
+8. External security audit (planned; needs an independent party)
+
+The order, the reason each step is still needed and the design notes are in the [roadmap](docs/wiki/Roadmap.md), last reviewed on 2026-12-19.
 
 ## Community
 

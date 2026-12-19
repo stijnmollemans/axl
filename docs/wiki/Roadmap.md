@@ -1,5 +1,10 @@
 # Roadmap
 
+Last reviewed on 2026-12-19. Every open item was checked against the code, the spec and outside
+sources on that day; the result is in the column "Still needed?".
+
+## Done
+
 | Step | Status |
 | --- | --- |
 | Spec v0.1, primer, Python reference | Done |
@@ -8,8 +13,86 @@
 | Fortran binding and assembly hot paths | Done (v0.4.0) |
 | MCP bridge (MCP tools as AXL tools and back) | Done (v0.2.0), see docs/mcp-bridge.md |
 | A2A bridge | Done (v0.4.0), see docs/a2a-bridge.md |
-| Acoustic binding on ggwave | Planned |
-| Token revocation | Planned |
 | Security modes chosen by the user: classic, hybrid (X25519 + ML-KEM-768), post-quantum (ML-KEM-1024, ML-DSA-87) | Done (v0.5.0), see docs/security-modes.md |
-| Hybrid and post-quantum in the C core | Planned |
-| External security audit | Planned |
+
+## Open, in planned order
+
+| # | Step | Status | Still needed? | Next action |
+| --- | --- | --- | --- | --- |
+| 1 | Sound binding on ggwave | In progress | Yes. The spec describes it (§7, §8) but no code carried AXL over sound. ggwave is maintained (v0.4.3, March 2026, MIT). | Python binding with tests on real ggwave waveforms, then a C example for ESP32 and RP2040. |
+| 2 | Gibberlink translator, both directions | In progress | Yes, new. Gibberlink sends plain text over ggwave without encryption or identity; AXL had no way to read or write it. | Part of step 1: Gibberlink text in, marked as untrusted; AXL sentence form out. |
+| 3 | Hybrid protection in the C core | In progress | Yes. Chosen: hybrid X25519 + ML-KEM-768, and a pre-shared key for chips too small for ML-KEM. | Running as its own piece of work. |
+| 4 | Token revocation | Planned, design below | Yes. A token stays valid until `exp`; a stolen or mistaken token cannot be withdrawn today (SPEC §16). | Spec text, Python, C, tests, then an audit round. Starts after step 3 because both change the token code in C. |
+| 5 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes, new. Today only TCP is implemented; WebSocket, HTTP, serial and Bluetooth are in the spec only. | WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
+| 6 | External security audit | Planned, waits on a decision | Yes. Three internal AI-assisted audits exist; none is independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
+
+Also open, from SPEC §16: Nano limits on real ESP32 and RP2040 hardware, A2A streaming and push
+notifications, plans with conditions, IANA tag for untrusted text, post-quantum in the C core beyond
+hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
+
+## 4. Token revocation: design
+
+Modelled on the UCAN revocation rules, kept small enough for a Nano device.
+
+- **Record**: a signed statement "token with hash H is withdrawn", where H is the 32-byte BLAKE2s
+  hash that already links tokens in a chain (`prf`). It carries the `exp` of that token so the
+  receiver knows when it may forget the record.
+- **Who may revoke**: the issuer of that token, or any issuer above it in the chain, up to the root
+  the device trusts. Nobody else.
+- **Effect**: the device checks every token of a presented chain against its list. A hit on any
+  link refuses the whole chain, so withdrawing one token also withdraws everything delegated from it.
+- **Irreversible**: a record cannot be taken back. To restore access, issue a new token.
+- **Delivery**: no new verb. A `call` to the reserved name `axl.revoke`, accepted from any peer
+  because the record proves itself by its signature. Records can be passed on by gateways.
+- **Storage**: a list with a fixed upper size, saved across restarts. Nano: 16 records (about
+  0.6 kB). When the list is full the device refuses new tokens from that issuer rather than drop a
+  record. Records are removed once the `exp` of the token has passed.
+- **Short lifetimes stay the first defence**: a device that was offline cannot hear a revocation, so
+  tokens for sensitive actions should still expire within hours.
+- **Open choice**: also allow "everything this issuer signed before time T is withdrawn" (one record
+  instead of many, useful after a lost key). It needs an issue time in each token.
+
+## 5. Phones, tablets and Macs: plan per port
+
+| Port | Android phone or tablet | iPhone or iPad | Mac | AXL binding | State |
+| --- | --- | --- | --- | --- | --- |
+| Wi-Fi and mobile data | yes | yes | yes | TCP, WebSocket, HTTP | TCP done; WebSocket and HTTP planned (5a) |
+| Speaker and microphone | yes | yes | yes | Sound (ggwave) | In progress (step 1) |
+| Bluetooth LE | yes | apps only | yes | Serial framing over a GATT service | Planned (5d); needs spec text for service and packet size |
+| USB-C | yes | limited | yes | Serial (COBS + CRC-16) | Planned (5c) |
+| NFC | yes | apps only | no | Discovery only: endpoint and static key | Planned (5e) |
+| Camera and screen | yes | yes | yes | Discovery only: QR code with endpoint and static key | Planned (5e) |
+| Voice call (mobile network) | yes | yes | yes | Sound, narrow band | Open question: ggwave's audible tones run from 1.9 to 6.3 kHz and a classic call passes 0.3 to 3.4 kHz, so the standard protocols do not fit. Needs its own test. |
+
+Order of work:
+
+- **5a. WebSocket and HTTP binding** in the Python reference. This reaches every device that has a
+  network connection, and it is the base for 5b.
+- **5b. AXL in the browser** (the C core compiled to WebAssembly, or a small JavaScript
+  implementation). One build then runs on Android, iPhone, iPad, Mac and Windows without an
+  install: WebSocket and sound work in every current browser. Browser access to Bluetooth, serial
+  and USB exists in Chrome on Android and on desktop; Safari on iPhone, iPad and Mac offers none of
+  them, and NFC from a web page exists only in Chrome on Android (checked on caniuse.com,
+  2026-12-19).
+- **5c. Serial binding** (COBS + CRC-16) in Python and C: USB-C cables, Bluetooth serial adapters,
+  UART and LoRa modules.
+- **5d. Bluetooth LE binding**: one GATT service, messages split to the negotiated packet size.
+- **5e. Discovery by QR code and NFC tag**: carries only the endpoint and the static key.
+- **5f. Native builds**: the C core is already built and tested on macOS in CI. Add Android (NDK,
+  arm64 and x86-64) and iOS builds to CI, then thin Kotlin and Swift wrappers.
+
+## 6. External security audit: routes
+
+Checked on 2026-12-19. An AI cannot do this step: independence is the point, and the request has to
+come from the owner.
+
+| Route | What it gives | Fit for AXL |
+| --- | --- | --- |
+| Paid audit by a security firm | Full independent report | Works at any time. Cost is the obstacle: OSTIF's own example went from a quote of USD 143,000 to USD 71,000 after scoping. A narrow scope (Noise handshake, tokens, C core) is cheaper. |
+| OSTIF (ostif.org, "Get an audit") | Scoping, tender and management of an audit | OSTIF needs a funder for each audit. Realistic once AXL has users or a sponsor. |
+| NLnet Restack fund (deadline 3 January 2027, EUR 5,000 to 50,000) | Grant, and help with a security audit for grantees | Weak fit today. NLnet's generative-AI policy (v1.1) does not accept purely AI-generated results as payable work and asks for a prompt log; AXL was written with heavy AI assistance. |
+| OTF Security Lab | Free audits for internet-freedom tools | Weak fit: AXL is not a censorship or privacy tool. |
+| Public review | Comments from cryptographers and protocol people | Free and useful as a first step (Noise mailing list, IETF and CFRG lists). Not an audit. |
+
+What can be prepared now, for every route: one audit file with scope, threat model, the three
+internal reports, a frozen version tag and build instructions.
