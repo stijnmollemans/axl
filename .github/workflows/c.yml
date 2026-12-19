@@ -102,7 +102,7 @@ jobs:
 
   cross:
     name: cross / ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -114,7 +114,8 @@ jobs:
           - { name: i686, pkgs: gcc-i686-linux-gnu, cc: i686-linux-gnu-gcc, qemu: qemu-i386 }
           # processor families from the 1980s and 1990s (docs/old-devices.md)
           - { name: m68k-big-endian, pkgs: gcc-m68k-linux-gnu libc6-dev-m68k-cross, cc: m68k-linux-gnu-gcc, qemu: qemu-m68k }
-          - { name: mips-big-endian, pkgs: gcc-mips-linux-gnu libc6-dev-mips-cross, cc: mips-linux-gnu-gcc, qemu: qemu-mips }
+          # Ubuntu 26.04 no longer ships a MIPS cross compiler, so this row stays on 24.04
+          - { name: mips-big-endian, os: ubuntu-24.04, pkgs: gcc-mips-linux-gnu libc6-dev-mips-cross, cc: mips-linux-gnu-gcc, qemu: qemu-mips }
           - { name: powerpc-32-big-endian, pkgs: gcc-powerpc-linux-gnu libc6-dev-powerpc-cross, cc: powerpc-linux-gnu-gcc, qemu: qemu-ppc }
           - { name: sparc64, pkgs: gcc-sparc64-linux-gnu libc6-dev-sparc64-cross, cc: sparc64-linux-gnu-gcc, qemu: qemu-sparc64 }
           - { name: alpha, pkgs: gcc-alpha-linux-gnu libc6.1-dev-alpha-cross, cc: alpha-linux-gnu-gcc, qemu: qemu-alpha }
@@ -187,7 +188,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gcc-avr avr-libc simavr
       - name: Time and stack of each primitive on an ATmega1284P at 16 MHz
         run: |
-          make avr-measure | tee avr.txt
+          # simavr writes what the chip prints to the error stream
+          make avr-measure 2>&1 | tee avr.txt
           grep -q "both sides agree on the secret: yes" avr.txt
           grep -q "signature accepted, forgery refused: yes" avr.txt
 

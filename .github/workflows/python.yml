@@ -61,7 +61,9 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install
-        run: pip install cryptography pytest ELM327-emulator==4.0.0 pymodbus==3.16.3
+        # The emulator's setup script adds the run number of a GitHub build to its own version,
+        # which pip then refuses as a mismatch; so that variable is hidden from the install.
+        run: env -u GITHUB_RUN_NUMBER pip install cryptography pytest ELM327-emulator==4.0.0 pymodbus==3.16.3
       - name: Car adapter and Modbus adapter against independent emulators
         working-directory: python
         env:
