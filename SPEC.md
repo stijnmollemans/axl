@@ -400,6 +400,15 @@ support ML-DSA.
 | Core | Linux device, gateway, app | all verbs except delegate; all patterns; `hybrid` or `pq` recommended for long-lived data (§5.5) | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
+A device below the Nano profile (an 8-bit chip) or one whose program cannot be changed (a
+controller, a scale, a car's computer) does not speak AXL itself. An **adapter** of at least the
+Nano profile sits on the last metre of cable, speaks the device's own protocol (Modbus RTU, lines
+of text, OBD-II) and is the AXL party: it holds the identity, checks capabilities and limits before
+anything goes onto the old wire, keeps the log, and marks text from the device as untrusted. That
+last metre is not encrypted and MUST stay physically protected. An adapter MUST NOT offer a tool
+that passes raw frames of the old protocol on. Measurements and tested adapters:
+`docs/old-devices.md`, `docs/cars.md`.
+
 ## 8. AI-to-AI mode (Gibberlink style)
 
 Two voice agents that recognise each other switch from speech to data over sound. ggwave
@@ -605,4 +614,10 @@ characters escaped.
   vectors for the `hfs` patterns (the `pq` patterns are checked against `clatter`); one-way
   post-quantum patterns; hiding the initiator's ephemeral key from traffic analysis; and an external
   review of the whole design.
+- A **Pico profile** below Nano for chips that are too small for public-key arithmetic (measured
+  on an 8-bit AVR at 16 MHz: X25519 4.5 s, Ed25519 verification 6.5 s, but only 15 ms for an
+  encrypted message): channel keys installed once at pairing instead of a handshake, the existing
+  datagram mode, rights installed once and named by hash. It gives up forward secrecy and
+  identity by signature, so it needs a decision and a review before it is specified
+  (`docs/old-devices.md`). Until then such devices use an adapter (§7).
 - Plans with conditions (`if`) and parallel branches; today steps are strictly sequential.

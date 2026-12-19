@@ -55,6 +55,8 @@ Every row below runs the full test-suite (14,611 checks; 111,919 with assembly) 
 | Linux AArch64, with NEON assembly | native runner in CI, QEMU locally |
 | Linux RISC-V 64, with RV64 assembly | QEMU |
 | Linux ARMv7 (armhf), i686, ppc64le, s390x (big-endian) | QEMU |
+| Old processor families: Motorola 68k (68020), MIPS (big-endian), PowerPC 32-bit, SPARC64, Alpha, PA-RISC, SuperH SH-4 | QEMU in CI (job `cross`); see [docs/old-devices.md](../docs/old-devices.md) |
+| 8-bit AVR (ATmega1284P) | the two crypto libraries only, timed under simavr (`make avr-measure`, CI job `avr-8bit`): X25519 4.5 s, Ed25519 verify 6.5 s, one encrypted message 15 ms. Too slow and too large for the Nano profile: such chips get an adapter |
 | Cortex-M4 with Thumb-2 assembly, Cortex-M0 (C) | full suite under QEMU (semihosting) |
 | macOS (Apple Silicon) | CI |
 | Windows x64 (MSVC, MinGW with Win64-ABI assembly), Windows ARM64 (MSVC) | CI |

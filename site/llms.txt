@@ -14,11 +14,13 @@ Security modes: the user chooses classic (X25519), hybrid (X25519 + ML-KEM-768; 
 - [Full text for models](https://stijnmollemans.github.io/axl/llms-full.txt): primer plus the full specification
 - [Specification](https://github.com/stijnmollemans/axl/blob/main/SPEC.md): message format, verbs, security, transports, plans (§15)
 - [Why AXL](https://github.com/stijnmollemans/axl/blob/main/docs/why-axl.md): use cases in finance, retail IoT, robotics and legal, with measured gains
+- [Old equipment](https://github.com/stijnmollemans/axl/blob/main/docs/old-devices.md): which old devices run AXL as it is (C core on 68k, MIPS, SPARC, PA-RISC, PowerPC, Alpha, SuperH), which need an adapter (8-bit chips, Modbus controllers, serial devices), with measurements
+- [Cars](https://github.com/stijnmollemans/axl/blob/main/docs/cars.md): reading a car's dashboard and fault codes through an OBD-II adapter (python/axl/car.py), the twenty best-known makes, what is open and what is locked
 - [Re-evaluation](https://github.com/stijnmollemans/axl/blob/main/docs/re-evaluation-2026-12-19.md): comparison with MCP, A2A, ANP, Agora, µACP, ACCP, MCP-AX, CoAP and what changed
 
 ## Data
 
-- [Tested scenarios](https://stijnmollemans.github.io/axl/scenarios.json): thirteen real-life scenarios with every check and its result (bank reconciliation, payment run with a poisoned invoice, shelf labels, charging points, cobot cell, GDPR request, Home Assistant evening routine, field sensors and a valve over LoRa, care-home night round, maintenance window on a machine, parcel locker, IT operations, one filing in the three security modes); code in python/examples/scenarios.py, description in https://github.com/stijnmollemans/axl/blob/main/docs/scenarios.md
+- [Tested scenarios](https://stijnmollemans.github.io/axl/scenarios.json): sixteen real-life scenarios with every check and its result (bank reconciliation, payment run with a poisoned invoice, shelf labels, charging points, cobot cell, GDPR request, Home Assistant evening routine, field sensors and a valve over LoRa, care-home night round, maintenance window on a machine, parcel locker, IT operations, one filing in the three security modes, a 1990s Modbus controller and a shop scale behind an adapter, the dashboards of twenty car makes through an OBD-II adapter, the screen in the car and the maker's cloud); code in python/examples/scenarios.py, description in https://github.com/stijnmollemans/axl/blob/main/docs/scenarios.md
 - [Benchmark results](https://stijnmollemans.github.io/axl/results.json): tokens, time, bytes, handshake, sound
 - [Benchmark method](https://github.com/stijnmollemans/axl/blob/main/bench/README.md)
 

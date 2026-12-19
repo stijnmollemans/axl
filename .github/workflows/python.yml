@@ -45,6 +45,24 @@ jobs:
           python examples/lamp_demo.py
           python examples/mcp_bridge_demo.py
 
+  legacy-interop:
+    # The adapters for cars and old equipment against emulators written by other people:
+    # an ELM327 OBD-II adapter with a car behind it, and a Modbus server (both from PyPI).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install cryptography pytest ELM327-emulator==4.0.0 pymodbus==3.16.3
+      - name: Car adapter and Modbus adapter against independent emulators
+        working-directory: python
+        env:
+          PYTHONPATH: .
+          AXL_REQUIRE_LEGACY: "1"
+        run: python -m pytest -q tests/test_legacy.py tests/test_legacy_interop.py
+
   pq-interop:
     # The post-quantum patterns (SPEC 5.5) against an independent implementation: the Rust crate clatter.
     runs-on: ubuntu-latest
