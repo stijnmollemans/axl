@@ -9,9 +9,30 @@
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.4, experimental. Internal AI-assisted audit done ([report](docs/audits/2026-12-19-internal-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v0.5, experimental. Internal AI-assisted audits done ([core](docs/audits/2026-12-19-internal-audit.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
-> **Website:** https://stijnmollemans.github.io/axl/ · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md)
+> **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
+
+## Choose your security mode: post-quantum or hybrid
+
+Traffic recorded today can be decrypted later by a quantum computer. AXL lets **you** choose how a
+connection is protected; both ends get the same setting and nothing is negotiated on the wire, so a
+connection cannot be talked down to a weaker mode.
+
+| | Post-quantum (`security="pq"`) | Hybrid (`security="hybrid"`) | Classic (default) |
+| --- | --- | --- | --- |
+| Key exchange | ML-KEM-1024 only | X25519 + ML-KEM-768 | X25519 |
+| Stays secret if | ML-KEM holds | X25519 **or** ML-KEM holds | X25519 holds |
+| Identity and rights | Ed25519 + ML-DSA-87 | Ed25519, ML-DSA-87 optional | Ed25519 |
+| Opening a channel | 24 kB, 1.2 ms | 2.8 kB, 0.8 ms | 0.5 kB, 0.5 ms |
+| Choose it when | your rules ask for post-quantum only (CNSA 2.0, ISM), or identities and rights must resist a quantum computer too | data must stay secret for years: what European guidance (BSI, ANSSI, EU) recommends | Nano chips, LoRa, sound |
+
+```sh
+python -m axl.security --keep-years 10 --rules eu     # compares the modes on your machine and advises
+```
+
+How to weigh it, in plain words: [docs/security-modes.md](docs/security-modes.md)
+([Nederlands](docs/beveiligingsmodi.md), [français](docs/modes-de-securite.md)). Specification: [SPEC §5.5](SPEC.md#55-security-modes-classic-hybrid-post-quantum).
 
 ## Why
 
@@ -45,13 +66,15 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 
 | Path | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Specification v0.4 |
+| [SPEC.md](SPEC.md) | Specification v0.5 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
-| `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English and Dutch; model view of `discover` |
+| `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French) |
+| [`interop/clatter/`](interop/clatter/src/main.rs) | A small Rust peer on the independent `clatter` library; CI checks that Python and Rust agree byte for byte on the post-quantum patterns |
+| `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
 | [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
-| `python/tests/` | 170 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/tests/` | 271 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/axl/a2a.py` | [A2A ⇄ AXL bridge](docs/a2a-bridge.md) (A2A v1.0, JSON-RPC): A2A agents as AXL tools and AXL devices as one A2A agent with an Agent Card, per-key skill allow-lists, untrusted-text marking, skill pinning and audit; interop-tested with the official `a2a-sdk` |
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |

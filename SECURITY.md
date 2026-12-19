@@ -41,14 +41,19 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 
 ## Security design summary
 
-- Noise `25519_ChaChaPoly_BLAKE2s`, one fixed suite, no downgrade; optional post-quantum hybrid
-  (X25519 + ML-KEM-768, `*hfs` patterns) for Core and Full
+- Noise `25519_ChaChaPoly_BLAKE2s`, one fixed suite per security mode, no negotiation and so no
+  downgrade. The user chooses the mode (SPEC §5.5): classic; hybrid (X25519 + ML-KEM-768, `*hfs`
+  patterns); or post-quantum (ML-KEM-1024, `pq*` patterns, with ML-DSA-87 signatures next to
+  Ed25519 on identities and tokens). Hybrid and post-quantum are for Core and Full
 - Channel-bound, role-bound `hello` against man-in-the-middle and reflection
 - Datagram mode with explicit counters and a replay window
 - Early data limited to `hello` and `discover`
 - Signed, attenuable capability tokens, optionally bound to one device (`rsc`)
 
 Past reviews:
+- [docs/audits/2026-12-19-post-quantum-audit.md](docs/audits/2026-12-19-post-quantum-audit.md):
+  internal, AI-assisted audit of the hybrid and post-quantum code of v0.5.0 (5 findings, fixed).
+  Not an external audit.
 - [docs/audits/2026-12-19-internal-audit.md](docs/audits/2026-12-19-internal-audit.md): internal,
   AI-assisted audit of v0.4.0 (17 findings, fixed; reproducible checks in CI). Not an external audit.
 - [docs/security-review-2026-12-19.md](docs/security-review-2026-12-19.md): first review (v0.1.1).

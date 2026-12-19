@@ -1,5 +1,10 @@
 # Should AXL use post-quantum encryption? Evaluation of 2026-12-19
 
+> **Update, later the same day (v0.5.0).** At Stijn Mollemans' request the choice is now the
+> user's: next to the hybrid handshake described here, AXL offers a post-quantum mode without a
+> classical part (ML-KEM-1024, ML-DSA-87). See [security-modes.md](security-modes.md) for how to
+> choose, and SPEC §5.5 and §5.6. The evaluation below is kept as it was written.
+
 **Decision: yes, now, as an optional hybrid for Core and Full; not for Nano; signatures later.**
 Implemented in the Python reference (`XXhfs`, `IKhfs`, `KKhfs`, `NNhfs`), specified in
 [SPEC §5.5](../SPEC.md#55-post-quantum-hybrid-handshake-optional). Asked by Stijn Mollemans after the

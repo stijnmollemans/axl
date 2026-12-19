@@ -217,7 +217,7 @@ def _matches(target, pattern):
 
 
 def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=None,
-                 require_pq=False, root_pq=None, holder_pq=None):
+                 require_pq=False, root_pq=None, holder_pq=None, sig_cache=None):
     """Verify a delegation chain [root_token, ..., leaf_token] (each as bytes).
 
     root:     public key the verifier trusts (usually its owner).
@@ -227,21 +227,29 @@ def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=
     root_pq:  pq id (BLAKE2s of the ML-DSA key) of the trusted root; holder_pq: pq id of the
               peer, proven by its hello. Both are needed with require_pq. Without require_pq a
               post-quantum signature that is present must still be valid and chain correctly.
+    sig_cache: an optional set kept by the caller for one connection. Tokens whose signatures were
+              verified are remembered by the hash of their exact bytes, so a chain that is checked
+              again (per tool, per plan step) costs no further signature checks. Every other check
+              is always repeated.
     Returns the decoded leaf token or raises TokenError (never another exception).
     """
     try:
         if require_pq and not (isinstance(root_pq, bytes) and len(root_pq) == 32
                                and isinstance(holder_pq, bytes) and len(holder_pq) == 32):
             raise TokenError("post-quantum verification needs the root's and the peer's pq id")
-        return _verify(chain, root, holder, op, target, args, now, verifier, require_pq, root_pq, holder_pq)
+        return _verify(chain, root, holder, op, target, args, now, verifier, require_pq, root_pq, holder_pq,
+                       sig_cache)
     except TokenError:
         raise
     except (CBORError, TypeError, ValueError, KeyError, AttributeError) as e:
         raise TokenError(f"malformed token: {e}") from e
 
 
+SIG_CACHE_MAX = 64
+
+
 def _verify(chain, root, holder, op, target, args, now, verifier, require_pq=False, root_pq=None,
-            holder_pq=None):
+            holder_pq=None, sig_cache=None):
     now = time.time() if now is None else now
     args = args or {}
     if not chain or len(chain) > 8:
@@ -252,7 +260,15 @@ def _verify(chain, root, holder, op, target, args, now, verifier, require_pq=Fal
     for raw in chain:
         tok = decode(raw)
         _check_schema(tok)
-        _check_sig(tok)
+        if sig_cache is None:
+            _check_sig(tok)
+        else:
+            h = token_hash(raw)
+            if h not in sig_cache:
+                _check_sig(tok)
+                if len(sig_cache) >= SIG_CACHE_MAX:
+                    sig_cache.clear()
+                sig_cache.add(h)
         has_pq = "pqs" in tok
         if require_pq and not has_pq:
             raise TokenError("token has no post-quantum signature (required in post-quantum mode)")

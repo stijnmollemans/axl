@@ -548,3 +548,94 @@ def test_mangled_handshake_messages_only_raise_noise_errors(pattern):
         except NoiseError:
             broken = True
         assert broken, f"{pattern}: mangled message {target} went unnoticed"
+
+
+# ---- audit 2026-12-19 (post-quantum): regression tests ------------------------------
+
+@pytest.mark.parametrize("pattern", ["pqXX", "pqIK", "pqKK"])
+def test_pq1_responder_cannot_send_before_the_initiator_is_confirmed(pattern):
+    ti, tr, _ = run(*pair(pattern))
+    assert ti.peer_confirmed and not tr.peer_confirmed
+    with pytest.raises(NoiseError, match="not proven its static key"):
+        tr.encrypt(b"too early")
+    with pytest.raises(NoiseError):
+        tr.decrypt(b"\x00" * 40)  # a forged first message confirms nothing
+    assert not tr.peer_confirmed
+    assert tr.decrypt(ti.encrypt(b"hello")) == b"hello" and tr.peer_confirmed
+    assert ti.decrypt(tr.encrypt(b"now it may answer")) == b"now it may answer"
+    # the same holds in datagram mode
+    ti, tr, _ = run(*pair(pattern))
+    di, dr = ti.datagram(), tr.datagram()
+    with pytest.raises(NoiseError, match="not proven its static key"):
+        dr.encrypt(b"too early")
+    assert dr.decrypt(di.encrypt(b"x")) == b"x"
+    assert di.decrypt(dr.encrypt(b"y")) == b"y"
+
+
+def test_pq1_patterns_without_an_initiator_key_need_no_confirmation():
+    for pattern in ("pqNN", "XX", "XXhfs", "IKhfs"):
+        _, tr, _ = run(*pair(pattern))
+        assert tr.peer_confirmed
+
+
+def test_pq2_signatures_are_checked_once_per_connection_and_everything_else_every_time(monkeypatch):
+    ids, pqs, chain = chain3()
+    calls = []
+    real = tk._check_sig
+    monkeypatch.setattr(tk, "_check_sig", lambda tok: calls.append(1) or real(tok))
+    cache = set()
+    for _ in range(5):
+        check(chain, ids, pqs, sig_cache=cache)
+    assert len(calls) == 2  # two tokens, once each
+    with pytest.raises(TokenError, match="outside"):  # limits are still checked on a cached chain
+        verify_chain(chain, ids[0].public, ids[2].public, "call", "press.a.open", {"bar": 150},
+                     require_pq=True, root_pq=pqs[0].id, holder_pq=pqs[2].id, sig_cache=cache)
+    with pytest.raises(TokenError, match="peer's post-quantum key"):
+        check(chain, ids, pqs, holder_pq=PQSigner().id, sig_cache=cache)
+    with pytest.raises(TokenError, match="not valid at this time"):
+        check(chain, ids, pqs, sig_cache=cache, now=time.time() + 10_000)
+    # a changed token has another hash, so its signature is checked (and fails)
+    bad = chain[1][:-1] + bytes([chain[1][-1] ^ 1])
+    with pytest.raises(TokenError):
+        check([chain[0], bad], ids, pqs, sig_cache=cache)
+    # the cache is bounded
+    for _ in range(tk.SIG_CACHE_MAX + 5):
+        t = issue(ids[0], ids[2].public, "x", ["call"], time.time() + 60)
+        verify_chain([t], ids[0].public, ids[2].public, "call", "x", sig_cache=cache)
+    assert len(cache) <= tk.SIG_CACHE_MAX
+
+
+def test_pq3_pins_on_the_command_line_must_be_32_bytes(tmp_path):
+    key = str(tmp_path / "k.json")
+    bridge_main(["keygen", key])
+    with pytest.raises(SystemExit, match="32 bytes"):
+        bridge_main(["serve-mcp", "--key", key, "--security", "pq",
+                     "--peer", "lamp=127.0.0.1:9@" + "A" * 43 + "+" + "A" * 20])
+
+
+def test_pq5_audit_log_names_the_post_quantum_identity(tmp_path):
+    import json
+    from axl.bridge import AuditLog, verify_audit
+    owner, me, agent = Signer(), Signer(), Signer()
+    owner_pq, me_pq, agent_pq = PQSigner(), PQSigner(), PQSigner()
+    path = str(tmp_path / "audit.jsonl")
+    host = ToolHost(me, owner.public, audit=AuditLog(path), root_pq=owner_pq.id)
+    host.add_tool("door.open", "Open.", "{}", lambda a: {"open": True})
+    good = issue(owner, agent.public, "door.*", ["call"], time.time() + 60, pq=owner_pq, aud_pq=agent_pq.id)
+    with serve("127.0.0.1", 0, me, KemKeyPair(), host.handle, security="pq", pq_signer=me_pq) as srv:
+        cap = {"chain": ["b64:" + m.b64e(good)]}
+        conn = connect(*srv.address, agent, security="pq", pq_signer=agent_pq, expect_peer_pq=me_pq.id)
+        assert conn.request({"v": 1, "op": "call", "id": 1, "to": "door.open", "cap": cap})["op"] == "result"
+        conn.close()
+        # someone else presents the same Ed25519 identity with another post-quantum key
+        impostor_pq = PQSigner()
+        imp = connect(*srv.address, agent, security="pq", pq_signer=impostor_pq, expect_peer_pq=me_pq.id)
+        assert imp.request({"v": 1, "op": "call", "id": 1, "to": "door.open", "cap": cap,
+                            "meta": {"idem": "k1"}})["err"]["code"] == "denied"
+        imp.close()
+    ok, n, _ = verify_audit(path)
+    entries = [json.loads(line) for line in open(path)]
+    assert ok and n == 2
+    assert entries[0]["peer_pq"] == "b64:" + m.b64e(agent_pq.id) and entries[0]["outcome"] == "ok"
+    assert entries[1]["peer_pq"] == "b64:" + m.b64e(impostor_pq.id) and entries[1]["outcome"] == "denied"
+    assert entries[0]["peer"] == entries[1]["peer"]  # same Ed25519 name, told apart by peer_pq

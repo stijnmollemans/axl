@@ -163,6 +163,13 @@ class Pins:
 
 # ---- AXL tool server core -------------------------------------------------------
 
+def _peer_pq(conn):
+    """The peer's post-quantum identity for the audit log, when it proved one (SPEC §5.6). On a
+    pq channel the Ed25519 key alone does not say who called."""
+    pq = getattr(conn, "peer_pq", None)
+    return {"peer_pq": _b64(pq)} if pq else {}
+
+
 class ToolFailure(Exception):
     """A tool ran and failed; the message goes back to the caller as error code 'tool_error'."""
 
@@ -212,9 +219,15 @@ class ToolHost:
     def _verify(self, conn, chain, op, name, args=None):
         """Check a chain for this peer. On a channel that requires post-quantum identities
         (the pq mode) every token must also carry a valid ML-DSA-87 signature (SPEC §5.6)."""
+        sigs = getattr(conn, "_axl_sigs", None)
+        if sigs is None:
+            try:
+                sigs = conn._axl_sigs = set()  # signatures already checked on this connection
+            except AttributeError:
+                sigs = None
         return verify_chain(chain, self.root, conn.peer_key, op, name, args, verifier=self.signer.public,
                             require_pq=bool(getattr(conn, "require_pq", False)), root_pq=self.root_pq,
-                            holder_pq=getattr(conn, "peer_pq", None))
+                            holder_pq=getattr(conn, "peer_pq", None), sig_cache=sigs)
 
     def _visible(self, conn, cap):
         """Return (tools this peer may see, error text or None)."""
@@ -353,7 +366,7 @@ class ToolHost:
     def _log_meta(self, conn, msg, outcome, text=None):
         """Log a call that meta.idem answered without running a tool: every attempt leaves a trace."""
         if self.audit:
-            entry = {"peer": _b64(conn.peer_key) if conn.peer_key else None, "tool": msg.get("to"),
+            entry = {"peer": _b64(conn.peer_key) if conn.peer_key else None, **_peer_pq(conn), "tool": msg.get("to"),
                      "args": msg.get("args", {}), "idem": msg["meta"]["idem"], "outcome": outcome}
             if text:
                 entry["msg"] = text
@@ -442,7 +455,7 @@ class ToolHost:
             return _error(mid, "not_found", "call needs a tool name in 'to'")
         args = msg.get("args", {})
         peer = conn.peer_key
-        log = {"peer": _b64(peer) if peer else None, "tool": name, "args": args}
+        log = {"peer": _b64(peer) if peer else None, **_peer_pq(conn), "tool": name, "args": args}
         untrusted_in = _has_untrusted(args)
         plain = axl_to_json(args)
         if untrusted_in:
@@ -968,6 +981,8 @@ def _peers_from_args(a):
         pin, _, pq_pin = pin.partition("+")
         expect = m.b64d(pin) if pin else None
         expect_pq = m.b64d(pq_pin) if pq_pin else None
+        if (expect is not None and len(expect) != 32) or (expect_pq is not None and len(expect_pq) != 32):
+            sys.exit(f"--peer {alias}: a pin is 32 bytes (ed25519_pub, and pq_id after the +)")
         if expect is None:  # audit P11: without a pin anyone on the path can pose as the device
             print(f"axl-bridge: WARNING: peer {alias} is not pinned; its identity is not checked", file=sys.stderr)
         peers.append(Peer(alias, lambda h=host, p=port, e=expect, q=expect_pq: connect(

@@ -7,5 +7,6 @@ description = "Test peer: the pqNoise patterns of AXL against the independent Ru
 license = "Apache-2.0"
 
 [dependencies]
-clatter = "=2.2.0"
+# Only what the test needs: ChaCha20-Poly1305, BLAKE2s and the RustCrypto ML-KEM (no PQClean bindings).
+clatter = { version = "=2.2.0", default-features = false, features = ["std", "use-chacha20poly1305", "use-blake2", "use-rust-crypto-ml-kem"] }
 hex = "0.4"

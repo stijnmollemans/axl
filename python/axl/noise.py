@@ -472,7 +472,11 @@ class Handshake:
             self.result = Transport(send, recv, self.ss.h, self.rs, one_way=len(self.msgs) == 1,
                                     initiator=self.initiator,
                                     local_static=self.s.public if self.s else None,
-                                    pattern=self.pattern)
+                                    pattern=self.pattern,
+                                    # pq: the responder's last message carried skem, so the initiator's
+                                    # static key is proven only by the first message it sends afterwards
+                                    confirm_first=self.pq and not self.initiator
+                                    and "skem" in self.msgs[-1] and len(self.msgs) % 2 == 0)
             self.e = self.e1 = None  # ephemeral private keys are not kept
 
 
@@ -484,10 +488,13 @@ class Transport:
     """
 
     def __init__(self, send, recv, handshake_hash, remote_static, one_way=False,
-                 initiator=True, local_static=None, pattern=None):
+                 initiator=True, local_static=None, pattern=None, confirm_first=False):
         self._send, self._recv = send, recv
         self.pattern = pattern
         self.mode = mode_of(pattern) if pattern else "classic"
+        # False until the peer's first message has been decrypted, on a pq responder whose peer has
+        # not yet shown that it owns its static key (SPEC §5.5.2). Sending is refused until then.
+        self.peer_confirmed = not confirm_first
         self.handshake_hash = handshake_hash
         self.remote_static = remote_static
         self.local_static = local_static
@@ -502,7 +509,13 @@ class Transport:
             raise NoiseError("one-way pattern: the responder cannot send")
         if len(plaintext) + 16 > MAX_MESSAGE:
             raise NoiseError("transport message exceeds 65535 bytes")
+        self._check_confirmed()
         return self._send.encrypt(b"", plaintext)
+
+    def _check_confirmed(self):
+        if not self.peer_confirmed:
+            raise NoiseError("the initiator has not proven its static key yet: read its first message "
+                             "before sending (post-quantum patterns)")
 
     def decrypt(self, ciphertext):
         if self._dgram is not None:
@@ -511,7 +524,9 @@ class Transport:
             raise NoiseError("one-way pattern: the initiator cannot receive")
         if len(ciphertext) > MAX_MESSAGE:
             raise NoiseError("transport message exceeds 65535 bytes")
-        return self._recv.decrypt(b"", bytes(ciphertext))
+        out = self._recv.decrypt(b"", bytes(ciphertext))
+        self.peer_confirmed = True
+        return out
 
     def datagram(self, window=2048):
         """Switch to datagram mode (UDP, LoRa, sound): explicit 8-byte counter + replay window.
@@ -575,6 +590,7 @@ class DatagramTransport:
             raise NoiseError("nonce exhausted; rekey with a new handshake")
         if len(plaintext) + 24 > MAX_MESSAGE:
             raise NoiseError("datagram exceeds 65535 bytes")
+        self.s._check_confirmed()
         n = self._send_n
         self._send_n += 1
         nonce = b"\x00" * 4 + n.to_bytes(8, "little")
@@ -594,6 +610,7 @@ class DatagramTransport:
             pt = ChaCha20Poly1305(self.s._recv.k).decrypt(nonce, packet[8:], b"")
         except Exception as e:
             raise NoiseError("decryption failed") from e
+        self.s.peer_confirmed = True
         # only authenticated packets move the window
         if n > self._max:
             shift = n - self._max

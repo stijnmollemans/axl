@@ -4,7 +4,33 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
+### Added
+- **Security modes, chosen by the user** (SPEC §5.5): `classic`, `hybrid` and the new `pq`
+  (post-quantum). `link.connect`/`serve` and the bridge commands take `security=`/`--security`;
+  nothing is negotiated on the wire. `python -m axl.security` compares the three modes on the
+  user's machine and gives advice for a stated case, in English, Dutch and French.
+- **Post-quantum handshake**: patterns `pqNN`, `pqXX`, `pqIK`, `pqKK` after PQNoise, with
+  ML-KEM-1024 (FIPS 203) for ephemeral and static keys (`noise.KemKeyPair`); no elliptic curve.
+  Checked byte for byte against the independent Rust library `clatter` (`interop/clatter`, CI job
+  `pq-interop`).
+- **Post-quantum signatures** (SPEC §5.6): ML-DSA-87 (FIPS 204) next to Ed25519 on `hello`
+  (`ext.pqk`, `ext.pqs`) and on capability tokens (`pqk`, `apq`, `pqs`); required on `pq` channels,
+  optional elsewhere (`require_pq`). `token.PQSigner`, `pq_id`; `keygen` makes the keys, `issue
+  --holder-pq`, `expose-mcp --owner-pq`, pins as `ed25519_pub+pq_id`.
+- Scenario 13: the same filing in all three modes (87 checks in 13 scenarios).
+- Sentence form (`explain`) in French; website and guides in French next to English and Dutch.
+- Guides: `docs/security-modes.md`, `docs/beveiligingsmodi.md`, `docs/modes-de-securite.md`,
+  `docs/pourquoi-axl.md`.
+
 ### Security
+- Internal AI-assisted audit of the post-quantum code
+  (`docs/audits/2026-12-19-post-quantum-audit.md`): 5 findings, all fixed with regression tests.
+  A responder in a `pq` pattern cannot send before the initiator has proven its static key; token
+  signatures are checked once per connection (a large `discover` with post-quantum chains took
+  430 ms of CPU, now 57 ms); pins must be 32 bytes; the Rust test peer no longer pulls in
+  unmaintained packages.
 - Internal AI-assisted audit of v0.4.0 (`docs/audits/2026-12-19-internal-audit.md`): 17 findings,
   15 fixed with regression tests (`python/tests/test_audit_2026_12_19.py`, `test_audit_2026_12_19`
   in `c/tests/test_axl.c`). Notable: datagram mode can no longer repeat nonces (C and Python),
@@ -25,7 +51,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   `replayed`, `conflict`, `denied`); with `log_args=False` the key is stored as a hash (SPEC §15.3).
 - `DISCLAIMER.md` (English and Dutch): use at your own risk, no warranty, limitation of liability;
   linked from README, NOTICE, SECURITY and the website. Website status now names the internal audit.
-- Post-quantum hybrid handshake (SPEC §5.5, `docs/post-quantum-2026-12-19.md`): Noise patterns
+- Post-quantum hybrid handshake (SPEC §5.5.1, `docs/post-quantum-2026-12-19.md`): Noise patterns
   `XXhfs`, `IKhfs`, `KKhfs`, `NNhfs` add ML-KEM-768 (FIPS 203) to X25519, in the Python reference,
   the TCP link and the bridge CLI (`--pattern XXhfs`). Optional extra `axl-proto[pq]`. Not in Nano.
 

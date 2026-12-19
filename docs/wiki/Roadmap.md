@@ -10,4 +10,6 @@
 | A2A bridge | Planned |
 | Acoustic binding on ggwave | Planned |
 | Token revocation | Planned |
+| Security modes chosen by the user: classic, hybrid (X25519 + ML-KEM-768), post-quantum (ML-KEM-1024, ML-DSA-87) | Done (v0.5.0), see docs/security-modes.md |
+| Hybrid and post-quantum in the C core | Planned |
 | External security audit | Planned |
