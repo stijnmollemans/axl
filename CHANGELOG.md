@@ -4,7 +4,30 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
 ### Added
+- **Reopening a channel with a ticket** (SPEC §5.7), in Python and C: after one full handshake the
+  same pair opens its next channel in 128 bytes in three messages (`NNpsk2` with the ticket key
+  and a 16-byte confirmation), in every security mode, instead of 468 bytes (classic), 2,756
+  (hybrid) or 24,264 (post-quantum). No `hello`, no signature and no ML-KEM on a reopened channel;
+  identity, mode and pins come from the ticket. A ticket works once, is replaced at every
+  reopening, lives in memory only and ends 12 hours after the full handshake by default (at most
+  7 days). Anything wrong with a ticket leads to the full handshake. Off unless switched on:
+  `link.Tickets`, `connect(tickets=)`, `Server(tickets=)`, bridge `--resume`, C `axl_hs_ticket`
+  and pattern `AXL_NOISE_NNPSK2`. The rights a peer has shown stay known across a reopening.
+- **Classic stays available next to the larger modes** (SPEC §5.5.4): `expose-mcp --classic-listen
+  HOST:PORT` adds a separate classic listener to a hybrid or post-quantum gateway, for small, old
+  and other devices that cannot do more. `--classic-allow GLOB` (required) names the tools that
+  listener may reach, `--classic-owner-pub` gives it its own owner key and `--classic-psk` a
+  pre-shared key. API: `bridge.Door`. The audit log records the mode, the listener and whether a
+  call came in on a reopened channel.
+- C: `axl_hs_set_psk_fn` (a device chooses the pre-shared key once it knows who is calling),
+  `axl_hs_init_sized` and error `AXL_E_BUILD`.
+- Internal, AI-assisted audit of all of the above and of the two entries below:
+  [docs/audits/2026-12-19-compaction-audit.md](docs/audits/2026-12-19-compaction-audit.md), by two
+  separate reviewer runs. 23 findings (4 medium, 10 low, 9 informational; none critical or high):
+  22 fixed, 1 design limit stated in the specification. Not an external audit.
 - **Hybrid handshake in the C core**: `NNhfs`, `KKhfs`, `IKhfs` and `XXhfs` (X25519 + ML-KEM-768),
   byte for byte equal to the Python reference. ML-KEM comes from the vendored `mlkem-native`
   (portable C). Built by default; `make HYBRID=0` (CMake `-DAXL_HYBRID=OFF`) leaves it out for the
@@ -74,6 +97,17 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   `docs/audits/TAGS`.
 
 ### Changed
+- C: `axl_hs_init` is now a macro that passes `sizeof(axl_handshake)` to `axl_hs_init_sized`, so
+  an application and a library built with different `AXL_HYBRID` settings get `AXL_E_BUILD`
+  instead of a write past the caller's memory (the function of that name is still exported for
+  bindings). A handshake that could not be set up answers `AXL_E_STATE` to every later call.
+  `axl_hs_set_psk` returns `AXL_E_STATE` once the key has been used. Reserve 24 kB of stack where
+  the hybrid handshake runs (`c/README.md`).
+- Tokens: an `nce` longer than 32 bytes is refused, in Python and C (tokens issued by AXL use 12).
+- A pre-shared key of the wrong type or length is refused when the handshake object is made; the
+  bridge warns about a key file that other users can read.
+- `bench/results.json` (`security`) and `python -m axl.security` show the cost of reopening and
+  whether a mode is in the C core.
 - SPEC §8: the beacon is 16 bytes (was 3), `hello` is the default over sound, and the open question
   about anonymous `NN` is settled: allowed, but without capability tokens.
 - Results through `McpGateway`: text values inside `res.data` and the text of errors are now

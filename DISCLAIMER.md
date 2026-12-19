@@ -19,7 +19,9 @@ suitable for your purpose and you carry the consequences of that decision.
 - The audits of 2026-12-19 are internal, AI-assisted reviews
   ([round 1](docs/audits/2026-12-19-internal-audit.md),
   [round 2](docs/audits/2026-12-19-internal-audit-round-2.md),
-  [post-quantum report](docs/audits/2026-12-19-post-quantum-audit.md)). They are not independent
+  [post-quantum report](docs/audits/2026-12-19-post-quantum-audit.md),
+  [report on hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md)).
+  They are not independent
   external audits and not a certification. No external audit has been done yet.
 - The post-quantum and hybrid modes use algorithms standardised by NIST (ML-KEM, ML-DSA) through
   a third-party library. AXL itself is not certified or validated under any scheme (for example
@@ -57,7 +59,9 @@ gevolgen van die beslissing.
 - De audits van 19 december 2026 zijn interne, AI-ondersteunde controles
   ([ronde 1](docs/audits/2026-12-19-internal-audit.md),
   [ronde 2](docs/audits/2026-12-19-internal-audit-round-2.md),
-  [post-quantumrapport](docs/audits/2026-12-19-post-quantum-audit.md)). Het zijn geen
+  [post-quantumrapport](docs/audits/2026-12-19-post-quantum-audit.md),
+  [rapport over hybride in C, vooraf gedeelde sleutel en heropenen](docs/audits/2026-12-19-compaction-audit.md)).
+  Het zijn geen
   onafhankelijke externe audits en geen certificering. Er is nog geen externe audit gebeurd.
 - De post-quantum- en de hybride modus gebruiken algoritmen die NIST heeft gestandaardiseerd
   (ML-KEM, ML-DSA), via een bibliotheek van derden. AXL zelf is onder geen enkele regeling
@@ -95,7 +99,9 @@ décidez si AXL convient à votre usage, et vous assumez les conséquences de ce
   exclusion et une limitation du même ordre : voir [LICENSE-SPEC.md](LICENSE-SPEC.md).
 - Les audits du 19 décembre 2026 sont des examens internes assistés par IA
   ([rapport](docs/audits/2026-12-19-internal-audit.md),
-  [rapport post-quantique](docs/audits/2026-12-19-post-quantum-audit.md)). Ce ne sont ni des
+  [rapport post-quantique](docs/audits/2026-12-19-post-quantum-audit.md),
+  [rapport sur l'hybride en C, la clé prépartagée et la réouverture](docs/audits/2026-12-19-compaction-audit.md)).
+  Ce ne sont ni des
   audits externes indépendants ni une certification. Aucun audit externe n'a encore eu lieu.
 - Les modes post-quantique et hybride utilisent des algorithmes normalisés par le NIST (ML-KEM,
   ML-DSA), via une bibliothèque tierce. AXL lui-même n'est certifié ni validé dans aucun cadre

@@ -8,12 +8,16 @@
    "datagram": true,
    "quantum_safe_secrecy": false,
    "quantum_safe_identity": false,
+   "c_core": true,
    "pattern": "XX",
    "handshake_bytes": 192,
    "handshake_messages": 3,
-   "handshake_ms": 0.48,
+   "handshake_ms": 0.43,
    "hello_bytes": 117,
    "token_bytes": 195,
+   "reopen_bytes": 128,
+   "reopen_messages": 3,
+   "reopen_ms": 0.26,
    "channel_bytes": 468
   },
   "hybrid": {
@@ -24,12 +28,16 @@
    "datagram": false,
    "quantum_safe_secrecy": true,
    "quantum_safe_identity": false,
+   "c_core": true,
    "pattern": "XXhfs",
    "handshake_bytes": 2480,
    "handshake_messages": 3,
-   "handshake_ms": 0.79,
+   "handshake_ms": 0.65,
    "hello_bytes": 117,
    "token_bytes": 195,
+   "reopen_bytes": 128,
+   "reopen_messages": 3,
+   "reopen_ms": 0.25,
    "channel_bytes": 2756
   },
   "pq": {
@@ -40,12 +48,16 @@
    "datagram": false,
    "quantum_safe_secrecy": true,
    "quantum_safe_identity": true,
+   "c_core": false,
    "pattern": "pqXX",
    "handshake_bytes": 9520,
    "handshake_messages": 4,
-   "handshake_ms": 1.24,
+   "handshake_ms": 0.81,
    "hello_bytes": 7350,
    "token_bytes": 7466,
+   "reopen_bytes": 128,
+   "reopen_messages": 3,
+   "reopen_ms": 0.25,
    "channel_bytes": 24264
   }
  },
@@ -65,7 +77,9 @@
     "identity": "Identity and rights safe from a quantum computer",
     "breaks": "Stays secret if ...",
     "nano": "Runs on the smallest chips (Nano)",
-    "c_core": "In the C core for chips"
+    "c_core": "In the C core for chips",
+    "reopen": "Reopening the channel with a ticket, bytes",
+    "reopen_ms": "Reopening, CPU both sides"
    },
    "c_v": {
     "classic": "yes, from the smallest chips up",
@@ -115,7 +129,9 @@
     "identity": "Identiteit en rechten veilig voor een kwantumcomputer",
     "breaks": "Blijft geheim als ...",
     "nano": "Draait op de kleinste chips (Nano)",
-    "c_core": "In de C-kern voor chips"
+    "c_core": "In de C-kern voor chips",
+    "reopen": "Kanaal heropenen met een ticket, bytes",
+    "reopen_ms": "Heropenen, rekentijd beide kanten"
    },
    "c_v": {
     "classic": "ja, vanaf de kleinste chips",
@@ -165,7 +181,9 @@
     "identity": "Identité et droits à l'abri d'un ordinateur quantique",
     "breaks": "Reste secret si ...",
     "nano": "Fonctionne sur les plus petites puces (Nano)",
-    "c_core": "Dans le cœur C pour les puces"
+    "c_core": "Dans le cœur C pour les puces",
+    "reopen": "Rouvrir le canal avec un ticket, octets",
+    "reopen_ms": "Réouverture, calcul des deux côtés"
    },
    "c_v": {
     "classic": "oui, dès les plus petites puces",

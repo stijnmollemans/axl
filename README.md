@@ -3,13 +3,13 @@
 [![Security checks](https://github.com/stijnmollemans/axl/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/security.yml)
 [![CodeQL](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stijnmollemans/axl/badge)](https://scorecard.dev/viewer/?uri=github.com/stijnmollemans/axl)
-[![Audit: internal, AI-assisted, 2 rounds, 2026-12-19](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%202%20rounds%2C%202026--12--19-blue)](docs/audits/2026-12-19-internal-audit-round-2.md)
+[![Audit: internal, AI-assisted, 4 reports, 2026-12-19](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%204%20reports%2C%202026--12--19-blue)](docs/audits/2026-12-19-compaction-audit.md)
 
 **Originated by Stijn Mollemans.** A compact, always-encrypted language that lets AI agents (Claude, Grok,
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.5, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v0.6, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md), [hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
 
@@ -25,11 +25,19 @@ connection cannot be talked down to a weaker mode.
 | Stays secret if | ML-KEM holds | X25519 **or** ML-KEM holds | X25519 holds |
 | Identity and rights | Ed25519 + ML-DSA-87 | Ed25519, ML-DSA-87 optional | Ed25519 |
 | Opening a channel | 24 kB, 1.2 ms | 2.8 kB, 0.8 ms | 0.5 kB, 0.5 ms |
+| Reopening it later, with a ticket | 128 bytes | 128 bytes | 128 bytes |
+| In the C core for chips | not yet | yes, with about 20 kB of free memory | yes, from the smallest chips up |
 | Choose it when | your rules ask for post-quantum only (CNSA 2.0, ISM), or identities and rights must resist a quantum computer too | data must stay secret for years: what European guidance (BSI, ANSSI, EU) recommends | Nano chips, LoRa, sound |
 
 ```sh
 python -m axl.security --keep-years 10 --rules eu     # compares the modes on your machine and advises
 ```
+
+**Classic stays** for small, old and other devices that cannot do more. Such a device can add a
+pre-shared key of 32 bytes, which keeps recorded traffic secret from a quantum computer at no cost
+in bytes, or sit behind a gateway that has a separate classic door with its own list of allowed
+tools. **The large first contact is paid once:** with reopening switched on, every later
+connection costs 128 bytes in each mode, instead of 0.5, 2.8 or 24 kB.
 
 How to weigh it, in plain words: [docs/security-modes.md](docs/security-modes.md)
 ([Nederlands](docs/beveiligingsmodi.md), [français](docs/modes-de-securite.md)). Specification: [SPEC §5.5](SPEC.md#55-security-modes-classic-hybrid-post-quantum).
@@ -66,20 +74,20 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 
 | Path | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Specification v0.5 |
+| [SPEC.md](SPEC.md) | Specification v0.6 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
-| `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French) |
+| `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French); pre-shared key patterns (§5.5.3); `link.Tickets` reopens a channel in 128 bytes (§5.7); `bridge.Door` is the classic door of a gateway (§5.5.4) |
 | [`interop/clatter/`](interop/clatter/src/main.rs) | A small Rust peer on the independent `clatter` library; CI checks that Python and Rust agree byte for byte on the post-quantum patterns |
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
 | [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
-| `python/tests/` | Over 320 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/tests/` | Over 430 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/axl/a2a.py` | [A2A ⇄ AXL bridge](docs/a2a-bridge.md) (A2A v1.0, JSON-RPC): A2A agents as AXL tools and AXL devices as one A2A agent with an Agent Card, per-key skill allow-lists, untrusted-text marking, skill pinning and audit; interop-tested with the official `a2a-sdk` |
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |
 | `python/examples/mcp_bridge_demo.py` | Belgian bookkeeping MCP server used by an AXL agent (invoice limit EUR 5,000 in the token), and a robot arm used from MCP |
-| [`c/`](c/README.md) | C core for every chip (Nano profile and up): C99, no malloc, byte-compatible with Python, Monocypher crypto; Fortran binding; assembly hot paths for x86-64, AArch64, RISC-V and Cortex-M; tested on Linux, macOS, Windows, ARM, RISC-V, big-endian and Cortex-M0/M4 |
+| [`c/`](c/README.md) | C core for every chip (Nano profile and up): C99, no malloc, byte-compatible with Python, Monocypher crypto; classic, pre-shared key and hybrid handshakes (ML-KEM-768 from mlkem-native, can be left out) and reopening; Fortran binding; assembly hot paths for x86-64, AArch64, RISC-V and Cortex-M; tested on Linux, macOS, Windows, ARM, RISC-V, big-endian and Cortex-M0/M4 |
 | `python/axl/sound.py`, `gibberlink.py`, [`docs/sound.md`](docs/sound.md) | AXL over sound (ggwave tones): beacon, handshake, `hello` and messages between a loudspeaker and a microphone, with replay and damage checks; and a translator between Gibberlink text and AXL in both directions. Tested on real ggwave audio in memory, not yet on real loudspeakers. Dutch guide: [docs/geluid.md](docs/geluid.md) |
 | `python/axl/legacy.py`, `car.py` | Adapters for equipment that cannot run AXL itself: Modbus RTU controllers and serial line devices ([old equipment](docs/old-devices.md)), and cars through an OBD-II adapter ([cars](docs/cars.md)); both also tested against emulators written by other people |
 | `python/examples/lamp_demo.py` | An agent controls a lamp over UDP: Noise IK, datagram mode, mutual hello, device-bound capability, token-hash caching |
@@ -148,10 +156,10 @@ dashboard of every make through the diagnostic socket. What was measured and wha
 2. Fortran binding and assembly hot paths per architecture (done)
 3. Bridges: MCP ⇄ AXL (done, see [docs/mcp-bridge.md](docs/mcp-bridge.md)) and A2A ⇄ AXL (done, see [docs/a2a-bridge.md](docs/a2a-bridge.md))
 4. Sound binding on ggwave with a Gibberlink translator in both directions (done in Python, see [docs/sound.md](docs/sound.md); tests on real loudspeakers and a C example for small chips are open)
-5. Hybrid protection in the C core (in progress)
+5. Hybrid protection in the C core, and a pre-shared key for chips too small for it (done, see [c/README.md](c/README.md))
 6. Token revocation (planned, design ready)
 7. Phones, tablets and Macs: WebSocket and HTTP, AXL in the browser, serial, Bluetooth LE, QR and NFC discovery (planned)
-8. Smaller hybrid and post-quantum messages, then a new check, a new internal audit and updated sites (planned)
+8. Smaller hybrid and post-quantum messages: a channel is reopened in 128 bytes in every mode; checked, audited internally and on the sites (done for every contact after the first, see [docs/security-modes.md](docs/security-modes.md); the first contact cannot shrink below the size of the keys and signatures)
 9. External security audit (last; needs an independent party)
 
 The classic mode stays available in every step, for small, old or otherwise incompatible devices.

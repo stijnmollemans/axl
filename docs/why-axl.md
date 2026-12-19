@@ -103,8 +103,10 @@ Annual accounts, contracts or care records must stay secret for years. Whoever r
 traffic today could decrypt it on the day a quantum computer exists. AXL lets you choose per
 connection: classic, hybrid (X25519 and ML-KEM-768 together) or post-quantum (ML-KEM-1024 and
 ML-DSA-87). Opening a channel costs 468 bytes in classic, 2,756 in hybrid and 24,264 in
-post-quantum; after that, messages are the same size. How to choose:
-[security-modes.md](security-modes.md).
+post-quantum; after that, messages are the same size, and the same pair reopens its channel later
+in 128 bytes in every mode. Small and old devices stay on classic, if needed with a pre-shared key
+or behind a gateway with a separate classic door; the C core for chips speaks hybrid too. How to
+choose: [security-modes.md](security-modes.md).
 
 ![Bytes to open a channel in each security mode](img/bytes-security.svg)
 

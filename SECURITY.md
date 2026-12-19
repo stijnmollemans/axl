@@ -51,6 +51,10 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 - Signed, attenuable capability tokens, optionally bound to one device (`rsc`)
 
 Past reviews:
+- [docs/audits/2026-12-19-compaction-audit.md](docs/audits/2026-12-19-compaction-audit.md):
+  internal, AI-assisted audit of what v0.6.0 adds: the hybrid handshake in the C core, the
+  pre-shared key, reopening a channel with a ticket and the classic listener (23 findings, none
+  critical or high, 22 fixed and 1 design limit stated). Not an external audit.
 - [docs/audits/2026-12-19-post-quantum-audit.md](docs/audits/2026-12-19-post-quantum-audit.md):
   internal, AI-assisted audit of the hybrid and post-quantum code of v0.5.0 (6 findings, fixed).
   Not an external audit.

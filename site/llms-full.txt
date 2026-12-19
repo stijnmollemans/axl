@@ -47,7 +47,7 @@ Books:  {"v":1,"op":"result","id":8,"res":{"count":50}}
 
 ---
 
-# AXL — Agent eXchange Language — Specification v0.5 (draft)
+# AXL — Agent eXchange Language — Specification v0.6 (draft)
 
 Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review and a re-evaluation (see `docs/re-evaluation-2026-12-19.md`). Licensed CC BY 4.0.
 
@@ -180,7 +180,9 @@ fails. A failed handshake erases its state.
 After the handshake each transport message carries a 16-byte tag. A new suite means a new major
 version; there is no downgrade path. This is the `classic` security mode. The user may choose the
 `hybrid` mode (X25519 + ML-KEM-768) or the `pq` mode (ML-KEM-1024, no elliptic curve) instead; §5.5
-compares the three.
+compares the three. `classic` stays part of AXL/1 for small, old and other devices that cannot run
+the larger modes (§5.5.4), with an optional pre-shared key (§5.5.3). A channel that was opened
+once can be reopened in 128 bytes in every mode (§5.7).
 
 **Early data (0-RTT).** A payload in the first message of `IK`, `KK`, `K` or `N` can be replayed by
 an attacker who records it. Receivers MUST accept only `hello` and `discover` there. Anything that
@@ -266,6 +268,10 @@ chooses**; AXL does not choose for them and never negotiates the mode on the wir
 | `XX` handshake, all messages | 192 B, 3 messages | 2,480 B, 3 messages | 9,520 B, 4 messages |
 | `hello` / one token | 117 B / 195 B | 117 B / 195 B | 7,350 B / 7,466 B |
 | Handshake CPU, both sides (Python reference, laptop) | 0.5 ms | 0.8 ms | 1.2 ms |
+| Opening a channel: handshake, both `hello`s and one right | 468 B | 2,756 B | 24,264 B |
+| Reopening that channel later (§5.7) | 128 B | 128 B | 128 B |
+| Pre-shared key as an extra (§5.5.3) | yes | no (not needed) | no (not needed) |
+| Reference implementations | Python, C | Python, C (build switch `AXL_HYBRID`) | Python |
 | Profiles | Nano, Core, Full | Core, Full | Core, Full |
 
 How to choose:
@@ -278,9 +284,11 @@ How to choose:
   CNSA 2.0 and the Australian ISM require ML-KEM-1024 and ML-DSA-87 and do not want hybrids), or who
   do not want to depend on elliptic curves. It is the only mode in which the device keys, the
   identities and the rights also resist a quantum computer. Its secrecy rests on ML-KEM alone.
-- **`classic`** is for Nano devices and links that carry small packets only (LoRa, sound, one UDP
-  datagram). A device that handles long-term confidential data SHOULD sit behind a Core gateway that
-  speaks `hybrid` or `pq` upstream.
+- **`classic`** is for Nano devices, for older or other equipment that cannot run ML-KEM, and for
+  links that carry small packets only (LoRa, sound, one UDP datagram). It stays a full part of
+  AXL/1 and is never switched off by the other modes (§5.5.4). A device that handles long-term
+  confidential data SHOULD add a pre-shared key (§5.5.3) or sit behind a Core gateway that speaks
+  `hybrid` or `pq` upstream.
 
 Rules for all modes:
 
@@ -288,7 +296,8 @@ Rules for all modes:
   protocol names, messages and transcripts differ, so a handshake between two modes never completes
   and an attacker cannot downgrade a connection.
 - Transport messages are the same in all modes (ChaCha20-Poly1305, 16-byte tag, 256-bit keys;
-  BLAKE2s). The larger messages of `hybrid` and `pq` are paid once per connection.
+  BLAKE2s). The larger messages of `hybrid` and `pq` are paid once per connection, and with
+  reopening (§5.7) once per ticket lifetime instead of once per connection.
 - The first message of `hybrid` and `pq` (1.2 to 4.7 kB) does not fit one UDP datagram of 1232 bytes
   or a sound packet; use these modes on stream links (TCP, WebSocket, stdio, serial). After the
   handshake the channel MAY switch to datagram mode (§5.1).
@@ -376,6 +385,74 @@ Rules:
 The four patterns are tested byte for byte against an independent implementation, the Rust crate
 `clatter` (`interop/clatter`, `python/tests/test_pq_interop.py`), in both roles.
 
+#### 5.5.3 Pre-shared key on the classic mode
+
+A chip that is too small for ML-KEM can still keep recorded traffic secret from a future quantum
+computer: both ends hold a 32-byte secret key, installed at pairing, and mix it into the classic
+handshake (the `psk` modifier of Noise rev 34 §9). An attacker who later breaks X25519 still lacks
+that key. Nothing new is sent, so the cost is zero bytes for most patterns.
+
+Protocol name `Noise_<P>_25519_ChaChaPoly_BLAKE2s` with `<P>` from this table, prologue `"AXL/1"`:
+
+| Classic | With a pre-shared key | Messages | Extra bytes |
+| --- | --- | --- | --- |
+| `N` | `Npsk0` | `<- s` · ... · `-> psk, e, es` | 0 |
+| `K` | `Kpsk0` | `-> s`, `<- s` · ... · `-> psk, e, es, ss` | 0 |
+| `NN` | `NNpsk0` | `-> psk, e` · `<- e, ee` | 16 |
+| `KK` | `KKpsk0` | `-> s`, `<- s` · ... · `-> psk, e, es, ss` · `<- e, ee, se` | 0 |
+| `IK` | `IKpsk2` | `<- s` · ... · `-> e, es, s, ss` · `<- e, ee, se, psk` | 0 |
+| `XX` | `XXpsk3` | `-> e` · `<- e, ee, s, es` · `-> s, se, psk` | 16 |
+
+`psk` is `MixKeyAndHash(key)`. In a `psk` pattern every `e` is also followed by
+`MixKey(e.public key)`, as Noise requires. The 16 extra bytes of `NN` and `XX` are the tag on the
+first message's payload, which is now encrypted.
+
+Rules:
+
+- The key is 32 bytes from a random generator, never a password. It is a secret of both ends: keep
+  it like a private key (the reference warns about a key file that other users can read) and
+  give every pair of devices, or at least every site, its own key.
+- **The key protects only what comes after the `psk` token.** In the `psk0` patterns that is the
+  whole handshake and the channel. In `IKpsk2` the first message, with its early data and the
+  initiator's static key, is protected by X25519 only; in `XXpsk3` both static keys are. The
+  transport messages are covered in all six. Where identities must also stay hidden from a later
+  quantum computer, use a `psk0` pattern or the `hybrid` mode.
+- A responder that serves several peers chooses the key once it knows who is calling: by the
+  initiator's static key, which it has before the `psk` token in `KKpsk0`, `Kpsk0`, `IKpsk2` and
+  `XXpsk3` (reference: a function as `psk=` in Python, `axl_hs_set_psk_fn` in C). No key for that
+  peer ends the handshake.
+- The key is used once per handshake and then erased from the handshake state. A handshake with a
+  wrong key fails like any forged message; it tells an attacker nothing about the key.
+- It adds no identity: `hello` and the capability tokens work as in §5.2 and §5.3. It does not
+  replace `hybrid` where there is room for it: a stolen pre-shared key together with a broken
+  X25519 opens recorded traffic, and the key has to be distributed and stored.
+- `hybrid` and `pq` have no `psk` form in AXL/1 (they do not need one).
+
+Cost in the C core on a Cortex-M4: about 0.6 kB of flash, no extra RAM.
+
+#### 5.5.4 Classic stays available
+
+Small and old devices, and devices that for any other reason cannot run ML-KEM (no free RAM, a
+C core built without it, a link that carries only small packets), keep working in `classic`:
+
+- `classic` is the default of both reference implementations, the C core builds without ML-KEM
+  with `HYBRID=0` (CMake `-DAXL_HYBRID=OFF`), and every pattern of §5.1 and §5.5.3 stays in AXL/1.
+- The mode is still never negotiated. A gateway that serves both kinds of device opens **two
+  listeners**: one for `hybrid` or `pq`, and a separate one for `classic` (reference:
+  `expose-mcp --classic-listen HOST:PORT`, API `bridge.Door`). An attacker cannot move a `hybrid`
+  client to the classic listener: the client is configured for its mode and the handshakes do not
+  fit each other.
+- What the classic listener may reach is the owner's decision and MUST be stated: an allow-list of
+  tools (`--classic-allow`, required; nothing is reachable by default), and optionally an owner key
+  of its own for the rights (`--classic-owner-pub`) and a pre-shared key (`--classic-psk`).
+- On the classic listener of a `pq` gateway, rights that are bound to a post-quantum identity are
+  refused: nobody on that listener has proven such an identity. Rights with only an Ed25519
+  signature are accepted there for the allowed tools only, so data that needs post-quantum
+  protection SHOULD NOT be on that list.
+- The audit log records the mode and the listener of every call.
+
+A device below the Nano profile uses an adapter (§7), which is itself a `classic` party.
+
 ### 5.6 Post-quantum signatures (ML-DSA-87)
 
 A quantum computer could forge Ed25519 signatures and so claim an identity or write itself a
@@ -416,6 +493,99 @@ bytes), as long as every other rule is checked on each use.
 A token grows from about 190 bytes to about 7.5 kB; the longest chain (8 tokens) still fits one
 message, and after the first use the client sends only the 32-byte hash (§5.2). Nano does not
 support ML-DSA.
+
+### 5.7 Reopening a channel
+
+Opening a channel costs 468 B (`classic`), 2,756 B (`hybrid`) or 24,264 B (`pq`): the handshake,
+both `hello`s and one right. Most of that proves things that do not change between two connections
+of the same pair. Two parties that have opened a channel once MAY therefore reopen it later with a
+**ticket**: 128 bytes in three messages, in every mode, with no public-key signature and no ML-KEM.
+Reopening is optional and off unless both ends switch it on (reference: `tickets=` in `link`,
+`--resume` in the bridge commands, `axl_hs_ticket` in C).
+
+**The ticket.** When a full handshake ends, both ends compute, next to the transport keys,
+
+    o1, o2 = HKDF(chaining key, "AXL/1 resume")      (Noise HKDF, two outputs)
+    ticket id  = first 16 bytes of o1
+    ticket key = o2 (32 bytes)
+
+The transport keys come from the same chaining key with an empty input, so the ticket is
+independent of them. An end keeps the ticket only after it has verified the peer's `hello` on the
+new channel, together with what the channel proved: the peer's Ed25519 key (and ML-DSA-87 key and
+identity), the mode, the pattern, the profile, both static keys, whether a pre-shared key was used,
+and the listener it arrived on. The initiator asks for a ticket with `meta.resume: 1` in its
+`hello`; a responder that keeps one answers with `meta.resume: <lifetime in seconds>` in its
+`hello`. Without that answer no ticket is kept.
+
+**Reopening.** Pattern `NNpsk2`, protocol name `Noise_NNpsk2_25519_ChaChaPoly_BLAKE2s`, prologue
+`"AXL/1"`, with the ticket key as the pre-shared key:
+
+| | Message | Bytes |
+| --- | --- | --- |
+| `->` | `e`, payload: the ticket id | 64 |
+| `<-` | `e, ee, psk`, empty payload | 48 |
+| `->` | an empty transport message: proof that the initiator holds the ticket key | 16 |
+
+Together 128 bytes. The ticket id can be read by anyone who sees the first message (the key at
+that point comes from public values only); it is a name, not a secret. On a stream link the
+initiator sends an empty frame before the first message; no first message of a full handshake is
+empty, so the responder knows a reopening follows (2 bytes per frame: 136 bytes on the wire). The
+third message travels together with the initiator's first request, so reopening costs one round
+trip.
+
+After it, both ends hold a fresh channel with new keys from a fresh X25519 exchange (forward
+secrecy against a later theft of the ticket) and the ticket key. **No `hello` is sent**: identity,
+mode and everything else of the list above are taken from the ticket, and the new handshake hash
+binds the channel (§5.3). Capability tokens are checked on every call as always; an expired or
+unsuitable right is refused on a reopened channel exactly as on a new one. The reference also
+carries over, per ticket, which rights the peer has already shown in full (§5.2, by hash), within
+fixed limits.
+
+Rules:
+
+- A ticket is used **once**. The reopened channel gives the next ticket (same derivation, from its
+  own chaining key), which replaces the old one, so a recorded reopening cannot be replayed and
+  tickets cannot be linked by an observer beyond one step.
+- The responder uses up the old ticket and keeps the next one only after it has decrypted the
+  third message. Before that it MUST NOT send or act on anything on the new channel and MUST NOT
+  change its ticket store: someone who read a ticket id from the wire can neither use the ticket
+  nor destroy it.
+- A responder that cannot honour a request (unknown, used or expired ticket, another
+  configuration, a damaged message) answers with one empty frame and expects the first message of
+  the full handshake on the same connection. It gives no reason. An initiator that gets anything
+  else than a valid second message forgets the ticket and opens a new connection with the full
+  handshake. Reopening can therefore never weaken a connection: the fallback is the full proof.
+- A ticket ends a fixed time after the **full** handshake it descends from (reference: 12 hours by
+  default, at most 7 days); reopening does not extend it. After that the full handshake runs
+  again, with fresh ML-KEM secrets and fresh signatures.
+- A ticket is bound to the configuration it was made under. Either end MUST refuse to use it when
+  its own identity keys, static key, mode, pattern, profile, pre-shared key, pins or listener
+  differ from the ones stored with the ticket.
+- Only the initiator of the original channel reopens it, and only its responder answers.
+- Tickets are secrets of the same rank as session keys: kept in memory only, never logged, erased
+  when used or expired. Whoever steals a valid ticket from the memory of one end can open one
+  channel as that end, until the ticket is used or ends; a process whose memory can be read has
+  already lost its identity keys, so this adds no new class of risk, but it is why the lifetime is
+  short. A store has a fixed size (reference: 1,024 tickets, 8 per peer identity).
+- One-way patterns (`K`, `N` and their `psk` forms) give no ticket.
+- The audit log records that a call arrived on a reopened channel.
+
+What a reopened channel rests on, per mode:
+
+- `classic`: the fresh X25519 exchange and the ticket key, which itself comes from X25519. The
+  same strength as a full classic handshake.
+- `hybrid`: the ticket key carries the ML-KEM-768 secret of the full handshake, so a reopened
+  channel stays safe against "record now, decrypt later". There is **no fresh ML-KEM exchange** on
+  the reopened channel: against a quantum attacker its secrecy rests on the 256-bit ticket key
+  alone, and forward secrecy against such an attacker lasts only as long as tickets are erased.
+  That is the price of 128 bytes instead of 2,756, and the reason the lifetime is limited.
+- `pq`: the same, with ML-KEM-1024. The X25519 exchange in `NNpsk2` is an extra layer here; the
+  claim of the `pq` mode (no reliance on elliptic curves) holds because the ticket key alone is
+  sufficient. Users whose rules do not allow any elliptic-curve operation on the wire leave
+  reopening off.
+
+Measured with the reference (laptop): 0.25 ms of CPU for both sides together, against 0.4 to
+0.8 ms for the handshake alone plus one or two signature checks per `hello` and per right.
 
 ## 6. Discovery
 
@@ -488,12 +658,14 @@ byte is a tag:
 | --- | --- | --- |
 | `0xA1` | beacon | `"AXL"`, version byte, profile byte (0 Nano, 1 Core, 2 Full), then the first 10 bytes of BLAKE2s(`"AXL/1 beacon"` ‖ the 6 bytes before). 16 bytes in total. |
 | `0xA2` | handshake | one Noise handshake message |
-| `0xA4` | data, more follows | a piece of an encrypted packet |
+| `0xA5` | data, first | the first piece of an encrypted packet that needs several transmissions |
+| `0xA4` | data, more follows | a further piece |
 | `0xA3` | data, last | the last or only piece of an encrypted packet |
 
 The encrypted packet is the datagram form of §5.1 (8-byte counter, ciphertext, 16-byte tag). A
-packet longer than 139 bytes is cut into pieces of about equal size; the receiver joins the pieces
-up to and including the one tagged "last" and then opens the packet. A lost or damaged piece makes
+packet longer than 139 bytes is cut into pieces of about equal size; the receiver starts afresh at
+a piece tagged "first", joins the pieces up to and including the one tagged "last" and then opens
+the packet. A lost or damaged piece makes
 the packet fail its check and costs that one message. A receiver MUST drop a joined packet longer
 than 600 bytes.
 
@@ -507,6 +679,16 @@ in three at 3 bytes on the fast protocols; none in 300 runs each at 15, 20 and 3
 and data packets are at least 33 bytes and are checked by Noise in any case; the beacon carries its
 own check for this reason. A receiver MUST ignore its own transmissions heard back, and after a
 handshake message that fails it MUST start the handshake again (a Noise handshake cannot continue).
+
+Transmissions get lost: ggwave missed 10 of 17,000 packets of 33 to 140 bytes on a clean loop
+("audible fast"), about one in 1,700, and which one depends on the exact samples. During the
+handshake the side that waits for an answer repeats its last handshake message unchanged; a side
+that receives the same handshake message again repeats its own answer unchanged. An initiator that
+waits for the `hello` of the responder sends its own `hello` again in a new packet, and the
+responder answers a `hello` that equals the one it accepted with its own `hello` again; any other
+`hello` on a ready channel is dropped. A repeat SHOULD start a few milliseconds off the frame grid
+of the first attempt. After the handshake, repeating a request is the application's task
+(`meta.idem` keeps a repeated call from being carried out twice).
 
 Not measured yet: real loudspeakers, microphones and rooms (the tests pass audio in memory, with
 and without added noise), and a telephone line. A simulated narrow-band line (300 to 3400 Hz)
@@ -720,11 +902,17 @@ characters escaped.
 - Sound (§8): tests on real loudspeakers, microphones and rooms; a narrow-band profile for telephone lines; a C example on ESP32 and RP2040; a test against a running Gibberlink agent (the translator follows the published demo source).
 - Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet). A design is in the roadmap (docs/wiki/Roadmap.md): a signed record per token hash, checked on every link of a chain, irreversible, kept until the token expires.
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
-- Post-quantum protection (§5.5, §5.6). Open: the C core (needs a vendored ML-KEM and ML-DSA such
-  as mlkem-native and mldsa-native) and with it a Core-class C device; cross-implementation test
-  vectors for the `hfs` patterns (the `pq` patterns are checked against `clatter`); one-way
-  post-quantum patterns; hiding the initiator's ephemeral key from traffic analysis; and an external
-  review of the whole design.
+- Post-quantum protection (§5.5, §5.6). Done since v0.6: `hybrid` in the C core (vendored
+  mlkem-native), tested byte for byte against the Python reference with fixed vectors. Open: the
+  `pq` mode in C (needs ML-KEM-1024 static keys and a vendored ML-DSA such as mldsa-native; about
+  7 kB per signature makes it a Core-class feature); one-way post-quantum patterns; hiding the
+  initiator's ephemeral key from traffic analysis; and an external review of the whole design,
+  which is the last step of the roadmap.
+- Reopening (§5.7). Open: tickets that survive a restart (today in memory only), reopening over
+  datagram links and sound, and a way to revoke all tickets of one peer at once (today: restart or
+  `Tickets.forget`). First contact cannot become smaller than the ML-KEM keys and ML-DSA signatures
+  themselves; sending rights and keys by reference on the first contact was considered and left
+  out, because the receiver has nothing to refer to yet.
 - A **Pico profile** below Nano for chips that are too small for public-key arithmetic (measured
   on an 8-bit AVR at 16 MHz: X25519 4.5 s, Ed25519 verification 6.5 s, but only 15 ms for an
   encrypted message): channel keys installed once at pairing instead of a handshake (the `psk`

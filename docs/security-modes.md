@@ -3,7 +3,9 @@
 *Also in [Nederlands](beveiligingsmodi.md) and [français](modes-de-securite.md). Specification:
 [SPEC §5.5 and §5.6](../SPEC.md#55-security-modes-classic-hybrid-post-quantum).*
 
-AXL encrypts every connection. Since version 0.5 you choose **how**, out of three modes. AXL does
+AXL encrypts every connection. Since version 0.5 you choose **how**, out of three modes. Since
+version 0.6 the classic mode can take a pre-shared key, the hybrid mode also runs in the C core for
+chips, and a channel that was opened once is reopened in 128 bytes in every mode. AXL does
 not choose for you, and two devices never negotiate the mode between them: you set it on both
 ends. That is on purpose. If devices could agree on a mode over the wire, an attacker in the middle
 could talk them into the weakest one.
@@ -32,10 +34,13 @@ but "how long must what I send stay secret?".
 | Signatures on identity and rights | Ed25519 | Ed25519, ML-DSA-87 optional | Ed25519 + ML-DSA-87, both required |
 | Identity and rights resist a quantum computer | No | Only if you switch on ML-DSA-87 | Yes |
 | Cost to open a channel | 468 bytes | 2,756 bytes | 24,264 bytes |
+| Cost to reopen it later (with a ticket, see below) | 128 bytes | 128 bytes | 128 bytes |
 | Handshake computing time (both sides, laptop) | 0.5 ms | 0.8 ms | 1.2 ms |
 | One right (capability token) | 195 bytes | 195 bytes | 7,466 bytes |
 | Messages after the handshake | same size and speed | same | same |
 | Runs on the smallest chips (Nano, 38 kB) | Yes | No | No |
+| In the C core for chips | Yes | Yes, on chips with about 20 kB of free memory | Not yet |
+| Extra pre-shared key for chips that cannot do more | Yes | Not needed | Not needed |
 | Works over LoRa, sound, single UDP packets | Yes | Only after a handshake over a stream link | Only after a handshake over a stream link |
 
 Numbers are measured with the Python reference (`bench/results.json`, key `security`). You can
@@ -66,12 +71,63 @@ right, because post-quantum keys and signatures are large.
 
 **Stay classic if** the device is a Nano chip, or the link carries only small packets (LoRa, sound,
 one UDP datagram). The larger handshakes do not fit there. If such a device handles data that must
-stay secret for years, put a gateway in front of it and use hybrid or post-quantum from the gateway
-onward.
+stay secret for years, give it a pre-shared key or put a gateway in front of it and use hybrid or
+post-quantum from the gateway onward. The section below shows how.
 
 A middle road exists too: **hybrid with ML-DSA-87 switched on** (`require_pq=True`). The key
 exchange then needs both X25519 and ML-KEM to fail, and identities and rights need both Ed25519 and
 ML-DSA to fail. Only the device keys in the handshake stay classical.
+
+## Small, old or other devices: classic stays
+
+Not every device can do more. A sensor chip with 8 kB of memory, a controller from 2010, a device
+whose software you cannot change, a radio link that carries 50 bytes at a time: they keep working
+in classic. That will not change. Classic is the default, the C core builds without the larger
+handshakes (`make HYBRID=0`), and no other mode switches it off.
+
+Three ways to give such a device more protection without asking more of it than it can give:
+
+1. **A pre-shared key.** Both ends hold a secret key of 32 bytes, installed once at pairing, and
+   mix it into the classic handshake. Someone who records the traffic and later breaks X25519 with
+   a quantum computer still lacks that key. It costs no extra bytes (16 in two of the six forms),
+   about 0.6 kB of program and no extra memory. The price is in the handling: the key must be
+   random, installed safely and stored like a private key. In two of the forms it protects the
+   content but not the names of who is talking (SPEC §5.5.3 lists what is covered).
+2. **Hybrid on the chip itself**, if it has room. The C core now speaks hybrid too: about 9 kB more
+   program and about 20 kB of free memory during the handshake (measured for a Cortex-M4). An
+   ESP32 or a Raspberry Pi Pico has that; a chip with 8 kB of memory does not.
+3. **A gateway with two doors.** The gateway speaks hybrid or post-quantum to agents and servers
+   and has a separate classic door for the devices that cannot do more. You name the tools that
+   the classic door may reach; nothing is reachable through it until you do. An attacker cannot
+   push a hybrid client through the classic door: each side is set to its mode and the two
+   handshakes do not fit each other.
+
+## Paying the large handshake once: reopening a channel
+
+The first contact in hybrid or post-quantum is large because the keys and signatures are large.
+Their sizes are fixed by the standards, so that cannot shrink. What can: after one full handshake
+both ends keep a **ticket**, and the next connection is reopened with it in 128 bytes, in every
+mode.
+
+| | Classic | Hybrid | Post-quantum |
+| --- | --- | --- | --- |
+| First contact | 468 bytes | 2,756 bytes | 24,264 bytes |
+| Every later contact while the ticket lasts | 128 bytes | 128 bytes | 128 bytes |
+| Saving on those | 73% | 95% | 99.5% |
+
+What to know before you switch it on:
+
+- A ticket works once; every reopened channel gives the next one. It lives in memory only and ends
+  12 hours after the full handshake (you can set this, up to 7 days). Then the full handshake runs
+  again.
+- A reopened channel gets fresh keys, but no fresh ML-KEM exchange. Its protection against a
+  quantum computer comes from the ticket, which descends from the first handshake. That is the
+  trade: far fewer bytes, in return for relying on the memory of both ends for as long as the
+  ticket lasts.
+- If anything about a ticket is wrong (unknown, used, expired, other settings), the full handshake
+  runs. Reopening makes a connection cheaper, never weaker.
+- Rights are checked on every call, exactly as before.
+- It is off until you switch it on, on both ends.
 
 ## What the authorities say (December 2026)
 
@@ -118,6 +174,40 @@ python -m axl.bridge issue --owner owner.json --holder <key> --holder-pq <pq_id>
 python -m axl.bridge serve-mcp --key agent.json --security pq --peer books=host:7400@<key>+<pq_id>
 ```
 
+Reopening a channel (both ends):
+
+```python
+from axl.link import Tickets
+serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid", tickets=Tickets())
+store, device = Tickets(), KeyPair()   # keep both for as long as the program runs
+conn = connect(host, 7400, signer, device, security="hybrid", expect_peer=server_key, tickets=store)
+conn.resumed                           # False the first time, True from then on
+```
+
+```sh
+python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
+python -m axl.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
+```
+
+A pre-shared key for a device that stays classic:
+
+```sh
+python -m axl.bridge keygen-psk shared.key          # the same file on both ends, kept secret
+python -m axl.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
+python -m axl.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
+```
+
+A classic door next to post-quantum (or hybrid), for the devices that cannot do more:
+
+```sh
+python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
+    --classic-listen 0.0.0.0:7401 --classic-allow "meter.*" --classic-psk shared.key -- <mcp server>
+```
+
+In C: `axl_hs_set_psk` (or `axl_hs_set_psk_fn` to choose the key per caller), the patterns
+`AXL_NOISE_*HFS` for hybrid, and `axl_hs_ticket` with `AXL_NOISE_NNPSK2` to reopen
+([c/README.md](../c/README.md)).
+
 Ask for advice for your case (it is advice; nothing is changed):
 
 ```sh
@@ -137,12 +227,26 @@ You need `cryptography` 48 or newer (`pip install "axl-proto[pq]"`).
   handshake messages fail, a right forged with a stolen Ed25519 key alone is refused, a stripped
   post-quantum signature is refused.
 - Scenario 13 in [scenarios.md](scenarios.md) files the same document in all three modes.
-- An internal, AI-assisted audit of this code: [audits/2026-12-19-post-quantum-audit.md](audits/2026-12-19-post-quantum-audit.md).
-  It is not an independent external audit.
+- The pre-shared key forms and the reopening handshake agree with an independent library
+  (`noiseprotocol`), from Python and from C. The hybrid handshake in C gives the same bytes as the
+  Python reference, and its ML-KEM is compared with OpenSSL and with `kyber-py`.
+- 68 tests cover the pre-shared key, reopening and the two doors: a ticket works once, a stranger
+  who read a ticket's name from the wire can neither use nor destroy it, an expired or foreign
+  ticket leads to the full handshake, the classic door reaches only what you allowed.
+- The C core passes its 15,536 checks with and without hybrid, also on a Cortex-M4 and a Cortex-M0
+  under emulation.
+- Two internal, AI-assisted audits of this code:
+  [audits/2026-12-19-post-quantum-audit.md](audits/2026-12-19-post-quantum-audit.md) (the modes) and
+  [audits/2026-12-19-compaction-audit.md](audits/2026-12-19-compaction-audit.md) (hybrid in C,
+  pre-shared key, reopening, classic door: 23 findings, none critical or high, all fixed or
+  stated). They are not independent external audits.
 
 ## What is not there yet
 
-- The C core speaks classic only, so hybrid and post-quantum need the Python reference for now.
+- The post-quantum mode is not in the C core yet (classic and hybrid are). It needs the Python
+  reference for now.
+- Tickets live in memory: after a restart the first connection is a full handshake again.
+- Hybrid in C is tested under emulation, not yet on a real ESP32 or Pico.
 - One-way messages (sensor reports) have no post-quantum form.
 - Nobody outside the project has reviewed this design. The algorithms are NIST standards
   (FIPS 203 and 204) and the handshake follows published work (Noise HFS, PQNoise), but AXL's use

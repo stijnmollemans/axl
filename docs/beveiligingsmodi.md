@@ -3,7 +3,9 @@
 *Ook in het [English](security-modes.md) en [français](modes-de-securite.md). Specificatie:
 [SPEC §5.5 en §5.6](../SPEC.md#55-security-modes-classic-hybrid-post-quantum).*
 
-AXL versleutelt elke verbinding. Sinds versie 0.5 kiest u zelf **hoe**, uit drie modi. AXL kiest
+AXL versleutelt elke verbinding. Sinds versie 0.5 kiest u zelf **hoe**, uit drie modi. Sinds versie
+0.6 kan de klassieke modus een vooraf gedeelde sleutel krijgen, draait de hybride modus ook in de
+C-kern voor chips, en wordt een kanaal dat één keer geopend is in elke modus heropend in 128 bytes. AXL kiest
 niet in uw plaats, en twee toestellen spreken de modus nooit onderling af: u stelt hem aan beide
 kanten in. Dat is bewust zo. Als toestellen de modus over de lijn konden afspreken, kon een
 aanvaller die ertussen zit hen de zwakste aanpraten.
@@ -32,10 +34,13 @@ nu een kwantumcomputer?" maar "hoe lang moet wat ik verstuur geheim blijven?".
 | Handtekeningen op identiteit en rechten | Ed25519 | Ed25519, ML-DSA-87 optioneel | Ed25519 + ML-DSA-87, beide verplicht |
 | Identiteit en rechten bestand tegen een kwantumcomputer | Nee | Alleen als u ML-DSA-87 inschakelt | Ja |
 | Kost om een kanaal te openen | 468 bytes | 2.756 bytes | 24.264 bytes |
+| Kost om het later te heropenen (met een ticket, zie verder) | 128 bytes | 128 bytes | 128 bytes |
 | Rekentijd van de handshake (beide kanten, laptop) | 0,5 ms | 0,8 ms | 1,2 ms |
 | Eén recht (capability-token) | 195 bytes | 195 bytes | 7.466 bytes |
 | Berichten na de handshake | zelfde grootte en snelheid | zelfde | zelfde |
 | Draait op de kleinste chips (Nano, 38 kB) | Ja | Nee | Nee |
+| In de C-kern voor chips | Ja | Ja, op chips met ongeveer 20 kB vrij geheugen | Nog niet |
+| Extra vooraf gedeelde sleutel voor chips die niet meer kunnen | Ja | Niet nodig | Niet nodig |
 | Werkt over LoRa, geluid, losse UDP-pakketten | Ja | Alleen na een handshake over een stream-verbinding | Alleen na een handshake over een stream-verbinding |
 
 De cijfers zijn gemeten met de Python-referentie (`bench/results.json`, sleutel `security`). U kan
@@ -67,12 +72,64 @@ openen en 7,5 kB per recht, omdat post-quantumsleutels en -handtekeningen groot 
 
 **Blijf klassiek als** het toestel een Nano-chip is, of als de verbinding alleen kleine pakketten
 draagt (LoRa, geluid, één UDP-datagram). De grotere handshakes passen daar niet. Verwerkt zo'n
-toestel gegevens die jaren geheim moeten blijven, zet er dan een gateway voor en gebruik vanaf de
-gateway hybride of post-quantum.
+toestel gegevens die jaren geheim moeten blijven, geef het dan een vooraf gedeelde sleutel of zet er
+een gateway voor en gebruik vanaf de gateway hybride of post-quantum. Het deel hieronder toont hoe.
 
 Er is ook een tussenweg: **hybride met ML-DSA-87 ingeschakeld** (`require_pq=True`). Dan moeten voor
 de sleuteluitwisseling zowel X25519 als ML-KEM falen, en voor identiteiten en rechten zowel Ed25519
 als ML-DSA. Alleen de toestelsleutels in de handshake blijven klassiek.
+
+## Kleine, oudere of andere toestellen: klassiek blijft
+
+Niet elk toestel kan meer aan. Een sensorchip met 8 kB geheugen, een sturing uit 2010, een toestel
+waarvan u de software niet kan aanpassen, een radioverbinding die 50 bytes per keer draagt: ze
+blijven werken in klassiek. Dat verandert niet. Klassiek is de standaard, de C-kern bouwt zonder de
+grotere handshakes (`make HYBRID=0`) en geen enkele andere modus schakelt het uit.
+
+Drie manieren om zo'n toestel meer bescherming te geven zonder er meer van te vragen dan het kan:
+
+1. **Een vooraf gedeelde sleutel.** Beide kanten bewaren een geheime sleutel van 32 bytes, één keer
+   geplaatst bij het koppelen, en mengen die in de klassieke handshake. Wie het verkeer opneemt en
+   later X25519 breekt met een kwantumcomputer, mist die sleutel nog altijd. Het kost geen extra
+   bytes (16 in twee van de zes vormen), ongeveer 0,6 kB programma en geen extra geheugen. De prijs
+   zit in het beheer: de sleutel moet willekeurig zijn, veilig geplaatst worden en bewaard worden
+   als een privésleutel. In twee van de vormen beschermt hij de inhoud, maar niet de namen van wie
+   er praat (SPEC §5.5.3 zegt wat gedekt is).
+2. **Hybride op de chip zelf**, als er plaats is. De C-kern spreekt nu ook hybride: ongeveer 9 kB
+   meer programma en ongeveer 20 kB vrij geheugen tijdens de handshake (gemeten voor een
+   Cortex-M4). Een ESP32 of een Raspberry Pi Pico heeft dat; een chip met 8 kB geheugen niet.
+3. **Een gateway met twee deuren.** De gateway spreekt hybride of post-quantum met agenten en
+   servers en heeft een aparte klassieke deur voor de toestellen die niet meer kunnen. U noemt de
+   functies die langs de klassieke deur bereikbaar zijn; zolang u dat niet doet, is er niets
+   bereikbaar. Een aanvaller kan een hybride klant niet langs de klassieke deur duwen: elke kant is
+   op zijn modus ingesteld en de twee handshakes passen niet op elkaar.
+
+## De grote handshake één keer betalen: een kanaal heropenen
+
+Het eerste contact in hybride of post-quantum is groot omdat de sleutels en handtekeningen groot
+zijn. Hun grootte ligt vast in de standaarden, dus dat kan niet krimpen. Wat wel kan: na één
+volledige handshake bewaren beide kanten een **ticket**, en de volgende verbinding wordt daarmee
+heropend in 128 bytes, in elke modus.
+
+| | Klassiek | Hybride | Post-quantum |
+| --- | --- | --- | --- |
+| Eerste contact | 468 bytes | 2.756 bytes | 24.264 bytes |
+| Elk later contact zolang het ticket geldt | 128 bytes | 128 bytes | 128 bytes |
+| Besparing daarop | 73% | 95% | 99,5% |
+
+Wat u moet weten voor u het inschakelt:
+
+- Een ticket werkt één keer; elk heropend kanaal geeft het volgende. Het staat alleen in het
+  geheugen en vervalt 12 uur na de volledige handshake (instelbaar, tot 7 dagen). Daarna loopt de
+  volledige handshake opnieuw.
+- Een heropend kanaal krijgt verse sleutels, maar geen verse ML-KEM-uitwisseling. De bescherming
+  tegen een kwantumcomputer komt van het ticket, dat afstamt van de eerste handshake. Dat is de
+  ruil: veel minder bytes, in ruil voor vertrouwen in het geheugen van beide kanten zolang het
+  ticket geldt.
+- Klopt er iets niet aan een ticket (onbekend, gebruikt, vervallen, andere instellingen), dan loopt
+  de volledige handshake. Heropenen maakt een verbinding goedkoper, nooit zwakker.
+- Rechten worden bij elke oproep gecontroleerd, precies zoals voordien.
+- Het staat uit tot u het inschakelt, aan beide kanten.
 
 ## Wat de overheden zeggen (december 2026)
 
@@ -119,6 +176,40 @@ python -m axl.bridge issue --owner owner.json --holder <sleutel> --holder-pq <pq
 python -m axl.bridge serve-mcp --key agent.json --security pq --peer boeken=host:7400@<sleutel>+<pq_id>
 ```
 
+Een kanaal heropenen (beide kanten):
+
+```python
+from axl.link import Tickets
+serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid", tickets=Tickets())
+store, device = Tickets(), KeyPair()   # bewaar beide zolang het programma loopt
+conn = connect(host, 7400, signer, device, security="hybrid", expect_peer=server_key, tickets=store)
+conn.resumed                           # eerst False, daarna True
+```
+
+```sh
+python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
+python -m axl.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
+```
+
+Een vooraf gedeelde sleutel voor een toestel dat klassiek blijft:
+
+```sh
+python -m axl.bridge keygen-psk shared.key          # hetzelfde bestand aan beide kanten, geheim te houden
+python -m axl.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
+python -m axl.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
+```
+
+Een klassieke deur naast post-quantum (of hybride), voor de toestellen die niet meer kunnen:
+
+```sh
+python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
+    --classic-listen 0.0.0.0:7401 --classic-allow "meter.*" --classic-psk shared.key -- <mcp server>
+```
+
+In C: `axl_hs_set_psk` (of `axl_hs_set_psk_fn` om de sleutel per oproeper te kiezen), de patronen
+`AXL_NOISE_*HFS` voor hybride, en `axl_hs_ticket` met `AXL_NOISE_NNPSK2` om te heropenen
+([c/README.md](../c/README.md)).
+
 Vraag advies voor uw geval (het is advies; er wordt niets gewijzigd):
 
 ```sh
@@ -138,12 +229,29 @@ U hebt `cryptography` 48 of nieuwer nodig (`pip install "axl-proto[pq]"`).
   handshakeberichten falen, een recht dat alleen met een gestolen Ed25519-sleutel is vervalst wordt
   geweigerd, een weggehaalde post-quantumhandtekening wordt geweigerd.
 - Scenario 13 in [scenarios.md](scenarios.md) archiveert hetzelfde document in de drie modi.
-- Een interne, AI-ondersteunde audit van deze code: [audits/2026-12-19-post-quantum-audit.md](audits/2026-12-19-post-quantum-audit.md).
-  Dat is geen onafhankelijke externe audit.
+- De vormen met een vooraf gedeelde sleutel en de handshake voor het heropenen komen overeen met
+  een onafhankelijke bibliotheek (`noiseprotocol`), vanuit Python en vanuit C. De hybride handshake
+  in C geeft dezelfde bytes als de Python-referentie, en zijn ML-KEM is vergeleken met OpenSSL en
+  met `kyber-py`.
+- 68 tests dekken de vooraf gedeelde sleutel, het heropenen en de twee deuren: een ticket werkt
+  één keer, een vreemde die de naam van een ticket van de lijn las kan het niet gebruiken en niet
+  vernietigen, een vervallen of vreemd ticket leidt naar de volledige handshake, de klassieke deur
+  bereikt alleen wat u toeliet.
+- De C-kern slaagt voor zijn 15.536 controles met en zonder hybride, ook op een Cortex-M4 en een
+  Cortex-M0 onder emulatie.
+- Twee interne, AI-ondersteunde audits van deze code:
+  [audits/2026-12-19-post-quantum-audit.md](audits/2026-12-19-post-quantum-audit.md) (de modi) en
+  [audits/2026-12-19-compaction-audit.md](audits/2026-12-19-compaction-audit.md) (hybride in C,
+  vooraf gedeelde sleutel, heropenen, klassieke deur: 23 bevindingen, geen kritieke of hoge, alle
+  opgelost of beschreven). Dat zijn geen onafhankelijke externe audits.
 
 ## Wat er nog niet is
 
-- De C-kern spreekt alleen klassiek; hybride en post-quantum vragen voorlopig de Python-referentie.
+- De post-quantummodus zit nog niet in de C-kern (klassiek en hybride wel). Daarvoor is voorlopig
+  de Python-referentie nodig.
+- Tickets staan in het geheugen: na een herstart is de eerste verbinding weer een volledige
+  handshake.
+- Hybride in C is getest onder emulatie, nog niet op een echte ESP32 of Pico.
 - Eenrichtingsberichten (sensormetingen) hebben geen post-quantumvorm.
 - Niemand buiten het project heeft dit ontwerp nagekeken. De algoritmen zijn NIST-standaarden
   (FIPS 203 en 204) en de handshake volgt gepubliceerd werk (Noise HFS, PQNoise), maar het gebruik

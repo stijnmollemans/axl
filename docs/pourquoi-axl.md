@@ -118,7 +118,10 @@ années. Celui qui enregistre le trafic aujourd'hui pourrait le déchiffrer le j
 ordinateur quantique existe. AXL vous laisse choisir par connexion : classique, hybride (X25519
 et ML-KEM-768 ensemble) ou post-quantique (ML-KEM-1024 et ML-DSA-87). Ouvrir un canal coûte
 468 octets en classique, 2 756 en hybride et 24 264 en post-quantique ; ensuite, les messages
-ont la même taille. Comment choisir : [modes-de-securite.md](modes-de-securite.md).
+ont la même taille, et la même paire rouvre son canal plus tard en 128 octets dans chaque mode.
+Les appareils petits ou anciens restent en classique, au besoin avec une clé prépartagée ou
+derrière une passerelle dotée d'une porte classique séparée ; le noyau C pour les puces parle
+aussi l'hybride. Comment choisir : [modes-de-securite.md](modes-de-securite.md).
 
 ## Ce qu'AXL n'est pas
 

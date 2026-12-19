@@ -109,8 +109,10 @@ Jaarrekeningen, contracten of zorgdossiers moeten jarenlang geheim blijven. Wie 
 vandaag opneemt, kan het ontcijferen op de dag dat er een kwantumcomputer bestaat. Met AXL kiest
 u per verbinding: klassiek, hybride (X25519 en ML-KEM-768 samen) of post-quantum (ML-KEM-1024 en
 ML-DSA-87). Een kanaal openen kost 468 bytes in klassiek, 2.756 in hybride en 24.264 in
-post-quantum; daarna zijn de berichten even groot. Hoe u kiest:
-[beveiligingsmodi.md](beveiligingsmodi.md).
+post-quantum; daarna zijn de berichten even groot, en hetzelfde paar heropent zijn kanaal later in
+128 bytes in elke modus. Kleine en oudere toestellen blijven op klassiek, zo nodig met een vooraf
+gedeelde sleutel of achter een gateway met een aparte klassieke deur; de C-kern voor chips spreekt
+ook hybride. Hoe u kiest: [beveiligingsmodi.md](beveiligingsmodi.md).
 
 ![Bytes om een kanaal te openen per beveiligingsmodus](img/bytes-security.svg)
 

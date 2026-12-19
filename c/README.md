@@ -7,7 +7,9 @@ from a Cortex-M0 sensor to a server: the Nano profile and up.
 - Byte-compatible with the Python reference in `python/axl`, checked on every build.
 - Cryptography from audited libraries only: [Monocypher 4](https://monocypher.org) (X25519, Ed25519,
   ChaCha20-Poly1305) and the official [BLAKE2](https://blake2.net) reference code (BLAKE2s).
-  The C core composes them (HMAC, Noise) but implements no primitive itself.
+  The C core composes them (HMAC, Noise) but implements no primitive itself. The hybrid
+  handshakes add ML-KEM-768 from [mlkem-native](https://github.com/pq-code-package/mlkem-native)
+  (portable C, FIPS 203), and can be left out.
 - Optional assembly hot paths per architecture with a portable C fallback, plus a Fortran binding.
 
 ## What it does
@@ -16,7 +18,7 @@ from a Cortex-M0 sensor to a server: the Nano profile and up.
 | --- | --- | --- |
 | Deterministic CBOR | `axl_writer`, `axl_w_*`, `axl_cbor_check`, `axl_reader` | Shortest ints and floats, sorted keys, strict UTF-8, depth ≤ 16; `axl_w_map_sorted` sorts for you |
 | Messages | `axl_msg_encode`, `axl_msg_decode`, `axl_msg_simple` | Accepts exactly what the reference accepts; the encoder re-validates its own output |
-| Noise | `axl_hs_*`, `axl_tr_*`, `axl_dg_*` | `25519_ChaChaPoly_BLAKE2s`, prologue `AXL/1`, patterns N, K, NN, KK, IK, XX; datagram mode with 8-byte counter and 2048-packet replay window |
+| Noise | `axl_hs_*`, `axl_tr_*`, `axl_dg_*` | `25519_ChaChaPoly_BLAKE2s`, prologue `AXL/1`; 17 patterns: classic N, K, NN, KK, IK, XX, the same six with a pre-shared key, hybrid NNhfs, KKhfs, IKhfs, XXhfs, and NNpsk2 to reopen a channel (see "Security modes" below); datagram mode with 8-byte counter and 2048-packet replay window |
 | Capabilities | `axl_token_verify`, `axl_token_issue`, `axl_cap_chain` | Offline chain verification (narrowing, `rsc`, limits, time); issuing is byte-identical to Python |
 | Sessions | `axl_hello_build`, `axl_hello_verify`, `axl_accept_early`, `axl_frame` | Channel-bound, role-bound hello; early data limited to hello/discover |
 
@@ -35,8 +37,11 @@ cmake -B build && cmake --build build && ctest --test-dir build   # MSVC, MinGW,
 Cross builds: `make CC=aarch64-linux-gnu-gcc`, `make CC=arm-none-eabi-gcc CFLAGS="-Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG"`.
 On bare metal, register the hardware random generator once with `axl_set_random()`.
 
-Build switches: `-DAXL_NO_OS_RNG` (no operating-system random source), `-DAXL_NO_TEST_HOOKS` (leaves
-out `axl_hs_fixed_ephemeral`, which exists only for test vectors: use it for every firmware build),
+Build switches: `HYBRID=0` for `make` or `-DAXL_HYBRID=OFF` for CMake (leave the hybrid handshakes
+and ML-KEM out; with your own build system, define `AXL_HYBRID` and add
+`third_party/mlkem-native/axl_mlkem.c` to have them), `-DAXL_NO_OS_RNG` (no operating-system random
+source), `-DAXL_NO_TEST_HOOKS` (leaves out `axl_hs_fixed_ephemeral` and `axl_hs_fixed_kem`, which
+exist only for test vectors: use it for every firmware build),
 `-DAXL_REPLAY_WINDOW=<bits>` (datagram replay window, a multiple of 8, default 2048),
 `-DAXL_MAX_SORT=<n>` (most map entries `axl_w_map_sorted` sorts on the stack, default 32).
 
@@ -47,7 +52,7 @@ which runs the replay window against a simple reference model for six window siz
 
 ## Verified platforms
 
-Every row below runs the full test-suite (14,611 checks; 111,919 with assembly) unless marked "build".
+Every row below runs the full test-suite (15,536 checks; 112,844 with assembly) unless marked "build".
 
 | Platform | How it is checked |
 | --- | --- |
@@ -57,7 +62,7 @@ Every row below runs the full test-suite (14,611 checks; 111,919 with assembly) 
 | Linux ARMv7 (armhf), i686, ppc64le, s390x (big-endian) | QEMU |
 | Old processor families: Motorola 68k (68020), MIPS (big-endian), PowerPC 32-bit, SPARC64, Alpha, PA-RISC, SuperH SH-4 | QEMU in CI (job `cross`); see [docs/old-devices.md](../docs/old-devices.md) |
 | 8-bit AVR (ATmega1284P) | the two crypto libraries only, timed under simavr (`make avr-measure`, CI job `avr-8bit`): X25519 4.5 s, Ed25519 verify 6.5 s, one encrypted message 15 ms. Too slow and too large for the Nano profile: such chips get an adapter |
-| Cortex-M4 with Thumb-2 assembly, Cortex-M0 (C) | full suite under QEMU (semihosting) |
+| Cortex-M4 with Thumb-2 assembly, Cortex-M0 (C) | full suite under QEMU (semihosting), with and without the hybrid handshakes; stack and state measured there |
 | macOS (Apple Silicon) | CI |
 | Windows x64 (MSVC, MinGW with Win64-ABI assembly), Windows ARM64 (MSVC) | CI |
 | ESP32 (Xtensa) and ESP32-C3 (RISC-V) | build in CI (ESP-IDF toolchain) |
@@ -91,11 +96,49 @@ Measured by the CI job "microcontrollers" after audit round 2 (GCC 14.2, built w
 48 kB Nano target. The device keeps a second transport state so that a new handshake replaces the
 running session only after its `hello` is verified. The stack figure is the worst case of
 `nano_device_handle` (decoding a message and verifying a three-token chain, about 3.9 kB by static
-analysis): reserve 6 kB of stack on a device.
+analysis): reserve 6 kB of stack on a classic device, and 24 kB where the hybrid handshake runs
+(see "Security modes in the C core").
 
 So the Nano target in the spec (48 kB flash, 8 kB RAM) holds on Cortex-M4 and for RAM; Cortex-M0
 (no Thumb-2) is just above it. Most of the flash is Ed25519: a device that signs `hello` needs
 both signing and verification.
+
+## Security modes in the C core
+
+The user chooses the mode on both ends; it is never negotiated (SPEC §5.5).
+
+| | Patterns | Extra flash (Cortex-M4, `-Os`) | Handshake state | Worst stack in a handshake | `XX` handshake on the wire |
+| --- | --- | --- | --- | --- | --- |
+| Classic | `AXL_NOISE_N` ... `AXL_NOISE_XX` | 0 | 0.4 kB without ML-KEM built in | 2.0 kB (M4), 2.2 kB (M0) | 192 B |
+| Classic with a pre-shared key (SPEC §5.5.3) | `AXL_NOISE_NPSK0` ... `AXL_NOISE_XXPSK3` | about 0.6 kB | same | same | 208 B |
+| Hybrid, X25519 + ML-KEM-768 (SPEC §5.5.1) | `AXL_NOISE_NNHFS` ... `AXL_NOISE_XXHFS` | about 9 kB | 2.9 kB | 17.2 kB | 2,480 B |
+| Reopening a channel (SPEC §5.7) | `AXL_NOISE_NNPSK2` with `axl_hs_ticket` | included | same as classic | same as classic | 128 B |
+| Post-quantum (`pq`) | not in the C core | | | | |
+
+- **Classic stays.** `make HYBRID=0` builds a core without ML-KEM for chips that have no room for
+  it; that core is the Nano firmware measured above. A chip that cannot do more can add a
+  pre-shared key: `axl_hs_set_psk`, or `axl_hs_set_psk_fn` when a device serves several peers and
+  chooses the key once it knows who is calling.
+- **Hybrid needs memory.** Reserve **24 kB of stack** for a task that runs a hybrid handshake
+  (measured worst case 17.2 kB on Cortex-M4 and M0, GCC `-Os`; more without optimisation), plus
+  2.9 kB for the `axl_handshake` itself. For classic handshakes 2.5 kB of stack is enough. After
+  the handshake the channel costs the same in every mode. `make stack` measures this on the host;
+  the CI job "microcontrollers" measures it under QEMU on every push.
+- **One setting for library and application.** `sizeof(axl_handshake)` depends on `AXL_HYBRID`.
+  `axl_hs_init` checks the caller's size and returns `AXL_E_BUILD` when the application was built
+  with another setting than the library, before anything is written.
+- **Reopening.** After a full handshake `axl_hs_ticket` gives a 16-byte id and a 32-byte key. Keep
+  them only once the peer's `hello` is verified. Later, the original initiator runs `NNpsk2` with
+  the id as payload of the first message and the key as pre-shared key, then sends one message; the
+  responder sends nothing before it has decrypted that message (the transport enforces this). A
+  ticket is used once and each reopened channel gives the next one. The rules are in the header and
+  in SPEC §5.7; the store and its limits are the application's (the Python reference has one).
+- The hybrid handshakes give the same bytes as the Python reference for fixed keys and randomness
+  (`tests/vectors.h`), and ML-KEM-768 is compared with OpenSSL and `kyber-py`. A wipe of an
+  abandoned handshake is the caller's: `axl_wipe(&hs, sizeof hs)`.
+
+Internal audit of this part: [docs/audits/2026-12-19-compaction-audit.md](../docs/audits/2026-12-19-compaction-audit.md)
+(AI-assisted, not external).
 
 ## Assembly hot paths
 
@@ -114,7 +157,7 @@ stays the only implementation. MSVC builds use the C fallback.
 ## Fortran
 
 `fortran/axl.f90` is a Fortran 2008 module on `ISO_C_BINDING`: CBOR writer and reader, messages,
-Noise handshakes and transport, plus helpers `axl_w_reals` / `axl_read_reals` for sending numeric
+Noise handshakes (classic, pre-shared key, hybrid) and transport, plus helpers `axl_w_reals` / `axl_read_reals` for sending numeric
 vectors. `fortran/test_axl.f90` runs an encrypted session that carries a `real(8)` vector.
 
 ## Compatibility notes (for spec v0.1.2)

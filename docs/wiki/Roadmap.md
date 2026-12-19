@@ -16,6 +16,9 @@ sources on that day; the result is in the column "Still needed?".
 | Security modes chosen by the user: classic, hybrid (X25519 + ML-KEM-768), post-quantum (ML-KEM-1024, ML-DSA-87) | Done (v0.5.0), see docs/security-modes.md |
 | Sound binding on ggwave (beacon, handshake, `hello`, messages) | Done in Python (2026-12-19), see docs/sound.md. Tested on real ggwave audio in memory. |
 | Gibberlink translator, both directions | Done in Python (2026-12-19), see docs/sound.md. Follows the published demo source. |
+| Hybrid protection in the C core (X25519 + ML-KEM-768), and a pre-shared key on the classic mode for chips too small for it | Done (v0.6.0), see c/README.md and SPEC §5.5.3. About 9 kB of flash and 20 kB of free RAM for hybrid; tested under emulation, not yet on real hardware. |
+| Smaller hybrid and post-quantum contacts: reopening a channel with a ticket, 128 bytes in every mode | Done (v0.6.0), see docs/security-modes.md and SPEC §5.7. Checked, with a new internal audit (docs/audits/2026-12-19-compaction-audit.md). The first contact keeps its size. |
+| Classic stays available: a separate classic door next to hybrid or post-quantum, with its own list of allowed tools | Done (v0.6.0), SPEC §5.5.4 |
 
 ## Open, in planned order
 
@@ -25,10 +28,10 @@ The external audit comes last, so that it looks at the finished design.
 | # | Step | Status | Still needed? | Next action |
 | --- | --- | --- | --- | --- |
 | 1 | Sound: real hardware | Planned | Yes. The sound binding has only been tested with audio passed in memory. | Test through real loudspeakers and microphones, test against a running Gibberlink agent, a C example for ESP32 and RP2040. Needs hardware from the owner. |
-| 2 | Hybrid protection in the C core | In progress | Yes. Chosen: hybrid X25519 + ML-KEM-768, and a pre-shared key for chips too small for ML-KEM. Classic stays possible. | Running as its own piece of work. |
+| 2 | Hybrid protection in the C core | Done (v0.6.0) | Built: hybrid X25519 + ML-KEM-768, and a pre-shared key for chips too small for ML-KEM. Classic stays possible. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
 | 3 | Token revocation | Planned, design below | Yes. A token stays valid until `exp`; a stolen or mistaken token cannot be withdrawn today (SPEC §16). | Spec text, Python, C, tests. Starts after step 2 because both change the token code in C. |
 | 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented; WebSocket, HTTP, serial and Bluetooth are in the spec only. | WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
-| 5 | Smaller hybrid and post-quantum messages | Planned | Yes. Opening a channel costs 2,756 bytes in hybrid and 24,264 bytes in post-quantum mode, against 468 bytes in classic. | After the steps above: compact both modes again, check, run a new internal audit, update the sites. |
+| 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first now costs 128 bytes in each mode (reopening with a ticket); checked, audited internally, sites updated. The first contact still costs 2,756 bytes in hybrid and 24,264 in post-quantum, almost all of it keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
 | 6 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
 
 Also open, from SPEC §16: Nano limits on real ESP32 and RP2040 hardware, A2A streaming and push
