@@ -90,15 +90,17 @@ make test && make example && make fortran
 
 ## Focus
 
-Repetitive work where time savings and certainty matter: robotics and machines, and white-collar
-processes such as administration, finance and legal.
+Repetitive work where time savings and certainty matter: robotics and machines, white-collar
+processes such as administration, finance and legal, and also homes, farms, care, factories,
+logistics and IT operations (see the tested scenarios below).
 
 ## Tested scenarios
 
-Six cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
+Twelve cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
 [code](python/examples/scenarios.py)): bank reconciliation, a payment run with a poisoned invoice,
-shelf labels, charging points under a peak limit, a cobot cell over a lossy link, and a GDPR access
-request. The backends are simulated; the messages, capabilities, encryption and logs are real.
+shelf labels, charging points under a peak limit, a cobot cell over a lossy link, a GDPR access
+request, a Home Assistant evening routine, field sensors and a valve over LoRa, a night round in a
+care home, a maintenance window on one machine, a parcel locker, and IT operations. The backends are simulated; the messages, capabilities, encryption and logs are real.
 
     cd python && PYTHONPATH=. python examples/scenarios.py
 

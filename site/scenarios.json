@@ -210,8 +210,245 @@
      true
     ]
    ]
+  },
+  {
+   "id": "home",
+   "numbers": {
+    "actions": 7,
+    "agent_messages": 1,
+    "tools_visible": 3,
+    "refused": 5
+   },
+   "checks": [
+    [
+     "no tool works before the owner has approved it",
+     true
+    ],
+    [
+     "evening routine (5 lights, heating, state) runs in one message",
+     true
+    ],
+    [
+     "a calendar note that says 'unlock the front door' comes back as untrusted data",
+     true
+    ],
+    [
+     "heating above the signed limit of 22 degrees is refused",
+     true
+    ],
+    [
+     "the agent cannot unlock a door and does not even see the lock tool",
+     true
+    ],
+    [
+     "a guest's right that ended an hour ago is refused",
+     true
+    ],
+    [
+     "a tool whose description changed is blocked until the owner approves it again",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "field",
+   "numbers": {
+    "reading_bytes": 51,
+    "command_bytes": 94,
+    "readings_accepted": 3,
+    "frames_rejected": 3
+   },
+   "checks": [
+    [
+     "3 of 4 readings arrive (one lost) and are accepted",
+     true
+    ],
+    [
+     "a replayed, an altered and a stranger's reading are rejected",
+     true
+    ],
+    [
+     "an encrypted reading fits the smallest LoRaWAN frame (51 bytes)",
+     true
+    ],
+    [
+     "an encrypted valve command with its right (by hash) fits a 115-byte frame",
+     true
+    ],
+    [
+     "the valve opens once, also when the command is sent again",
+     true
+    ],
+    [
+     "240 minutes of water is refused (signed limit 30)",
+     true
+    ],
+    [
+     "a plot outside the agent's four plots is refused",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "care",
+   "numbers": {
+    "rooms": 24,
+    "agent_messages": 1,
+    "alerts": 3,
+    "log_entries": 31
+   },
+   "checks": [
+    [
+     "24 rooms checked in one message; only the 3 alerts come back",
+     true
+    ],
+    [
+     "the round's right does not open the medicine cabinet",
+     true
+    ],
+    [
+     "with the nurse's five-minute right, drawer 3 opens once (a retry does not open it again)",
+     true
+    ],
+    [
+     "another drawer stays closed",
+     true
+    ],
+    [
+     "after the five minutes the right is refused",
+     true
+    ],
+    [
+     "every step is in a log that verifies and holds no room or drawer numbers",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "maintenance",
+   "numbers": {
+    "delegation_levels": 3,
+    "allowed": 2,
+    "refused": 6
+   },
+   "checks": [
+    [
+     "inside the window the technician's agent reads counters and sets 195 degrees",
+     true
+    ],
+    [
+     "215 degrees is inside the firm's limit but outside the technician's, so it is refused",
+     true
+    ],
+    [
+     "the firm cannot hand out more than it got (higher limit)",
+     true
+    ],
+    [
+     "the firm cannot hand out a right that outlives its own",
+     true
+    ],
+    [
+     "starting production is not part of a maintenance right",
+     true
+    ],
+    [
+     "the same right is refused by press B",
+     true
+    ],
+    [
+     "a right for tomorrow's window does not work today",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "locker",
+   "numbers": {
+    "doors_opened": 1,
+    "refused": 4,
+    "log_entries": 7,
+    "command_bytes": 45
+   },
+   "checks": [
+    [
+     "a dry run confirms the right and opens nothing",
+     true
+    ],
+    [
+     "compartment 12 opens once; the retry gets the stored answer",
+     true
+    ],
+    [
+     "the same key with another parcel is a conflict",
+     true
+    ],
+    [
+     "the neighbouring compartment stays closed",
+     true
+    ],
+    [
+     "a copied right does not work from another phone",
+     true
+    ],
+    [
+     "after ten minutes the right is refused",
+     true
+    ],
+    [
+     "the locker's log holds all 7 attempts (dry run, opening, retry, 4 refusals) and verifies",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "itops",
+   "numbers": {
+    "tools_on_host": 5,
+    "tools_visible": 2,
+    "actions": 5,
+    "refused": 6
+   },
+   "checks": [
+    [
+     "the agent sees 2 of the 5 tools: only staging",
+     true
+    ],
+    [
+     "a plan that touches production fails its dry run",
+     true
+    ],
+    [
+     "a typo in a service name fails its dry run",
+     true
+    ],
+    [
+     "the release plan (3 deploys, 1 restart) runs in one message",
+     true
+    ],
+    [
+     "the same release key with a different plan is a conflict",
+     true
+    ],
+    [
+     "dropping a database is not in the agent's right",
+     true
+    ],
+    [
+     "the spawned helper may restart but not deploy",
+     true
+    ],
+    [
+     "the helper cannot pass on more than it has",
+     true
+    ],
+    [
+     "nothing ever ran on production",
+     true
+    ]
+   ]
   }
  ],
- "checks": 37,
- "passed": 37
+ "checks": 80,
+ "passed": 80
 }

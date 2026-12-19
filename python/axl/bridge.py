@@ -83,6 +83,8 @@ class AuditLog:
                 body["result_h"] = hashlib.blake2s(_canon_json(body.pop("result")).encode()).hexdigest()
             if "args" in body and not self.log_args:
                 body["args_h"] = hashlib.blake2s(_canon_json(body.pop("args")).encode()).hexdigest()
+                if "idem" in body:  # a key often holds an invoice or parcel number
+                    body["idem_h"] = hashlib.blake2s(_canon_json(body.pop("idem")).encode()).hexdigest()
             line = _canon_json(body)
             h = hashlib.blake2s(line.encode()).hexdigest()
             with open(self.path, "a", encoding="utf-8") as f:
@@ -296,6 +298,7 @@ class ToolHost:
             # A replayed result is still a call: the capability must be valid now (audit P2c).
             denied = self._may_call(conn, msg)
             if denied:
+                self._log_meta(conn, msg, "denied", denied)
                 return _error(mid, "denied", denied)
             fp = self.idem.fingerprint(msg)
             while True:
@@ -306,11 +309,14 @@ class ToolHost:
                         self.idem.put(conn.peer_key, idem, fp, pending)
                         break
                 if seen[0] != fp:
-                    return _error(mid, "conflict", f"meta.idem {idem!r} was already used for a different call")
+                    text = f"meta.idem {idem!r} was already used for a different call"
+                    self._log_meta(conn, msg, "conflict", text)
+                    return _error(mid, "conflict", text)
                 if isinstance(seen[1], _Pending):
                     if not seen[1].done.wait(self.IDEM_WAIT):
                         return _error(mid, "unavailable", f"meta.idem {idem!r}: the first call is still running")
                     continue  # finished (stored or released): look again
+                self._log_meta(conn, msg, "replayed")
                 return dict(seen[1], id=mid, meta={"replayed": True})
         try:
             if msg.get("to") == PLAN_TOOL:
@@ -335,6 +341,15 @@ class ToolHost:
                         self.idem.delete(conn.peer_key, idem)
                 pending.done.set()
         return reply
+
+    def _log_meta(self, conn, msg, outcome, text=None):
+        """Log a call that meta.idem answered without running a tool: every attempt leaves a trace."""
+        if self.audit:
+            entry = {"peer": _b64(conn.peer_key) if conn.peer_key else None, "tool": msg.get("to"),
+                     "args": msg.get("args", {}), "idem": msg["meta"]["idem"], "outcome": outcome}
+            if text:
+                entry["msg"] = text
+            self.audit.record(**entry)
 
     IDEM_WAIT = 300  # seconds a duplicate waits for the first call with the same meta.idem
 

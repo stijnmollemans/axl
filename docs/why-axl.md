@@ -78,6 +78,24 @@ Two agents that meet over a phone line switch from speech to encrypted data over
 request takes 2.4 seconds instead of 5.4, and both identities are proven. Agents that already
 speak MCP or A2A reach AXL devices through the bridges.
 
+### 6. Beyond the office: home, farm, care, factory, logistics, IT
+
+The same building blocks carry over to other sectors. Each of these runs end to end in the test
+suite, with simulated backends ([scenarios.md](scenarios.md)):
+
+- **Home (Home Assistant)**: the evening routine in one message; heating limits in the signed
+  right; the agent cannot reach or even see the locks; a tool that changes after an update is
+  blocked until the owner approves it.
+- **Agriculture**: an encrypted soil reading is 51 bytes and fits the smallest LoRaWAN frame;
+  the valve refuses more minutes of water than the signed limit.
+- **Care**: a night round over 24 rooms returns only the alerts; a medicine drawer opens once,
+  with a right the nurse passes on for five minutes.
+- **Industry**: a contractor's right is bound to one machine and one maintenance window, and
+  every level of delegation can only narrow it.
+- **Logistics**: a parcel locker compartment opens exactly once, for one courier, for ten minutes.
+- **IT operations**: an agent sees and uses staging only; a plan that touches production fails
+  its dry run; a spawned helper gets less than its parent.
+
 ## What AXL is not
 
 - Not a replacement for MCP or A2A: it bridges to them and adds a secure, compact layer.

@@ -1,18 +1,19 @@
 # Tested scenarios
 
-Six cases from daily practice, run end to end against the Python reference implementation.
+Twelve cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
     cd python && PYTHONPATH=. python examples/scenarios.py
 
-What is real and what is simulated: the bank, the ledger, the label gateway, the chargers and the
-robot are small in-memory stand-ins. The AXL messages (through their binary form), the signed
-capabilities, the Noise encryption in the robot scenario, and the hash-chained logs are the real
+What is real and what is simulated: the bank, the ledger, the label gateway, the chargers, the
+robot, the house, the valve, the ward, the presses, the locker and the servers are small in-memory
+stand-ins. The AXL messages (through their binary form), the signed
+capabilities, the Noise encryption in the robot and field scenarios, the MCP gateway in the home scenario, and the hash-chained logs are the real
 ones. These runs show that the protocol behaves as promised. They are not a test on real
 hardware or against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (37 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (80 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -22,6 +23,20 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (37 check
 | 4 | **Charging points under a peak limit** (energy) | Plans a night of charging for delivery vans: 24 settings in one plan, with a signed maximum of 7.4 kW per point | The dry run finds the one setting of 11 kW before anything is set. With an exactly-once key the whole plan is refused up front. Without either, the plan stops at that step and reports how many calls were done. The corrected plan runs in 1 message |
 | 5 | **Cobot cell over a lossy link** (robotics) | Sends moves over an encrypted datagram channel (Noise IK, Nano profile), as on UDP or LoRa | Commands arrive out of order with one lost and still run. A replayed command and a command with one flipped bit are dropped. Speed above 0.25 m/s and a target outside the cell are refused by the arm. A retried pick moves the arm once. One encrypted command with its capability is 398 bytes |
 | 6 | **GDPR access request** (legal) | Collects one person's data from three systems, each with its own right | Only the requested fields come back (`meta.pick`). Free text from the record stays marked untrusted. A read right does not allow erasing, and a right for one system does not open another. The log proves every step while storing only a hash of the arguments |
+| 7 | **Home Assistant, evening routine** (home) | Runs the evening routine through an AXL gateway in front of a home-automation MCP server: 5 lights off, heating to 17.5, read the state | No tool works before the owner approved it. 7 actions in 1 message. A calendar note that says "unlock the front door" comes back as `$untrusted`. Heating above the signed 22 degrees is refused. The agent cannot unlock a door and does not see the lock tool in `discover`. A guest's expired right is refused. A tool whose description changes after an update is blocked until approved again |
+| 8 | **Field sensors and a valve over LoRa** (agriculture) | Soil sensors send readings one-way (Noise K, datagram mode); an agent opens an irrigation valve | One reading lost, the rest accepted. A replayed, an altered and a stranger's reading are rejected. An encrypted reading is 51 bytes (the smallest LoRaWAN frame in Europe); a valve command naming its right by hash is 94 bytes (fits 115). The valve opens once when the command is repeated. 240 minutes (limit 30) and a plot outside the agent's plots are refused |
+| 9 | **Night round in a care home** (care) | Checks the sensors of 24 rooms in one plan; opens a medicine drawer with a right the nurse passes on | Only the 3 alerts come back. The round's right does not open the cabinet. With the nurse's five-minute right, drawer 3 opens once; another drawer and a late attempt are refused. The log verifies and holds no room or drawer numbers |
+| 10 | **Maintenance window on one machine** (industry) | A contractor's agent services press A with a right delegated plant → firm → technician | Reading counters and a setpoint inside the limit work. A setpoint inside the firm's limit but outside the technician's is refused. The firm cannot hand out a higher limit or a longer validity than it got. Starting production, using the right on press B, and using tomorrow's right today are refused |
+| 11 | **Parcel locker** (logistics) | A courier's agent opens one compartment with a right valid ten minutes | Dry run opens nothing. The compartment opens once; a retry gets the stored answer; the same key with another parcel is a `conflict`. The neighbouring compartment, a copied right on another phone and a late attempt are refused. All 7 attempts are in the log |
+| 12 | **Staging yes, production no** (IT operations) | Deploys a release to staging in one plan and spawns a helper that may only restart services | The agent sees 2 of 5 tools. A plan that touches production, and one with a typo in a service name, fail their dry run. The same release key with a different plan is a `conflict`. Dropping a database is refused. The helper cannot deploy and cannot pass on more than it has. Nothing ran on production |
+
+## What the test runs found
+
+Writing scenario 11 showed a gap: a call that `meta.idem` answered without running the tool (a
+retry, a key conflict, or a refusal before the run) left no entry in the audit log. That is fixed:
+the log now records these with outcomes `replayed`, `conflict` and `denied` (SPEC §15.3), and with
+`log_args=False` the key itself is stored as a hash. Regression test in
+`python/tests/test_plan.py`.
 
 ## Background of the scenarios
 
@@ -40,6 +55,21 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (37 check
   [Test Aankoop](https://www.test-aankoop.be/woning-energie/gas-elektriciteit-mazout-pellets/antwoord-van-expert/capaciteitstarief-in-vlaanderen)
 - **Cobot limits**: 0.25 m/s and the cell size are example values. AXL limits are a second line of
   defence; they do not replace the robot's own certified safety functions.
+- **Home Assistant** ships a Model Context Protocol server. Its "device control" tool set reaches
+  only the entities the owner exposed, and whether the assistant asks before acting is decided by
+  the client program. The scenario puts AXL in between: signed limits, tools approved one by one
+  and pinned, rights that expire. The house in the test is a stand-in, not a real Home Assistant.
+  [Home Assistant MCP server](https://www.home-assistant.io/integrations/mcp_server/),
+  [why not to give an AI full control](https://automatedhome.com/why-giving-ai-total-control-over-home-assistant-may-be-the-biggest-smart-home-mistake/)
+- **LoRaWAN** in Europe (EU868) carries at most 51 bytes of application data at the slowest data
+  rates, 115 at DR3 and 222 at DR4 and DR5. The first command with the full signed right (about
+  300 bytes) does not fit: the right is installed once over a wider link, later commands name it
+  by its 32-byte hash.
+  [The Things Network, EU868](https://www.thethingsnetwork.org/docs/lorawan/regional-parameters/eu868/)
+- **Care**: the scenario covers sensors and a cabinet lock, not treatment. AXL is not a medical
+  device and must not be the only safeguard for medication.
+- **Industry**: the temperature limits are example values. Machine safety stays with the
+  machine's own certified controls.
 - **GDPR**: article 15 (right of access) and article 5(1)(c) (data minimisation), which is why
   the log stores hashes of the arguments in this scenario.
 

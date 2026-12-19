@@ -15,10 +15,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   Bandit, pip-audit, CodeQL and OpenSSF Scorecard.
 
 ### Added
-- Six real-life scenarios run end to end (`python/examples/scenarios.py`, `docs/scenarios.md`,
-  `python/tests/test_scenarios.py`, `site/scenarios.json`): bank reconciliation with structured
-  communication, payment run with a poisoned invoice, shelf labels, charging points under a peak
-  limit, cobot cell over a lossy link, GDPR access request.
+- Twelve real-life scenarios run end to end (`python/examples/scenarios.py`, `docs/scenarios.md`,
+  `python/tests/test_scenarios.py`, `site/scenarios.json`, 80 checks): bank reconciliation, payment
+  run with a poisoned invoice, shelf labels, charging points under a peak limit, cobot cell over a
+  lossy link, GDPR access request, Home Assistant evening routine behind the MCP gateway, field
+  sensors and a valve over LoRa, care-home night round, maintenance window on one machine, parcel
+  locker, IT operations.
+- The audit log records calls that `meta.idem` answered without running a tool (outcomes
+  `replayed`, `conflict`, `denied`); with `log_args=False` the key is stored as a hash (SPEC §15.3).
 - `DISCLAIMER.md` (English and Dutch): use at your own risk, no warranty, limitation of liability;
   linked from README, NOTICE, SECURITY and the website. Website status now names the internal audit.
 - Post-quantum hybrid handshake (SPEC §5.5, `docs/post-quantum-2026-12-19.md`): Noise patterns

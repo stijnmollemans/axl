@@ -14,7 +14,7 @@ How to speak it: you write JSON; the runtime converts it to binary and encrypts 
 
 ## Data
 
-- [Tested scenarios](https://stijnmollemans.github.io/axl/scenarios.json): six real-life scenarios (bank reconciliation, payment run with a poisoned invoice, shelf labels, charging points, cobot cell, GDPR request) with every check and its result; code in python/examples/scenarios.py
+- [Tested scenarios](https://stijnmollemans.github.io/axl/scenarios.json): twelve real-life scenarios with every check and its result (bank reconciliation, payment run with a poisoned invoice, shelf labels, charging points, cobot cell, GDPR request, Home Assistant evening routine, field sensors and a valve over LoRa, care-home night round, maintenance window on a machine, parcel locker, IT operations); code in python/examples/scenarios.py, description in https://github.com/stijnmollemans/axl/blob/main/docs/scenarios.md
 - [Benchmark results](https://stijnmollemans.github.io/axl/results.json): tokens, time, bytes, handshake, sound
 - [Benchmark method](https://github.com/stijnmollemans/axl/blob/main/bench/README.md)
 

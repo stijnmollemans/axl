@@ -450,6 +450,8 @@ call with that key from that peer (Ed25519 identity, not connection) when the to
 succeeded or failed. A repeated call with the same key and the same `to` and `args` gets the stored
 reply with `meta.replayed = true` and is not run again; the same key with different content is
 answered with error code `conflict`. A refused call (`denied`, `invalid_args`) is not stored.
+A host that keeps an audit log records these answers too (outcomes `replayed`, `conflict`,
+`denied`), so every attempt leaves a trace even when no tool ran.
 A stored reply is returned only if the caller's capability is valid at that moment. While the first
 call with a key runs, a duplicate waits for its reply instead of running the tool again. A host
 keeps a separate quota per peer, so one peer cannot push out another peer's keys.

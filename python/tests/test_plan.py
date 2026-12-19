@@ -1,4 +1,5 @@
 """Plans, dry runs, exactly-once calls, result projection and explain (SPEC §15)."""
+import json
 import time
 
 import pytest
@@ -136,6 +137,11 @@ def test_idempotency_key_prevents_double_booking(books):
     assert len(ledger) == 1 and r1["res"] == r2["res"] and r2["id"] == 2 and r2["meta"] == {"replayed": True}
     r3 = h.handle(conn, call("ledger.book", dict(a, amount=5), cap, mid=3, meta={"idem": "F1-2026"}))
     assert r3["err"]["code"] == "conflict" and len(ledger) == 1
+    r4 = h.handle(conn, call("ledger.book", {"nr": "F9", "amount": 9000}, cap, mid=4, meta={"idem": "F9-2026"}))
+    assert r4["err"]["code"] == "denied"
+    # every attempt leaves a trace in the log, also the ones meta.idem answered without running the tool
+    outcomes = [json.loads(line)["outcome"] for line in open(h.audit.path)]
+    assert outcomes == ["ok", "replayed", "conflict", "denied"] and verify_audit(h.audit.path)[0]
     # the key belongs to the peer: another agent may use the same text
     other = FakeConn(Signer().public)
     assert h.handle(other, call("ledger.book", a, cap, meta={"idem": "F1-2026"}))["err"]["code"] == "denied"

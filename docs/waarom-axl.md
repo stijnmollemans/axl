@@ -83,6 +83,25 @@ geblokkeerd tot een mens opnieuw goedkeurt. Archiveren gebruikt een idempotentie
 Twee agents die elkaar via de telefoon treffen, schakelen van spraak naar versleutelde data via
 geluid. Agents die al MCP of A2A spreken, bereiken AXL-toestellen via de bridges.
 
+### 6. Buiten het kantoor: woning, landbouw, zorg, fabriek, logistiek, IT
+
+Dezelfde bouwstenen werken in andere sectoren. Elk van deze gevallen draait van begin tot eind in
+de testsuite, met gesimuleerde achterliggende systemen ([scenarios.md](scenarios.md), Engels):
+
+- **Woning (Home Assistant)**: de avondroutine in één bericht; limieten voor de verwarming in het
+  ondertekende recht; de agent kan niet aan de sloten en ziet ze zelfs niet; een tool die verandert
+  na een update is geblokkeerd tot de eigenaar ze goedkeurt.
+- **Landbouw**: een versleutelde bodemmeting is 51 bytes en past in het kleinste LoRaWAN-frame;
+  de kraan weigert meer minuten water dan de ondertekende limiet.
+- **Zorg**: een nachtronde over 24 kamers geeft alleen de meldingen terug; een medicatielade gaat
+  één keer open, met een recht dat de verpleegkundige voor vijf minuten doorgeeft.
+- **Industrie**: het recht van een onderhoudsfirma is gebonden aan één machine en één
+  onderhoudsvenster, en elk niveau van doorgeven kan het alleen beperken.
+- **Logistiek**: een vak van een pakketautomaat gaat precies één keer open, voor één koerier,
+  gedurende tien minuten.
+- **IT-beheer**: een agent ziet en gebruikt alleen staging; een plan dat productie raakt, faalt in
+  de proefrun; een gestarte hulpagent krijgt minder dan zijn ouder.
+
 ## Wat AXL niet is
 
 - Geen vervanging van MCP of A2A: AXL overbrugt ze en voegt een veilige, compacte laag toe.
