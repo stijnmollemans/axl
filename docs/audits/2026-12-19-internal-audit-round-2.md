@@ -171,6 +171,7 @@ the public record that the checks passed on exactly this tree.
 - **Patterns.** The safe subset for `pattern` (R-P8) refuses some harmless expressions, for example a
   repeat inside a repeat such as `^([a-z]+\.)+[a-z]+$`. Values then fail closed with a message that
   names the pattern.
-- **Tags.** The tags of both rounds are created by a GitHub workflow, not signed with the
-  maintainer's key. A maintainer who wants signed tags can add them by hand
+- **Tags.** The tag of round 2 is created by a GitHub workflow; the tag of round 1 through a GitHub
+  pre-release (a workflow may not tag a commit whose workflow files differ from those on `main`).
+  Neither is signed with the maintainer's key. A maintainer who wants signed tags can add them by hand
   (`git tag -s audit-2026-12-19-round-2-signed <commit>`).
