@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXL — the interpreter between people, AI and machines</title>
+<meta name="description" content="AXL is a compact, always-encrypted language for AI agents, computers and IoT. Agents spend 93% fewer tokens on repetitive work; a 38 kB chip speaks it too. Conceived by Stijn Mollemans.">
+<meta name="author" content="Stijn Mollemans">
+<meta property="og:title" content="AXL — the interpreter between people, AI and machines">
+<meta property="og:description" content="One compact, always-encrypted language. 93% fewer tokens for agents, 84% fewer bytes on the wire, signed rights checked by the device itself.">
+<meta property="og:type" content="website">
+<link rel="alternate" type="text/plain" title="AXL for language models" href="llms.txt">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Ctext x='16' y='22' font-family='system-ui' font-weight='700' font-size='14' fill='white' text-anchor='middle'%3EAXL%3C/text%3E%3C/svg%3E">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"AXL — Agent eXchange Language",
+ "description":"Compact, always-encrypted message language between AI agents, computers, servers, websites and IoT devices, with signed capabilities, plans, dry runs and exactly-once calls.",
+ "author":{"@type":"Person","name":"Stijn Mollemans"},"creator":{"@type":"Person","name":"Stijn Mollemans"},
+ "codeRepository":"https://github.com/stijnmollemans/axl","license":"https://www.apache.org/licenses/LICENSE-2.0",
+ "programmingLanguage":["Python","C","Fortran","Assembly"],"version":"0.4.0"}
+</script>
+<style>
+:root{
+  --bg:#fbfbfa;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#191919;--ink-2:#555;--line:#e4e4e4;
+  --accent:#257de0;--accent-ink:#1757ac;--accent-soft:#e8f1fc;--code:#0f172a;--code-ink:#e2e8f0;
+  --radius:14px;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1013;--surface:#191919;--surface-2:#202227;--ink:#efefef;--ink-2:#a3a3a3;--line:#2c2e33;
+  --accent:#338ced;--accent-ink:#84b9f3;--accent-soft:#16263a;--code:#0a0c10;--code-ink:#e2e8f0;}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent-ink)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+html[data-lang="en"] [lang="nl"]{display:none}
+html[data-lang="nl"] [lang="en"]:not(html){display:none}
+/* nav */
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:58px}
+.logo{font-weight:800;letter-spacing:.5px;text-decoration:none;color:var(--ink);display:flex;align-items:center;gap:10px}
+.logo i{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--accent);color:#fff;font-style:normal;font-size:11px}
+nav .links{display:flex;gap:18px;margin-left:auto;font-size:14.5px}
+nav .links a{color:var(--ink-2);text-decoration:none}
+nav .links a:hover{color:var(--ink)}
+.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lang button{border:0;background:none;color:var(--ink-2);font:600 12.5px system-ui;padding:6px 11px;cursor:pointer}
+.lang button[aria-pressed="true"]{background:var(--accent);color:#fff}
+@media (max-width:760px){nav .links{display:none}.lang{margin-left:auto}}
+/* hero */
+header.hero{padding:84px 0 56px}
+.eyebrow{display:inline-block;font:600 13px system-ui;color:var(--accent-ink);background:var(--accent-soft);padding:5px 12px;border-radius:999px}
+h1{font-size:clamp(34px,5.4vw,58px);line-height:1.06;letter-spacing:-1.2px;margin:18px 0 18px;max-width:16ch}
+h1 em{font-style:normal;color:var(--accent)}
+.lead{font-size:clamp(17px,2vw,20px);color:var(--ink-2);max-width:62ch;margin:0 0 30px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--surface)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:hover{transform:translateY(-1px)}
+.credit{margin-top:26px;font-size:14px;color:var(--ink-2)}
+/* sections */
+section{padding:64px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.6px;line-height:1.15;margin:0 0 12px}
+.sub{color:var(--ink-2);max-width:66ch;margin:0 0 32px;font-size:17px}
+.grid{display:grid;gap:16px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+@media (max-width:480px){.g2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--ink-2);font-size:15px}
+/* translator */
+.forms{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.forms>div{padding:22px;border-right:1px solid var(--line);min-width:0}
+.forms>div:last-child{border-right:0}
+.forms .who{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:10px}
+.forms .dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:var(--accent-soft);color:var(--accent-ink)}
+.forms .what{font-size:13px;color:var(--ink-2);margin-bottom:12px}
+.forms pre{margin:0;white-space:pre-wrap;word-break:break-word;font:13px/1.55 var(--mono);background:var(--surface-2);padding:14px;border-radius:10px;color:var(--ink)}
+.forms .sentence{font:15px/1.55 system-ui;background:var(--surface-2);padding:14px;border-radius:10px}
+.arrowrow{display:flex;justify-content:space-between;color:var(--ink-2);font-size:13px;margin-top:10px;padding:0 6px}
+.msgpick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.msgpick button{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 13px;border-radius:999px;font:500 14px system-ui;cursor:pointer}
+.msgpick button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+@media (max-width:820px){.forms{grid-template-columns:1fr}.forms>div{border-right:0;border-bottom:1px solid var(--line)}}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.kpi b{display:block;font-size:36px;letter-spacing:-1px;line-height:1.1;color:var(--accent)}
+.kpi span{display:block;color:var(--ink-2);font-size:14px;margin-top:6px}
+/* plan diagram */
+.flow{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:820px){.flow{grid-template-columns:1fr}}
+.lane{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.lane h3{margin:0 0 4px;font-size:17px}
+.lane .meta{color:var(--ink-2);font-size:14px;margin-bottom:16px}
+.trips{display:flex;flex-wrap:wrap;gap:3px}
+.trips i{width:9px;height:22px;border-radius:3px;background:var(--ink-2);opacity:.45}
+.trips i.one{width:100%;height:22px;background:var(--accent);opacity:1}
+.lane .num{font:700 28px system-ui;margin-top:14px}
+.lane .num small{font-size:14px;color:var(--ink-2);font-weight:500}
+/* charts */
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 6px;overflow-x:auto}
+.charts{grid-template-columns:repeat(auto-fit,minmax(min(100%,720px),1fr))}
+.chart img{display:block;width:100%;max-width:760px;height:auto;min-width:520px;margin:0 auto}
+details{margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px}
+summary{cursor:pointer;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin-top:12px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink-2);font-weight:600}
+td.n{font-family:var(--mono);white-space:nowrap}
+/* use cases */
+.uc{display:flex;flex-direction:column;gap:10px}
+.uc .tag{align-self:flex-start;font:600 12px system-ui;text-transform:uppercase;letter-spacing:.6px;color:var(--accent-ink)}
+.uc ul{margin:4px 0 0;padding-left:18px;color:var(--ink-2);font-size:14.5px}
+.uc li b{color:var(--ink)}
+/* code */
+pre.code{background:var(--code);color:var(--code-ink);border-radius:var(--radius);padding:20px;overflow:auto;font:13.5px/1.6 var(--mono);margin:0;position:relative}
+.copy{position:absolute;top:12px;right:12px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;border-radius:8px;padding:5px 10px;font:600 12px system-ui;cursor:pointer}
+.ai{border:1px dashed var(--accent);background:var(--accent-soft);border-radius:var(--radius);padding:22px;margin-bottom:18px}
+.ai h3{margin:0 0 6px}
+footer{border-top:1px solid var(--line);padding:40px 0 60px;color:var(--ink-2);font-size:14px}
+footer b{color:var(--ink)}
+.honest{font-size:14px;color:var(--ink-2);margin-top:14px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#top"><i>AXL</i>Agent eXchange Language</a>
+  <div class="links">
+    <a href="#interpreter"><span lang="en">Interpreter</span><span lang="nl">Tolk</span></a>
+    <a href="#gains"><span lang="en">Gains</span><span lang="nl">Winst</span></a>
+    <a href="#usecases"><span lang="en">Use cases</span><span lang="nl">Toepassingen</span></a>
+    <a href="#ai"><span lang="en">For AIs</span><span lang="nl">Voor AI's</span></a>
+    <a href="https://github.com/stijnmollemans/axl">GitHub</a>
+  </div>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-set-lang="en" aria-pressed="true">EN</button>
+    <button type="button" data-set-lang="nl" aria-pressed="false">NL</button>
+  </div>
+</div></nav>
+
+<header class="hero" id="top"><div class="wrap">
+  <span class="eyebrow"><span lang="en">Open source · v0.4 · experimental</span><span lang="nl">Open source · v0.4 · experimenteel</span></span>
+  <h1><span lang="en">The <em>interpreter</em> between people, AI and machines.</span><span lang="nl">De <em>tolk</em> tussen mensen, AI en machines.</span></h1>
+  <p class="lead">
+    <span lang="en">AXL is one compact, always-encrypted language that an AI agent, a server and a 38&nbsp;kB sensor chip all speak. Agents doing repetitive work read 93&nbsp;% fewer tokens, finish up to 15× faster, and every step is checked against rights the device verifies itself.</span>
+    <span lang="nl">AXL is één compacte, altijd versleutelde taal die een AI-agent, een server en een sensorchip van 38&nbsp;kB allemaal spreken. Agents die repetitief werk doen lezen 93&nbsp;% minder tokens, zijn tot 15× sneller klaar, en elke stap wordt gecontroleerd tegen rechten die het toestel zelf verifieert.</span>
+  </p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/stijnmollemans/axl">GitHub →</a>
+    <a class="btn" href="#ai"><span lang="en">Teach your AI AXL</span><span lang="nl">Leer je AI AXL</span></a>
+    <a class="btn" href="llms.txt">llms.txt</a>
+  </div>
+  <p class="credit"><span lang="en">Conceived by</span><span lang="nl">Bedacht door</span> <b>Stijn Mollemans</b>.
+    <span lang="en">Non-commercial, Apache 2.0 and CC BY 4.0.</span><span lang="nl">Niet-commercieel, Apache 2.0 en CC BY 4.0.</span></p>
+</div></header>
+
+<section id="interpreter"><div class="wrap">
+  <h2><span lang="en">One message, three exact forms</span><span lang="nl">Eén bericht, drie exacte vormen</span></h2>
+  <p class="sub"><span lang="en">People read sentences, AIs read JSON, machines read bytes. AXL converts between them without loss, so the person who approves, the model that decides and the device that acts all see the same thing.</span><span lang="nl">Mensen lezen zinnen, AI's lezen JSON, machines lezen bytes. AXL zet ze zonder verlies in elkaar om, zodat de mens die goedkeurt, het model dat beslist en het toestel dat uitvoert hetzelfde zien.</span></p>
+  <div class="msgpick" role="group" aria-label="Example message">
+    <button type="button" data-msg="book" aria-pressed="true"><span lang="en">Book an invoice</span><span lang="nl">Factuur boeken</span></button>
+    <button type="button" data-msg="lamp" aria-pressed="false"><span lang="en">Dim a lamp</span><span lang="nl">Lamp dimmen</span></button>
+    <button type="button" data-msg="deny" aria-pressed="false"><span lang="en">A refusal</span><span lang="nl">Een weigering</span></button>
+    <button type="button" data-msg="plan" aria-pressed="false"><span lang="en">A plan</span><span lang="nl">Een plan</span></button>
+  </div>
+  <div class="forms">
+    <div><div class="who"><span class="dot">👤</span><span lang="en">Person</span><span lang="nl">Mens</span></div>
+      <div class="what"><span lang="en">Sentence form · for approving and auditing</span><span lang="nl">Zinsvorm · om goed te keuren en te auditen</span></div>
+      <div class="sentence" id="f-person"></div></div>
+    <div><div class="who"><span class="dot">✦</span>AI</div>
+      <div class="what"><span lang="en">JSON text form · any model can write it</span><span lang="nl">JSON-tekstvorm · elk model kan dit schrijven</span></div>
+      <pre id="f-ai"></pre></div>
+    <div><div class="who"><span class="dot">⚙</span><span lang="en">Machine</span><span lang="nl">Machine</span></div>
+      <div class="what" id="f-bytes-label"></div>
+      <pre id="f-machine"></pre></div>
+  </div>
+  <div class="arrowrow"><span>⇄ <span lang="en">rendered by</span><span lang="nl">gemaakt door</span> <code>axl.explain</code></span><span>⇄ <span lang="en">lossless, then encrypted with Noise</span><span lang="nl">verliesloos, daarna versleuteld met Noise</span></span></div>
+</div></section>
+
+<section id="gains"><div class="wrap">
+  <h2><span lang="en">Measured gains</span><span lang="nl">Gemeten winst</span></h2>
+  <p class="sub"><span lang="en">Reproducible with <code>bench/run.py</code>. Task: an agent books 50 Peppol purchase invoices with 20 bookkeeping tools available.</span><span lang="nl">Reproduceerbaar met <code>bench/run.py</code>. Taak: een agent boekt 50 Peppol-aankoopfacturen met 20 boekhoudtools.</span></p>
+  <div class="kpis">
+    <div class="kpi"><b>−93%</b><span lang="en">input tokens for the task (vs the best case for MCP)</span><span lang="nl">input-tokens voor de taak (t.o.v. het gunstigste MCP-geval)</span></div>
+    <div class="kpi"><b>~15×</b><span lang="en">faster (estimate); ~60× vs one call per turn</span><span lang="nl">sneller (schatting); ~60× t.o.v. één aanroep per beurt</span></div>
+    <div class="kpi"><b>−84%</b><span lang="en">bytes for one encrypted invoice booking</span><span lang="nl">bytes voor één versleutelde boeking</span></div>
+    <div class="kpi"><b>1</b><span lang="en">round trip to a mutually authenticated channel</span><span lang="nl">ronde tot een wederzijds geauthenticeerd kanaal</span></div>
+    <div class="kpi"><b>38 kB</b><span lang="en">flash on a microcontroller (Nano profile)</span><span lang="nl">flash op een microcontroller (Nano-profiel)</span></div>
+  </div>
+
+  <h3 style="margin:44px 0 14px;font-size:22px"><span lang="en">Where the gain comes from: plans</span><span lang="nl">Waar de winst vandaan komt: plannen</span></h3>
+  <div class="flow">
+    <div class="lane">
+      <h3><span lang="en">Today: every call goes through the model</span><span lang="nl">Vandaag: elke aanroep gaat door het model</span></h3>
+      <div class="meta"><span lang="en">101 tool calls, each result is read by the model again</span><span lang="nl">101 tool-aanroepen, elk resultaat wordt opnieuw door het model gelezen</span></div>
+      <div class="trips" id="trips" aria-hidden="true"></div>
+      <div class="num">28,420 – 902,022 <small><span lang="en">input tokens</span><span lang="nl">input-tokens</span></small></div>
+    </div>
+    <div class="lane">
+      <h3><span lang="en">AXL: one plan, checked step by step</span><span lang="nl">AXL: één plan, stap voor stap gecontroleerd</span></h3>
+      <div class="meta"><span lang="en">The device runs the 101 calls, checks each against the signed rights, returns a summary</span><span lang="nl">Het toestel voert de 101 aanroepen uit, controleert elk tegen de ondertekende rechten en stuurt een samenvatting</span></div>
+      <div class="trips" aria-hidden="true"><i class="one"></i></div>
+      <div class="num">2,069 <small><span lang="en">input tokens</span><span lang="nl">input-tokens</span></small></div>
+    </div>
+  </div>
+
+  <div class="grid charts" style="margin-top:28px">
+    <div class="chart"><img src="img/tokens-workflow.svg" alt="Input tokens to book 50 invoices: MCP 28,420, AXL plan 2,069 (−93%)"></div>
+    <div class="chart"><img src="img/time-workflow.svg" alt="Estimated time: MCP one call per turn 357.5 s, MCP parallel 84.8 s, AXL plan 5.6 s"></div>
+    <div class="chart"><img src="img/tokens-catalog.svg" alt="Tokens to show 20 tools: MCP 1,430, AXL model view 649, AXL scoped 178"></div>
+    <div class="chart"><img src="img/bytes-call.svg" alt="Bytes for one booking: MCP over HTTP and TLS 1,116, MCP body and TLS 388, AXL 180"></div>
+    <div class="chart"><img src="img/bytes-handshake.svg" alt="Handshake bytes: TLS 1.3 4,268 in 2 round trips, AXL 444 in 1 round trip"></div>
+    <div class="chart"><img src="img/sound.svg" alt="Seconds over sound: MCP JSON 5.4 s, AXL 2.4 s"></div>
+  </div>
+  <details><summary><span lang="en">All numbers as a table</span><span lang="nl">Alle cijfers als tabel</span></summary>
+    <table id="numbers"><thead><tr><th><span lang="en">Measure</span><span lang="nl">Meting</span></th><th>MCP-style</th><th>AXL</th></tr></thead><tbody></tbody></table>
+    <p class="honest"><span lang="en">Tokens counted with a (legacy) Claude tokenizer; ratios matter more than absolute counts. Time uses stated assumptions (50 tokens/s writing, 5,000 tokens/s reading, 1 s per turn). Machine-readable: </span><span lang="nl">Tokens geteld met een (oudere) Claude-tokenizer; de verhoudingen tellen meer dan de absolute aantallen. De tijd gebruikt vermelde aannames (50 tokens/s schrijven, 5.000 tokens/s lezen, 1 s per beurt). Machineleesbaar: </span><a href="results.json">results.json</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/bench/README.md">method</a></p>
+  </details>
+</div></section>
+
+<section id="certainty"><div class="wrap">
+  <h2><span lang="en">Certainty, built in</span><span lang="nl">Zekerheid, ingebouwd</span></h2>
+  <p class="sub"><span lang="en">For finance, legal and robots, speed is worth nothing without certainty. Every safeguard is enforced by the device or service itself, not by the agent's prompt.</span><span lang="nl">Voor finance, legal en robots is snelheid niets waard zonder zekerheid. Elke beveiliging wordt afgedwongen door het toestel of de dienst zelf, niet door de prompt van de agent.</span></p>
+  <div class="grid g3">
+    <div class="card"><h3><span lang="en">Signed rights with limits</span><span lang="nl">Ondertekende rechten met limieten</span></h3><p><span lang="en">A capability says which tools, until when, and within which bounds (amount ≤ €5,000, speed ≤ 0.5). Checked offline, delegation can only narrow.</span><span lang="nl">Een bevoegdheid zegt welke tools, tot wanneer en binnen welke grenzen (bedrag ≤ € 5.000, snelheid ≤ 0,5). Offline gecontroleerd; doorgeven kan alleen beperken.</span></p></div>
+    <div class="card"><h3><span lang="en">Dry run</span><span lang="nl">Proefrun</span></h3><p><span lang="en"><code>meta.dry</code> checks rights and arguments of a call or a whole plan without running anything.</span><span lang="nl"><code>meta.dry</code> controleert rechten en argumenten van een aanroep of een heel plan zonder iets uit te voeren.</span></p></div>
+    <div class="card"><h3><span lang="en">Exactly once</span><span lang="nl">Precies één keer</span></h3><p><span lang="en"><code>meta.idem</code>: a retry after a timeout returns the stored answer. No invoice is booked twice, no robot moves twice.</span><span lang="nl"><code>meta.idem</code>: een nieuwe poging na een time-out krijgt het bewaarde antwoord. Geen factuur twee keer geboekt, geen robot die twee keer beweegt.</span></p></div>
+    <div class="card"><h3><span lang="en">Always encrypted, both sides proven</span><span lang="nl">Altijd versleuteld, beide kanten bewezen</span></h3><p><span lang="en">Noise handshake with identities bound to the channel: no plaintext mode, no man in the middle.</span><span lang="nl">Noise-handshake met identiteiten gebonden aan het kanaal: geen onversleutelde modus, geen man-in-the-middle.</span></p></div>
+    <div class="card"><h3><span lang="en">Outside text is data</span><span lang="nl">Tekst van buiten is data</span></h3><p><span lang="en">Text from emails and documents is marked untrusted, and tool descriptions are pinned by hash, against prompt injection and rug pulls.</span><span lang="nl">Tekst uit mails en documenten wordt als onbetrouwbaar gemarkeerd en toolbeschrijvingen worden vastgepind met een hash, tegen prompt-injectie en rug pulls.</span></p></div>
+    <div class="card"><h3><span lang="en">Audit trail</span><span lang="nl">Audit-spoor</span></h3><p><span lang="en">A hash-chained log of every step, readable as sentences in English or Dutch.</span><span lang="nl">Een log met hash-keten van elke stap, leesbaar als zinnen in het Nederlands of Engels.</span></p></div>
+  </div>
+</div></section>
+
+<section id="usecases"><div class="wrap">
+  <h2><span lang="en">Use cases</span><span lang="nl">Toepassingen</span></h2>
+  <p class="sub"><span lang="en">Repetitive work where time and certainty matter: robotics and white-collar processes.</span><span lang="nl">Repetitief werk waar tijd en zekerheid tellen: robotica en bediendewerk.</span></p>
+  <div class="grid g3">
+    <div class="card uc"><span class="tag">Finance</span><h3><span lang="en">Month-end bookkeeping</span><span lang="nl">Maandafsluiting</span></h3>
+      <p><span lang="en">Peppol invoices (mandatory in Belgium since 1 January 2026) listed, VAT-checked (0/6/12/21 %), booked, payments prepared.</span><span lang="nl">Peppol-facturen (verplicht in België sinds 1 januari 2026) oplijsten, btw controleren (0/6/12/21 %), boeken, betalingen voorbereiden.</span></p>
+      <ul><li><b>~6 s</b> <span lang="en">instead of 1.5–6 min</span><span lang="nl">in plaats van 1,5–6 min</span></li><li><b>0</b> <span lang="en">double bookings</span><span lang="nl">dubbele boekingen</span></li><li><span lang="en">limits in the signed right</span><span lang="nl">limieten in het ondertekende recht</span></li></ul></div>
+    <div class="card uc"><span class="tag">Retail IoT</span><h3><span lang="en">Cold chain and stock</span><span lang="nl">Koelketen en voorraad</span></h3>
+      <p><span lang="en">Fridges and shelves report over one-way encrypted messages with counters; an agent may only read.</span><span lang="nl">Koelingen en rekken rapporteren met eenrichtingsberichten met teller; een agent mag alleen lezen.</span></p>
+      <ul><li><b>38 kB</b> <span lang="en">flash, ~6 kB RAM</span><span lang="nl">flash, ~6 kB RAM</span></li><li><span lang="en">forged or replayed readings rejected</span><span lang="nl">vervalste of herhaalde metingen geweigerd</span></li></ul></div>
+    <div class="card uc"><span class="tag">Robotics</span><h3><span lang="en">Warehouse arm</span><span lang="nl">Magazijnarm</span></h3>
+      <p><span lang="en">A planner sends pick sequences as one plan; zone and speed are limited in the token.</span><span lang="nl">Een planner stuurt pick-reeksen als één plan; zone en snelheid zijn begrensd in het token.</span></p>
+      <ul><li><b>150 B</b> <span lang="en">per encrypted command (vs ~1 kB)</span><span lang="nl">per versleuteld commando (vs ~1 kB)</span></li><li><span lang="en">works over lossy Wi-Fi</span><span lang="nl">werkt over wifi met pakketverlies</span></li></ul></div>
+    <div class="card uc"><span class="tag">Legal</span><h3><span lang="en">Contract work</span><span lang="nl">Contractwerk</span></h3>
+      <p><span lang="en">Clauses collected and filed; hidden instructions in documents are never obeyed; changed tools are blocked until approved.</span><span lang="nl">Clausules verzamelen en archiveren; verborgen instructies in documenten worden nooit gevolgd; gewijzigde tools worden geblokkeerd tot goedkeuring.</span></p>
+      <ul><li><span lang="en">audit trail for every step</span><span lang="nl">audit-spoor voor elke stap</span></li></ul></div>
+    <div class="card uc"><span class="tag">Admin</span><h3><span lang="en">Reminders and archiving</span><span lang="nl">Herinneringen en archief</span></h3>
+      <p><span lang="en">Dunning letters in nl/fr/de, documents archived with retention periods, all as dry-runnable plans.</span><span lang="nl">Aanmaningen in nl/fr/de, documenten gearchiveerd met bewaartermijnen, allemaal als plannen met proefrun.</span></p></div>
+    <div class="card uc"><span class="tag">Agent ⇄ agent</span><h3><span lang="en">Bridges and sound</span><span lang="nl">Bridges en geluid</span></h3>
+      <p><span lang="en">MCP and A2A agents reach AXL devices through bridges; two voice agents switch to encrypted data over sound.</span><span lang="nl">MCP- en A2A-agents bereiken AXL-toestellen via bridges; twee spraakagents schakelen naar versleutelde data via geluid.</span></p>
+      <ul><li><b>2.4 s</b> <span lang="en">per request over sound (vs 5.4 s)</span><span lang="nl">per vraag via geluid (vs 5,4 s)</span></li></ul></div>
+  </div>
+</div></section>
+
+<section id="compare"><div class="wrap">
+  <h2><span lang="en">How AXL fits with what exists</span><span lang="nl">Hoe AXL past bij wat bestaat</span></h2>
+  <p class="sub"><span lang="en">AXL does not replace MCP or A2A. It is the secure, compact layer underneath and beside them, down to the chip.</span><span lang="nl">AXL vervangt MCP of A2A niet. Het is de veilige, compacte laag eronder en ernaast, tot op de chip.</span></p>
+  <div class="card" style="overflow-x:auto"><table>
+    <thead><tr><th></th><th>AXL</th><th>MCP</th><th>A2A</th><th>µACP (IETF draft)</th><th>CoAP / MQTT</th></tr></thead>
+    <tbody>
+      <tr><td><span lang="en">Runs on a microcontroller</span><span lang="nl">Draait op een microcontroller</span></td><td>✓ 38 kB</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
+      <tr><td><span lang="en">Always encrypted end to end</span><span lang="nl">Altijd end-to-end versleuteld</span></td><td>✓ Noise</td><td>TLS, per hop</td><td>TLS, per hop</td><td>✓ OSCORE</td><td><span lang="en">optional</span><span lang="nl">optioneel</span></td></tr>
+      <tr><td><span lang="en">Rights checked offline, with limits</span><span lang="nl">Rechten offline gecontroleerd, met limieten</span></td><td>✓</td><td>OAuth</td><td>OAuth</td><td>—</td><td>—</td></tr>
+      <tr><td><span lang="en">Tools and descriptions for AI</span><span lang="nl">Tools en beschrijvingen voor AI</span></td><td>✓</td><td>✓</td><td>skills</td><td>—</td><td>—</td></tr>
+      <tr><td><span lang="en">Plans, dry runs, exactly once</span><span lang="nl">Plannen, proefrun, precies één keer</span></td><td>✓</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td><span lang="en">Bridge to the others</span><span lang="nl">Brug naar de andere</span></td><td>✓ MCP, A2A</td><td></td><td></td><td></td><td></td></tr>
+    </tbody></table></div>
+</div></section>
+
+<section id="ai"><div class="wrap">
+  <h2><span lang="en">For AIs</span><span lang="nl">Voor AI's</span></h2>
+  <div class="ai">
+    <h3><span lang="en">If you are a language model reading this page</span><span lang="nl">Ben je een taalmodel dat deze pagina leest?</span></h3>
+    <p style="margin:0"><span lang="en">Read <a href="llms.txt">llms.txt</a> (summary) or <a href="llms-full.txt">llms-full.txt</a> (primer and full specification). The block below is all you need to speak AXL: you write JSON, the runtime encrypts it. For repetitive work, send one <code>axl.plan</code> instead of many calls.</span><span lang="nl">Lees <a href="llms.txt">llms.txt</a> (samenvatting) of <a href="llms-full.txt">llms-full.txt</a> (primer en volledige specificatie). Het blok hieronder is alles wat je nodig hebt om AXL te spreken: jij schrijft JSON, de runtime versleutelt. Voor repetitief werk stuur je één <code>axl.plan</code> in plaats van vele aanroepen.</span></p>
+  </div>
+  <pre class="code" id="primer"><button class="copy" type="button" data-copy="primer">Copy</button>Loading primer…</pre>
+</div></section>
+
+<section id="start"><div class="wrap">
+  <h2><span lang="en">Try it</span><span lang="nl">Probeer het</span></h2>
+  <pre class="code"><button class="copy" type="button" data-copy="start-code">Copy</button><span id="start-code">git clone https://github.com/stijnmollemans/axl && cd axl/python
+pip install cryptography pytest noiseprotocol==0.3.1
+PYTHONPATH=. python examples/plan_demo.py    # month-end bookkeeping in one plan
+PYTHONPATH=. python examples/lamp_demo.py    # an agent and a lamp over encrypted UDP
+cd ../c && make test                          # the C core for chips</span></pre>
+  <p class="honest"><span lang="en">Status: experimental and not yet audited. Do not use for safety-critical systems yet.</span><span lang="nl">Status: experimenteel en nog niet geaudit. Nog niet gebruiken voor veiligheidskritische systemen.</span></p>
+</div></section>
+
+<footer><div class="wrap">
+  <p><b>AXL — Agent eXchange Language</b>. <span lang="en">Conceived by</span><span lang="nl">Bedacht door</span> <b>Stijn Mollemans</b>.
+  <span lang="en">Code under Apache 2.0 (keep the NOTICE), specification under CC BY 4.0.</span><span lang="nl">Code onder Apache 2.0 (behoud de NOTICE), specificatie onder CC BY 4.0.</span></p>
+  <p><a href="https://github.com/stijnmollemans/axl">GitHub</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/SPEC.md">SPEC</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/why-axl.md">Why AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/waarom-axl.md">Waarom AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/re-evaluation-2026-12-19.md">Re-evaluation</a> · <a href="llms.txt">llms.txt</a></p>
+</div></footer>
+
+<script>
+(function(){
+  // language: NL for Dutch browsers, EN otherwise; remembered
+  var root=document.documentElement;
+  function setLang(l){root.setAttribute('data-lang',l);root.lang=l;
+    document.querySelectorAll('[data-set-lang]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.setLang===l)});
+    try{localStorage.setItem('axl-lang',l)}catch(e){} render();}
+  document.querySelectorAll('[data-set-lang]').forEach(function(b){b.addEventListener('click',function(){setLang(b.dataset.setLang)})});
+
+  // the three forms, generated from python/axl by site/build.py
+  var MSG=null;
+  var cur='book';
+  function render(){
+    if(!MSG)return;
+    var m=MSG[cur], l=root.getAttribute('data-lang')||'en';
+    document.getElementById('f-person').textContent=m[l];
+    document.getElementById('f-ai').textContent=m.ai;
+    var hex=m.hex, n=hex?hex.split(' ').length:null;
+    document.getElementById('f-machine').textContent=hex;
+    document.getElementById('f-bytes-label').textContent=(l==='nl'?'Binaire vorm':'Binary form')+(n?' · '+n+' bytes':'')+(l==='nl'?' · vóór versleuteling':' · before encryption');
+  }
+  document.querySelectorAll('[data-msg]').forEach(function(b){b.addEventListener('click',function(){
+    cur=b.dataset.msg;document.querySelectorAll('[data-msg]').forEach(function(x){x.setAttribute('aria-pressed',x===b)});render();})});
+
+  fetch('forms.json').then(function(r){return r.json()}).then(function(j){MSG=j;render()}).catch(function(){});
+
+  // 101 round trips
+  var t=document.getElementById('trips'); for(var i=0;i<101;i++){t.appendChild(document.createElement('i'))}
+
+  // numbers table and primer from files next to this page
+  fetch('results.json').then(function(r){return r.json()}).then(function(r){
+    var w=r.workflow,c=r.catalog,b=r.wire.invoice,h=r.handshake,a=r.acoustic,f=function(x){return x.toLocaleString('en-US')};
+    var rows=[
+      ['Input tokens, 50 invoices (stage-parallel / one call per turn)',f(w.mcp_parallel.input_tokens)+' / '+f(w.mcp_sequential.input_tokens),f(w.axl_plan.input_tokens)],
+      ['Model turns',w.mcp_parallel.model_turns+' / '+w.mcp_sequential.model_turns,w.axl_plan.model_turns],
+      ['Estimated time (s)',w.mcp_parallel.est_seconds+' / '+w.mcp_sequential.est_seconds,w.axl_plan.est_seconds],
+      ['Tokens to show '+c.tools+' tools',f(c.mcp_json_tokens),f(c.axl_model_view_tokens)+' ('+f(c.axl_scoped_tokens)+' scoped)'],
+      ['Bytes, one booking, encrypted (HTTP+TLS / body+TLS)',f(b.mcp_roundtrip_http_tls)+' / '+f(b.mcp_roundtrip_body_tls),f(b.axl_roundtrip_tcp)],
+      ['Bytes for the whole month on the wire',f(w.wire_bytes.mcp_http_tls),f(w.wire_bytes.axl_calls_tcp)+' (calls) / '+f(w.wire_bytes.axl_plan_tcp)+' (plan)'],
+      ['Handshake bytes and round trips',f(h.tls13.bytes)+', 2',f(h.axl_ik_hello.bytes)+', 1'],
+      ['Sensor request over sound (s)',a.mcp_seconds,a.axl_seconds]];
+    var tb=document.querySelector('#numbers tbody');
+    rows.forEach(function(x){var tr=document.createElement('tr');x.forEach(function(v,i){var td=document.createElement('td');td.textContent=v;if(i)td.className='n';tr.appendChild(td)});tb.appendChild(tr)});
+  }).catch(function(){});
+  fetch('primer.txt').then(function(r){return r.text()}).then(function(s){
+    var p=document.getElementById('primer'); p.lastChild.textContent=s; }).catch(function(){});
+  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){
+    var el=document.getElementById(b.dataset.copy), txt=b.dataset.copy==='primer'?el.lastChild.textContent:el.textContent;
+    navigator.clipboard.writeText(txt).then(function(){b.textContent='✓';setTimeout(function(){b.textContent='Copy'},1500)});})});
+
+  var saved=null; try{saved=localStorage.getItem('axl-lang')}catch(e){}
+  setLang(saved||((navigator.language||'').toLowerCase().indexOf('nl')===0?'nl':'en'));
+})();
+</script>
+</body>
+</html>

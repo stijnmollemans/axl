@@ -11,4 +11,4 @@ AXL is built for repetitive work where speed and certainty matter.
 | Legal | An agent collects contract clauses from several systems | Untrusted text is tagged, so injected instructions in documents are not obeyed |
 | Agent to agent | Two voice assistants switch to data over sound (Gibberlink style) | Compact frames, then hand-off to the internet |
 
-These examples are illustrations, not finished integrations yet.
+These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-axl.md](../why-axl.md) ([Nederlands](../waarom-axl.md)).

@@ -10,6 +10,6 @@
 <text class="t" x="16" y="24">Seconds to send one sensor request over sound</text>
 <text class="s" x="16" y="44">At 16 bytes/s (ggwave), lower is better.</text>
 <line class="ax" x1="260" x2="260" y1="58" y2="138"/>
-<g><title>MCP JSON, no encryption: 5.4 s</title><text class="l" x="250" y="81" text-anchor="end">MCP JSON, no encryption</text><rect class="oth" x="260" y="66" width="324.0" height="22" rx="4"/><text class="v" x="592.0" y="82">5.4 s</text></g>
-<g><title>AXL, encrypted datagram: 2.4 s</title><text class="l" x="250" y="121" text-anchor="end">AXL, encrypted datagram</text><rect class="axl" x="260" y="106" width="144.0" height="22" rx="4"/><text class="v" x="412.0" y="122">2.4 s  (−56%)</text></g>
+<g><title>MCP JSON, no encryption: 5.4 s</title><text class="l" x="250" y="81" text-anchor="end">MCP JSON, no encryption</text><rect class="oth" x="260" y="66" width="284.0" height="22" rx="4"/><text class="v" x="552.0" y="82">5.4 s</text></g>
+<g><title>AXL, encrypted datagram: 2.4 s</title><text class="l" x="250" y="121" text-anchor="end">AXL, encrypted datagram</text><rect class="axl" x="260" y="106" width="126.2" height="22" rx="4"/><text class="v" x="394.2" y="122">2.4 s  (−56%)</text></g>
 </svg>

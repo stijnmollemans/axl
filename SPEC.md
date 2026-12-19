@@ -1,6 +1,6 @@
-# AXL — Agent eXchange Language — Specification v0.1 (draft)
+# AXL — Agent eXchange Language — Specification v0.4 (draft)
 
-Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review. Licensed CC BY 4.0.
+Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review and a re-evaluation (see `docs/re-evaluation-2026-12-19.md`). Licensed CC BY 4.0.
 
 AXL is one compact, always-encrypted message language that an AI agent, a server and a
 48 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
@@ -12,13 +12,16 @@ that need testing.
 
 ## 1. Design principles
 
-1. **One data model, two forms.** Binary on the wire (deterministic CBOR, RFC 8949 §4.2), JSON
-   text for AIs and humans. Conversion is lossless both ways.
+1. **One data model, three forms.** Binary on the wire (deterministic CBOR, RFC 8949 §4.2) for
+   machines, JSON text for AIs, and a one-line sentence for people (§15.6). Binary ⇄ text is
+   lossless both ways; the sentence form is for reading and approving, not for sending.
 2. **Always encrypted.** No plaintext mode, no cipher negotiation. One fixed suite per major version.
 3. **Rights are capabilities.** Signed, attenuable tokens, verifiable offline. No passwords.
 4. **Small fixed vocabulary.** Ten verbs. What a party can do lives in its own description.
 5. **Data is never instruction.** Outside text is tagged untrusted; tool descriptions are hashed and pinned.
 6. **Four mandatory building blocks.** CBOR codec, X25519, Ed25519, ChaCha20-Poly1305 + BLAKE2s.
+7. **Spend the model's attention only where it decides.** Repetitive steps run in the runtime
+   (plans, §15), machine fields stay out of the model's context, and results come back trimmed.
 
 ## 2. Layers
 
@@ -280,7 +283,7 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
 - A bridge MUST check the capability and the JSON Schema before forwarding a call, and MUST wrap
   MCP descriptions and text results as untrusted. MCP `structuredContent` maps to `res.data`, text
   content to `res.text`, and `isError` to error code `tool_error`.
-- Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`.
+- Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`, `conflict` (§15.3).
 - Plain JSON values are converted to text form with the `~` escape (§3), so they arrive unchanged.
 
 ## 14. A2A bridge
@@ -301,7 +304,80 @@ A bridge exposes A2A v1.0 agents (JSON-RPC binding) as AXL tools and AXL tools a
   `REJECTED`). The AXL token on the device stays the final check.
 - A2A transport security is TLS. AXL's end-to-end guarantees hold only between the bridge and AXL peers.
 
-## 15. Open questions
+## 15. Workflow features for agents
+
+Added in v0.4 after measuring where an agent spends its tokens and time (see `bench/`). Bytes on
+the wire hardly change what a model pays; what it reads does. These features keep repetitive work
+out of the model's context while every single step stays checked. They use only `call` and
+`meta`, so the ten verbs and the binary format are unchanged, and Nano devices need not support
+them. Reference: `python/axl/plan.py`, `python/axl/explain.py`.
+
+### 15.1 Plans
+
+A `call` to the reserved tool `axl.plan` carries several calls in one message:
+
+```json
+{"v":1,"op":"call","id":9,"to":"axl.plan","cap":{"h":"b64:..."},"args":{
+  "steps":[
+    {"to":"inv.list","args":{"period":"2026-11"},"as":"inv"},
+    {"to":"inv.vat_check","each":"@inv.items","args":{"net":"@item.net","vat_rate":"@item.vat_rate","vat":"@item.vat"}},
+    {"to":"ledger.book","each":"@inv.items","args":{"nr":"@item.nr","account":"604000","amount":"@item.net","vat_rate":"@item.vat_rate"},"as":"bk"}],
+  "return":{"count":"@inv.count"}}}
+```
+
+- A step is `{to, args?, as?, each?}`. Steps run in order. `as` names the step's result for later
+  steps; with `each` (a reference to a list) the step runs once per element, `@item` is the current
+  element, and its result is the list of results.
+- A reference is a whole string that starts with `@`: `@name.path` follows dotted fields and list
+  indexes into an earlier result. A literal string that starts with `@` is written `@@…`. A value
+  wrapped as untrusted is never a reference.
+- Hosts MUST check every step exactly like a single `call` (capability with its limits, schema,
+  pins, audit). A plan grants no rights of its own. Plans do not nest. Limits: at most 32 steps
+  and 256 calls *(provisional)*.
+- The first failing step stops the plan. The `error` names the step and how many calls were done
+  before it; there is no rollback, so use a dry run first and idempotency keys for retries.
+- The `result` is `return` with its references resolved, or `{"calls": n}` when `return` is absent.
+  Intermediate results never travel back to the caller.
+
+Plans give the token savings of letting an agent write code against its tools, without running
+generated code: a plan is data, so it can be checked, shown to a person and dry-run before it runs.
+
+### 15.2 Dry runs
+
+`meta.dry = true` on a `call` (or a plan) checks the capability, limits and schema and returns
+`{"dry": true, "ok": true}` without running anything. In a plan, steps whose arguments depend on
+earlier results are checked with their literal arguments only and reported as `"partial"`.
+Dry runs are audited with outcome `dry`.
+
+### 15.3 Exactly once
+
+`meta.idem` (text, 1–64 characters) is an idempotency key. A host stores the reply to the first
+call with that key from that peer (Ed25519 identity, not connection) when the tool ran, whether it
+succeeded or failed. A repeated call with the same key and the same `to` and `args` gets the stored
+reply with `meta.replayed = true` and is not run again; the same key with different content is
+answered with error code `conflict`. A refused call (`denied`, `invalid_args`) is not stored.
+Hosts for finance, legal and robots SHOULD keep keys for at least 24 hours and across restarts.
+
+### 15.4 Result projection
+
+`meta.pick` is a list of up to 32 dotted paths. The result becomes `{path: value}` with `null` for
+missing paths. It keeps large records out of the model's context.
+
+### 15.5 Model view of discover
+
+Hashes, kinds and scopes in a `discover` result are for the runtime, which pins and checks them.
+Runtimes SHOULD present tools to a model as one line each, `name {schema} - doc`, with outside
+documentation marked as untrusted (reference: `catalog_text`). Measured on 20 bookkeeping tools,
+this takes 55 % fewer tokens than MCP's JSON tool list, and 88 % fewer when the capability
+covers only the 5 tools the task needs.
+
+### 15.6 Sentence form
+
+Every message has a one-line plain-language rendering for the people who supervise agents, for
+example `Call ledger.book with nr = F1, amount = 121 (at most once, key F1) (#7).`, in at least
+English and Dutch (reference: `explain`). Approval screens and audit viewers SHOULD show it.
+
+## 16. Open questions
 
 - Validate the Nano limits on real hardware (ESP32, RP2040). The flash target was raised from 32 kB to 48 kB on 2026-12-19 after the C core measured 38 kB.
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
@@ -309,3 +385,7 @@ A bridge exposes A2A v1.0 agents (JSON-RPC binding) as AXL tools and AXL tools a
 - Should the acoustic `NN` mode always require `hello` identity proof?
 - Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
+- Post-quantum protection. X25519 can be broken by a future quantum computer, and finance and legal
+  data is often kept for 7–10 years ("record now, decrypt later"). A hybrid handshake (X25519 plus
+  ML-KEM, as in PQNoise and TLS hybrids) is the candidate for AXL/2.
+- Plans with conditions (`if`) and parallel branches; today steps are strictly sequential.

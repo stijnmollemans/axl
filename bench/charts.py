@@ -33,7 +33,7 @@ def fmt(v, unit):
 def bar_chart(title, subtitle, rows, unit, note=None, width=720):
     """rows: [(label, value, is_axl)]"""
     lab_w, pad, row_h, top = 260, 16, 40, 64
-    plot_w = width - lab_w - pad - 120
+    plot_w = width - lab_w - pad - 160
     vmax = max(v for _, v, _ in rows)
     h = top + row_h * len(rows) + (34 if note else 14)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {h}" width="{width}" height="{h}" '

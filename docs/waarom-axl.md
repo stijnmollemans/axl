@@ -1,0 +1,90 @@
+# Waarom AXL: praktische toepassingen en wat ze opleveren
+
+Bedacht door **Stijn Mollemans**. Cijfers uit [`bench/`](../bench/README.md), reproduceerbaar.
+English version: [why-axl.md](why-axl.md).
+
+## AXL is een tolk
+
+Mensen, AI's en machines hebben elk een andere vorm van hetzelfde bericht nodig. AXL geeft één
+bericht drie exacte vormen:
+
+| Voor | Vorm | Voorbeeld |
+| --- | --- | --- |
+| een mens | zin | `Roep ledger.book aan met nr = 2026-0412, amount = 1210.0, vat_rate = 21 (hooguit één keer, sleutel 2026-0412) (#7).` |
+| een AI | JSON-tekst | `{"v":1,"op":"call","id":7,"to":"ledger.book","args":{"nr":"2026-0412","amount":1210.0,"vat_rate":21},"meta":{"idem":"2026-0412"}}` |
+| een machine | 72 bytes binair, daarna versleuteld | `a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b …` |
+
+Binair en JSON zetten zich zonder verlies in elkaar om. De zin is om te lezen en goed te keuren.
+Elk model dat JSON leest, spreekt AXL na het lezen van de [primer](../PRIMER.md) (zo'n 800
+tokens); een chip van 38 kB spreekt de binaire vorm; een mens leest de zin.
+
+## Waar de winst vandaan komt
+
+| Meting | MCP-stijl | AXL | Winst |
+| --- | --- | --- | --- |
+| Tokens die de AI leest om 50 facturen te boeken (gunstigste geval voor MCP) | 28.420 | 2.069 | −93 % |
+| … met één tool-aanroep per beurt | 902.022 | 2.069 | −99,8 % |
+| Geschatte tijd | 85 s (358 s) | 6 s | ~15× (~60×) sneller |
+| Tokens om 20 boekhoudtools te tonen | 1.430 | 649 (178 met beperkte bevoegdheid) | −55 % (−88 %) |
+| Bytes voor één boeking, versleuteld | 1.116 | 180 | −84 % |
+| Bytes om een beveiligd kanaal te openen | 4.268, 2 rondes | 444, 1 ronde | −90 % |
+| Eén sensorvraag via geluid | 5,4 s | 2,4 s | −56 % |
+
+De grafieken staan in [why-axl.md](why-axl.md) en op de website.
+
+**Belangrijk inzicht uit de herevaluatie:** het binaire formaat maakt berichten veel kleiner op het
+netwerk, maar een AI-model ziet nooit binair. De grote winst voor AI komt van *plannen*: één bericht
+met de hele routine, waarbij de server elke stap controleert en alleen de samenvatting terugstuurt.
+Tussenresultaten gaan dus niet meer door het model. Zie [de herevaluatie](re-evaluation-2026-12-19.md).
+
+## Toepassingen
+
+### 1. Maandafsluiting voor retailklanten (finance)
+
+Een boekhoudkantoor ontvangt de aankoopfacturen van zijn retailklanten via Peppol (verplicht voor
+Belgische B2B-facturen sinds 1 januari 2026; boetes van € 1.500, € 3.000 en € 5.000 bij herhaling;
+bijna-realtime e-rapportering gepland vanaf 2028). Een agent moet de facturen oplijsten, het
+btw-tarief (0, 6, 12 of 21 %) en de gestructureerde mededeling controleren, boeken en betalingen
+voorbereiden.
+
+| | Zonder AXL | Met AXL |
+| --- | --- | --- |
+| Werk voor het model bij 50 facturen | 101 aanroepen via het model: 28.000 tot 900.000 tokens, 4 tot 102 beurten | één plan: ~2.100 tokens, 2 beurten |
+| Tijd (schatting) | 1,5 tot 6 minuten | ~6 seconden |
+| Dubbele boeking na een time-out | mogelijk | onmogelijk: `meta.idem` per factuur of per run |
+| Bedraglimieten | in de prompt van de agent | in de ondertekende bevoegdheid (`amount: [0, 5000]`), gecontroleerd door het boekhoudsysteem zelf |
+| Controle vóór de afsluiting | geen | `meta.dry` controleert rechten en argumenten van het hele plan |
+| Bewijs voor de revisor | logs van de AI-omgeving | audit-log met hash-keten van elke stap, leesbaar als zinnen |
+
+### 2. Koelketen en voorraad in winkels (IoT, administratie)
+
+Koelingen in een supermarkt melden temperaturen voor het voedselveiligheidslogboek; rekken melden
+voorraad. Een chip van enkele euro's draait het AXL Nano-profiel (gemeten 38 kB flash, ~6 kB RAM)
+en stuurt eenrichtingsrapporten (Noise K) met een teller, zodat een herhaalde of vervalste meting
+geweigerd wordt. Een agent leest het logboek met een bevoegdheid die alleen mag lezen.
+
+### 3. Magazijnrobots (robotica)
+
+Een planner-agent stuurt pick-and-place-opdrachten naar een robotarm. De bevoegdheid begrenst zone
+en snelheid (`speed: [0, 0.5]`), dus zelfs een verwarde of gemanipuleerde agent kan de arm daar niet
+buiten sturen. Een volledige reeks gaat als één plan, kan eerst als proefrun, en de datagrammodus
+blijft werken als wifi-pakketten verloren gaan. 150 bytes per commando via UDP in plaats van zo'n
+1 kB JSON via HTTPS.
+
+### 4. Contractwerk (legal)
+
+Een agent verzamelt clausules uit contracten en archiveert ze. Tekst uit documenten wordt als
+onbetrouwbaar gemarkeerd, zodat verborgen instructies in een contract niet uitgevoerd worden.
+Toolbeschrijvingen zijn gehasht en vastgepind: verandert een tool zijn beschrijving, dan wordt hij
+geblokkeerd tot een mens opnieuw goedkeurt. Archiveren gebruikt een idempotentiesleutel.
+
+### 5. Agent tot agent
+
+Twee agents die elkaar via de telefoon treffen, schakelen van spraak naar versleutelde data via
+geluid. Agents die al MCP of A2A spreken, bereiken AXL-toestellen via de bridges.
+
+## Wat AXL niet is
+
+- Geen vervanging van MCP of A2A: AXL overbrugt ze en voegt een veilige, compacte laag toe.
+- Geen manier om ruwe "gedachten" tussen modellen uit te wisselen: AXL blijft leesbaar.
+- Nog niet geaudit: experimenteel, niet voor veiligheidskritische toepassingen.

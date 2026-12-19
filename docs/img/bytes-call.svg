@@ -10,8 +10,8 @@
 <text class="t" x="16" y="24">Bytes on the wire for one invoice booking</text>
 <text class="s" x="16" y="44">Request + answer, encrypted (lower is better).</text>
 <line class="ax" x1="260" x2="260" y1="58" y2="178"/>
-<g><title>MCP over HTTP/1.1 + TLS: 1,116 B</title><text class="l" x="250" y="81" text-anchor="end">MCP over HTTP/1.1 + TLS</text><rect class="oth" x="260" y="66" width="324.0" height="22" rx="4"/><text class="v" x="592.0" y="82">1,116 B</text></g>
-<g><title>MCP JSON body + TLS only: 388 B</title><text class="l" x="250" y="121" text-anchor="end">MCP JSON body + TLS only</text><rect class="oth" x="260" y="106" width="112.6" height="22" rx="4"/><text class="v" x="380.6" y="122">388 B</text></g>
-<g><title>AXL over TCP + Noise: 180 B</title><text class="l" x="250" y="161" text-anchor="end">AXL over TCP + Noise</text><rect class="axl" x="260" y="146" width="52.3" height="22" rx="4"/><text class="v" x="320.3" y="162">180 B  (−84%)</text></g>
+<g><title>MCP over HTTP/1.1 + TLS: 1,116 B</title><text class="l" x="250" y="81" text-anchor="end">MCP over HTTP/1.1 + TLS</text><rect class="oth" x="260" y="66" width="284.0" height="22" rx="4"/><text class="v" x="552.0" y="82">1,116 B</text></g>
+<g><title>MCP JSON body + TLS only: 388 B</title><text class="l" x="250" y="121" text-anchor="end">MCP JSON body + TLS only</text><rect class="oth" x="260" y="106" width="98.7" height="22" rx="4"/><text class="v" x="366.7" y="122">388 B</text></g>
+<g><title>AXL over TCP + Noise: 180 B</title><text class="l" x="250" y="161" text-anchor="end">AXL over TCP + Noise</text><rect class="axl" x="260" y="146" width="45.8" height="22" rx="4"/><text class="v" x="313.8" y="162">180 B  (−84%)</text></g>
 <text class="s" x="16" y="206">HTTP/2 header compression narrows the HTTP gap on long connections; the body gap stays.</text>
 </svg>

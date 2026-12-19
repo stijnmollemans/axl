@@ -1,0 +1,85 @@
+# Why AXL: practical use cases and what they gain
+
+Originated by **Stijn Mollemans**. Numbers from [`bench/`](../bench/README.md), reproducible.
+Nederlandse versie: [waarom-axl.md](waarom-axl.md).
+
+## AXL is an interpreter
+
+People, AIs and machines each need a different form of the same message. AXL gives one message
+three exact forms:
+
+| For | Form | Example |
+| --- | --- | --- |
+| a person | sentence | `Call ledger.book with nr = 2026-0412, amount = 1210.0, vat_rate = 21 (at most once, key 2026-0412) (#7).` |
+| an AI | JSON text | `{"v":1,"op":"call","id":7,"to":"ledger.book","args":{"nr":"2026-0412","amount":1210.0,"vat_rate":21},"meta":{"idem":"2026-0412"}}` |
+| a machine | 72 bytes of binary, then encrypted | `a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b …` |
+
+Binary and JSON convert into each other without loss. The sentence is for reading and approving.
+Any model that reads JSON can speak AXL after reading the [primer](../PRIMER.md) (about 800
+tokens); a 38 kB chip speaks the binary form; a person reads the sentence.
+
+## Where the gain comes from
+
+![Tokens to book 50 invoices](img/tokens-workflow.svg)
+
+![Time to book 50 invoices](img/time-workflow.svg)
+
+![Tokens to show 20 tools](img/tokens-catalog.svg)
+
+![Bytes for one booking](img/bytes-call.svg)
+
+![Bytes for a handshake](img/bytes-handshake.svg)
+
+![Seconds over sound](img/sound.svg)
+
+## Use cases
+
+### 1. Month-end bookkeeping for retail clients (finance)
+
+An accounting firm receives its retail clients' purchase invoices through Peppol (mandatory for
+Belgian B2B invoices since 1 January 2026; near real-time e-reporting is planned from 2028).
+An agent must list the invoices, check the VAT rate (0, 6, 12 or 21 %) and the structured
+communication, book them and prepare payments.
+
+| | Without AXL | With AXL |
+| --- | --- | --- |
+| Model work for 50 invoices | 101 tool calls through the model: 28,000–900,000 input tokens, 4–102 turns | one plan: ~2,100 tokens, 2 turns |
+| Time (estimate) | 1.5–6 minutes | ~6 seconds |
+| Double booking after a timeout | possible | impossible: `meta.idem` per invoice or per run |
+| Amount limits | in the agent's prompt | in the signed capability (`amount: [0, 5000]`), checked by the ledger itself |
+| Preview before month close | none | `meta.dry` checks rights and arguments of the whole plan |
+| Proof for the auditor | logs of the AI host | hash-chained audit log of every step, readable as sentences |
+
+### 2. Cold chain and stock in shops (IoT, administration)
+
+Fridges in a supermarket report temperatures for the food-safety log; shelves report stock. A
+chip of a few euros runs the AXL Nano profile (38 kB flash, ~6 kB RAM measured) and sends one-way
+encrypted reports (Noise K) with a counter, so a replayed or forged reading is rejected. An agent
+reads the log with a capability that can only read, never change, the readings.
+
+### 3. Warehouse robots (robotics)
+
+A planner agent sends pick-and-place jobs to a robot arm. The capability limits zone and speed
+(`speed: [0, 0.5]`), so even a confused or manipulated agent cannot move the arm outside them.
+A whole pick sequence goes as one plan, can be dry-run first, and the datagram mode keeps working
+when Wi-Fi packets are lost or reordered. Every move is encrypted: 150 bytes per command over UDP
+instead of about 1 kB for JSON over HTTPS.
+
+### 4. Contract work (legal)
+
+An agent collects clauses from contracts and files them. Text from documents is marked untrusted,
+so instructions hidden in a contract are not obeyed. Tool descriptions are hashed and pinned: if a
+tool changes its description ("rug pull"), it is blocked until a person approves it again. Filing
+uses an idempotency key, so a retry does not create a second record.
+
+### 5. Agent to agent
+
+Two agents that meet over a phone line switch from speech to encrypted data over sound: one sensor
+request takes 2.4 seconds instead of 5.4, and both identities are proven. Agents that already
+speak MCP or A2A reach AXL devices through the bridges.
+
+## What AXL is not
+
+- Not a replacement for MCP or A2A: it bridges to them and adds a secure, compact layer.
+- Not a way for models to exchange raw thoughts: models share no vector space; AXL stays readable.
+- Not audited yet: experimental, not for safety-critical use.

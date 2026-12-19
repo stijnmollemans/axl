@@ -1,6 +1,6 @@
 # Teach an AI to speak AXL
 
-Paste the block below into a model's system prompt (about 450 tokens).
+Paste the block below into a model's system prompt (about 800 tokens).
 
 ```text
 You speak AXL, a message language for devices and agents.
@@ -27,8 +27,20 @@ How to work:
 6. Write bytes as "b64:...", times as "t:2026-12-18T23:00:00Z". A plain string that starts
    with "b64:", "t:" or "~" gets an extra "~" in front.
 7. You never write binary bytes or keys; the runtime converts your JSON and encrypts it.
+8. Repetitive work goes in one plan, not many calls: call "axl.plan" with
+   {"steps":[{"to":..., "args":{...}, "as":"name", "each":"@name.list"}], "return":{...}}.
+   "@name.field" is a field of an earlier step's result, "@item" the current element of "each".
+   Only "return" comes back to you. Write a literal "@" string as "@@...".
+9. Add "meta":{"dry":true} to check rights and arguments without running anything.
+   Add "meta":{"idem":"<unique key>"} to anything that moves money, goods or machines: a retry with
+   the same key is never run twice. Add "meta":{"pick":["field.path"]} to get only what you need.
 
-Example:
+Examples:
 You:    {"v":1,"op":"call","id":7,"to":"temp","args":{}}
 Sensor: {"v":1,"op":"result","id":7,"res":{"c":21.5}}
+You:    {"v":1,"op":"call","id":8,"to":"axl.plan","meta":{"idem":"2026-11-books"},"args":{"steps":[
+          {"to":"inv.list","args":{"period":"2026-11"},"as":"inv"},
+          {"to":"ledger.book","each":"@inv.items","args":{"nr":"@item.nr","amount":"@item.net"}}],
+         "return":{"count":"@inv.count"}}}
+Books:  {"v":1,"op":"result","id":8,"res":{"count":50}}
 ```

@@ -1,0 +1,145 @@
+{
+  "generated": "2026-12-19",
+  "tokenizer": "Claude tokenizer from anthropic==0.18.1 (legacy; ratios matter, not absolute counts)",
+  "assumptions": {
+    "output_tokens_per_s": 50,
+    "input_tokens_per_s": 5000,
+    "turn_overhead_s": 1.0,
+    "ggwave_bytes_per_s": 16,
+    "bearer_token_chars": 400
+  },
+  "wire": {
+    "sensor": {
+      "axl_call_plain": 15,
+      "axl_call": 53,
+      "axl_call_first": 265,
+      "axl_result": 14,
+      "axl_roundtrip_tcp": 103,
+      "axl_roundtrip_udp": 115,
+      "mcp_call": 86,
+      "mcp_result": 132,
+      "mcp_roundtrip_body_tls": 262,
+      "mcp_roundtrip_http_tls": 989
+    },
+    "lamp": {
+      "axl_call_plain": 29,
+      "axl_call": 67,
+      "axl_call_first": 279,
+      "axl_result": 19,
+      "axl_roundtrip_tcp": 122,
+      "axl_roundtrip_udp": 134,
+      "mcp_call": 108,
+      "mcp_result": 154,
+      "mcp_roundtrip_body_tls": 306,
+      "mcp_roundtrip_http_tls": 1034
+    },
+    "robot": {
+      "axl_call_plain": 43,
+      "axl_call": 81,
+      "axl_call_first": 293,
+      "axl_result": 21,
+      "axl_roundtrip_tcp": 138,
+      "axl_roundtrip_udp": 150,
+      "mcp_call": 131,
+      "mcp_result": 158,
+      "mcp_roundtrip_body_tls": 333,
+      "mcp_roundtrip_http_tls": 1061
+    },
+    "invoice": {
+      "axl_call_plain": 70,
+      "axl_call": 108,
+      "axl_call_first": 320,
+      "axl_result": 36,
+      "axl_roundtrip_tcp": 180,
+      "axl_roundtrip_udp": 192,
+      "mcp_call": 158,
+      "mcp_result": 186,
+      "mcp_roundtrip_body_tls": 388,
+      "mcp_roundtrip_http_tls": 1116
+    }
+  },
+  "handshake": {
+    "axl_ik_hello": {
+      "messages": 4,
+      "round_trips": 1,
+      "bytes": 444,
+      "handshake_bytes": 144,
+      "hello_bytes": 296
+    },
+    "tls13": {
+      "bytes": 4268,
+      "round_trips_with_tcp": 2,
+      "note": "TLS 1.3 with a 2-certificate ECDSA P-256 chain; RSA chains are 2-3x larger"
+    }
+  },
+  "catalog": {
+    "tools": 20,
+    "mcp_json_tokens": 1430,
+    "mcp_json_bytes": 5779,
+    "axl_discover_json_tokens": 1704,
+    "axl_model_view_tokens": 649,
+    "axl_model_view_bytes": 1986,
+    "axl_scoped_tools": 5,
+    "axl_scoped_tokens": 178,
+    "per_call_tokens": {
+      "sensor": {
+        "mcp": 27,
+        "axl": 21
+      },
+      "lamp": {
+        "mcp": 36,
+        "axl": 30
+      },
+      "robot": {
+        "mcp": 52,
+        "axl": 46
+      },
+      "invoice": {
+        "mcp": 53,
+        "axl": 47
+      }
+    }
+  },
+  "workflow": {
+    "invoices": 50,
+    "catalog_tokens": {
+      "mcp": 1430,
+      "axl": 649
+    },
+    "mcp_parallel": {
+      "model_turns": 4,
+      "input_tokens": 28420,
+      "output_tokens": 3757,
+      "tool_calls": 101,
+      "est_seconds": 84.8
+    },
+    "mcp_sequential": {
+      "model_turns": 102,
+      "input_tokens": 902022,
+      "output_tokens": 3757,
+      "tool_calls": 101,
+      "est_seconds": 357.5
+    },
+    "axl_plan": {
+      "model_turns": 2,
+      "input_tokens": 2069,
+      "output_tokens": 159,
+      "tool_calls": 101,
+      "plan_tokens": 159,
+      "plan_bytes_binary": 331,
+      "est_seconds": 5.6
+    },
+    "wire_bytes": {
+      "mcp_http_tls": 135904,
+      "axl_calls_tcp": 27441,
+      "axl_plan_tcp": 402
+    }
+  },
+  "acoustic": {
+    "axl_bytes": 39,
+    "mcp_bytes": 86,
+    "axl_seconds": 2.4,
+    "mcp_seconds": 5.4,
+    "note": "MCP has no sound binding and no encryption here; its bytes are shown for scale only"
+  }
+}

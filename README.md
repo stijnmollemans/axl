@@ -4,7 +4,9 @@
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.1, experimental. Not yet audited. Do not use for anything safety-critical.
+> Status: v0.4, experimental. Not yet audited. Do not use for anything safety-critical.
+>
+> **Website:** https://stijnmollemans.github.io/axl/ · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md)
 
 ## Why
 
@@ -12,21 +14,39 @@ Agent protocols such as MCP and A2A are easy for AIs but need JSON, HTTP and OAu
 fit a microcontroller. IoT protocols such as CoAP and MQTT are compact but know nothing about agents,
 tools or capabilities. AXL is one thin language on proven building blocks for both worlds.
 
-| | AXL | MCP-style JSON-RPC |
-| --- | --- | --- |
-| "Read the temperature" request | **15 bytes** | 86 bytes |
-| Encryption | always (Noise) | delegated to TLS |
-| Rights | signed, attenuable capability tokens, verified offline | OAuth server |
-| Smallest target | microcontroller (Nano profile) | PC / server |
+AXL is an interpreter: one message has an exact binary form for machines, a JSON form for AIs
+and a sentence form for people.
+
+### Measured gains
+
+| Measure | MCP-style | AXL | Gain |
+| --- | --- | --- | --- |
+| Input tokens for an agent to book 50 invoices | 28,420 (best case) – 902,022 | 2,069 | −93 % to −99.8 % |
+| Time for that task (estimate) | 85–358 s | 6 s | ~15× to ~60× |
+| Tokens to show 20 tools to the model | 1,430 | 649 (178 scoped) | −55 % (−88 %) |
+| Bytes for one invoice booking, encrypted | 1,116 | 180 | −84 % |
+| Bytes and round trips to open a secure channel | 4,268, 2 | 444, 1 | −90 % |
+
+![Tokens to book 50 invoices](docs/img/tokens-workflow.svg)
+
+![Time to book 50 invoices](docs/img/time-workflow.svg)
+
+The biggest gain for AI comes from **plans**: one message carries a whole routine, the device or
+service checks every step against the agent's signed rights, and only the summary goes back to the
+model. Method and limits: [bench/README.md](bench/README.md). Use cases: [docs/why-axl.md](docs/why-axl.md).
+Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12-19.md).
 
 ## What is in this repository
 
 | Path | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Specification v0.1 |
+| [SPEC.md](SPEC.md) | Specification v0.4 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
-| `python/tests/` | 160 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English and Dutch; model view of `discover` |
+| [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
+| [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
+| `python/tests/` | 169 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/axl/a2a.py` | [A2A ⇄ AXL bridge](docs/a2a-bridge.md) (A2A v1.0, JSON-RPC): A2A agents as AXL tools and AXL devices as one A2A agent with an Agent Card, per-key skill allow-lists, untrusted-text marking, skill pinning and audit; interop-tested with the official `a2a-sdk` |
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |
@@ -42,6 +62,7 @@ pip install cryptography pytest noiseprotocol==0.3.1
 PYTHONPATH=. python -m pytest -q
 PYTHONPATH=. python examples/lamp_demo.py
 PYTHONPATH=. python examples/mcp_bridge_demo.py
+PYTHONPATH=. python examples/plan_demo.py
 ```
 
 Demo output:

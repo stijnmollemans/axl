@@ -4,6 +4,28 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-19
+
+Re-evaluation against similar projects and from an AI model's point of view
+(`docs/re-evaluation-2026-12-19.md`).
+
+### Added
+- Plans: a `call` to `axl.plan` runs several checked calls in one message, with references
+  (`@step.field`, `@item`), `each` and `return` (SPEC §15.1, `python/axl/plan.py`).
+- Dry runs (`meta.dry`), exactly-once calls (`meta.idem`, new error code `conflict`) and result
+  projection (`meta.pick`) (SPEC §15.2–15.4).
+- Model view of `discover` (`catalog_text`) and a sentence form of every message in English and
+  Dutch (`explain`, `python -m axl.explain`) (SPEC §15.5–15.6).
+- `bench/`: reproducible benchmark (tokens, time, bytes, handshake, sound) and SVG charts.
+- `examples/plan_demo.py`: month-end bookkeeping in one plan.
+- `docs/why-axl.md`, `docs/waarom-axl.md`: use cases with measured gains.
+- `site/`: website for people and AIs (`llms.txt`, `llms-full.txt`), published with GitHub Pages.
+
+### Changed
+- Design principle 1: one data model, three forms (binary, JSON, sentence). New principle 7.
+- `PRIMER.md` teaches plans, dry runs and idempotency keys (about 800 tokens).
+- SPEC open questions moved to §16; added post-quantum handshake and plan conditions.
+
 ### Added
 - C core (`c/`): portable C99, no malloc, Nano profile and up. Deterministic CBOR, message codec,
   Noise N/K/NN/KK/IK/XX with datagram mode, capability token verification and issuing, role-bound

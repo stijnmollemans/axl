@@ -1,0 +1,26 @@
+{
+ "book": {
+  "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":7,\n \"to\":\"ledger.book\",\n \"args\":{\"nr\":\"2026-0412\",\"amount\":1210.0,\"vat_rate\":21},\n \"meta\":{\"idem\":\"2026-0412\"}}",
+  "hex": "a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b 05 a3 62 6e 72 69 32 30 32 36 2d 30 34 31 32 66 61 6d 6f 75 6e 74 f9 64 ba 68 76 61 74 5f 72 61 74 65 15 08 a1 64 69 64 65 6d 69 32 30 32 36 2d 30 34 31 32",
+  "en": "Call ledger.book with nr = 2026-0412, amount = 1210.0, vat_rate = 21 (at most once, key 2026-0412) (#7).",
+  "nl": "Roep ledger.book aan met nr = 2026-0412, amount = 1210.0, vat_rate = 21 (hooguit één keer, sleutel 2026-0412) (#7)."
+ },
+ "lamp": {
+  "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":8,\n \"to\":\"lamp.set\",\n \"args\":{\"on\":true,\"pct\":40}}",
+  "hex": "a5 00 01 01 03 02 08 03 68 6c 61 6d 70 2e 73 65 74 05 a2 62 6f 6e f5 63 70 63 74 18 28",
+  "en": "Call lamp.set with on = true, pct = 40 (#8).",
+  "nl": "Roep lamp.set aan met on = waar, pct = 40 (#8)."
+ },
+ "deny": {
+  "ai": "{\"v\":1,\n \"op\":\"error\",\n \"id\":5,\n \"err\":{\"code\":\"denied\",\"msg\":\"argument 'amount'=9000 outside [0, 5000]\"}}",
+  "hex": "a4 00 01 01 05 02 05 07 a2 63 6d 73 67 78 28 61 72 67 75 6d 65 6e 74 20 27 61 6d 6f 75 6e 74 27 3d 39 30 30 30 20 6f 75 74 73 69 64 65 20 5b 30 2c 20 35 30 30 30 5d 64 63 6f 64 65 66 64 65 6e 69 65 64",
+  "en": "Refused or failed (denied): argument 'amount'=9000 outside [0, 5000] (#5).",
+  "nl": "Geweigerd of mislukt (denied): argument 'amount'=9000 outside [0, 5000] (#5)."
+ },
+ "plan": {
+  "ai": "{\"v\":1,\n \"op\":\"call\",\n \"id\":3,\n \"to\":\"axl.plan\",\n \"meta\":{\"idem\":\"2026-11\"},\n \"args\":{\"steps\":[{\"to\":\"inv.list\",\"args\":{\"period\":\"2026-11\"},\"as\":\"inv\"},{\"to\":\"ledger.book\",\"each\":\"@inv.items\",\"args\":{\"nr\":\"@item.nr\",\"amount\":\"@item.net\"}}],\"return\":{\"count\":\"@inv.count\"}}}",
+  "hex": "a6 00 01 01 03 02 03 03 68 61 78 6c 2e 70 6c 61 6e 05 a2 65 73 74 65 70 73 82 a3 62 61 73 63 69 6e 76 62 74 6f 68 69 6e 76 2e 6c 69 73 74 64 61 72 67 73 a1 66 70 65 72 69 6f 64 67 32 30 32 36 2d 31 31 a3 62 74 6f 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b 64 61 72 67 73 a2 62 6e 72 68 40 69 74 65 6d 2e 6e 72 66 61 6d 6f 75 6e 74 69 40 69 74 65 6d 2e 6e 65 74 64 65 61 63 68 6a 40 69 6e 76 2e 69 74 65 6d 73 66 72 65 74 75 72 6e a1 65 63 6f 75 6e 74 6a 40 69 6e 76 2e 63 6f 75 6e 74 08 a1 64 69 64 65 6d 67 32 30 32 36 2d 31 31",
+  "en": "Run a plan of 2 step(s): inv.list → ledger.book for each of @inv.items (at most once, key 2026-11) (#3).",
+  "nl": "Voer een plan van 2 stap(pen) uit: inv.list → ledger.book voor elk element van @inv.items (hooguit één keer, sleutel 2026-11) (#3)."
+ }
+}
