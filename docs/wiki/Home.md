@@ -7,6 +7,10 @@ each other, without loss and without man-in-the-middle attacks.
 Focus: repetitive work where **time savings and certainty** matter, in robotics and in
 white-collar processes such as administration, finance and legal.
 
+**Website:** https://stijnmollemans.github.io/axl/ · measured gains: −93 % tokens and ~15× faster for an
+agent booking 50 invoices, thanks to plans ([why AXL](https://github.com/stijnmollemans/axl/blob/main/docs/why-axl.md),
+[waarom AXL](https://github.com/stijnmollemans/axl/blob/main/docs/waarom-axl.md)).
+
 ## Start here
 
 - [[Getting started]]: run the reference implementation and the demo in 2 minutes

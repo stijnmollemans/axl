@@ -146,6 +146,26 @@ unchanged. Where the schema says `bytes` or `time`, the value becomes a real AXL
 2026-07-28 revision (`server/discover`, per-request `_meta`). Client side uses `initialize` and falls
 back to `server/discover`. Tested against the official MCP Python SDK in both eras and both roles.
 
+## Plans through MCP (v0.4)
+
+For every device with approved tools the bridge also offers one MCP tool `<alias>__axl_plan`. Claude
+(or any MCP client) sends a whole routine in one call instead of dozens of tool calls; the device runs
+the steps and returns only `return`. This is where most of the token and time savings come from
+(see `bench/`).
+
+```json
+{"steps": [
+   {"to": "inv.list", "args": {"period": "2026-11"}, "as": "inv"},
+   {"to": "ledger.book", "each": "@inv.items", "args": {"nr": "@item.nr", "amount": "@item.net"}}],
+ "return": {"count": "@inv.count"},
+ "idem": "2026-11-books"}
+```
+
+- Step targets use the AXL names listed in the tool description (`inv.list`, not `books__inv_list`).
+- Only tools that are exposed and approved may appear in a plan; others are refused before the device is
+  contacted. One capability must cover every step.
+- `dry: true` and `idem: "<key>"` map to `meta.dry` and `meta.idem` (SPEC §15).
+
 ## Security notes
 
 - Every tool must be approved by a person before first use (`approve`), and again after any change

@@ -285,6 +285,8 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
   content to `res.text`, and `isError` to error code `tool_error`.
 - Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`, `conflict` (§15.3).
 - Plain JSON values are converted to text form with the `~` escape (§3), so they arrive unchanged.
+- A bridge SHOULD offer one MCP tool `<alias>__axl_plan` per peer for plans (§15.1), with `dry` and
+  `idem` as arguments. It MUST refuse a plan step whose target is not an exposed, approved tool.
 
 ## 14. A2A bridge
 
