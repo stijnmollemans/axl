@@ -35,6 +35,11 @@
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--accent-ink)}
+/* Stijn Mollemans' logo as a see-through watermark behind the page */
+body::before{content:"";position:fixed;z-index:-1;inset:0;pointer-events:none;opacity:.07;
+  background:url(img/logo-watermark.webp) center 55%/min(82vw,660px) no-repeat}
+@media (prefers-color-scheme:dark){body::before{filter:invert(1) hue-rotate(180deg);opacity:.09}}
+@media print{body::before{display:none}}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 html[data-lang="en"] [lang="nl"]{display:none}
 html[data-lang="nl"] [lang="en"]:not(html){display:none}
