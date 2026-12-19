@@ -133,6 +133,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-user
       - name: Cortex-M4 (Thumb-2 assembly) and Cortex-M0 (C), full test-suite under QEMU
         run: |
+          sudo sysctl -w vm.mmap_min_addr=0   # semihosting images are linked at address 0
           SRC="tests/test_axl.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c"
           INC="-Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2"
           arm-none-eabi-gcc -Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG -DAXL_ASM -DAXL_ASM_NAME='"armv7m"' $INC $SRC asm/armv7m/axl_hot.S --specs=rdimon.specs -o m4.elf

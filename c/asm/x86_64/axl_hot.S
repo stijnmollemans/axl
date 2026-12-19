@@ -49,9 +49,9 @@ SYM(axl_ct_equal_asm):
         jnz     3b
 4:      pxor    %xmm1, %xmm1
         pcmpeqb %xmm1, %xmm0            /* 0xFF where the accumulated byte is zero */
-        pmovmskb %xmm0, %ecx
-        xorl    $0xFFFF, %ecx           /* 0 iff all vector bytes matched */
-        orl     %ecx, %eax
+        pmovmskb %xmm0, %r10d
+        xorl    $0xFFFF, %r10d          /* 0 iff all vector bytes matched */
+        orl     %r10d, %eax
         subl    $1, %eax                /* negative iff everything matched */
         shrl    $31, %eax
         ret
@@ -67,13 +67,13 @@ SYM(axl_ascii_prefix_asm):
         cmpq    $16, %r9
         jb      3f
         movdqu  (A0,%rax), %xmm0
-        pmovmskb %xmm0, %ecx            /* top bit of each byte */
-        testl   %ecx, %ecx
+        pmovmskb %xmm0, %r10d           /* top bit of each byte (rcx is an argument on Win64) */
+        testl   %r10d, %r10d
         jnz     2f
         addq    $16, %rax
         jmp     1b
-2:      bsfl    %ecx, %ecx
-        addq    %rcx, %rax
+2:      bsfl    %r10d, %r10d
+        addq    %r10, %rax
         ret
 3:      cmpq    A1, %rax
         jae     4f
