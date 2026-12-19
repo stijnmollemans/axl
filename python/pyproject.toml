@@ -1,7 +1,7 @@
 [project]
 name = "axl-proto"
 version = "0.1.0"
-description = "AXL (Agent eXchange Language) reference implementation — originated by Stijn"
+description = "AXL (Agent eXchange Language) reference implementation — originated by Stijn Mollemans"
 readme = "../README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"

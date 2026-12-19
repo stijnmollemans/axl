@@ -1,6 +1,6 @@
 # AXL — Agent eXchange Language
 
-**Originated by Stijn.** A compact, always-encrypted language that lets AI agents (Claude, Grok,
+**Originated by Stijn Mollemans.** A compact, always-encrypted language that lets AI agents (Claude, Grok,
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
@@ -57,13 +57,13 @@ The first call carries the full capability token; later calls send only its 32-b
 
 ## Credit and license
 
-AXL was conceived by **Stijn**, non-commercially, with one wish: that this credit is kept.
+AXL was conceived by **Stijn Mollemans**, non-commercially, with one wish: that this credit is kept.
 
 - Code: Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE) (the NOTICE must be retained).
 - Specification text: CC BY 4.0 — see [LICENSE-SPEC.md](LICENSE-SPEC.md).
 
 ---
 
-**Nederlands:** AXL is bedacht door Stijn: een snelle, altijd versleutelde taal waarmee AI-agents
+**Nederlands:** AXL is bedacht door Stijn Mollemans: een snelle, altijd versleutelde taal waarmee AI-agents
 met computers, servers, websites, IoT en elkaar praten, zonder verlies en zonder
 man-in-the-middle-aanvallen.

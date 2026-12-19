@@ -1,6 +1,6 @@
 # AXL — Agent eXchange Language — Specification v0.1 (draft)
 
-Originated by **Stijn**. Status: experimental draft, 2026-12-19. Licensed CC BY 4.0.
+Originated by **Stijn Mollemans**. Status: experimental draft, 2026-12-19. Licensed CC BY 4.0.
 
 AXL is one compact, always-encrypted message language that an AI agent, a server and a
 32 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
