@@ -190,7 +190,11 @@ def test_blake2s_agree():
 
 PATTERNS = ["N", "K", "NN", "KK", "IK", "XX",                       # same order as axl_pattern in axl.h
             "Npsk0", "Kpsk0", "NNpsk0", "KKpsk0", "IKpsk2", "XXpsk3",   # with a pre-shared key
-            "NNhfs", "KKhfs", "IKhfs", "XXhfs"]                         # hybrid: X25519 + ML-KEM-768
+            "NNhfs", "KKhfs", "IKhfs", "XXhfs",                         # hybrid: X25519 + ML-KEM-768
+            "NNpsk2"]                                                   # reopening with a ticket
+
+
+E_STATE = -9
 
 
 def c_kp(priv):
@@ -214,11 +218,13 @@ def test_live_handshake(pattern, c_is_initiator):
     if c_is_initiator:
         rc = lib.axl_hs_init(hs, PATTERNS.index(pattern), 1, c_kp(si.private) if use_si else None,
                              sr.public if pre_r else None)
-        py = noise.Handshake(pattern, False, s=sr if use_sr else None, rs=si.public if pre_i else None, psk=psk)
+        py = noise.Handshake(pattern, False, s=sr if use_sr else None, rs=si.public if pre_i else None, psk=psk,
+                             resume=len(msgs) > 1)
     else:
         rc = lib.axl_hs_init(hs, PATTERNS.index(pattern), 0, c_kp(sr.private) if use_sr else None,
                              si.public if pre_i else None)
-        py = noise.Handshake(pattern, True, s=si if use_si else None, rs=sr.public if pre_r else None, psk=psk)
+        py = noise.Handshake(pattern, True, s=si if use_si else None, rs=sr.public if pre_r else None, psk=psk,
+                             resume=len(msgs) > 1)
     assert rc == 0
     if psk:
         assert lib.axl_hs_set_psk(hs, psk) == 0
@@ -233,10 +239,23 @@ def test_live_handshake(pattern, c_is_initiator):
             msg = py.write(payload)
             assert lib.axl_hs_read(hs, msg, SZ(len(msg)), out, SZ(len(out)), ctypes.byref(n)) == 0
             assert out.raw[:n.value] == payload
+    tid, tkey = buf(16), buf(32)   # the ticket to reopen the channel: the same in C and Python
+    one_way = len(msgs) == 1
+    if one_way:
+        assert lib.axl_hs_ticket(hs, tid, tkey) == E_STATE
+    else:
+        assert lib.axl_hs_ticket(hs, tid, tkey) == 0 and (tid.raw, tkey.raw) == py.result.take_ticket()
     tr = buf(TR)
     assert lib.axl_hs_split(hs, tr) == 0
     pt = py.result
-    one_way = len(msgs) == 1
+    if pattern == "NNpsk2" and not c_is_initiator:
+        # the responder of a reopened channel sends nothing before the initiator's first message
+        assert lib.axl_tr_encrypt(tr, b"x", SZ(1), out, SZ(len(out)), ctypes.byref(n)) == E_STATE
+        ct = pt.encrypt(b"it is me")
+        assert lib.axl_tr_decrypt(tr, ct, SZ(len(ct)), out, SZ(len(out)), ctypes.byref(n)) == 0
+    if pattern == "NNpsk2" and c_is_initiator:
+        with pytest.raises(noise.NoiseError):
+            pt.encrypt(b"too early")
     for k in range(5):
         data = os.urandom(k * 31)
         c_sends = c_is_initiator or not one_way
@@ -247,6 +266,67 @@ def test_live_handshake(pattern, c_is_initiator):
             ct = pt.encrypt(data)
             assert lib.axl_tr_decrypt(tr, ct, SZ(len(ct)), out, SZ(len(out)), ctypes.byref(n)) == 0
             assert out.raw[:n.value] == data
+
+
+@pytest.mark.parametrize("full", ["XX", "IKpsk2", "XXhfs"])
+@pytest.mark.parametrize("c_is_initiator", [True, False])
+def test_reopen_across_c_and_python(full, c_is_initiator):
+    """A full handshake between C and Python, then the channel is reopened twice with tickets."""
+    if full.endswith("hfs") and not lib.axl_hybrid_available():
+        pytest.skip("libaxl built without AXL_HYBRID")
+    pre_i, pre_r, msgs = noise.PATTERNS[full]
+    si, sr = noise.KeyPair(), noise.KeyPair()
+    psk = os.urandom(32) if noise.has_psk(full) else None
+    hs, out, n = buf(HS), buf(70000), SZ()
+    mine, theirs = (si, sr) if c_is_initiator else (sr, si)
+    assert lib.axl_hs_init(hs, PATTERNS.index(full), int(c_is_initiator), c_kp(mine.private),
+                           theirs.public if (pre_r if c_is_initiator else pre_i) else None) == 0
+    py = noise.Handshake(full, not c_is_initiator, s=theirs,
+                         rs=mine.public if (pre_i if c_is_initiator else pre_r) else None, psk=psk, resume=True)
+    if psk:
+        assert lib.axl_hs_set_psk(hs, psk) == 0
+
+    def run(py, steps, first_payload=b""):
+        got = None
+        for step in range(steps):
+            payload = first_payload if step == 0 else b""
+            if (step % 2 == 0) == c_is_initiator:
+                assert lib.axl_hs_write(hs, payload, SZ(len(payload)), out, SZ(len(out)), ctypes.byref(n)) == 0
+                assert py.read(out.raw[:n.value]) == payload
+            else:
+                msg = py.write(payload)
+                assert lib.axl_hs_read(hs, msg, SZ(len(msg)), out, SZ(len(out)), ctypes.byref(n)) == 0
+                if step == 0:
+                    got = out.raw[:n.value]
+                    yield got
+        yield got
+
+    list(run(py, len(msgs)))
+    tid, tkey = buf(16), buf(32)
+    assert lib.axl_hs_ticket(hs, tid, tkey) == 0 and (tid.raw, tkey.raw) == py.result.take_ticket()
+    for _ in range(2):
+        ticket_id, ticket_key = tid.raw, tkey.raw
+        assert lib.axl_hs_init(hs, PATTERNS.index("NNpsk2"), int(c_is_initiator), None, None) == 0
+        if c_is_initiator:
+            assert lib.axl_hs_set_psk(hs, ticket_key) == 0
+            py = noise.Handshake("NNpsk2", False, psk=lambda rs: ticket_key, resume=True)
+            list(run(py, 2, ticket_id))
+        else:
+            py = noise.Handshake("NNpsk2", True, psk=ticket_key, resume=True)
+            steps = run(py, 2, ticket_id)
+            assert next(steps) == ticket_id           # C read the id from the first message
+            assert lib.axl_hs_set_psk(hs, ticket_key) == 0
+            list(steps)
+        assert lib.axl_hs_ticket(hs, tid, tkey) == 0 and (tid.raw, tkey.raw) == py.result.take_ticket()
+        assert (tid.raw, tkey.raw) != (ticket_id, ticket_key)
+        tr = buf(TR)
+        assert lib.axl_hs_split(hs, tr) == 0
+        if c_is_initiator:
+            assert lib.axl_tr_encrypt(tr, b"back", SZ(4), out, SZ(len(out)), ctypes.byref(n)) == 0
+            assert py.result.decrypt(out.raw[:n.value]) == b"back"
+        else:
+            ct = py.result.encrypt(b"back")
+            assert lib.axl_tr_decrypt(tr, ct, SZ(len(ct)), out, SZ(len(out)), ctypes.byref(n)) == 0
 
 
 def test_live_datagram_and_hello():

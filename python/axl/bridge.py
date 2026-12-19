@@ -271,8 +271,9 @@ class ToolHost:
         (the pq mode) every token must also carry a valid ML-DSA-87 signature (SPEC §5.6)."""
         sigs = getattr(conn, "_axl_sigs", None)
         if sigs is None:
-            try:
-                sigs = conn._axl_sigs = set()  # signatures already checked on this connection
+            carry = getattr(conn, "carry", None)  # stays with the channel when it is reopened (SPEC §5.7)
+            try:  # signatures already checked on this channel
+                sigs = conn._axl_sigs = carry.setdefault("sigs", set()) if isinstance(carry, dict) else set()
             except AttributeError:
                 sigs = None
         return verify_chain(chain, self.root, conn.peer_key, op, name, args, verifier=self.signer.public,
@@ -316,7 +317,10 @@ class ToolHost:
     def _cache(conn):
         c = getattr(conn, "_axl_caps", None)
         if c is None:
-            c = conn._axl_caps = collections.OrderedDict()
+            carry = getattr(conn, "carry", None)  # stays with the channel when it is reopened (SPEC §5.7)
+            c = carry.setdefault("caps", collections.OrderedDict()) if isinstance(carry, dict) \
+                else collections.OrderedDict()
+            conn._axl_caps = c
         return c
 
     def _remember(self, conn, chain):
@@ -780,7 +784,9 @@ class Peer:
                     self.conn = None
                 if self.conn is None:
                     self.conn = self._connect()
-                    self.sent_full = set()
+                    # a reopened channel keeps the rights the device has already seen (SPEC §5.7)
+                    carry = getattr(self.conn, "carry", None)
+                    self.sent_full = carry.setdefault("sent_full", set()) if isinstance(carry, dict) else set()
                 sent = False
                 try:
                     out = dict(msg, id=self.conn.next_id())
@@ -1056,6 +1062,9 @@ def _channel(a, pattern):
     kw = {}
     if getattr(a, "psk", None):
         kw["psk"] = _load_psk(a.psk)
+    if getattr(a, "resume", False):
+        from .link import Tickets
+        kw["tickets"] = Tickets()
     try:
         pattern = resolve_pattern(pattern, getattr(a, "security", None), kw.get("psk"))
     except Exception as e:
@@ -1145,6 +1154,20 @@ def _cmd_expose(a):
     ident = f"pq_id {m.b64e(kw['pq_signer'].id)}" if "pq_signer" in kw else f"static key {m.b64e(static.public)}"
     print(f"AXL gateway for MCP server on {srv.address[0]}:{srv.address[1]} ({pattern}, {srv.mode}); "
           f"{ident}; tools: {', '.join(gw.tools)}", file=sys.stderr)
+    old = None
+    if a.classic_listen:  # a second door for small, older or other devices that only speak classic
+        from .noise import base_of
+        if srv.mode == "classic":
+            sys.exit("--classic-listen adds a classic listener next to hybrid or pq; this gateway is classic already")
+        _, classic_static = _load_key(a.key)
+        h2, p2 = _hostport(a.classic_listen)
+        old = Server(h2, p2, signer, classic_static, gw.handle, pattern=base_of(pattern),
+                     **{k: kw[k] for k in ("tickets",) if k in kw})
+        print(f"also on {old.address[0]}:{old.address[1]} in classic mode ({old.pattern}), static key "
+              f"{m.b64e(classic_static.public)}, for devices that cannot do {srv.mode}. Traffic through that "
+              "listener is not protected against a future quantum computer, and a token is accepted there with "
+              "its Ed25519 signature alone: give such devices rights of their own, as narrow as they need.",
+              file=sys.stderr)
     blocked = [n for n, t in gw.tools.items() if t.blocked]
     if blocked:
         print(f"blocked until a person approves them (python -m axl.bridge approve --pins {a.pins} "
@@ -1154,6 +1177,8 @@ def _cmd_expose(a):
     except KeyboardInterrupt:
         pass
     srv.close()
+    if old is not None:
+        old.close()
 
 
 def _peers_from_args(a):
@@ -1325,6 +1350,9 @@ def main(argv=None):
     s.set_defaults(fn=_cmd_keygen_psk)
     psk = dict(metavar="FILE", help="pre-shared key file (keygen-psk), classic mode: recorded traffic then stays "
                                     "secret from a quantum computer as long as this key stays secret; nothing gets bigger")
+    res = dict(action="store_true",
+               help="reopen channels with a ticket instead of a new handshake (about 0.1 kB instead of 0.5 to "
+                    "24 kB); both ends need it. Tickets live in memory, work once and for 12 hours at most")
 
     s = sub.add_parser("issue", help="issue a capability token (prints base64url)")
     s.add_argument("--owner", required=True, help="owner key file")
@@ -1340,10 +1368,14 @@ def main(argv=None):
     s.add_argument("--key", required=True)
     s.add_argument("--owner-pub", required=True, help="Ed25519 key that issues capabilities")
     s.add_argument("--listen", default="127.0.0.1:7400")
+    s.add_argument("--classic-listen", metavar="HOST:PORT",
+                   help="with --security hybrid or pq: a second listener in classic mode, for small, older or "
+                        "other devices that cannot do more. They get the same tools, checked against their own rights")
     s.add_argument("--prefix", default="")
     s.add_argument("--owner-pq", help="pq_id of that key (ML-DSA-87); required with --security pq")
     s.add_argument("--security", **sec)
     s.add_argument("--psk", **psk)
+    s.add_argument("--resume", **res)
     s.add_argument("--pattern", default="XX", choices=["XX", "IK", "XXhfs", "IKhfs", "pqXX", "pqIK"],
                    help="handshake pattern; --security moves it to that mode (XX + hybrid = XXhfs, XX + pq = pqXX)")
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
@@ -1359,6 +1391,7 @@ def main(argv=None):
                    help="allow --peer without @ed25519_pub (lab only: no protection against impersonation)")
     s.add_argument("--security", **sec)
     s.add_argument("--psk", **psk)
+    s.add_argument("--resume", **res)
     s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs", "pqXX"],
                    help="handshake with the devices; see --security")
     s.add_argument("--token", action="append", help="alias=token_file[,delegated_token_file...]")

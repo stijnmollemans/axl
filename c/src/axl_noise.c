@@ -1,6 +1,7 @@
 /* Noise Protocol Framework (revision 34) subset for AXL v1:
  * suite 25519_ChaChaPoly_BLAKE2s, prologue "AXL/1", patterns N K NN KK IK XX,
- * the same with a pre-shared key (Npsk0 Kpsk0 NNpsk0 KKpsk0 IKpsk2 XXpsk3, Noise section 9)
+ * the same with a pre-shared key (Npsk0 Kpsk0 NNpsk0 KKpsk0 IKpsk2 XXpsk3, Noise section 9),
+ * NNpsk2 to reopen a channel with a ticket
  * and, with AXL_HYBRID, the hybrid patterns NNhfs KKhfs IKhfs XXhfs (X25519 + ML-KEM-768,
  * Noise "hfs" extension, suite 25519+MLKEM768_ChaChaPoly_BLAKE2s);
  * stream transport and datagram transport (8-byte counter + replay window).
@@ -39,6 +40,8 @@ static const pattern_t PAT[AXL_PATTERN_COUNT] = {
     {"KKhfs", 1, 1, 2, F_HFS, {{T_E, T_ES, T_E1, T_SS}, {T_E, T_EE, T_EKEM1, T_SE}}},
     {"IKhfs", 0, 1, 2, F_HFS, {{T_E, T_ES, T_E1, T_S, T_SS}, {T_E, T_EE, T_EKEM1, T_SE}}},
     {"XXhfs", 0, 0, 3, F_HFS, {{T_E, T_E1}, {T_E, T_EE, T_EKEM1, T_S, T_ES}, {T_S, T_SE}}},
+    /* reopening a channel: the first message names the ticket, the second mixes its key in */
+    {"NNpsk2", 0, 0, 2, F_PSK, {{T_E}, {T_E, T_EE, T_PSK}}},
 };
 
 static const char PROLOGUE[] = "AXL/1";
@@ -211,6 +214,20 @@ int axl_hs_remote_static(const axl_handshake *hs, uint8_t rs[32])
     if (!hs || !rs) return AXL_E_ARG;
     if (!hs->has_rs) return AXL_E_STATE;
     memcpy(rs, hs->rs, 32);
+    return AXL_OK;
+}
+
+int axl_hs_ticket(const axl_handshake *hs, uint8_t id[AXL_TICKET_ID_LEN], uint8_t key[AXL_PSK_LEN])
+{
+    static const char LABEL[] = "AXL/1 resume";
+    uint8_t o1[32];
+    if (!hs || !id || !key) return AXL_E_ARG;
+    if (!hs->done || hs->failed || hs->pattern >= AXL_PATTERN_COUNT) return AXL_E_STATE;
+    if (PAT[hs->pattern].nmsg < 2) return AXL_E_STATE; /* one-way: nobody could answer a reopening */
+    /* its own HKDF input, so the ticket is independent of the transport keys (input "") */
+    hkdf2(hs->ck, (const uint8_t *)LABEL, sizeof LABEL - 1, o1, key);
+    memcpy(id, o1, AXL_TICKET_ID_LEN);
+    axl_wipe(o1, sizeof o1);
     return AXL_OK;
 }
 
@@ -504,6 +521,7 @@ int axl_hs_split(axl_handshake *hs, axl_transport *t)
     if (hs->has_s) { memcpy(t->ls, hs->s.pub, 32); t->has_ls = 1; }
     t->initiator = hs->initiator;
     t->one_way = PAT[hs->pattern].nmsg == 1;
+    t->unconfirmed = hs->pattern == AXL_NOISE_NNPSK2 && !hs->initiator;
     axl_wipe(k1, 32);
     axl_wipe(k2, 32);
     axl_wipe(hs, sizeof *hs);
@@ -520,6 +538,7 @@ int axl_tr_encrypt(axl_transport *t, const uint8_t *pt, size_t n, uint8_t *out, 
     if (!t->send.has_k) return AXL_E_STATE; /* never encrypt with an unset (zero) key (R-C1) */
     if (t->dgram) return AXL_E_STATE;
     if (t->one_way && !t->initiator) return AXL_E_STATE;
+    if (t->unconfirmed) return AXL_E_STATE; /* read the peer's first message first */
     if (n > AXL_MAX_NOISE_MSG - 16) return AXL_E_LIMIT;
     if (cap < n + 16) return AXL_E_SPACE;
     if (t->send.n >= MAX_NONCE) return AXL_E_NOISE;
@@ -545,6 +564,7 @@ int axl_tr_decrypt(axl_transport *t, const uint8_t *ct, size_t n, uint8_t *out, 
     rc = axl_aead_decrypt(t->recv.k, t->recv.n, 0, 0, ct, n, out);
     if (rc) return rc;
     t->recv.n++;
+    t->unconfirmed = 0;
     *out_len = n - 16;
     return AXL_OK;
 }
@@ -575,6 +595,7 @@ int axl_dg_encrypt(axl_datagram *d, const uint8_t *pt, size_t n, uint8_t *out, s
     if (!d || !d->t || !out || !out_len || (!pt && n)) return AXL_E_ARG;
     if (!d->t->send.has_k || !d->t->dgram) return AXL_E_STATE;
     if (d->t->one_way && !d->t->initiator) return AXL_E_STATE;
+    if (d->t->unconfirmed) return AXL_E_STATE; /* read the peer's first packet first */
     if (d->send_n >= MAX_NONCE) return AXL_E_NOISE;
     if (n > AXL_MAX_NOISE_MSG - 24) return AXL_E_LIMIT;
     if (cap < n + 24) return AXL_E_SPACE;
@@ -603,6 +624,7 @@ int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n, uint8_t *out, 
         return AXL_E_REPLAY;
     rc = axl_aead_decrypt(d->t->recv.k, c, 0, 0, pkt + 8, n - 8, out);
     if (rc) return rc;
+    d->t->unconfirmed = 0;
     /* only authenticated packets move the window */
     if (!d->has_max || c > d->max) {
         uint64_t shift = d->has_max ? c - d->max : c + 1;

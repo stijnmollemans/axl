@@ -21,7 +21,7 @@ import sys
 import time
 
 from . import message as m
-from .noise import Handshake, KemKeyPair, KeyPair, MODES, pattern_for, pq_available
+from .noise import Handshake, KemKeyPair, KeyPair, MODES, RESUME_PATTERN, pattern_for, pq_available
 from .token import PQSigner, Signer, issue, pq_signatures_available
 
 FACTS = {
@@ -49,7 +49,9 @@ _T = {
                  "secrecy": "Recorded traffic safe from a future quantum computer",
                  "identity": "Identity and rights safe from a quantum computer",
                  "breaks": "Stays secret if ...", "nano": "Runs on the smallest chips (Nano)",
-                 "c_core": "In the C core for chips"},
+                 "c_core": "In the C core for chips",
+                 "reopen": "Reopening the channel with a ticket, bytes",
+                 "reopen_ms": "Reopening, CPU both sides"},
         "c_v": {"classic": "yes, from the smallest chips up", "hybrid": "yes, on chips with about 20 kB of free RAM",
                 "pq": "not yet"},
         "yes": "yes", "no": "no",
@@ -83,7 +85,9 @@ _T = {
                  "secrecy": "Opgenomen verkeer veilig voor een toekomstige kwantumcomputer",
                  "identity": "Identiteit en rechten veilig voor een kwantumcomputer",
                  "breaks": "Blijft geheim als ...", "nano": "Draait op de kleinste chips (Nano)",
-                 "c_core": "In de C-kern voor chips"},
+                 "c_core": "In de C-kern voor chips",
+                 "reopen": "Kanaal hervatten met een ticket, bytes",
+                 "reopen_ms": "Hervatten, rekentijd beide kanten"},
         "c_v": {"classic": "ja, vanaf de kleinste chips", "hybrid": "ja, op chips met ongeveer 20 kB vrij werkgeheugen",
                 "pq": "nog niet"},
         "yes": "ja", "no": "nee",
@@ -119,7 +123,9 @@ _T = {
                  "secrecy": "Trafic enregistré à l'abri d'un futur ordinateur quantique",
                  "identity": "Identité et droits à l'abri d'un ordinateur quantique",
                  "breaks": "Reste secret si ...", "nano": "Fonctionne sur les plus petites puces (Nano)",
-                 "c_core": "Dans le cœur C pour les puces"},
+                 "c_core": "Dans le cœur C pour les puces",
+                 "reopen": "Rouvrir le canal avec un ticket, octets",
+                 "reopen_ms": "Réouverture, calcul des deux côtés"},
         "c_v": {"classic": "oui, dès les plus petites puces", "hybrid": "oui, sur les puces avec environ 20 ko de RAM libre",
                 "pq": "pas encore"},
         "yes": "oui", "no": "non",
@@ -179,8 +185,8 @@ def _handshake(mode, base="XX"):
     key = KemKeyPair if mode == "pq" else KeyPair
     si, sr = key(), key()
     t0 = time.perf_counter()
-    i = Handshake(pattern, True, s=si, rs=sr.public if base in ("IK", "KK") else None)
-    r = Handshake(pattern, False, s=sr, rs=si.public if base == "KK" else None)
+    i = Handshake(pattern, True, s=si, rs=sr.public if base in ("IK", "KK") else None, resume=True)
+    r = Handshake(pattern, False, s=sr, rs=si.public if base == "KK" else None, resume=True)
     sizes, k = [], 0
     while not (i.complete and r.complete):
         a, b = (i, r) if k % 2 == 0 else (r, i)
@@ -189,6 +195,19 @@ def _handshake(mode, base="XX"):
         b.read(msg)
         k += 1
     return sizes, (time.perf_counter() - t0) * 1000, i.result
+
+
+def _reopen(transport):
+    """Reopen a channel with its ticket (SPEC §5.7): bytes of the two messages and CPU time."""
+    tid, key = transport.take_ticket()
+    t0 = time.perf_counter()
+    i = Handshake(RESUME_PATTERN, True, psk=key)
+    r = Handshake(RESUME_PATTERN, False, psk=lambda rs: key)
+    m1 = i.write(tid)
+    r.read(m1)
+    m2 = r.write(b"")
+    i.read(m2)
+    return len(m1) + len(m2), (time.perf_counter() - t0) * 1000
 
 
 def compare(repeat=15):
@@ -201,6 +220,7 @@ def compare(repeat=15):
             continue
         runs = [_handshake(mode) for _ in range(max(1, repeat))]
         sizes, _, transport = runs[0]
+        again = [_reopen(r[2]) for r in runs[1:]] + [_reopen(_handshake(mode)[2])]
         pqs = PQSigner() if mode == "pq" else None
         hello = len(m.to_binary(Session(transport, Signer(), pq_signer=pqs).hello()))
         holder = PQSigner() if mode == "pq" else None
@@ -208,7 +228,8 @@ def compare(repeat=15):
                           pq=pqs, aud_pq=holder.id if holder else None))
         out[mode] = dict(FACTS[mode], pattern=pattern_for("XX", mode), handshake_bytes=sum(sizes),
                          handshake_messages=len(sizes), handshake_ms=round(statistics.median(r[1] for r in runs), 2),
-                         hello_bytes=hello, token_bytes=token)
+                         hello_bytes=hello, token_bytes=token, reopen_bytes=again[0][0], reopen_messages=2,
+                         reopen_ms=round(statistics.median(a[1] for a in again), 2))
     return out
 
 
@@ -249,7 +270,9 @@ def render(data, lang="en", suggestion=None):
             (t["rows"]["messages"], [str(data[x]["handshake_messages"]) for x in modes]),
             (t["rows"]["ms"], [f"{data[x]['handshake_ms']} ms" for x in modes]),
             (t["rows"]["hello"], [f"{data[x]['hello_bytes']:,}" for x in modes]),
-            (t["rows"]["token"], [f"{data[x]['token_bytes']:,}" for x in modes])]
+            (t["rows"]["token"], [f"{data[x]['token_bytes']:,}" for x in modes]),
+            (t["rows"]["reopen"], [f"{data[x]['reopen_bytes']:,}" for x in modes]),
+            (t["rows"]["reopen_ms"], [f"{data[x]['reopen_ms']} ms" for x in modes])]
     w0 = max(len(r[0]) for r in rows)
     ws = [max(len(r[1][i]) for r in rows) for i in range(len(modes))]
     lines = [t["title"], ""]

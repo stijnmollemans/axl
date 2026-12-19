@@ -58,6 +58,13 @@ PATTERNS.update({
     "XXpsk3": ([], [], [["e"], ["e", "ee", "s", "es"], ["s", "se", "psk"]]),
 })
 PSKLEN = 32
+# Reopening a channel (SPEC §5.7): a short handshake keyed by a ticket both ends kept from an
+# earlier channel. psk2, so the first message can name the ticket before its key is mixed in.
+RESUME_PATTERN = "NNpsk2"
+PATTERNS[RESUME_PATTERN] = ([], [], [["e"], ["e", "ee", "psk"]])
+_PSK_NAMES = frozenset(PSK_PATTERNS.values()) | {RESUME_PATTERN}
+RESUME_LABEL = b"AXL/1 resume"
+TICKET_IDLEN = 16
 SUITE_HFS = "25519+MLKEM768_ChaChaPoly_BLAKE2s"
 KEM_PUBLEN, KEM_CTLEN = 1184, 1088  # ML-KEM-768 (FIPS 203)
 
@@ -83,15 +90,15 @@ def mode_of(pattern):
 
 
 def has_psk(pattern):
-    """True for the classic patterns that mix in a pre-shared key (Npsk0 ... XXpsk3)."""
+    """True for the patterns that mix in a symmetric key: Npsk0 ... XXpsk3, and NNpsk2 (resume)."""
     mode_of(pattern)
-    return pattern in PSK_PATTERNS.values()
+    return pattern in _PSK_NAMES
 
 
 def base_of(pattern):
     """The Noise base pattern: 'XXhfs' and 'pqXX' are both 'XX'."""
     mode_of(pattern)
-    if pattern in PSK_PATTERNS.values():
+    if pattern in _PSK_NAMES:
         return pattern[:-4]
     return pattern.removeprefix("pq").removesuffix("hfs")
 
@@ -277,10 +284,12 @@ class Handshake:
     patterns; rs: remote static public key (if known), 32 bytes or 1568 bytes for pq.
     psk: the 32-byte pre-shared key for the psk patterns, or a function that gets the peer's static
     key (None if not known yet) and returns the key, to choose one per peer in IKpsk2 and XXpsk3.
+    resume: also derive a ticket (id and key) from the finished handshake, to reopen the channel
+    later with NNpsk2 (SPEC §5.7); take it once with Transport.take_ticket().
     """
 
     def __init__(self, pattern, initiator, s=None, rs=None, prologue=b"AXL/1", _e=None, psk=None,
-                 _kem=None):
+                 _kem=None, resume=False):
         if pattern not in PATTERNS:
             raise NoiseError(f"unsupported pattern {pattern}")
         pre_i, pre_r, _ = PATTERNS[pattern]
@@ -307,7 +316,10 @@ class Handshake:
         self.s, self.rs, self.e, self.re = s, rs, None, None
         self._fixed_e = _e  # test vectors only
         self._kem = _kem or {}  # test vectors only: {"seed": 64 bytes, "encaps": f(public) -> (secret, ct)}
-        self.psk_mode = pattern in PSK_PATTERNS.values()
+        self.psk_mode = pattern in _PSK_NAMES
+        self._resume = bool(resume)
+        if self._resume and len(PATTERNS[pattern][2]) == 1:
+            raise NoiseError(f"pattern {pattern} is one-way: there is no channel to reopen")
         if self.psk_mode:
             if psk is None:
                 raise NoiseError(f"pattern {pattern} needs a pre-shared key")
@@ -535,14 +547,23 @@ class Handshake:
         if self.step == len(self.msgs):
             c1, c2 = self.ss.split()
             send, recv = (c1, c2) if self.initiator else (c2, c1)
+            ticket = None
+            if self._resume:
+                # its own HKDF input, so it is independent of the two transport keys (input "")
+                tid, tkey = _hkdf(self.ss.ck, RESUME_LABEL, 2)
+                ticket = (tid[:TICKET_IDLEN], tkey)
             self.result = Transport(send, recv, self.ss.h, self.rs, one_way=len(self.msgs) == 1,
                                     initiator=self.initiator,
                                     local_static=self.s.public if self.s else None,
                                     pattern=self.pattern,
                                     # pq: the responder's last message carried skem, so the initiator's
                                     # static key is proven only by the first message it sends afterwards
-                                    confirm_first=self.pq and not self.initiator
-                                    and "skem" in self.msgs[-1] and len(self.msgs) % 2 == 0)
+                                    # resume: the initiator shows that it holds the ticket key
+                                    # only with its first message after the handshake
+                                    confirm_first=not self.initiator and (
+                                        self.pattern == RESUME_PATTERN or
+                                        (self.pq and "skem" in self.msgs[-1] and len(self.msgs) % 2 == 0)),
+                                    ticket=ticket)
             self.e = self.e1 = None  # ephemeral private keys are not kept
 
 
@@ -554,7 +575,7 @@ class Transport:
     """
 
     def __init__(self, send, recv, handshake_hash, remote_static, one_way=False,
-                 initiator=True, local_static=None, pattern=None, confirm_first=False):
+                 initiator=True, local_static=None, pattern=None, confirm_first=False, ticket=None):
         self._send, self._recv = send, recv
         self.pattern = pattern
         self.mode = mode_of(pattern) if pattern else "classic"
@@ -568,6 +589,13 @@ class Transport:
         self.initiator = initiator
         self.one_way = one_way
         self._dgram = None
+        self._ticket = ticket
+
+    def take_ticket(self):
+        """The ticket (16-byte id, 32-byte key) of a handshake made with resume=True; given once,
+        then forgotten here. None when there is none."""
+        t, self._ticket = self._ticket, None
+        return t
 
     def encrypt(self, plaintext):
         if self._dgram is not None:
@@ -581,6 +609,9 @@ class Transport:
 
     def _check_confirmed(self):
         if not self.peer_confirmed:
+            if self.pattern == RESUME_PATTERN:
+                raise NoiseError("the initiator has not shown that it holds the ticket yet: read its first "
+                                 "message before sending (reopened channel)")
             raise NoiseError("the initiator has not proven its static key yet: read its first message "
                              "before sending (post-quantum patterns)")
 

@@ -59,15 +59,24 @@ for n in (1, 2, 3):
     raw = b"".join(struct.pack(">H", len(t)) + t for t in chain)
     put("token", f"chain{n}", keys[0].public + keys[n].public + b"\x03" + raw + args)
 
-# Noise: first handshake messages for each pattern, written by an initiator
-s = noise.KeyPair(bytes([9]) * 32)
-r = noise.KeyPair(bytes([7]) * 32)
-for idx, pat in enumerate(["N", "K", "NN", "KK", "IK", "XX"]):
-    try:
-        hs = noise.Handshake(pat, True, s=s, rs=r.public)
-    except TypeError:
+# Noise: for every pattern (same order as axl_pattern in axl.h) the first handshake message as the
+# fuzz target's responder reads it, and the second message as its initiator reads it. The target
+# uses fixed keys (7 and 9), the pre-shared key 9 and a random source that returns 0x42.
+PATS = ["N", "K", "NN", "KK", "IK", "XX", "Npsk0", "Kpsk0", "NNpsk0", "KKpsk0", "IKpsk2", "XXpsk3",
+        "NNhfs", "KKhfs", "IKhfs", "XXhfs", "NNpsk2"]
+s7, s9 = noise.KeyPair(bytes([7]) * 32), noise.KeyPair(bytes([9]) * 32)
+for idx, pat in enumerate(PATS):
+    psk = bytes([9]) * 32 if noise.has_psk(pat) else None
+    hybrid = pat.endswith("hfs")
+    if hybrid and not noise.hybrid_available():
         continue
-    m1 = hs.write(b"hi")
-    put("noise", f"{pat}_m1", bytes([idx]) + m1)
-put("noise", "dgram", bytes([12]) + struct.pack(">H", 30) + b"\x00" * 8 + b"\x11" * 22)
-put("noise", "stream", bytes([13]) + b"\x01" * 40)
+    hs = noise.Handshake(pat, True, s=s9, rs=s7.public, psk=psk)        # to the target as responder (key 7)
+    put("noise", f"{pat}_m1", bytes([idx]) + hs.write(b"hi"))
+    if len(noise.PATTERNS[pat][2]) > 1:                                  # from a responder (key 9) to the target
+        kem = {"seed": b"\x42" * 64} if hybrid else None
+        i = noise.Handshake(pat, True, s=s7, rs=s9.public, psk=psk, _e=noise.KeyPair(b"\x42" * 32), _kem=kem)
+        r = noise.Handshake(pat, False, s=s9, rs=s7.public, psk=psk)
+        r.read(i.write(b""))
+        put("noise", f"{pat}_m2", bytes([len(PATS) + idx]) + r.write(b"hi"))
+put("noise", "dgram", bytes([2 * len(PATS)]) + struct.pack(">H", 30) + b"\x00" * 8 + b"\x11" * 22)
+put("noise", "stream", bytes([2 * len(PATS)]) + b"\x01" * 40)

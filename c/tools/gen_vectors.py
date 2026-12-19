@@ -168,7 +168,7 @@ for t in texts[:3]:
 # ---- Noise --------------------------------------------------------------------
 PATS = ["N", "K", "NN", "KK", "IK", "XX",                                # same order as axl_pattern
         "Npsk0", "Kpsk0", "NNpsk0", "KKpsk0", "IKpsk2", "XXpsk3",
-        "NNhfs", "KKhfs", "IKhfs", "XXhfs"]
+        "NNhfs", "KKhfs", "IKhfs", "XXhfs", "NNpsk2"]
 noise_v = []
 for pi, p in enumerate(PATS):
     si, sr = KeyPair(seed("si" + p)), KeyPair(seed("sr" + p))
@@ -183,8 +183,9 @@ for pi, p in enumerate(PATS):
         kem_seed, kem_m = seed("kem-d" + p) + seed("kem-z" + p), seed("kem-m" + p)
         kem = {"seed": kem_seed, "encaps": lambda pk, mm=kem_m: ML_KEM_768._encaps_internal(pk, mm)}
     extra = dict(psk=psk, _kem=kem)
-    i = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei, **extra)
-    r = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er, **extra)
+    two_way = dict(resume=len(msgs) > 1)   # also derive the ticket to reopen the channel (SPEC 5.7)
+    i = Handshake(p, True, s=si if use_si else None, rs=sr.public if pre_r else None, _e=ei, **extra, **two_way)
+    r = Handshake(p, False, s=sr if use_sr else None, rs=si.public if pre_i else None, _e=er, **extra, **two_way)
     hs_msgs = []
     payloads = []
     for step in range(len(msgs)):
@@ -196,6 +197,8 @@ for pi, p in enumerate(PATS):
         hs_msgs.append(w)
         payloads.append(pl)
     ti, tr = i.result, r.result
+    ticket = ti.take_ticket()
+    assert ticket == tr.take_ticket() and (ticket is None) == (len(msgs) == 1)
     tmsgs = []
     for k in range(3):
         pt = f"msg {k} from initiator".encode()
@@ -219,7 +222,7 @@ for pi, p in enumerate(PATS):
         hs=[arr(x) for x in hs_msgs], pl=[arr(x) for x in payloads], hh=arr(ti.handshake_hash),
         tm=[(d, arr(pt), arr(ct)) for d, pt, ct in tmsgs], dg=[arr(x) for x in dpk],
         psk=arr(psk) if psk else "{0, 0}", kem_seed=arr(kem_seed) if kem_seed else "{0, 0}",
-        kem_m=arr(kem_m) if kem_m else "{0, 0}"))
+        kem_m=arr(kem_m) if kem_m else "{0, 0}", ticket=arr(ticket[0] + ticket[1]) if ticket else "{0, 0}"))
 
 # ---- hello (KK) ----------------------------------------------------------------
 si, sr = KeyPair(seed("hello-si")), KeyPair(seed("hello-sr"))
@@ -348,16 +351,16 @@ w(f"static const axl_slice ENC[] = {{{', '.join(enc)}}};")
 w("typedef struct { int dir; axl_slice pt, ct; } vec_tmsg;")
 w("typedef struct { int pattern; axl_slice si, sr, ei, er; int use_si, use_sr, pre_i, pre_r;"
   " int nhs; axl_slice hs[3], pl[3]; axl_slice hh; int ntm; vec_tmsg tm[6]; axl_slice dg[4];"
-  " axl_slice psk, kem_seed, kem_m; } vec_noise;")
+  " axl_slice psk, kem_seed, kem_m, ticket; } vec_noise;")
 items = []
 for v in noise_v:
     hs = v["hs"] + ["{0, 0}"] * (3 - len(v["hs"]))
     pl = v["pl"] + ["{0, 0}"] * (3 - len(v["pl"]))
     tm = ["{%d, %s, %s}" % t for t in v["tm"]] + ["{0, {0, 0}, {0, 0}}"] * (6 - len(v["tm"]))
-    items.append("{%d, %s, %s, %s, %s, %d, %d, %d, %d, %d, {%s}, {%s}, %s, %d, {%s}, {%s}, %s, %s, %s}" % (
+    items.append("{%d, %s, %s, %s, %s, %d, %d, %d, %d, %d, {%s}, {%s}, %s, %d, {%s}, {%s}, %s, %s, %s, %s}" % (
         v["p"], v["si"], v["sr"], v["ei"], v["er"], v["use_si"], v["use_sr"], v["pre_i"], v["pre_r"],
         len(v["hs"]), ", ".join(hs), ", ".join(pl), v["hh"], len(v["tm"]), ", ".join(tm), ", ".join(v["dg"]),
-        v["psk"], v["kem_seed"], v["kem_m"]))
+        v["psk"], v["kem_seed"], v["kem_m"], v["ticket"]))
 w(f"static const vec_noise NOISE[] = {{{', '.join(items)}}};")
 w(HELLO_STR)
 w("typedef struct { int n; axl_slice chain[9]; axl_slice root, holder; int op; const char *target;"

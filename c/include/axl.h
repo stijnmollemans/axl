@@ -226,16 +226,21 @@ AXL_API int axl_msg_simple(int op, uint64_t id, const char *target, size_t targe
  *                      secret from a quantum computer as long as that key stays secret.
  *   hybrid             NNhfs KKhfs IKhfs XXhfs: X25519 + ML-KEM-768 (suite
  *                      25519+MLKEM768_ChaChaPoly_BLAKE2s). Needs AXL_HYBRID; the first message
- *                      grows by 1184 or 1200 bytes and the second by 1104.                      */
+ *                      grows by 1184 or 1200 bytes and the second by 1104.
+ *   reopening          NNpsk2: two small messages (64 and 48 bytes) keyed by the ticket both ends
+ *                      kept from an earlier channel in any mode (axl_hs_ticket). No ML-KEM, no
+ *                      signatures: the cheap way back to a peer that is already known.         */
 
 typedef enum {
     AXL_NOISE_N = 0, AXL_NOISE_K, AXL_NOISE_NN, AXL_NOISE_KK, AXL_NOISE_IK, AXL_NOISE_XX,
     AXL_NOISE_NPSK0 = 6, AXL_NOISE_KPSK0, AXL_NOISE_NNPSK0, AXL_NOISE_KKPSK0, AXL_NOISE_IKPSK2,
     AXL_NOISE_XXPSK3,
-    AXL_NOISE_NNHFS = 12, AXL_NOISE_KKHFS, AXL_NOISE_IKHFS, AXL_NOISE_XXHFS
+    AXL_NOISE_NNHFS = 12, AXL_NOISE_KKHFS, AXL_NOISE_IKHFS, AXL_NOISE_XXHFS,
+    AXL_NOISE_NNPSK2 = 16
 } axl_pattern;
-#define AXL_PATTERN_COUNT 16
+#define AXL_PATTERN_COUNT 17
 #define AXL_PSK_LEN 32u
+#define AXL_TICKET_ID_LEN 16u
 #define AXL_MLKEM_PUB 1184u   /* ML-KEM-768 public key (FIPS 203) */
 #define AXL_MLKEM_PRIV 2400u  /* ML-KEM-768 private key */
 #define AXL_MLKEM_CT 1088u    /* ML-KEM-768 ciphertext */
@@ -267,6 +272,8 @@ typedef struct {
     uint8_t has_rs, has_ls;
     uint8_t initiator, one_way;
     uint8_t dgram;           /* set once switched to datagram mode */
+    uint8_t unconfirmed;     /* reopened channel, responder: nothing is sent until the peer's first
+                                message has shown that it holds the ticket key */
 } axl_transport;
 
 typedef struct {
@@ -304,6 +311,13 @@ AXL_API int axl_hs_init(axl_handshake *hs, int pattern, int initiator,
 AXL_API int axl_hs_set_psk(axl_handshake *hs, const uint8_t psk[AXL_PSK_LEN]);
 /* The peer's static key, once the handshake has it; AXL_E_STATE before that. */
 AXL_API int axl_hs_remote_static(const axl_handshake *hs, uint8_t rs[32]);
+/* Ticket to reopen this channel later (SPEC 5.7). Call it when the handshake is done and before
+ * axl_hs_split; both ends get the same 16-byte id and 32-byte key. Keep them with what the
+ * channel proved (the peer's identity). To reopen: pattern AXL_NOISE_NNPSK2, the initiator sends
+ * the id as the payload of the first message and both set the key with axl_hs_set_psk (the
+ * responder after it has read the id). A ticket is a secret, is used once, and the reopened
+ * channel gives the next one. Not for the one-message patterns (AXL_E_STATE). */
+AXL_API int axl_hs_ticket(const axl_handshake *hs, uint8_t id[AXL_TICKET_ID_LEN], uint8_t key[AXL_PSK_LEN]);
 /* Test vectors only: use a fixed ephemeral key. Build firmware with
  * -DAXL_NO_TEST_HOOKS to leave these functions out. */
 #ifndef AXL_NO_TEST_HOOKS

@@ -157,7 +157,14 @@ static void test_noise(void)
             continue;
         }
         if (!run_handshake(v, &hi, &hr, 1)) continue;
+        { /* the ticket to reopen this channel: the same on both sides and as in Python */
+            uint8_t ia[48], ra[48];
+            int rci = axl_hs_ticket(&hi, ia, ia + 16), rcr = axl_hs_ticket(&hr, ra, ra + 16);
+            if (v->nhs == 1) CHECK(rci == AXL_E_STATE && rcr == AXL_E_STATE && v->ticket.n == 0);
+            else CHECK(rci == AXL_OK && rcr == AXL_OK && eq(ia, 48, v->ticket) && eq(ra, 48, v->ticket));
+        }
         CHECK(axl_hs_split(&hi, &ti) == AXL_OK && axl_hs_split(&hr, &tr) == AXL_OK);
+        { uint8_t x[48]; CHECK(axl_hs_ticket(&hi, x, x + 16) == AXL_E_STATE); } /* gone after the split */
         CHECK(axl_hs_split(&hi, &ti) == AXL_E_STATE);
         CHECK(eq(ti.hh, 32, v->hh) && eq(tr.hh, 32, v->hh));
         for (int k = 0; k < v->ntm; k++) {
@@ -235,6 +242,83 @@ static int live_handshake(int pattern, const uint8_t *psk_i, const uint8_t *psk_
 }
 
 /* Pre-shared key and hybrid patterns: what the vectors cannot show. */
+/* Reopening a channel with a ticket (SPEC 5.7): full handshake, ticket, NNpsk2. */
+static int reopen(const uint8_t id[16], const uint8_t key_i[32], const uint8_t key_r[32],
+                  uint8_t next_id[16], uint8_t next_key[32])
+{
+    static uint8_t m[128], pl[64];
+    axl_handshake hi, hr;
+    axl_transport ti, tr;
+    uint8_t rid[16], rkey[32];
+    size_t n, pn;
+    int ok;
+    if (axl_hs_init(&hi, AXL_NOISE_NNPSK2, 1, NULL, NULL) || axl_hs_init(&hr, AXL_NOISE_NNPSK2, 0, NULL, NULL)) return -1;
+    if (axl_hs_set_psk(&hi, key_i)) return -1;
+    if (axl_hs_write(&hi, id, 16, m, sizeof m, &n) || n != 64) return -1;       /* e, then the ticket id */
+    if (axl_hs_read(&hr, m, n, pl, sizeof pl, &pn) || pn != 16 || memcmp(pl, id, 16)) return -1;
+    if (axl_hs_write(&hr, 0, 0, m, sizeof m, &n) != AXL_E_STATE) return -1;     /* no key chosen yet */
+    if (axl_hs_init(&hr, AXL_NOISE_NNPSK2, 0, NULL, NULL)) return -1;           /* a failed handshake starts again */
+    if (axl_hs_write(&hi, 0, 0, m, sizeof m, &n) != AXL_E_STATE) return -1;     /* not the initiator's turn */
+    if (axl_hs_init(&hi, AXL_NOISE_NNPSK2, 1, NULL, NULL) || axl_hs_set_psk(&hi, key_i)) return -1;
+    if (axl_hs_write(&hi, id, 16, m, sizeof m, &n) || axl_hs_read(&hr, m, n, pl, sizeof pl, &pn)) return -1;
+    if (axl_hs_set_psk(&hr, key_r)) return -1;                                  /* looked up by the id */
+    if (axl_hs_write(&hr, 0, 0, m, sizeof m, &n) || n != 48) return -1;
+    if (axl_hs_read(&hi, m, n, pl, sizeof pl, &pn)) return 0;                   /* another key: refused here */
+    if (axl_hs_ticket(&hi, next_id, next_key) || axl_hs_ticket(&hr, rid, rkey)) return -1;
+    if (memcmp(next_id, rid, 16) || memcmp(next_key, rkey, 32)) return -1;
+    if (axl_hs_split(&hi, &ti) || axl_hs_split(&hr, &tr)) return -1;
+    /* the responder sends nothing until the initiator's first message has shown the key */
+    if (axl_tr_encrypt(&tr, (const uint8_t *)"x", 1, m, sizeof m, &n) != AXL_E_STATE) return -1;
+    if (axl_tr_encrypt(&ti, (const uint8_t *)"ping", 4, m, sizeof m, &n)) return -1;
+    ok = axl_tr_decrypt(&tr, m, n, pl, sizeof pl, &pn) == AXL_OK && pn == 4 && memcmp(pl, "ping", 4) == 0;
+    if (axl_tr_encrypt(&tr, (const uint8_t *)"pong", 4, m, sizeof m, &n)) return -1;
+    return ok && axl_tr_decrypt(&ti, m, n, pl, sizeof pl, &pn) == AXL_OK && pn == 4;
+}
+
+static void test_reopen(void)
+{
+    static const int FULL[5] = {AXL_NOISE_XX, AXL_NOISE_IK, AXL_NOISE_KK, AXL_NOISE_XXPSK3, AXL_NOISE_XXHFS};
+    static uint8_t m[1400], pl[64];
+    uint8_t psk[32];
+    memset(psk, 0x5a, 32);
+    for (int f = 0; f < 5; f++) {
+        axl_handshake hi, hr;
+        axl_keypair si, sr;
+        uint8_t id[16], key[32], id2[16], key2[32], id3[16], key3[32], bad[32];
+        size_t n, pn;
+        int rc = 0;
+        if (FULL[f] == AXL_NOISE_XXHFS && !axl_hybrid_available()) continue;
+        CHECK(axl_keypair_generate(&si) == AXL_OK && axl_keypair_generate(&sr) == AXL_OK);
+        CHECK(axl_hs_init(&hi, FULL[f], 1, &si, sr.pub) == AXL_OK && axl_hs_init(&hr, FULL[f], 0, &sr, si.pub) == AXL_OK);
+        (void)axl_hs_set_psk(&hi, psk); (void)axl_hs_set_psk(&hr, psk);
+        CHECK(axl_hs_ticket(&hi, id, key) == AXL_E_STATE); /* not before the handshake is done */
+        for (int s = 0; !rc && (!axl_hs_done(&hi) || !axl_hs_done(&hr)); s++) {
+            axl_handshake *a = (s % 2 == 0) ? &hi : &hr, *b = (s % 2 == 0) ? &hr : &hi;
+            rc = axl_hs_write(a, 0, 0, m, sizeof m, &n);
+            if (!rc) rc = axl_hs_read(b, m, n, pl, sizeof pl, &pn);
+        }
+        CHECK(rc == AXL_OK);
+        CHECK(axl_hs_ticket(&hi, id, key) == AXL_OK && axl_hs_ticket(&hr, id2, key2) == AXL_OK);
+        CHECK(memcmp(id, id2, 16) == 0 && memcmp(key, key2, 32) == 0);
+        /* reopen, and reopen again with the ticket the reopened channel gave */
+        CHECK(reopen(id, key, key2, id2, key2) == 1);
+        CHECK(memcmp(id, id2, 16) != 0 && memcmp(key, key2, 32) != 0);
+        CHECK(reopen(id2, key2, key2, id3, key3) == 1);
+        CHECK(memcmp(id3, id2, 16) != 0 && memcmp(key3, key2, 32) != 0);
+        /* an old or a wrong key opens nothing */
+        CHECK(reopen(id3, key, key3, id2, key2) == 0);
+        memcpy(bad, key3, 32); bad[31] ^= 1;
+        CHECK(reopen(id3, bad, key3, id2, key2) == 0);
+    }
+    { /* the key is refused by patterns without one, and NULL arguments are errors */
+        axl_handshake h;
+        uint8_t id[16], key[32];
+        CHECK(axl_hs_ticket(NULL, id, key) == AXL_E_ARG);
+        CHECK(axl_hs_init(&h, AXL_NOISE_NNPSK2, 1, NULL, NULL) == AXL_OK);
+        CHECK(axl_hs_ticket(&h, NULL, key) == AXL_E_ARG && axl_hs_ticket(&h, id, key) == AXL_E_STATE);
+    }
+}
+
 static void test_psk_and_hybrid(void)
 {
     static const int PSK[6] = {AXL_NOISE_NPSK0, AXL_NOISE_KPSK0, AXL_NOISE_NNPSK0, AXL_NOISE_KKPSK0,
@@ -704,6 +788,7 @@ int main(void)
     test_hot_paths();
     test_misc();
     test_psk_and_hybrid(); /* after test_misc: it registers the random source on bare metal */
+    test_reopen();
     test_audit_2026_12_19();
     test_audit_round2();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",

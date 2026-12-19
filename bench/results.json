@@ -151,12 +151,16 @@
       "datagram": true,
       "quantum_safe_secrecy": false,
       "quantum_safe_identity": false,
+      "c_core": true,
       "pattern": "XX",
       "handshake_bytes": 192,
       "handshake_messages": 3,
-      "handshake_ms": 0.48,
+      "handshake_ms": 0.41,
       "hello_bytes": 117,
       "token_bytes": 195,
+      "reopen_bytes": 112,
+      "reopen_messages": 2,
+      "reopen_ms": 0.26,
       "channel_bytes": 468
     },
     "hybrid": {
@@ -167,12 +171,16 @@
       "datagram": false,
       "quantum_safe_secrecy": true,
       "quantum_safe_identity": false,
+      "c_core": true,
       "pattern": "XXhfs",
       "handshake_bytes": 2480,
       "handshake_messages": 3,
-      "handshake_ms": 0.79,
+      "handshake_ms": 0.67,
       "hello_bytes": 117,
       "token_bytes": 195,
+      "reopen_bytes": 112,
+      "reopen_messages": 2,
+      "reopen_ms": 0.25,
       "channel_bytes": 2756
     },
     "pq": {
@@ -183,12 +191,16 @@
       "datagram": false,
       "quantum_safe_secrecy": true,
       "quantum_safe_identity": true,
+      "c_core": false,
       "pattern": "pqXX",
       "handshake_bytes": 9520,
       "handshake_messages": 4,
-      "handshake_ms": 1.24,
+      "handshake_ms": 0.81,
       "hello_bytes": 7350,
       "token_bytes": 7466,
+      "reopen_bytes": 112,
+      "reopen_messages": 2,
+      "reopen_ms": 0.25,
       "channel_bytes": 24264
     }
   }

@@ -21,6 +21,8 @@ module axl
   ! hybrid, X25519 + ML-KEM-768 (library built with AXL_HYBRID; see axl_hybrid_available)
   integer(c_int), parameter :: AXL_NOISE_NNHFS = 12, AXL_NOISE_KKHFS = 13, AXL_NOISE_IKHFS = 14, &
                                AXL_NOISE_XXHFS = 15
+  ! reopening a channel with the ticket of an earlier one (axl_hs_ticket, then axl_hs_set_psk)
+  integer(c_int), parameter :: AXL_NOISE_NNPSK2 = 16
   ! verbs
   integer(c_int), parameter :: AXL_OP_HELLO = 0, AXL_OP_DISCOVER = 1, AXL_OP_DESCRIBE = 2, &
                                AXL_OP_CALL = 3, AXL_OP_RESULT = 4, AXL_OP_ERROR = 5, &
