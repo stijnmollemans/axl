@@ -1,0 +1,21 @@
+name: Feature or use case
+description: Propose a feature, binding or use case (robotics, admin, finance, legal, IoT ...)
+labels: [enhancement]
+body:
+  - type: textarea
+    id: usecase
+    attributes:
+      label: Use case
+      description: Which repetitive task gets faster or more certain with this?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+  - type: checkboxes
+    id: spec
+    attributes:
+      label: Impact
+      options:
+        - label: Changes the wire format, verbs or security (needs a spec change)

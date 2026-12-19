@@ -1,0 +1,37 @@
+name: Python reference
+
+on:
+  push:
+    paths: ["python/**", ".github/workflows/python.yml"]
+  pull_request:
+    paths: ["python/**", ".github/workflows/python.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        working-directory: python
+        run: pip install cryptography pytest noiseprotocol==0.3.1
+      - name: Test
+        working-directory: python
+        env:
+          PYTHONPATH: .
+        run: python -m pytest -q
+      - name: Demo
+        working-directory: python
+        env:
+          PYTHONPATH: .
+        run: python examples/lamp_demo.py

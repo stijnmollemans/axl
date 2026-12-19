@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as the spec or docs say
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problem? Do not use this form. See SECURITY.md and use private reporting."
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [Specification, Python reference, C core, Fortran binding, Assembly, MCP bridge, Docs, Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "0.1.1 or a commit hash"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducer
+      description: Code, messages in text form, or hex bytes.
+      render: text
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: "e.g. Windows 11 x86-64, Linux AArch64, ESP32"

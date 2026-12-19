@@ -1,0 +1,49 @@
+# Security policy
+
+AXL is a security protocol, so we take reports seriously and handle them quickly.
+
+## Supported versions
+
+| Version | Supported |
+| --- | --- |
+| 0.1.x (main) | Yes |
+| older | No |
+
+AXL is experimental. Do not use it for safety-critical systems until an external audit is done.
+
+## Reporting a vulnerability
+
+**Do not open a public issue for security problems.**
+
+Report privately through GitHub: open the **Security** tab of this repository and click
+**Report a vulnerability** (GitHub private vulnerability reporting).
+
+Please include:
+- the affected component (spec section, Python module, C file) and version or commit
+- a minimal reproducer or proof of concept
+- the impact you expect (for example: identity spoofing, replay, crash, key leak)
+
+## What to expect
+
+| Step | Target time |
+| --- | --- |
+| Acknowledgement | within 72 hours |
+| First assessment | within 7 days |
+| Fix or mitigation for high severity | within 30 days |
+
+We credit reporters in the release notes unless they prefer to stay anonymous.
+
+## Scope
+
+In scope: the specification (SPEC.md), the reference implementations in this repository, and the
+example code. Out of scope: third-party libraries (report those upstream), and deployments by others.
+
+## Security design summary
+
+- Noise `25519_ChaChaPoly_BLAKE2s`, one fixed suite, no downgrade
+- Channel-bound, role-bound `hello` against man-in-the-middle and reflection
+- Datagram mode with explicit counters and a replay window
+- Early data limited to `hello` and `discover`
+- Signed, attenuable capability tokens, optionally bound to one device (`rsc`)
+
+Past reviews: [docs/security-review-2026-12-19.md](docs/security-review-2026-12-19.md).

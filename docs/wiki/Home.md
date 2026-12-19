@@ -1,0 +1,19 @@
+# AXL — Agent eXchange Language
+
+**Originated by Stijn Mollemans.** AXL is a compact, always-encrypted language that lets AI agents
+(Claude, Grok, local and spawned agents) talk to machines, computers, websites, IoT devices and
+each other, without loss and without man-in-the-middle attacks.
+
+Focus: repetitive work where **time savings and certainty** matter, in robotics and in
+white-collar processes such as administration, finance and legal.
+
+## Start here
+
+- [[Getting started]]: run the reference implementation and the demo in 2 minutes
+- [[How AXL works]]: the five layers in one page
+- [[Use cases]]: robotics, admin, finance, legal, IoT
+- [[Security model]]: what AXL protects against, and how
+- [[Teach an AI AXL]]: the prompt primer
+- [[Roadmap]] and [[FAQ]]
+
+The normative text is [SPEC.md](https://github.com/stijnmollemans/axl/blob/main/SPEC.md).

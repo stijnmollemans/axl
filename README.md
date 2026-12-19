@@ -62,6 +62,12 @@ processes such as administration, finance and legal.
 4. Acoustic binding on ggwave (Gibberlink-style AI-to-AI mode)
 5. External security audit
 
+## Community
+
+- [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
+- Cite AXL with [CITATION.cff](CITATION.cff)
+- Wiki source: [docs/wiki](docs/wiki/Home.md)
+
 ## Credit and license
 
 AXL was conceived by **Stijn Mollemans**, non-commercially, with one wish: that this credit is kept.

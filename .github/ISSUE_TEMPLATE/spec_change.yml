@@ -1,0 +1,24 @@
+name: Specification change
+description: Propose a change to SPEC.md
+labels: [spec]
+body:
+  - type: input
+    id: section
+    attributes:
+      label: Spec section
+      placeholder: "e.g. 5.2 Capability tokens"
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Proposed change and rationale
+    validations:
+      required: true
+  - type: textarea
+    id: compat
+    attributes:
+      label: Compatibility and security impact
+      description: Does it break existing implementations? New attack surface?
+    validations:
+      required: true
