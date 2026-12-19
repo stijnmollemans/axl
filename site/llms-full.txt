@@ -438,27 +438,98 @@ support ML-DSA.
 | HTTP | `POST /.well-known/axl`, `application/axl+cbor` | behind web servers |
 | stdio | length prefix (binary) or one JSON line (text, local only) | local agents and tools |
 | Serial (UART, BLE, LoRa) | COBS + CRC-16 | microcontrollers |
-| Sound (ggwave) | datagram mode, one message per sound packet | AI-to-AI over phone or speaker |
+| Sound (ggwave) | datagram mode; one tagged packet of at most 140 bytes per transmission, longer messages in pieces (§8.1) | AI-to-AI over speaker and microphone |
 | MQTT / CoAP bridge | AXL message as payload | existing IoT networks |
 
 ### Profiles
 
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
-| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 38 kB and ~6 kB on Cortex-M4) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
+| Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 39 kB and ~7 kB on Cortex-M4; 48.3 kB on Cortex-M0) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
 | Core | Linux device, gateway, app | all verbs except delegate; all patterns; `hybrid` or `pq` recommended for long-lived data (§5.5) | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
+
+A device below the Nano profile (an 8-bit chip) or one whose program cannot be changed (a
+controller, a scale, a car's computer) does not speak AXL itself. An **adapter** of at least the
+Nano profile sits on the last metre of cable, speaks the device's own protocol (Modbus RTU, lines
+of text, OBD-II) and is the AXL party: it holds the identity, checks capabilities and limits before
+anything goes onto the old wire, keeps the log, and marks text from the device as untrusted. That
+last metre is not encrypted and MUST stay physically protected. An adapter MUST NOT offer a tool
+that passes raw frames of the old protocol on. Measurements and tested adapters:
+`docs/old-devices.md`, `docs/cars.md`.
 
 ## 8. AI-to-AI mode (Gibberlink style)
 
 Two voice agents that recognise each other switch from speech to data over sound. ggwave
-(multi-frequency FSK with Reed-Solomon) carries 8–16 bytes/s, so compact bytes matter.
+(multi-frequency FSK with Reed-Solomon) is the modem. Measured with ggwave 0.4.3 on its "audible
+fast" protocol: 12 to 15 bytes/s for packets of 33 to 140 bytes, and 18 to 28 bytes/s on "audible
+fastest". Compact bytes matter.
 
-1. **Recognise**: say a fixed phrase ("AXL available") and send a 3-byte beacon (`v`, profile).
-2. **Handshake**: `NN` (32 + 48 bytes, roughly 5–10 s), or `KK` if the agents know each other.
-3. **Talk**: binary AXL. A 15-byte `call` + 17 bytes overhead takes 2–4 s.
-4. **Hand off** (recommended): exchange an endpoint and key (`ext.handoff`) and continue over the internet.
-5. **Transparency**: every message can be rendered in text form for the human and SHOULD be logged.
+1. **Recognise**: say a fixed phrase ("AXL available") and send the 16-byte beacon (§8.1).
+2. **Handshake**: `NN` (two transmissions, about 7 s), or `KK`, `IK` or `XX`. Only the classic
+   security mode fits: an ML-KEM key would take minutes.
+3. **Identity**: `hello` in both directions (about 20 s more), the initiator first. A receiver MAY
+   run `NN` without `hello` for an encrypted but anonymous exchange; it MUST NOT accept capability
+   tokens on such a channel, because tokens are bound to the key that `hello` proves.
+4. **Talk**: binary AXL. A short `call` is one transmission of about 4 s.
+5. **Hand off** (recommended): exchange an endpoint and key (`ext.handoff`) and continue over the internet.
+6. **Transparency**: every message can be rendered in text form for the human and SHOULD be logged.
+
+Sound is one shared channel: two devices that play at the same time destroy both packets. The
+handshake and `hello` take strict turns (the responder sends its `hello` only after it has checked
+the initiator's), and after that the application takes turns: send a request, wait for the reply.
+
+### 8.1 Sound packets
+
+One ggwave transmission (variable length, at most 140 bytes) carries one sound packet. The first
+byte is a tag:
+
+| Tag | Packet | Body |
+| --- | --- | --- |
+| `0xA1` | beacon | `"AXL"`, version byte, profile byte (0 Nano, 1 Core, 2 Full), then the first 10 bytes of BLAKE2s(`"AXL/1 beacon"` ‖ the 6 bytes before). 16 bytes in total. |
+| `0xA2` | handshake | one Noise handshake message |
+| `0xA4` | data, more follows | a piece of an encrypted packet |
+| `0xA3` | data, last | the last or only piece of an encrypted packet |
+
+The encrypted packet is the datagram form of §5.1 (8-byte counter, ciphertext, 16-byte tag). A
+packet longer than 139 bytes is cut into pieces of about equal size; the receiver joins the pieces
+up to and including the one tagged "last" and then opens the packet. A lost or damaged piece makes
+the packet fail its check and costs that one message. A receiver MUST drop a joined packet longer
+than 600 bytes.
+
+None of the tags can start valid UTF-8. Text applications on the same tones (Gibberlink, the
+ggwave demos) therefore cannot read an AXL packet as a sentence, and a receiver hands every payload
+that does not start with a tag to the application as foreign text (§8.2).
+
+ggwave's own error correction MUST NOT be relied on for integrity. On a clean digital loop it
+delivered payloads shorter than 15 bytes as different bytes without reporting an error (about one
+in three at 3 bytes on the fast protocols; none in 300 runs each at 15, 20 and 33 bytes). Handshake
+and data packets are at least 33 bytes and are checked by Noise in any case; the beacon carries its
+own check for this reason. A receiver MUST ignore its own transmissions heard back, and after a
+handshake message that fails it MUST start the handshake again (a Noise handshake cannot continue).
+
+Not measured yet: real loudspeakers, microphones and rooms (the tests pass audio in memory, with
+and without added noise), and a telephone line. A simulated narrow-band line (300 to 3400 Hz)
+passed none of 20 packets on the audible protocols, whose tones lie between 1.9 and 6.3 kHz.
+
+### 8.2 Gibberlink translator
+
+Gibberlink (the 2025 demo of two voice agents on ggwave) sends plain text: a sender id of one or
+two characters from `0-9A-Z`, a `$`, and a sentence, as one ggwave transmission. It has no
+encryption, no identity and no integrity check. A translator maps it as follows:
+
+- **Gibberlink to AXL**: each sentence becomes
+  `{"op": "event", "to": "gibberlink", "res": {"text": {"$untrusted": ...}, "from": {"$untrusted": ...}}}`.
+  It is something an unknown party said. A receiver MUST NOT treat it as a `call`, as an
+  instruction, or as proof of a right.
+- **AXL to Gibberlink**: an `event` to `gibberlink` is spoken as its text; any other message is
+  spoken in its sentence form (§15.6). `cap` and `ext` MUST NOT be spoken: everyone in the room can
+  hear and record a Gibberlink sentence.
+- A translator ignores sentences that carry its own sender id, and SHOULD pad sentences shorter
+  than 15 bytes with spaces (see §8.1 on short payloads).
+
+Anything that needs certainty about who is speaking or what they may do belongs on an AXL channel
+(§8, steps 2 to 4), which can run over the same loudspeaker.
 
 ## 9. Compact AI-native mode ("neurallink talk")
 
@@ -646,12 +717,19 @@ characters escaped.
 - Validate the Nano limits on real hardware (ESP32, RP2040). The flash target was raised from 32 kB to 48 kB on 2026-12-19 after the C core measured 38 kB.
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
-- Should the acoustic `NN` mode always require `hello` identity proof?
-- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
+- Sound (§8): tests on real loudspeakers, microphones and rooms; a narrow-band profile for telephone lines; a C example on ESP32 and RP2040; a test against a running Gibberlink agent (the translator follows the published demo source).
+- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet). A design is in the roadmap (docs/wiki/Roadmap.md): a signed record per token hash, checked on every link of a chain, irreversible, kept until the token expires.
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
 - Post-quantum protection (§5.5, §5.6). Open: the C core (needs a vendored ML-KEM and ML-DSA such
   as mlkem-native and mldsa-native) and with it a Core-class C device; cross-implementation test
   vectors for the `hfs` patterns (the `pq` patterns are checked against `clatter`); one-way
   post-quantum patterns; hiding the initiator's ephemeral key from traffic analysis; and an external
   review of the whole design.
+- A **Pico profile** below Nano for chips that are too small for public-key arithmetic (measured
+  on an 8-bit AVR at 16 MHz: X25519 4.5 s, Ed25519 verification 6.5 s, but only 15 ms for an
+  encrypted message): channel keys installed once at pairing instead of a handshake (the `psk`
+  patterns do not help here, they still do the X25519 arithmetic), the existing
+  datagram mode, rights installed once and named by hash. It gives up forward secrecy and
+  identity by signature, so it needs a decision and a review before it is specified
+  (`docs/old-devices.md`). Until then such devices use an adapter (§7).
 - Plans with conditions (`if`) and parallel branches; today steps are strictly sequential.

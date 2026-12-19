@@ -16,7 +16,11 @@ AXL is built for repetitive work where speed and certainty matter.
 | Industry | A contractor services one machine in a maintenance window | Right bound to one machine and one time window, delegation that can only narrow |
 | Logistics | A courier opens one compartment of a parcel locker | Opens exactly once, right bound to one phone and ten minutes |
 | IT operations | An agent deploys to staging and spawns a helper | The agent only sees what it may use; production fails the dry run |
+| Old equipment | A 1990s cold-room controller (Modbus) and a shop scale behind an adapter | The device is not changed; signed limits are checked before anything goes onto the old wire |
+| Cars | The dashboard and fault codes of any make through the diagnostic socket | Read-only by default, a missing value is never estimated, erasing faults never while driving |
+| Cars | The screen in the car and the maker's cloud; a trip register for the bookkeeper | Comfort yes, doors no; private trips without addresses, the route out of reach |
 
-Twelve scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Sixteen scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Old equipment: [old-devices.md](../old-devices.md). Cars: [cars.md](../cars.md).
 
 These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-axl.md](../why-axl.md) ([Nederlands](../waarom-axl.md)).

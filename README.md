@@ -74,13 +74,14 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
 | [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
-| `python/tests/` | 272 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/tests/` | Over 320 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/axl/a2a.py` | [A2A ⇄ AXL bridge](docs/a2a-bridge.md) (A2A v1.0, JSON-RPC): A2A agents as AXL tools and AXL devices as one A2A agent with an Agent Card, per-key skill allow-lists, untrusted-text marking, skill pinning and audit; interop-tested with the official `a2a-sdk` |
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |
 | `python/examples/mcp_bridge_demo.py` | Belgian bookkeeping MCP server used by an AXL agent (invoice limit EUR 5,000 in the token), and a robot arm used from MCP |
 | [`c/`](c/README.md) | C core for every chip (Nano profile and up): C99, no malloc, byte-compatible with Python, Monocypher crypto; Fortran binding; assembly hot paths for x86-64, AArch64, RISC-V and Cortex-M; tested on Linux, macOS, Windows, ARM, RISC-V, big-endian and Cortex-M0/M4 |
 | `python/axl/sound.py`, `gibberlink.py`, [`docs/sound.md`](docs/sound.md) | AXL over sound (ggwave tones): beacon, handshake, `hello` and messages between a loudspeaker and a microphone, with replay and damage checks; and a translator between Gibberlink text and AXL in both directions. Tested on real ggwave audio in memory, not yet on real loudspeakers. Dutch guide: [docs/geluid.md](docs/geluid.md) |
+| `python/axl/legacy.py`, `car.py` | Adapters for equipment that cannot run AXL itself: Modbus RTU controllers and serial line devices ([old equipment](docs/old-devices.md)), and cars through an OBD-II adapter ([cars](docs/cars.md)); both also tested against emulators written by other people |
 | `python/examples/lamp_demo.py` | An agent controls a lamp over UDP: Noise IK, datagram mode, mutual hello, device-bound capability, token-hash caching |
 
 ## Try it
@@ -116,17 +117,30 @@ make test && make example && make fortran
 
 Repetitive work where time savings and certainty matter: robotics and machines, white-collar
 processes such as administration, finance and legal, and also homes, farms, care, factories,
-logistics and IT operations (see the tested scenarios below).
+logistics, IT operations, old equipment and cars (see the tested scenarios below).
 
 ## Tested scenarios
 
-Twelve cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
+Sixteen cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
 [code](python/examples/scenarios.py)): bank reconciliation, a payment run with a poisoned invoice,
 shelf labels, charging points under a peak limit, a cobot cell over a lossy link, a GDPR access
 request, a Home Assistant evening routine, field sensors and a valve over LoRa, a night round in a
-care home, a maintenance window on one machine, a parcel locker, and IT operations. The backends are simulated; the messages, capabilities, encryption and logs are real.
+care home, a maintenance window on one machine, a parcel locker, IT operations, one filing in the
+three security modes, a 1990s controller and a shop scale behind an adapter, the dashboards of
+twenty car makes through the diagnostic socket, and the screen in the car with the maker's cloud.
+The backends are simulated; the messages, capabilities, encryption and logs are real.
 
     cd python && PYTHONPATH=. python examples/scenarios.py
+
+## Old equipment and cars
+
+AXL runs as it is on old 32-bit and 64-bit processors: the C core passes its full test-suite on
+the 68000 family, MIPS, SPARC, PA-RISC, PowerPC, Alpha and SuperH. Chips that are too small (an
+8-bit chip needs about 40 seconds to set up one session) and devices whose program cannot be
+changed get an adapter on the last metre of cable. A car is such a device: the adapter reads the
+dashboard of every make through the diagnostic socket. What was measured and what is still open:
+[docs/old-devices.md](docs/old-devices.md) ([Nederlands](docs/oude-toestellen.md)) and
+[docs/cars.md](docs/cars.md) ([Nederlands](docs/wagens.md)).
 
 ## Roadmap
 

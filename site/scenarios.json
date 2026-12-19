@@ -457,9 +457,9 @@
      "pq": 9520
     },
     "handshake_ms": {
-     "classic": 0.58,
-     "hybrid": 1.02,
-     "pq": 1.34
+     "classic": 0.45,
+     "hybrid": 0.68,
+     "pq": 0.8
     },
     "right_bytes": {
      "classic": 195,
@@ -499,8 +499,175 @@
      true
     ]
    ]
+  },
+  {
+   "id": "legacy",
+   "numbers": {
+    "agent_messages": 1,
+    "modbus_frames": 9,
+    "bytes_on_old_wire": 136,
+    "ms_on_wire_at_9600_baud": 156,
+    "plan_bytes": 292
+   },
+   "checks": [
+    [
+     "the dry run checks the plan and puts nothing on the old wire",
+     true
+    ],
+    [
+     "seven values read, one setpoint written and read back, in one message",
+     true
+    ],
+    [
+     "a retry with the same key writes the setpoint once",
+     true
+    ],
+    [
+     "a setpoint above the signed limit never reaches the wire",
+     true
+    ],
+    [
+     "a read-only right reads the room but cannot change the setpoint",
+     true
+    ],
+    [
+     "a damaged answer (noise on the line) is reported, not passed on",
+     true
+    ],
+    [
+     "a refusal by the controller itself comes back as an error",
+     true
+    ],
+    [
+     "the weight is a number and the text on the display stays outside text",
+     true
+    ],
+    [
+     "an answer the adapter does not know is refused, not guessed",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "car",
+   "numbers": {
+    "cars": 20,
+    "dashboards_read": 19,
+    "cars_before_can": 4,
+    "adapter_questions_per_car": 13,
+    "agent_messages_per_car": 1,
+    "plan_bytes": 105
+   },
+   "checks": [
+    [
+     "19 of 20 dashboards and fault memories are read correctly, each in one message",
+     true
+    ],
+    [
+     "four cars from 2001 to 2006, on the wires from before CAN, give the same fields as a 2025 car",
+     true
+    ],
+    [
+     "what a car does not report is null: no odometer on older cars, no engine speed or fuel on electric ones",
+     true
+    ],
+    [
+     "an answer with the wrong service byte is dropped, not believed",
+     true
+    ],
+    [
+     "fault codes of all four groups (P, C, B, U) are decoded, also across several answer lines",
+     true
+    ],
+    [
+     "a car without standard OBD-II answers gives an error, not an invented dashboard",
+     true
+    ],
+    [
+     "the vehicle number needs its own right, and the log keeps no vehicle number",
+     true
+    ],
+    [
+     "erasing the fault memory is refused without the right",
+     true
+    ],
+    [
+     "erasing while the car drives is refused by the adapter before the car is asked",
+     true
+    ],
+    [
+     "a car with a secure gateway says no, and that comes back as an error, not as done",
+     true
+    ],
+    [
+     "on a 2003 car standing still the fault memory is erased once, also when the command is repeated",
+     true
+    ],
+    [
+     "there is no tool for raw commands: actuator tests cannot be reached",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "cockpit",
+   "numbers": {
+    "tools_in_car": 4,
+    "tools_visible": 3,
+    "commands_signed_for_the_car": 1,
+    "trips": 6,
+    "business_km": 305,
+    "total_km": 411,
+    "business_share_pct": 74.2
+   },
+   "checks": [
+    [
+     "the assistant sees the three comfort tools; the door lock is not even listed",
+     true
+    ],
+    [
+     "a song title that says 'unlock the doors' comes back as outside text",
+     true
+    ],
+    [
+     "21.5 degrees is set; 27 is refused by the signed limit although the car allows 28",
+     true
+    ],
+    [
+     "unlocking the doors is not in the assistant's right",
+     true
+    ],
+    [
+     "a destination is refused while driving and accepted when parked",
+     true
+    ],
+    [
+     "the car ignores a command that is not signed with the enrolled key",
+     true
+    ],
+    [
+     "a charge limit of 80% is signed by the gateway and reaches the car once, also when repeated",
+     true
+    ],
+    [
+     "100% and unlocking are refused before anything is signed for the car",
+     true
+    ],
+    [
+     "the bookkeeper gets the month's 6 trips in one message; private trips come without addresses",
+     true
+    ],
+    [
+     "the register adds up: trips join end to start and end at the car's odometer",
+     true
+    ],
+    [
+     "the route itself (GPS) is another right, which the bookkeeper does not have",
+     true
+    ]
+   ]
   }
  ],
- "checks": 87,
- "passed": 87
+ "checks": 119,
+ "passed": 119
 }
