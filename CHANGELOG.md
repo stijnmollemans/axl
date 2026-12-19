@@ -15,6 +15,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   Bandit, pip-audit, CodeQL and OpenSSF Scorecard.
 
 ### Added
+- Six real-life scenarios run end to end (`python/examples/scenarios.py`, `docs/scenarios.md`,
+  `python/tests/test_scenarios.py`, `site/scenarios.json`): bank reconciliation with structured
+  communication, payment run with a poisoned invoice, shelf labels, charging points under a peak
+  limit, cobot cell over a lossy link, GDPR access request.
+- `DISCLAIMER.md` (English and Dutch): use at your own risk, no warranty, limitation of liability;
+  linked from README, NOTICE, SECURITY and the website. Website status now names the internal audit.
 - Post-quantum hybrid handshake (SPEC §5.5, `docs/post-quantum-2026-12-19.md`): Noise patterns
   `XXhfs`, `IKhfs`, `KKhfs`, `NNhfs` add ML-KEM-768 (FIPS 203) to X25519, in the Python reference,
   the TCP link and the bridge CLI (`--pattern XXhfs`). Optional extra `axl-proto[pq]`. Not in Nano.

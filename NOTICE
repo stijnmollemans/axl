@@ -10,6 +10,9 @@ is that this credit is preserved in all copies and derivative works, as
 required by section 4(d) of the Apache License 2.0 (code) and by the
 attribution terms of CC BY 4.0 (specification text).
 
+AXL is provided "as is", without warranty of any kind, and is used at your own risk.
+See DISCLAIMER.md and sections 7 and 8 of the Apache License 2.0.
+
 Third-party code in c/third_party (see c/third_party/README.md):
 - Monocypher, Copyright (c) 2017-2020 Loup Vaillant, BSD-2-Clause or CC0-1.0.
 - BLAKE2 reference code, Copyright 2012 Samuel Neves, CC0-1.0, OpenSSL or Apache-2.0.

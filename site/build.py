@@ -3,7 +3,8 @@
     python site/build.py
 
 Writes site/forms.json (example messages in their three forms, made by python/axl),
-site/primer.txt, site/llms-full.txt and site/results.json. Run bench/run.py and bench/charts.py
+site/primer.txt, site/llms-full.txt, site/results.json and site/scenarios.json (the scenarios of
+python/examples/scenarios.py, run here). Run bench/run.py and bench/charts.py
 first when the numbers change.
 
 AXL was conceived by Stijn Mollemans. See NOTICE.
@@ -58,6 +59,10 @@ def main():
                 "Source: https://github.com/stijnmollemans/axl\n\n## Primer (how to speak AXL)\n\n"
                 + block + "\n---\n\n" + spec)
     shutil.copy(os.path.join(ROOT, "bench", "results.json"), os.path.join(HERE, "results.json"))
+    sys.path.insert(0, os.path.join(ROOT, "python", "examples"))
+    import scenarios  # the real-life scenarios; the site is not built if a check fails
+    if scenarios.main(["--json"]):
+        raise SystemExit("a scenario check failed")
     print("site data written")
 
 

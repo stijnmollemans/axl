@@ -174,7 +174,8 @@ Every connection starts with a Noise handshake (Noise Protocol Framework rev 34)
 | One-way message (sensor report) | `K` or `N` | yes, no reply |
 
 After the handshake each transport message carries a 16-byte tag. A new suite means a new major
-version; there is no downgrade path.
+version; there is no downgrade path. The optional post-quantum hybrid patterns (`XXhfs`, `IKhfs`,
+`KKhfs`, `NNhfs`, §5.5) add ML-KEM-768 to this suite without changing it.
 
 **Early data (0-RTT).** A payload in the first message of `IK`, `KK`, `K` or `N` can be replayed by
 an attacker who records it. Receivers MUST accept only `hello` and `discover` there. Anything that
@@ -186,7 +187,9 @@ counter in `meta.seq` that the receiver checks.
 `counter (8 bytes, big-endian) || ciphertext`, and the counter is the AEAD nonce. The receiver keeps
 a sliding window of at least 2048 counters (as in WireGuard and RFC 6479) and rejects replays and
 packets older than the window. Only packets that authenticate move the window. Stream links
-(TCP, WebSocket, stdio) use implicit Noise nonces.
+(TCP, WebSocket, stdio) use implicit Noise nonces. Both modes use the same transport keys, so a
+channel chooses datagram mode at most once and only before any stream message; an implementation
+MUST refuse a second switch or a switch after stream use (it would repeat nonces).
 
 ### 5.2 Capability tokens
 
@@ -238,6 +241,46 @@ the handshake. Combined with `IK`/`KK` (known keys) this gives mutual authentica
 - Free text from outside MUST be wrapped as untrusted. Agent runtimes MUST NOT present untrusted
   text to the model as instructions.
 
+### 5.5 Post-quantum hybrid handshake (optional)
+
+A future quantum computer could break X25519 and decrypt traffic recorded today ("record now,
+decrypt later"). Finance, legal and personal data is often kept for many years (in Belgium 10 years
+for accounting records and VAT invoices), so AXL offers hybrid forward secrecy following the Noise
+"hfs" extension: an ephemeral ML-KEM-768 key exchange (FIPS 203) on top of the X25519 exchanges.
+The session keys depend on both, so the channel stays secret as long as either X25519 or ML-KEM holds.
+
+Protocol name `Noise_<P>hfs_25519+MLKEM768_ChaChaPoly_BLAKE2s`, prologue `"AXL/1"`:
+
+| Pattern | Messages |
+| --- | --- |
+| `NNhfs` | `-> e, e1` · `<- e, ee, ekem1` |
+| `XXhfs` | `-> e, e1` · `<- e, ee, ekem1, s, es` · `-> s, se` |
+| `IKhfs` | `<- s` · ... · `-> e, es, e1, s, ss` · `<- e, ee, ekem1, se` |
+| `KKhfs` | `-> s`, `<- s` · ... · `-> e, es, e1, ss` · `<- e, ee, ekem1, se` |
+
+`e1`: the writer generates an ML-KEM-768 key pair and sends `EncryptAndHash(public key)` (1184 bytes,
+plus 16 when a key is set); the reader checks the key as FIPS 203 requires. `ekem1`: the writer
+encapsulates to the received key, sends `EncryptAndHash(ciphertext)` (1088 bytes, plus 16) and calls
+`MixKey(shared secret)`; the reader decrypts, decapsulates and calls `MixKey` with the result. The
+ML-KEM private key is used once and then erased.
+
+Rules:
+- There is no in-band negotiation. An endpoint is configured for a pattern; one configured for an
+  `hfs` pattern never completes a classic handshake (the messages and transcript differ), so an
+  attacker cannot downgrade it.
+- Core and Full implementations SHOULD support the `hfs` patterns and SHOULD use them for data that
+  must stay confidential for years (finance, legal, personal data). Nano does not support them: the
+  first message alone is larger than the 512-byte Nano limit.
+- The `hfs` first message (about 1.2 kB) does not fit one UDP datagram of 1232 bytes with `IK`/`KK`,
+  nor a sound packet; use `hfs` on stream links (TCP, WebSocket, stdio, serial).
+- Early data in the first message keeps the rules of §5.1.
+- Identity (`hello`, §5.3) and capability tokens (§5.2) stay Ed25519. A quantum computer built later
+  cannot forge a signature in a session that is already over, so these are not exposed to "record
+  now, decrypt later". Post-quantum signatures (ML-DSA) are planned for AXL/2 (§16).
+
+Cost, measured with the Python reference: a hybrid `XX` handshake is 2,480 bytes instead of 192 and
+takes about 0.25 ms more CPU on a laptop. Transport messages are unchanged.
+
 ## 6. Discovery
 
 1. **Find**: `/.well-known/axl` on a website, mDNS `_axl._udp`, a QR code or NFC tag with the static
@@ -267,7 +310,7 @@ the handshake. Combined with `IK`/`KK` (known keys) this gives mutual authentica
 | Profile | Target | Must support | Max message |
 | --- | --- | --- | --- |
 | Nano | microcontroller, 48 kB flash, 8 kB RAM (measured: 38 kB and ~6 kB on Cortex-M4) | discover, call, result, error, hello; Noise KK/IK/N; token verification | 512 B |
-| Core | Linux device, gateway, app | all verbs except delegate; all patterns | 65519 B |
+| Core | Linux device, gateway, app | all verbs except delegate; all patterns (`hfs` recommended, §5.5) | 65519 B |
 | Full | server, AI agent | everything, text form, MCP and A2A bridges | 65519 B |
 
 ## 8. AI-to-AI mode (Gibberlink style)
@@ -407,6 +450,9 @@ call with that key from that peer (Ed25519 identity, not connection) when the to
 succeeded or failed. A repeated call with the same key and the same `to` and `args` gets the stored
 reply with `meta.replayed = true` and is not run again; the same key with different content is
 answered with error code `conflict`. A refused call (`denied`, `invalid_args`) is not stored.
+A stored reply is returned only if the caller's capability is valid at that moment. While the first
+call with a key runs, a duplicate waits for its reply instead of running the tool again. A host
+keeps a separate quota per peer, so one peer cannot push out another peer's keys.
 Hosts for finance, legal and robots SHOULD keep keys for at least 24 hours and across restarts.
 
 ### 15.4 Result projection
@@ -436,7 +482,7 @@ English and Dutch (reference: `explain`). Approval screens and audit viewers SHO
 - Should the acoustic `NN` mode always require `hello` identity proof?
 - Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet).
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
-- Post-quantum protection. X25519 can be broken by a future quantum computer, and finance and legal
-  data is often kept for 7–10 years ("record now, decrypt later"). A hybrid handshake (X25519 plus
-  ML-KEM, as in PQNoise and TLS hybrids) is the candidate for AXL/2.
+- Post-quantum protection. The hybrid handshake (§5.5) protects confidentiality now; open are the
+  C core (needs a vendored ML-KEM such as mlkem-native), official Noise test vectors for `hfs`
+  (none exist yet), and post-quantum signatures (ML-DSA) for `hello` and tokens in AXL/2.
 - Plans with conditions (`if`) and parallel branches; today steps are strictly sequential.

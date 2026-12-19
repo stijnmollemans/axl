@@ -10,6 +10,7 @@ AXL is a security protocol, so we take reports seriously and handle them quickly
 | older | No |
 
 AXL is experimental. Do not use it for safety-critical systems until an external audit is done.
+Use is at your own risk: see [DISCLAIMER.md](DISCLAIMER.md).
 
 ## Reporting a vulnerability
 

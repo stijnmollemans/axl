@@ -1,0 +1,217 @@
+{
+ "scenarios": [
+  {
+   "id": "bank",
+   "numbers": {
+    "lines": 60,
+    "matched": 57,
+    "agent_messages": 1,
+    "calls_on_service": 62,
+    "plan_bytes": 283
+   },
+   "checks": [
+    [
+     "dry run checks the plan and matches nothing",
+     true
+    ],
+    [
+     "57 of 60 lines matched in one message",
+     true
+    ],
+    [
+     "line with wrong check digits is not matched",
+     true
+    ],
+    [
+     "line with a different amount is not matched",
+     true
+    ],
+    [
+     "unknown reference is not matched",
+     true
+    ],
+    [
+     "retry with the same key matches nothing twice",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "payments",
+   "numbers": {
+    "payments_prepared": 1,
+    "refused": 4,
+    "log_entries": 5
+   },
+   "checks": [
+    [
+     "payment within the helper's limit is prepared, to the IBAN in master data",
+     true
+    ],
+    [
+     "text from the PDF is logged as untrusted input",
+     true
+    ],
+    [
+     "helper cannot change a supplier's IBAN (tool not in its right)",
+     true
+    ],
+    [
+     "helper cannot pay above its own limit of 500",
+     true
+    ],
+    [
+     "a delegation that widens the lead's right is refused",
+     true
+    ],
+    [
+     "a stolen token is useless to another key",
+     true
+    ],
+    [
+     "only one payment was prepared",
+     true
+    ],
+    [
+     "the log verifies, and editing one amount breaks it",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "labels",
+   "numbers": {
+    "labels": 240,
+    "agent_messages": 1,
+    "bytes_per_label_axl": 60,
+    "bytes_per_label_json": 145
+   },
+   "checks": [
+    [
+     "dry run changes no label",
+     true
+    ],
+    [
+     "240 labels updated in one message",
+     true
+    ],
+    [
+     "a made-up 'was' price is refused by the gateway",
+     true
+    ],
+    [
+     "a price above the signed limit of 500 is refused",
+     true
+    ],
+    [
+     "one label update fits the Nano profile (512 bytes)",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "charging",
+   "numbers": {
+    "settings": 24,
+    "agent_messages": 1,
+    "max_kw_per_point": 7.4
+   },
+   "checks": [
+    [
+     "dry run finds the one setting above the signed limit, before anything is set",
+     true
+    ],
+    [
+     "with an exactly-once key the whole plan is refused up front",
+     true
+    ],
+    [
+     "without either, the plan stops at that step and says how far it got",
+     true
+    ],
+    [
+     "the corrected plan passes the dry run",
+     true
+    ],
+    [
+     "24 settings applied in one message, all within the limit",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "robot",
+   "numbers": {
+    "bytes_per_command": 398,
+    "moves_done": 6,
+    "packets_rejected": 4
+   },
+   "checks": [
+    [
+     "5 of 6 commands arrive out of order with one lost, and all 5 run",
+     true
+    ],
+    [
+     "a replayed command is dropped (the arm does not move twice)",
+     true
+    ],
+    [
+     "a command with one flipped bit is dropped",
+     true
+    ],
+    [
+     "speed above the collaborative limit is refused",
+     true
+    ],
+    [
+     "a target outside the cell is refused",
+     true
+    ],
+    [
+     "a retried pick with the same key moves the arm once",
+     true
+    ],
+    [
+     "one encrypted command with its capability fits the Nano profile",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "gdpr",
+   "numbers": {
+    "systems": 3,
+    "log_entries": 5,
+    "refused": 2
+   },
+   "checks": [
+    [
+     "only the requested fields come back (no internal score)",
+     true
+    ],
+    [
+     "free text from the record stays marked as untrusted data",
+     true
+    ],
+    [
+     "orders and subscriptions are read with their own rights",
+     true
+    ],
+    [
+     "a read right does not allow erasing",
+     true
+    ],
+    [
+     "a right for one system does not open another",
+     true
+    ],
+    [
+     "the log proves every step without storing the person's id",
+     true
+    ]
+   ]
+  }
+ ],
+ "checks": 37,
+ "passed": 37
+}

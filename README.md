@@ -9,7 +9,7 @@
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.4, experimental. Internal AI-assisted audit done ([report](docs/audits/2026-12-19-internal-audit.md)); no independent external audit yet. Do not use for anything safety-critical.
+> Status: v0.4, experimental. Internal AI-assisted audit done ([report](docs/audits/2026-12-19-internal-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md)
 
@@ -93,6 +93,15 @@ make test && make example && make fortran
 Repetitive work where time savings and certainty matter: robotics and machines, and white-collar
 processes such as administration, finance and legal.
 
+## Tested scenarios
+
+Six cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
+[code](python/examples/scenarios.py)): bank reconciliation, a payment run with a poisoned invoice,
+shelf labels, charging points under a peak limit, a cobot cell over a lossy link, and a GDPR access
+request. The backends are simulated; the messages, capabilities, encryption and logs are real.
+
+    cd python && PYTHONPATH=. python examples/scenarios.py
+
 ## Roadmap
 
 1. C implementation for the Nano profile, portable to ARM and non-ARM, Windows and Linux, with size measurements (done, see [c/README.md](c/README.md))
@@ -106,6 +115,13 @@ processes such as administration, finance and legal.
 - [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 - Cite AXL with [CITATION.cff](CITATION.cff)
 - Wiki source: [docs/wiki](docs/wiki/Home.md)
+
+## Disclaimer
+
+Use AXL at your own risk. It is experimental and offered as is, without warranty; to the extent
+the law allows, the author and contributors accept no liability for damage from its use (Apache
+2.0, sections 7 and 8). The audit is internal and AI-assisted, not an external certification.
+Full text in English and Dutch: [DISCLAIMER.md](DISCLAIMER.md).
 
 ## Credit and license
 
