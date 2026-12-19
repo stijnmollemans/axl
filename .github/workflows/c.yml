@@ -25,7 +25,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -64,7 +64,7 @@ jobs:
           - { name: msvc-arm64, os: windows-11-arm, arch: ARM64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
         run: cmake -S c -B build -A ${{ matrix.arch }}
       - name: Build
@@ -81,7 +81,7 @@ jobs:
         shell: msys2 {0}
         working-directory: c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -109,7 +109,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Toolchain
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.pkgs }} qemu-user
       - name: Test (portable C)
@@ -128,7 +128,7 @@ jobs:
       run:
         working-directory: c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-user
       - name: Cortex-M4 (Thumb-2 assembly) and Cortex-M0 (C), full test-suite under QEMU
@@ -153,7 +153,7 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:release-v5.3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build for ESP32 (Xtensa LX6) and ESP32-C3 (RISC-V)
         shell: bash
         working-directory: c
