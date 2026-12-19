@@ -22,7 +22,7 @@ ifeq ($(ASM),1)
     ASMSRC := asm/x86_64/axl_hot.S
     ASMDEF := -DAXL_ASM -DAXL_ASM_NAME=\"x86_64\"
   endif
-  ifneq (,$(findstring aarch64,$(ARCH)))
+  ifneq (,$(findstring aarch64,$(ARCH))$(findstring arm64,$(ARCH)))
     ASMSRC := asm/aarch64/axl_hot.S
     ASMDEF := -DAXL_ASM -DAXL_ASM_NAME=\"aarch64\"
   endif
@@ -56,14 +56,24 @@ $(BUILD)/libaxl.a: $(OBJ)
 	$(AR) rcs $@ $^
 
 $(BUILD)/test_axl$(EXE): tests/test_axl.c tests/vectors.h $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(WARN) $(INC) tests/test_axl.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(WARN) $(ASMDEF) $(INC) tests/test_axl.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 $(BUILD)/bench$(EXE): bench/bench.c $(BUILD)/libaxl.a
-	$(CC) $(CFLAGS) $(INC) bench/bench.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(ASMDEF) $(INC) bench/bench.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
 # shared library for the Python differential tests (ctypes)
 $(BUILD)/libaxl.so: $(SRC) $(TP) $(ASMSRC)
+	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -fPIC -shared $(ASMDEF) $(INC) $^ -o $@
+
+# Fortran binding test (gfortran or any Fortran 2008 compiler)
+FC ?= gfortran
+$(BUILD)/test_axl_f$(EXE): fortran/axl.f90 fortran/test_axl.f90 $(BUILD)/libaxl.a
+	@mkdir -p $(BUILD)/fmod
+	$(FC) -std=f2008 -Wall -O2 -J$(BUILD)/fmod fortran/axl.f90 fortran/test_axl.f90 $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+
+fortran: $(BUILD)/test_axl_f$(EXE)
+	$(RUN) $(BUILD)/test_axl_f$(EXE)
 
 test: $(BUILD)/test_axl$(EXE)
 	$(RUN) $(BUILD)/test_axl$(EXE)
@@ -74,4 +84,4 @@ bench: $(BUILD)/bench$(EXE)
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test bench clean
+.PHONY: all test bench fortran clean

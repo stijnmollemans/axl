@@ -3,6 +3,11 @@
 #define AXL_INTERNAL_H
 #include "axl.h"
 
+/* MSVC in C mode spells inline as __inline (used by the BLAKE2 headers) */
+#if defined(_MSC_VER) && !defined(__cplusplus) && !defined(BLAKE2_LOCAL_INLINE)
+#  define BLAKE2_LOCAL_INLINE(type) static __inline type
+#endif
+
 int axl_is_finite(double x);
 int axl_cbor_check_depth(const uint8_t *buf, size_t n, int mode, int depth);
 

@@ -386,3 +386,53 @@ int axl_cap_chain(axl_slice cap, axl_slice *chain, size_t max, size_t *n)
     *n = (size_t)a.u;
     return AXL_OK;
 }
+
+int axl_token_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
+                    const char *to, uint32_t ops_mask, int64_t exp, int64_t nbf,
+                    const uint8_t *rsc, const uint8_t *nonce12, axl_slice lim,
+                    const axl_slice *parent, uint8_t *out, size_t cap, size_t *out_len)
+{
+    /* verbs in Python's sorted() order */
+    static const uint8_t ALPHA[10] = {AXL_OP_CALL, AXL_OP_CANCEL, AXL_OP_DELEGATE, AXL_OP_DESCRIBE,
+                                      AXL_OP_DISCOVER, AXL_OP_ERROR, AXL_OP_EVENT, AXL_OP_HELLO,
+                                      AXL_OP_RESULT, AXL_OP_SUB};
+    uint8_t pairs[1024], body[1100], sig[64], prf[32];
+    axl_writer w, b;
+    size_t count = 0, nops = 0;
+    tok_t check;
+    if (!issuer_sk || !aud || !to || !out || !out_len || !ops_mask || (ops_mask >> 10)) return AXL_E_ARG;
+    if (lim.n && check_lim(lim)) return AXL_E_ARG;
+    axl_w_init(&w, pairs, sizeof pairs);
+    axl_w_str(&w, "iss"); axl_w_bytes(&w, issuer_sk + 32, 32); count++;
+    axl_w_str(&w, "aud"); axl_w_bytes(&w, aud, 32); count++;
+    axl_w_str(&w, "to"); axl_w_str(&w, to); count++;
+    for (int i = 0; i < 10; i++) if (ops_mask & (1u << i)) nops++;
+    axl_w_str(&w, "ops"); axl_w_array(&w, nops); count++;
+    for (int i = 0; i < 10; i++)
+        if (ops_mask & (1u << ALPHA[i])) axl_w_str(&w, axl_op_name(ALPHA[i]));
+    axl_w_str(&w, "exp"); axl_w_int(&w, exp); count++;
+    if (rsc) { axl_w_str(&w, "rsc"); axl_w_bytes(&w, rsc, 32); count++; }
+    if (nonce12) { axl_w_str(&w, "nce"); axl_w_bytes(&w, nonce12, 12); count++; }
+    if (lim.n) { axl_w_str(&w, "lim"); axl_w_raw(&w, lim.p, lim.n); count++; }
+    if (nbf != AXL_NO_NBF) { axl_w_str(&w, "nbf"); axl_w_int(&w, nbf); count++; }
+    if (parent) { axl_token_hash(prf, *parent); axl_w_str(&w, "prf"); axl_w_bytes(&w, prf, 32); count++; }
+    if (w.err) return w.err;
+    /* body without sig, canonical */
+    axl_w_init(&b, body, sizeof body);
+    axl_w_map_sorted(&b, pairs, w.len, count);
+    if (b.err) return b.err;
+    axl_ed25519_sign(sig, issuer_sk, body, b.len);
+    /* full token: add sig and sort again */
+    axl_w_str(&w, "sig"); axl_w_bytes(&w, sig, 64);
+    if (w.err) return w.err;
+    axl_w_init(&b, out, cap);
+    axl_w_map_sorted(&b, pairs, w.len, count + 1);
+    if (b.err) return b.err;
+    {
+        axl_slice t;
+        t.p = out; t.n = b.len;
+        if (parse_token(t, &check) || check_sig(&check)) return AXL_E_TOKEN; /* self-check */
+    }
+    *out_len = b.len;
+    return AXL_OK;
+}

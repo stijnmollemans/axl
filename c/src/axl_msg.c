@@ -180,3 +180,42 @@ int axl_msg_encode(const axl_msg *m, uint8_t *out, size_t cap, size_t *out_len, 
     *out_len = w.len;
     return AXL_OK;
 }
+
+int axl_msg_get_op(const axl_msg *m) { return m ? m->op : -1; }
+uint64_t axl_msg_get_id(const axl_msg *m) { return m ? m->id : 0; }
+
+int axl_msg_field(const axl_msg *m, int key, axl_slice *out)
+{
+    const axl_slice *f[7];
+    if (!m || !out || key < 3 || key > 9) return AXL_E_ARG;
+    if (!(m->fields & (1u << key))) return AXL_E_MSG;
+    f[0] = &m->to_raw; f[1] = &m->cap; f[2] = &m->args; f[3] = &m->res;
+    f[4] = &m->err; f[5] = &m->meta; f[6] = &m->ext;
+    *out = *f[key - 3];
+    return AXL_OK;
+}
+
+int axl_msg_simple(int op, uint64_t id, const char *target, size_t target_len,
+                   const uint8_t *body, size_t body_len,
+                   uint8_t *out, size_t cap, size_t *out_len, size_t limit)
+{
+    axl_msg m;
+    axl_slice b;
+    if (op < 0 || op > 9 || (!body && body_len)) return AXL_E_ARG;
+    axl_msg_init(&m, op, id);
+    if (target) {
+        m.to_text.p = (const uint8_t *)target;
+        m.to_text.n = target_len;
+        m.fields |= AXL_F_TO;
+    }
+    b.p = body;
+    b.n = body_len;
+    if (body_len) {
+        switch (op) {
+        case AXL_OP_RESULT: case AXL_OP_EVENT: m.res = b; m.fields |= AXL_F_RES; break;
+        case AXL_OP_ERROR: m.err = b; m.fields |= AXL_F_ERR; break;
+        default: m.args = b; m.fields |= AXL_F_ARGS; break;
+        }
+    }
+    return axl_msg_encode(&m, out, cap, out_len, limit);
+}

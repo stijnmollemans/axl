@@ -275,6 +275,93 @@ static void test_tokens(void)
     }
 }
 
+/* hot paths (assembly where built) must match the portable C versions exactly */
+int axl_ct_equal_c(const uint8_t *a, const uint8_t *b, size_t n);
+size_t axl_ascii_prefix_c(const uint8_t *s, size_t n);
+int axl_utf8_valid(const uint8_t *s, size_t n);
+int axl_utf8_valid_c(const uint8_t *s, size_t n);
+
+static void test_hot_paths(void)
+{
+    static uint8_t a[300], b[300];
+    uint32_t x = 12345;
+    for (size_t i = 0; i < sizeof a; i++) { x = x * 1103515245u + 12345u; a[i] = (uint8_t)((x >> 16) & 0x7F); }
+    memcpy(b, a, sizeof a);
+    for (size_t off = 0; off < 16; off++) {
+        for (size_t n = 0; n + off <= 140; n++) {
+            CHECK(axl_ct_equal(a + off, b + off, n) == axl_ct_equal_c(a + off, b + off, n));
+            CHECK(axl_ct_equal(a + off, b + off, n) == 1);
+            if (n) {
+                size_t pos = (n * 7 + off) % n;
+                b[off + pos] ^= (uint8_t)(1u << (n % 8));
+                CHECK(axl_ct_equal(a + off, b + off, n) == 0);
+                b[off + pos] ^= (uint8_t)(1u << (n % 8));
+                a[off + pos] |= 0x80; /* non-ASCII at pos */
+                CHECK(axl_utf8_valid(a + off, n) == axl_utf8_valid_c(a + off, n));
+                a[off + pos] &= 0x7F;
+            }
+            CHECK(axl_utf8_valid(a + off, n) == 1);
+        }
+    }
+#ifdef AXL_ASM
+    {
+        size_t axl_ascii_prefix_asm(const uint8_t *s, size_t n);
+        int axl_ct_equal_asm(const uint8_t *p, const uint8_t *q, size_t n);
+        for (size_t off = 0; off < 16; off++)
+            for (size_t n = 0; n + off <= 140; n++)
+                for (size_t pos = 0; pos <= n; pos += 3) {
+                    if (pos < n) a[off + pos] |= 0x80;
+                    CHECK(axl_ascii_prefix_asm(a + off, n) == axl_ascii_prefix_c(a + off, n));
+                    if (pos < n) a[off + pos] &= 0x7F;
+                    CHECK(axl_ct_equal_asm(a + off, b + off, n) == 1);
+                }
+    }
+#endif
+}
+
+static int test_rng(void *ctx, uint8_t *out, size_t n)
+{
+    static uint32_t x = 2463534242u; /* NOT secure: tests only */
+    (void)ctx;
+    while (n--) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; *out++ = (uint8_t)x; }
+    return 0;
+}
+
+/* C-issued tokens are byte-identical to Python-issued ones */
+static void test_token_issue(void)
+{
+    uint8_t seed[32], sk[64], pk[32], dseed[32], dsk[64], dpk[32], aseed[32], ask[64], apk[32], nce[12], lim[32];
+    uint8_t tok[600];
+    size_t n;
+    axl_writer w;
+    axl_slice l;
+    for (int i = 0; i < 12; i++) nce[i] = (uint8_t)i;
+    axl_blake2s(seed, (const uint8_t *)"owner", 5);
+    axl_blake2s(aseed, (const uint8_t *)"agent", 5);
+    axl_blake2s(dseed, (const uint8_t *)"device", 6);
+    axl_ed25519_keypair(sk, pk, seed);
+    axl_ed25519_keypair(ask, apk, aseed);
+    axl_ed25519_keypair(dsk, dpk, dseed);
+    axl_w_init(&w, lim, sizeof lim);
+    axl_w_map(&w, 1); axl_w_str(&w, "pct"); axl_w_array(&w, 2); axl_w_uint(&w, 0); axl_w_uint(&w, 60);
+    l.p = lim; l.n = w.len;
+    /* TOKENS[0] is the root token: owner -> agent, "lamp.*", call+sub, NOW+3600, rsc device */
+    CHECK(axl_token_issue(sk, apk, "lamp.*", (1u << AXL_OP_CALL) | (1u << AXL_OP_SUB), 1800000000LL + 3600,
+                          AXL_NO_NBF, dpk, nce, l, NULL, tok, sizeof tok, &n) == AXL_OK);
+    CHECK(eq(tok, n, TOKENS[0].chain[0]));
+    {   /* and the delegated token from TOKENS[17] (agent -> sub, "lamp.set", call, pct 10..50) */
+        uint8_t sseed[32], ssk[64], spk[32];
+        axl_blake2s(sseed, (const uint8_t *)"sub", 3);
+        axl_ed25519_keypair(ssk, spk, sseed);
+        axl_w_init(&w, lim, sizeof lim);
+        axl_w_map(&w, 1); axl_w_str(&w, "pct"); axl_w_array(&w, 2); axl_w_uint(&w, 10); axl_w_uint(&w, 50);
+        l.n = w.len;
+        CHECK(axl_token_issue(ask, spk, "lamp.set", 1u << AXL_OP_CALL, 1800000000LL + 1800, AXL_NO_NBF, dpk, nce, l,
+                              &TOKENS[0].chain[0], tok, sizeof tok, &n) == AXL_OK);
+        CHECK(TOKENS[17].n == 2 && eq(tok, n, TOKENS[17].chain[1]));
+    }
+}
+
 static void test_misc(void)
 {
     size_t n, used;
@@ -291,6 +378,10 @@ static void test_misc(void)
         k2[i] ^= 0x80;
     }
     CHECK(axl_ct_equal(k1, k2, 0) == 1);
+    if (axl_random(a, sizeof a) == AXL_E_RNG) { /* bare metal: no OS source; register one */
+        printf("  no OS random source: using the test generator\n");
+        axl_set_random(test_rng, NULL);
+    }
     CHECK(axl_random(a, sizeof a) == AXL_OK);
     CHECK(axl_cbor_check((const uint8_t *)"\x63\xe2\x82\xac", 4, AXL_CBOR_GENERIC) == AXL_OK); /* euro sign */
     CHECK(axl_cbor_check((const uint8_t *)"\x63\xed\xa0\x80", 4, AXL_CBOR_GENERIC) != AXL_OK); /* surrogate */
@@ -308,6 +399,8 @@ int main(void)
     test_replay_window();
     test_hello();
     test_tokens();
+    test_token_issue();
+    test_hot_paths();
     test_misc();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
            checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));

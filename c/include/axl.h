@@ -198,6 +198,18 @@ AXL_API int axl_msg_encode(const axl_msg *m, uint8_t *out, size_t cap, size_t *o
 /* Decode and fully validate. Slices in m point into buf. */
 AXL_API int axl_msg_decode(axl_msg *m, const uint8_t *buf, size_t n, size_t limit);
 
+/* Accessors for bindings that cannot read C structs directly (Fortran, ctypes). */
+AXL_API int axl_msg_get_op(const axl_msg *m);
+AXL_API uint64_t axl_msg_get_id(const axl_msg *m);
+/* Raw item of field `key` (3 = to ... 9 = ext); AXL_E_MSG if absent. */
+AXL_API int axl_msg_field(const axl_msg *m, int key, axl_slice *out);
+/* One-call encoder for the most common message: call/result/event/error with an
+ * optional target and one raw CBOR body (args for call, res for result/event,
+ * err for error). Pass target = NULL for none. */
+AXL_API int axl_msg_simple(int op, uint64_t id, const char *target, size_t target_len,
+                           const uint8_t *body, size_t body_len,
+                           uint8_t *out, size_t cap, size_t *out_len, size_t limit);
+
 /* ---- Noise (25519_ChaChaPoly_BLAKE2s, prologue "AXL/1") -------------------- */
 
 typedef enum {
@@ -285,6 +297,14 @@ AXL_API int axl_token_verify(const axl_slice *chain, size_t n,
                              int op, const char *target, size_t target_len,
                              axl_slice args, int64_t now, const uint8_t *verifier,
                              axl_slice *leaf);
+/* Issue (sign) a token, byte-identical to python/axl/token.py issue().
+ * ops_mask: bit (1 << op) per allowed verb. nbf: pass AXL_NO_NBF for none.
+ * rsc, nonce12, parent: NULL for none. lim: raw CBOR map {"name": [lo, hi]} or empty. */
+#define AXL_NO_NBF INT64_MIN
+AXL_API int axl_token_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
+                            const char *to, uint32_t ops_mask, int64_t exp, int64_t nbf,
+                            const uint8_t *rsc, const uint8_t *nonce12, axl_slice lim,
+                            const axl_slice *parent, uint8_t *out, size_t cap, size_t *out_len);
 /* Extract the token chain from a message's cap field ({"chain": [bytes...]}). */
 AXL_API int axl_cap_chain(axl_slice cap, axl_slice *chain, size_t max, size_t *n);
 AXL_API void axl_token_hash(uint8_t out[32], axl_slice token);

@@ -1,0 +1,337 @@
+"""Differential tests: the C core (via ctypes) against the Python reference.
+
+Random and mutated inputs go through both implementations; they must agree on
+accept/reject, and live handshakes between a Python peer and a C peer must
+work in both directions. Run from the repository root:
+
+    make -C c build/libaxl.so
+    PYTHONPATH=python python3 -m pytest c/tests/test_differential.py -q
+"""
+import ctypes
+import os
+import random
+
+import pytest
+
+from axl import cbor, message as m, noise, session, token
+from axl.cbor import Tag
+
+LIB = os.environ.get("AXL_LIB", os.path.join(os.path.dirname(__file__), "..", "build", "libaxl.so"))
+lib = ctypes.CDLL(LIB)
+u8p = ctypes.c_char_p
+SZ = ctypes.c_size_t
+
+
+class Slice(ctypes.Structure):
+    _fields_ = [("p", ctypes.c_void_p), ("n", SZ)]
+
+
+def buf(n):
+    return ctypes.create_string_buffer(n)
+
+
+HS = lib.axl_sizeof_handshake()
+TR = lib.axl_sizeof_transport()
+DG = lib.axl_sizeof_datagram()
+MSG = lib.axl_sizeof_msg()
+FULL = 65519
+SEEDS = int(os.environ.get("AXL_FUZZ", "4000"))
+
+
+def c_accepts(b, limit=FULL):
+    out = buf(MSG)
+    return lib.axl_msg_decode(out, b, SZ(len(b)), SZ(limit)) == 0
+
+
+def py_accepts(b, limit=FULL):
+    try:
+        if len(b) > limit:
+            return False
+        m.from_binary(b)
+        return True
+    except Exception:
+        return False
+
+
+# ---- random message generator (text form) -------------------------------------
+
+def rand_text(r):
+    pool = ["", "a", "lamp.set", "~x", "b64:", "t:", "$k", "€", "naïve", "x" * r.randint(0, 40), "\u0000", "🙂"]
+    return r.choice(pool)
+
+
+def rand_value(r, depth=0):
+    k = r.randint(0, 9 if depth < 4 else 5)
+    if k == 0:
+        return r.choice([0, 1, 23, 24, 255, 256, 65535, 65536, 2**32, 2**64 - 1, -1, -24, -25, -2**64])
+    if k == 1:
+        return r.choice([0.0, -0.0, 1.5, 21.5, 0.1, 1e300, 65504.0, 1e-7, 2.0 ** -24])
+    if k == 2:
+        return r.choice([True, False, None])
+    if k == 3:
+        return rand_text(r)
+    if k == 4:
+        return "b64:" + m.b64e(os.urandom(r.randint(0, 40)))
+    if k == 5:
+        return "t:2026-12-19T0%d:00:00Z" % r.randint(0, 9)
+    if k == 6:
+        return {"$untrusted": rand_text(r)}
+    if k in (7, 8):
+        return [rand_value(r, depth + 1) for _ in range(r.randint(0, 4))]
+    return {("~" + t if t.startswith(("$", "~")) else t): rand_value(r, depth + 1)
+            for t in {rand_text(r) for _ in range(r.randint(0, 4))}}
+
+
+def rand_msg(r):
+    op = r.choice(m.OPS)
+    msg = {"v": 1, "op": op, "id": r.choice([0, 1, 7, 2**64 - 1])}
+    if op in ("call", "sub", "describe") or r.random() < 0.3:
+        msg["to"] = r.choice(["temp", "lamp.set", 12, "~b64:x"])
+    if op in ("result", "event") or r.random() < 0.2:
+        msg["res"] = rand_value(r)
+    if op == "error" or r.random() < 0.1:
+        msg["err"] = {"code": "denied", "msg": r.choice(["no", {"$untrusted": "x"}, {"a": 1}])}
+    if op == "delegate" or r.random() < 0.1:
+        msg["cap"] = r.choice([{"chain": ["b64:AAAA"]}, {"h": "b64:" + m.b64e(bytes(32))}])
+    for f in ("args", "meta", "ext"):
+        if r.random() < 0.4:
+            v = rand_value(r)
+            msg[f] = v if isinstance(v, dict) else {"x": v}
+    return msg
+
+
+def mutate(r, b):
+    b = bytearray(b)
+    for _ in range(r.randint(1, 3)):
+        k = r.randint(0, 5)
+        if k == 0 and b:
+            b[r.randrange(len(b))] ^= 1 << r.randrange(8)
+        elif k == 1 and b:
+            b[r.randrange(len(b))] = r.choice([0x00, 0x18, 0x7f, 0x80, 0xa0, 0xc1, 0xd9, 0xf4, 0xf7, 0xf9, 0xfa, 0xfb, 0xff])
+        elif k == 2 and b:
+            del b[r.randrange(len(b)):]
+        elif k == 3:
+            b.insert(r.randrange(len(b) + 1), r.randrange(256))
+        elif k == 4 and b:
+            del b[r.randrange(len(b))]
+        else:
+            b += bytes([r.randrange(256)])
+    return bytes(b)
+
+
+def test_messages_agree():
+    r = random.Random(1)
+    agree = accepted = 0
+    for _ in range(SEEDS):
+        try:
+            b = m.to_binary(rand_msg(r))
+        except m.AXLError:
+            continue
+        for cand in (b, mutate(r, b)):
+            p, c = py_accepts(cand), c_accepts(cand)
+            assert p == c, f"disagree on {cand.hex()}: python={p} c={c}"
+            agree += 1
+            accepted += p
+            pn, cn = py_accepts(cand, 512), c_accepts(cand, 512)
+            assert pn == cn
+    assert accepted > SEEDS // 2
+
+
+def test_raw_cbor_agree():
+    """Hand-built CBOR (including forms the encoder never makes) in message slots."""
+    r = random.Random(2)
+    pieces = [b"\x00", b"\x17", b"\x18\x18", b"\x18\x17", b"\x19\x00\xff", b"\x20", b"\x38\x18", b"\x40", b"\x41\x00",
+              b"\x60", b"\x61a", b"\x62\xc3\xa9", b"\x61\xff", b"\x80", b"\xa0", b"\xa1\x61a\x00", b"\xa1\x01\x00",
+              b"\xa1\x41a\x00", b"\xc1\x00", b"\xc1\x20", b"\xc1\x1b\x00\x00\x00\x3b\x00\x00\x00\x00",
+              b"\xd9\xa3\x48\x61x", b"\xd9\xa3\x48\x00", b"\xc2\x41\x01", b"\xf4", b"\xf5", b"\xf6", b"\xf7",
+              b"\xf9\x3e\x00", b"\xf9\x7c\x00", b"\xf9\x7e\x00", b"\xf9\x7e\x01", b"\xfa\x47\x7f\xe0\x00",
+              b"\xfb\x3f\xb9\x99\x99\x99\x99\x99\x9a", b"\xa2\x61b\x00\x61a\x00", b"\xa2\x61a\x00\x61a\x00",
+              b"\x5f\xff", b"\x9f\xff", b"\xa1\xf6\x00", b"\xa1\x80\x00"]
+    for _ in range(SEEDS):
+        entries = {0: b"\x01", 1: bytes([r.randint(0, 10)]), 2: b"\x07"}
+        for key in r.sample([3, 4, 5, 6, 7, 8, 9, 10, 24, 25], r.randint(0, 3)):
+            entries[key] = r.choice(pieces)
+            if r.random() < 0.3:
+                entries[key] = b"\xa1\x61k" + entries[key]
+            if r.random() < 0.2:
+                entries[key] = b"\x82" + entries[key] + r.choice(pieces)
+        body = bytes([0xa0 | len(entries)]) + b"".join(
+            (bytes([k]) if k < 24 else bytes([0x18, k])) + v for k, v in sorted(entries.items()))
+        assert py_accepts(body) == c_accepts(body), body.hex()
+
+
+def test_floats_agree():
+    r = random.Random(3)
+    import struct
+    for _ in range(SEEDS):
+        x = r.choice([struct.unpack("<d", os.urandom(8))[0], r.uniform(-70000, 70000),
+                      float(r.randint(-2**20, 2**20)) / 2 ** r.randint(0, 30), 2.0 ** r.randint(-160, 140)])
+        if x != x:
+            continue
+        w = buf(64)
+        wr = (ctypes.c_byte * 48)()
+        lib.axl_w_init(wr, w, SZ(64))
+        lib.axl_w_float.argtypes = [ctypes.c_void_p, ctypes.c_double]
+        lib.axl_w_float(wr, x)
+        n = ctypes.cast(wr, ctypes.POINTER(SZ))[2]
+        assert w.raw[:n] == cbor.encode(x), x
+
+
+def test_blake2s_agree():
+    import hashlib
+    for n in range(0, 600, 7):
+        data = os.urandom(n)
+        out = buf(32)
+        lib.axl_blake2s(out, data, SZ(n))
+        assert out.raw == hashlib.blake2s(data).digest()
+
+
+# ---- live Noise interop ------------------------------------------------------------
+
+PATTERNS = ["N", "K", "NN", "KK", "IK", "XX"]
+
+
+def c_kp(priv):
+    kp = buf(64)
+    lib.axl_keypair_from_private(kp, priv)
+    return kp
+
+
+@pytest.mark.parametrize("pattern", PATTERNS)
+@pytest.mark.parametrize("c_is_initiator", [True, False])
+def test_live_handshake(pattern, c_is_initiator):
+    pre_i, pre_r, msgs = noise.PATTERNS[pattern]
+    si, sr = noise.KeyPair(), noise.KeyPair()
+    use_si = bool(pre_i) or any("s" in x for j, x in enumerate(msgs) if j % 2 == 0)
+    use_sr = bool(pre_r) or any("s" in x for j, x in enumerate(msgs) if j % 2 == 1)
+    hs = buf(HS)
+    if c_is_initiator:
+        rc = lib.axl_hs_init(hs, PATTERNS.index(pattern), 1, c_kp(si.private) if use_si else None,
+                             sr.public if pre_r else None)
+        py = noise.Handshake(pattern, False, s=sr if use_sr else None, rs=si.public if pre_i else None)
+    else:
+        rc = lib.axl_hs_init(hs, PATTERNS.index(pattern), 0, c_kp(sr.private) if use_sr else None,
+                             si.public if pre_i else None)
+        py = noise.Handshake(pattern, True, s=si if use_si else None, rs=sr.public if pre_r else None)
+    assert rc == 0
+    out, n = buf(70000), SZ()
+    for step in range(len(msgs)):
+        payload = os.urandom(step * 5)
+        c_turn = (step % 2 == 0) == c_is_initiator
+        if c_turn:
+            assert lib.axl_hs_write(hs, payload, SZ(len(payload)), out, SZ(len(out)), ctypes.byref(n)) == 0
+            assert py.read(out.raw[:n.value]) == payload
+        else:
+            msg = py.write(payload)
+            assert lib.axl_hs_read(hs, msg, SZ(len(msg)), out, SZ(len(out)), ctypes.byref(n)) == 0
+            assert out.raw[:n.value] == payload
+    tr = buf(TR)
+    assert lib.axl_hs_split(hs, tr) == 0
+    pt = py.result
+    one_way = len(msgs) == 1
+    for k in range(5):
+        data = os.urandom(k * 31)
+        c_sends = c_is_initiator or not one_way
+        if c_sends and (k % 2 == 0 or one_way):
+            assert lib.axl_tr_encrypt(tr, data, SZ(len(data)), out, SZ(len(out)), ctypes.byref(n)) == 0
+            assert pt.decrypt(out.raw[:n.value]) == data
+        elif not (one_way and c_is_initiator):
+            ct = pt.encrypt(data)
+            assert lib.axl_tr_decrypt(tr, ct, SZ(len(ct)), out, SZ(len(out)), ctypes.byref(n)) == 0
+            assert out.raw[:n.value] == data
+
+
+def test_live_datagram_and_hello():
+    si, sr = noise.KeyPair(), noise.KeyPair()
+    hs = buf(HS)
+    assert lib.axl_hs_init(hs, 4, 0, c_kp(sr.private), None) == 0  # IK, C responder
+    py = noise.Handshake("IK", True, s=si, rs=sr.public)
+    out, n = buf(70000), SZ()
+    msg = py.write(b"")
+    assert lib.axl_hs_read(hs, msg, SZ(len(msg)), out, SZ(len(out)), ctypes.byref(n)) == 0
+    assert lib.axl_hs_write(hs, None, SZ(0), out, SZ(len(out)), ctypes.byref(n)) == 0
+    py.read(out.raw[:n.value])
+    tr = buf(TR)
+    assert lib.axl_hs_split(hs, tr) == 0
+    # hello from the C side, verified by Python
+    seed = os.urandom(32)
+    sk, pk = buf(64), buf(32)
+    lib.axl_ed25519_keypair(sk, pk, seed)
+    empty = Slice(None, 0)
+    assert lib.axl_hello_build(tr, sk, empty, out, SZ(len(out)), ctypes.byref(n), SZ(512)) == 0
+    hello = out.raw[:n.value]
+    signer = token.Signer()
+    S = session.Session(py.result, signer)
+    assert S.accept_hello(m.from_binary(hello)) == pk.raw
+    # hello from Python, verified by C
+    hb = m.to_binary(S.hello())
+    msgbuf, peer = buf(MSG), buf(32)
+    assert lib.axl_msg_decode(msgbuf, hb, SZ(len(hb)), SZ(512)) == 0
+    assert lib.axl_hello_verify(tr, msgbuf, pk, peer) == 0 and peer.raw == signer.public
+    # datagrams Python -> C, reordered, with a replay
+    dg = buf(DG)
+    assert lib.axl_dg_init(dg, tr) == 0
+    pd = py.result.datagram()
+    pkts = [pd.encrypt(b"p%d" % k) for k in range(50)]
+    order = list(range(50))
+    random.Random(4).shuffle(order)
+    for k in order:
+        assert lib.axl_dg_decrypt(dg, pkts[k], SZ(len(pkts[k])), out, SZ(len(out)), ctypes.byref(n)) == 0
+        assert out.raw[:n.value] == b"p%d" % k
+    assert lib.axl_dg_decrypt(dg, pkts[7], SZ(len(pkts[7])), out, SZ(len(out)), ctypes.byref(n)) == -8
+    # C -> Python
+    for k in range(10):
+        assert lib.axl_dg_encrypt(dg, b"c%d" % k, SZ(2), out, SZ(len(out)), ctypes.byref(n)) == 0
+        assert pd.decrypt(out.raw[:n.value]) == b"c%d" % k
+
+
+# ---- tokens: random mutations ------------------------------------------------------
+
+def test_tokens_agree():
+    r = random.Random(5)
+    now = 1_800_000_000
+    owner, agent, sub, dev = (token.Signer() for _ in range(4))
+    root = token.issue(owner, agent.public, "lamp.*", ["call", "sub"], now + 100, lim={"pct": [0, 60.5]}, rsc=dev.public)
+    leaf = token.issue(agent, sub.public, "lamp.set", ["call"], now + 50, lim={"pct": [1, 50]}, parent=root, rsc=dev.public)
+    lib.axl_token_verify.argtypes = [ctypes.c_void_p, SZ, u8p, u8p, ctypes.c_int, u8p, SZ, Slice, ctypes.c_int64,
+                                     u8p, ctypes.c_void_p]
+
+    def both(chain, holder, op, target, args, verifier, t=now):
+        try:
+            token.verify_chain(chain, owner.public, holder, op, target,
+                               m.from_binary(args)["args"] if args else None, now=t, verifier=verifier)
+            p = True
+        except token.TokenError:
+            p = False
+        arr = (Slice * max(1, len(chain)))()
+        keep = [ctypes.create_string_buffer(c, len(c)) for c in chain]
+        for i, c in enumerate(keep):
+            arr[i] = Slice(ctypes.cast(c, ctypes.c_void_p), len(chain[i]))
+        if args:
+            raw = cbor.encode(cbor.decode(args)[5])
+            keep.append(ctypes.create_string_buffer(raw, len(raw)))
+            a = Slice(ctypes.cast(keep[-1], ctypes.c_void_p), len(raw))
+        else:
+            a = Slice(None, 0)
+        c = lib.axl_token_verify(arr, len(chain), owner.public, holder, m.OP_CODE[op], target.encode(),
+                                 len(target.encode()), a, t, verifier, None) == 0
+        assert p == c, (chain, op, target, args, p, c)
+        return p
+
+    def call_args(d):
+        return m.to_binary({"v": 1, "op": "call", "id": 1, "to": "x", "args": d})
+
+    assert both([root, leaf], sub.public, "call", "lamp.set", call_args({"pct": 50}), dev.public)
+    ok = 0
+    for _ in range(SEEDS // 4):
+        chain = [root, leaf] if r.random() < 0.7 else [root]
+        holder = sub.public if len(chain) == 2 else agent.public
+        if r.random() < 0.5:
+            i = r.randrange(len(chain))
+            chain = list(chain)
+            chain[i] = mutate(r, chain[i])
+        args = call_args({"pct": r.choice([0, 1, 50, 50.5, 51, 60.5, 61, -1, True, "x", 2**64 - 1])}) \
+            if r.random() < 0.8 else None
+        ok += both(chain, holder, r.choice(["call", "sub"]), r.choice(["lamp.set", "lamp.x", "door"]), args,
+                   r.choice([dev.public, sub.public]), now + r.choice([0, 49, 50, 99, 100]))
+    assert ok > 10
