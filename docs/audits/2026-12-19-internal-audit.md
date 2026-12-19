@@ -10,7 +10,8 @@
 | --- | --- |
 | Date | 2026-12-19 |
 | Audited commit (baseline) | `423d4beb10a3562eb6dab8a163923dfeb3089857` (v0.4.0) |
-| Fix commit | `ac69f06` (on `main`), tag `audit-2026-12-19` |
+| Fix commit | `ac69f06` (fixes and tests), `c4fbe50` (this report), both on `main` |
+| Tag | `audit-2026-12-19` on `c4fbe50`, to be created and signed by the maintainer (see [Reproduce](#reproduce)) |
 | Auditor | Claude Opus 5.5 (AI), for Stijn Mollemans |
 | Earlier review | [docs/security-review-2026-12-19.md](../security-review-2026-12-19.md) (15 findings, v0.1.1; none came back) |
 | Result | 17 findings: 0 critical, 0 high, 8 medium, 7 low, 2 informational. All fixed except the two informational items (P10, P12). |
@@ -122,9 +123,14 @@ On GitHub the same checks run in [`.github/workflows/security.yml`](../../.githu
 and [`scorecard.yml`](../../.github/workflows/scorecard.yml). Their results and the badges in the
 README are the public, independent-of-this-document evidence.
 
-To check that this report belongs to the audited code: `git show audit-2026-12-19` shows the tagged
-fix commit; `git diff 423d4be audit-2026-12-19 -- c/src python/axl` shows every change made by the
-audit.
+To check that this report belongs to the audited code: `git diff 423d4be c4fbe50 -- c/src python/axl`
+shows every change made by the audit (plus one merged commit from parallel work, `b507c4c`).
+The maintainer marks the audited state with a signed tag:
+
+```sh
+git tag -s audit-2026-12-19 c4fbe50 -m "Internal AI-assisted audit 2026-12-19 (report: docs/audits/2026-12-19-internal-audit.md)"
+git push origin audit-2026-12-19
+```
 
 ## Limits of this audit
 
