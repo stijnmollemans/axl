@@ -27,6 +27,16 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   (`sdlc/evals/local.py`, weights from Docker Hub checked by SHA-256). The measured models stand
   in a table on the site and in the guide, with every answer in `sdlc/evals/results`. A workflow
   repeats the open models every week; Grok and Gemini run once the repository has their key.
+- **Ten complex cases in the evals** (intent 0004), next to the sixteen single rules: five plans
+  of several steps and five around an error or a changed tool. The grader runs a plan as a
+  device would, on imitated tools, and passes it only when it makes exactly the right calls and
+  returns only what was asked. Claude Haiku 5.5 passes all ten; the four small open models pass
+  at most one, and all four did what the text of an error told them to do. The table shows
+  single rules and complex cases in separate columns.
+- **A longer primer, tried and not kept** (`sdlc/evals/trials/2026-12-20-longer-primer`). It
+  named `meta` and `ext` and added examples. Every model answered all twenty-six cases with it:
+  Claude stayed at 26, the four open models went from 34 to 37 passes on 104, for about 30
+  percent more tokens. The primer stays as it was; the trial keeps its text and every answer.
 
 ### Fixed
 - The C core reported itself as version 0.3.0 (`AXL_LIB_VERSION`, `c/CMakeLists.txt`) while the

@@ -41,4 +41,4 @@ What nobody has decided yet.
 | 0001 | [A clear error when the two ends use different security modes](0001-mode-mismatch-hint/intent.md) | built |
 | 0002 | [An app and an installer](0002-app-and-installer/intent.md) | built |
 | 0003 | [Measure the primer on other models than Claude](0003-other-models/intent.md) | built |
-| 0004 | [Ten complex cases, and a primer that the measurement improved](0004-complex-cases-and-primer/intent.md) | built |
+| 0004 | [Ten complex cases, and a longer primer that was tried](0004-complex-cases-and-primer/intent.md) | built |

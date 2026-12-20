@@ -19,7 +19,7 @@ man-in-the-middle attacks. Conceived by Stijn Mollemans.
 | --- | --- | --- |
 | Someone who uses an assistant | [First steps](docs/first-steps.md) ([Nederlands](docs/eerste-stappen.md), [français](docs/premiers-pas.md)) | The [website](https://stijnmollemans.github.io/axl/) |
 | A developer | [Quickstart](docs/quickstart.md) | [SPEC.md](SPEC.md), the [MCP bridge](docs/mcp-bridge.md), the [C core](c/README.md) |
-| A language model | [PRIMER.md](PRIMER.md) (about 1,300 tokens) and [llms.txt](site/llms.txt) | [axl.schema.json](site/axl.schema.json), [errors.json](site/errors.json) |
+| A language model | [PRIMER.md](PRIMER.md) (about 1,000 tokens) and [llms.txt](site/llms.txt) | [axl.schema.json](site/axl.schema.json), [errors.json](site/errors.json) |
 
 No Python and no terminal? [Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS or Linux: a window
 with the demo, a message checker and the primer, and the command `axl` ([what is in it](app/README.md)).

@@ -16,7 +16,7 @@ bericht drie exacte vormen:
 | een machine | 72 bytes binair, daarna versleuteld | `a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b …` |
 
 Binair en JSON zetten zich zonder verlies in elkaar om. De zin is om te lezen en goed te keuren.
-Een model leert AXL uit de [primer](../PRIMER.md) (zo'n 1.300 tokens), en hoe goed verschilt per
+Een model leert AXL uit de [primer](../PRIMER.md) (zo'n 1.000 tokens), en hoe goed verschilt per
 model ([gemeten](models.md)); een chip van 40 kB spreekt de binaire vorm; een mens leest de zin.
 
 ## Waar de winst vandaan komt

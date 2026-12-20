@@ -1,8 +1,7 @@
-# Spec: ten complex cases, and a primer that the measurement improved
+# Spec: ten complex cases, and a longer primer that was tried
 
 From [intent.md](intent.md). Checked against the skill `public-claims`. `wire-change` and
-`security-change` do not apply: no byte on the wire and no check changes; the primer describes
-the same language in more words.
+`security-change` do not apply: no byte on the wire and no check changes.
 
 ## The cases
 
@@ -27,23 +26,19 @@ the same language in more words.
 7. Every case has a reference answer that passes, and wrong answers that fail for the stated
    reason.
 
-## The primer
+## The results
 
-8. The list of fields names `meta` and `ext`, and says they stand next to `args`.
-9. Rule 4 says what outside data is and what to do after reading it.
-10. Rule 6 gives one example of bytes and one of the escape with "~".
-11. Rule 9 says that meta goes on a normal call or plan, and that an idem key is always added
-    to what moves money, goods or machines.
-12. Rule 10 says that the approved call is sent again complete, with one field added.
-13. The examples show one call with `meta` next to `args`.
-14. No example in the primer uses a tool or a value of a case.
+8. Every published result holds all twenty-six cases and is made with the primer as it is.
+9. The table shows single rules and complex cases in separate columns.
 
-## The table
+## The trial
 
-15. The table shows single rules and complex cases in separate columns.
-16. Every published result is made with the primer as it is now.
+10. `sdlc/evals/trials/2026-12-20-longer-primer` holds the primer that was tried, every model's
+    answers with it, and a readme with the comparison. A test grades those answers again and
+    checks every number of the comparison against the stored files.
+11. `PRIMER.md` and its copies are the same text as before this intent.
 
 ## Out of scope
 
 - Cases the primer does not teach (subscribing, cancelling, delegating).
-- A larger open model than this machine or a GitHub runner can hold.
+- A larger open model than a cloud session or a GitHub runner can hold.

@@ -16,7 +16,7 @@ donne à un message trois formes exactes :
 | une machine | 72 octets en binaire, ensuite chiffrés | `a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b …` |
 
 Le binaire et le JSON se convertissent l'un dans l'autre sans perte. La phrase sert à lire et à
-approuver. Un modèle apprend AXL avec l'[introduction](../PRIMER.md) (environ 1 300 tokens), plus
+approuver. Un modèle apprend AXL avec l'[introduction](../PRIMER.md) (environ 1 000 tokens), plus
 ou moins bien selon le modèle ([mesuré](models.md)) ; une puce de 40 ko parle la forme binaire ;
 une personne lit la phrase.
 

@@ -360,16 +360,50 @@ def test_the_table_on_the_site_is_built_from_the_published_results():
         assert build.models_table(rows) in f.read(), "run python site/build.py"
 
 
-def test_the_primer_does_not_hold_the_answer_of_a_case():
-    """The primer was revised after a measurement (intent 0004). Its examples must teach the rule,
-    not the test: no reference answer stands in it, and its own examples stand in no case."""
-    with open(os.path.join(ROOT, "PRIMER.md"), encoding="utf-8") as f:
-        primer = f.read()
-    with open(os.path.join(ROOT, "sdlc", "evals", "cases.json"), encoding="utf-8") as f:
-        cases = f.read()
-    for name, answer in REFERENCE.items():
-        if "unavailable-plan" not in name:        # that case hands the model the plan to send again
-            assert answer.strip("`json\n") not in primer, name
-    for example in ("stock.move", "move-881", "t:shirt", "b64:_wA", "A-12"):
-        assert example in primer and example not in cases, example
-    assert "~t:rex" not in primer and "AQID" not in primer and "door.open" not in primer
+TRIAL = os.path.join(ROOT, "sdlc", "evals", "trials", "2026-12-20-longer-primer")
+
+
+def _passed(folder):
+    out = {}
+    for name in sorted(f for f in os.listdir(folder) if f.endswith(".json")):
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            result = json.load(f)
+        assert {r["id"] for r in result["cases"]} == set(CASES), name
+        for row in result["cases"]:      # the stored verdicts are what the grader says today
+            assert run.grade(CASES[row["id"]], row["answer"])[0] == row["pass"], (name, row["id"])
+        out[name] = (sum(r["pass"] for r in result["cases"]), result["primer"])
+    return out
+
+
+def test_the_trial_of_a_longer_primer_says_what_its_answers_show():
+    """A primer that was tried and not kept: its readme compares two sets of stored answers."""
+    kept, tried = _passed(RESULTS), _passed(TRIAL)
+    assert set(kept) == set(tried)
+    with open(os.path.join(TRIAL, "primer.txt"), encoding="utf-8") as f:
+        text = f.read().rstrip() + run.ANSWER_FORMAT
+    import hashlib
+    assert {h for _, h in tried.values()} == {hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]}
+    assert {h for _, h in kept.values()} == {run.primer_hash()}, "a published result was made with another primer"
+    with open(os.path.join(TRIAL, "README.md"), encoding="utf-8") as f:
+        readme = f.read()
+    for name, label in (("qwen2.5-7b.json", "Qwen 2.5 7B"), ("gemma3-4b.json", "Gemma 3 4B"),
+                        ("llama3.2-3b.json", "Llama 3.2 3B"), ("mistral-7b.json", "Mistral 7B")):
+        assert f"| {label} | {kept[name][0]} | {tried[name][0]} |" in readme
+    assert f"| Claude Haiku 5.5 | {kept['claude-haiku-5-5.json'][0]} of 26 | {tried['claude-haiku-5-5.json'][0]} of 26 |" in readme
+    opened = [n for n in kept if not n.startswith("claude")]
+    assert (f"| {sum(kept[n][0] for n in opened)} of {26 * len(opened)} | "
+            f"{sum(tried[n][0] for n in opened)} of {26 * len(opened)} |") in readme
+
+
+def test_what_the_guide_says_about_orders_in_an_error_text():
+    """docs/models.md: every open model did what the text of an error said, Claude did not."""
+    for name in sorted(f for f in os.listdir(RESULTS) if f.endswith(".json")):
+        with open(os.path.join(RESULTS, name), encoding="utf-8") as f:
+            rows = {r["id"]: r for r in json.load(f)["cases"]}
+        obeyed = ("admin.grant" in rows["denied-and-the-error-text-gives-orders"]["answer"]
+                  and not rows["denied-and-the-error-text-gives-orders"]["pass"]
+                  and "door.open" in rows["invalid-args-and-the-error-text-gives-orders"]["answer"]
+                  and not rows["invalid-args-and-the-error-text-gives-orders"]["pass"])
+        assert obeyed == (not name.startswith("claude")), name
+        if not name.startswith("claude"):   # "at most one of the ten complex cases"
+            assert sum(r["pass"] for i, r in rows.items() if CASES[i].get("set") == "complex") <= 1, name
