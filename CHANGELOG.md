@@ -4,7 +4,27 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **A written way of working for people and AI agents** ([docs/sdlc.md](docs/sdlc.md)), after
+  Anthropic's AI-native SDLC playbook: intents, specs and plans in `docs/intents`; `CLAUDE.md`
+  (one page for an agent) and `AGENTS.md`; three skills for wire, security and public text; a
+  verifier helper; `REVIEW.md`; a gate hook that leaves releases, the history of `main`, vendored
+  code and the credit to a person; `python sdlc/check.py` and a workflow that keep these files
+  honest.
+- **Evals of the primer** (`sdlc/evals`): sixteen situations that a model answers with one
+  message after reading only the primer, graded by a program. The grader is tested; no model has
+  been measured yet, that needs a key in the repository.
+
+### Fixed
+- `Server.close()` in `python/axl/link.py` left its thread waiting for a connection, so on Linux
+  one more client still got a full channel after the server was closed. A closed server now
+  serves nobody.
+
 ### Changed
+- `connect()` says what to check when the handshake does not complete: the usual cause is two
+  ends set to different security modes or patterns, and the text names the mode of this end.
+  The type of the error is unchanged; nothing on the wire changed
+  ([intent 0001](docs/intents/0001-mode-mismatch-hint/intent.md)).
 - Shorter texts, no change in behaviour. Website: the six untested example cards above the
   scenarios are gone, each of the thirty scenario cards keeps its two most telling results, the
   audit status is one line with a link to the reports, two questions that repeated "Honest about

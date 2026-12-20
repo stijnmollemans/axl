@@ -304,6 +304,21 @@ def _handshake(sock, hs, deadline=None, first=None):
     return hs.result
 
 
+# What connect() sees when the two ends are set to different security modes or patterns: which
+# of the three depends on who has which. Nothing is negotiated on the wire (SPEC 5.5), so the
+# initiator cannot know more than this.
+_NOT_THE_SAME = ("truncated handshake message", "decryption failed", "connection closed")
+
+
+def _explain_handshake(e, pattern):
+    """The same error with a text that says what to check, when the cause may be a mode mismatch."""
+    if str(e) not in _NOT_THE_SAME:
+        return e
+    return type(e)(f"{e}: the handshake did not complete. The usual cause is two ends set to different "
+                   f"security modes or patterns: this end uses mode '{mode_of(pattern)}' (pattern {pattern}), the "
+                   "other end must use the same, and nothing is negotiated on the wire. See docs/security-modes.md.")
+
+
 def _new_ticket(tickets, lifetime, sess, signer, pq_signer, pattern, profile, psk, door=None):
     """The ticket of a finished full handshake, or None when the channel gives none."""
     got = sess.t.take_ticket()
@@ -451,7 +466,14 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
         hs = Handshake(pattern, True, s=None if base == "NN" else static,
                        rs=remote_static if base != "NN" else None, psk=psk,  # for XX a given key is a pin
                        resume=tickets is not None)
-        sess = Session(_handshake(sock, hs), signer, profile, pq_signer=pq_signer, require_pq=require_pq)
+        try:
+            result = _handshake(sock, hs)
+        except (LinkError, NoiseError) as e:
+            better = _explain_handshake(e, pattern)
+            if better is e:
+                raise
+            raise better from e
+        sess = Session(result, signer, profile, pq_signer=pq_signer, require_pq=require_pq)
         conn = Connection(sock, sess)
         conn.send(sess.hello({"resume": 1} if tickets is not None else None))
         reply = conn.recv()
@@ -605,6 +627,7 @@ class Server:
         self.sock.listen()
         self.address = self.sock.getsockname()
         self.args = (signer, static, handler, pattern, profile)
+        self._closed = False
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
@@ -613,6 +636,9 @@ class Server:
             try:
                 client, addr = self.sock.accept()
             except OSError:
+                return
+            if self._closed:  # close() does not wake a thread that waits in accept() on every system
+                client.close()
                 return
             ip = addr[0]
             with self._count_lock:
@@ -644,6 +670,12 @@ class Server:
             self._leave(ip)
 
     def close(self):
+        """Stop listening. Channels that are open stay open until their client leaves."""
+        self._closed = True
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)  # wakes the thread that waits in accept()
+        except OSError:
+            pass
         self.sock.close()
 
     def __enter__(self):

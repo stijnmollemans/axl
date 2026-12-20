@@ -145,7 +145,7 @@ Builds for ARM, RISC-V, Windows and old processors, and the examples for a lamp,
 | `unknown capability hash` | `{"h": ...}` was sent before the full chain on this channel | send `{"chain": [...]}` once per channel, the hash after that |
 | `denied: argument ... outside [...]` | the call is outside the limits of the right | this is the device doing its job; issue a wider right if that is what you want |
 | `changed` | a tool's description differs from what a person approved | approve it again (`axl bridge approve`) |
-| `NoiseError` or `LinkError` at `connect` | the two ends use different security modes or patterns | set the same `security=` and `pattern=` on both ends; nothing is negotiated on the wire |
+| `... the handshake did not complete ...` at `connect` | the two ends use different security modes or patterns; the text names the mode of this end | set the same `security=` and `pattern=` on both ends; nothing is negotiated on the wire |
 | tests skipped | optional packages are missing | `pip install -e ".[test]"`; hybrid and post-quantum need `cryptography>=48` |
 
 ## Status
