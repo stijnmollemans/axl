@@ -30,7 +30,8 @@ assistent mag wat hij vraagt.
 Eerlijk: AXL is experimenteel. Het is een open taal met een werkende referentie, geen kant-en-klaar
 product.
 
-- Er is geen app en geen installatieprogramma. Iemand met wat technische kennis moet het opzetten.
+- Er is een [app](../app/README.md) die AXL toont en het u laat proberen. Een assistent met een echt
+  toestel verbinden is iets anders: dat moet iemand met wat technische kennis opzetten.
 - Toestellen worden vandaag niet met AXL geleverd. In de praktijk loopt het via een brug: uw
   assistent praat met de brug zoals met elke andere koppeling, en de brug praat AXL met het
   toestel of programma. Voor oude toestellen en wagens bestaat er een adapter.
@@ -45,9 +46,14 @@ draait op uw eigen toestellen.
 
 ## Bekijk het zelf, in vijf minuten
 
-U hebt alleen Python nodig (versie 3.10 of nieuwer, gratis op [python.org](https://www.python.org/downloads/)).
-Open daarna een opdrachtvenster (Windows: "Terminal" of "PowerShell"; Mac: "Terminal") en typ deze
-twee regels:
+De eenvoudigste weg is de app: [download ze](https://stijnmollemans.github.io/axl/?lang=nl#download) voor Windows, macOS of Linux,
+installeer ze zoals elk ander programma en druk op "Start de demo". De bestanden zijn niet
+ondertekend met een betaald certificaat, dus Windows en macOS waarschuwen bij de eerste start; op de
+downloadpagina staat wat u dan kiest.
+
+Of gebruik Python (versie 3.10 of nieuwer, gratis op [python.org](https://www.python.org/downloads/)):
+open een opdrachtvenster (Windows: "Terminal" of "PowerShell"; Mac: "Terminal") en typ deze twee
+regels:
 
 ```
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
@@ -60,7 +66,7 @@ lamp ondertekent een bewijs, een vreemde met een gekopieerd recht wordt geweiger
 recht intrekt, gebeurt er niets meer. De lamp is nagebootst; de sleutels, de versleuteling en de
 controles zijn echt.
 
-Wilt u het weer weg: `pip uninstall axl-proto`.
+Wilt u het weer weg: verwijder AXL zoals elk ander programma, of `pip uninstall axl-proto`.
 
 ## Zo zet u het in bij uw eigen assistent
 

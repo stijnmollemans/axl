@@ -13,7 +13,7 @@ a loop of six stages in which every stage leaves a file that the next one reads.
 | Design | `spec.md`: what will be true afterwards, checked against the rules | the same folder; the rules are the skills in `.claude/skills` |
 | Build | `plan.md`, then code and tests | [`CLAUDE.md`](../CLAUDE.md) for the agent, the skills, a gate hook, a verifier |
 | Test | proof that the plan's last section holds | the commands in `CLAUDE.md`; CI on four systems; evals of the primer |
-| Deploy | a reviewed change on `main` | [`REVIEW.md`](../REVIEW.md); pushes to `main` build the website; a release waits for a person |
+| Deploy | a reviewed change on `main` | [`REVIEW.md`](../REVIEW.md); pushes to `main` build the website and the [app](../app/README.md); a numbered release waits for a person |
 | Maintain | a finding, which becomes a new intent | weekly fuzzing, CodeQL, Scorecard, Dependabot, size limits for chips |
 
 A fix (a test that fails, then passes) needs no intent. Anything larger starts with one.
@@ -41,6 +41,7 @@ past one page: `python sdlc/check.py` fails when it does, or when it names a fil
 | Text, tests, tools, examples, a fix | an agent, on `main` once the proof passes | CI |
 | The wire format, a handshake, rights, the C core | an agent, with intent, spec, plan and a failing test first; Stijn Mollemans reviews afterwards | CI, the skills, `REVIEW.md` |
 | A release: a tag, a GitHub release, a package upload | a person | the gate refuses it |
+| The app's installers (the release `app`, replaced on every change of `main`) | a workflow, asked for by Stijn Mollemans | `.github/workflows/app.yml` installs and runs each file first |
 | Rewriting or deleting `main` | a person | the gate refuses it |
 | Vendored code in `c/third_party`, `NOTICE`, the licences | a person | the gate refuses it |
 

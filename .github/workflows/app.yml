@@ -76,6 +76,26 @@ jobs:
             *)     folder=app/build/out/axl ;;
           esac
           python app/smoke.py "$folder" app/dist/version.json
+      - name: A picture of the window, with the demo played
+        if: runner.os == 'Windows'
+        continue-on-error: true   # a picture is welcome, not required
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public class Win { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+          $app = Start-Process -FilePath app\build\out\axl\axl-app.exe -ArgumentList '--lang', 'en', '--demo' -PassThru
+          Start-Sleep -Seconds 15
+          $app.Refresh()
+          [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+          Start-Sleep -Seconds 1
+          $r = New-Object Win+RECT
+          if (-not [Win]::GetWindowRect($app.MainWindowHandle, [ref]$r)) { throw 'no window found' }
+          $w = $r.R - $r.L; $h = $r.B - $r.T
+          $bmp = New-Object System.Drawing.Bitmap $w, $h
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
+          $bmp.Save("$PWD\app\dist\screenshot-windows.png")
+          Stop-Process -Id $app.Id
+          Write-Host "picture: $w x $h"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-${{ matrix.name }}

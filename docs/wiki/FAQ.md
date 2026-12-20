@@ -2,10 +2,12 @@
 
 ## For people who use an assistant
 
-**Can I use AXL today?** To try it and to build with it: yes. As a finished product: no. There is
-no app, and someone with some technical knowledge has to set it up.
+**Can I use AXL today?** To try it and to build with it: yes. As a finished product: no. The
+[app](https://stijnmollemans.github.io/axl/#download) shows AXL and lets you try it; connecting an
+assistant to a real device still takes someone with some technical knowledge.
 
-**What do I need?** For the demo: a computer with Python 3.10 or newer. For real use: your
+**What do I need?** For the demo: the app (Windows, macOS on Apple silicon, Linux), or a computer
+with Python 3.10 or newer. For real use: your
 assistant, the bridge that comes with AXL, and a device or program that speaks AXL or sits behind
 a bridge or an adapter.
 

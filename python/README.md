@@ -7,6 +7,7 @@ messages, the encrypted channel, signed rights, plans, and the bridges to MCP an
 ```sh
 pip install -e ".[test]"     # from this folder; Python 3.10 or newer
 axl demo                     # a lamp and an assistant on this machine, in plain words (--lang nl|fr)
+axl app                      # the same and more in a window (needs tkinter)
 axl check '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}'   # says what is wrong and repairs it
 python -m pytest -q
 ```

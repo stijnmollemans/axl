@@ -30,7 +30,8 @@ the assistant may do what it asks.
 Honestly: AXL is experimental. It is an open language with a working reference, not a finished
 product.
 
-- There is no app and no installer. Someone with some technical knowledge has to set it up.
+- There is an [app](../app/README.md) that shows AXL and lets you try it. Connecting an assistant
+  to a real device is another matter: someone with some technical knowledge has to set that up.
 - Devices are not sold with AXL today. In practice it runs through a bridge: your assistant talks
   to the bridge as to any other connector, and the bridge speaks AXL to the device or program.
   For old equipment and cars there is an adapter.
@@ -45,9 +46,13 @@ everything runs on your own devices.
 
 ## See it for yourself, in five minutes
 
-You only need Python (version 3.10 or newer, free at [python.org](https://www.python.org/downloads/)).
-Then open a command window (Windows: "Terminal" or "PowerShell"; Mac: "Terminal") and type these
-two lines:
+The simplest way is the app: [download it](https://stijnmollemans.github.io/axl/?lang=en#download) for Windows, macOS or Linux,
+install it like any other program and press "Start the demo". The files are not signed with a paid
+certificate, so Windows and macOS warn at the first start; the download page says what to choose.
+
+Or use Python (version 3.10 or newer, free at [python.org](https://www.python.org/downloads/)):
+open a command window (Windows: "Terminal" or "PowerShell"; Mac: "Terminal") and type these two
+lines:
 
 ```
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
@@ -59,7 +64,7 @@ to control a lamp up to 60 %, the lamp carries out 40 % and refuses 90 %, a tria
 lamp signs a receipt, a stranger with a copied right is refused, and after you withdraw the right
 nothing happens any more. The lamp is a stand-in; the keys, the encryption and the checks are real.
 
-To remove it again: `pip uninstall axl-proto`.
+To remove it again: uninstall AXL like any other program, or `pip uninstall axl-proto`.
 
 ## How to use it with your own assistant
 

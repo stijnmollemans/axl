@@ -5,6 +5,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **An app and installers** ([app/README.md](app/README.md), intent 0002). `axl app` opens a window
+  (tkinter, standard library) with the demo, a message checker, the primer, the refusals and an
+  About page, in English, Dutch and French. Installers hold that window and the command `axl`,
+  without Python: a Windows installer (no administrator rights; removes cleanly), a macOS disk
+  image for Apple silicon, a Debian package and an archive for x86_64 and aarch64. A workflow
+  builds them on every change, installs each one on a clean machine, runs it, and on `main`
+  replaces the files of the release `app`, with hashes and a build provenance attestation. The
+  files are not signed with a paid certificate: Windows and macOS warn at the first start.
 - **A written way of working for people and AI agents** ([docs/sdlc.md](docs/sdlc.md)), after
   Anthropic's AI-native SDLC playbook: intents, specs and plans in `docs/intents`; `CLAUDE.md`
   (one page for an agent) and `AGENTS.md`; three skills for wire, security and public text; a

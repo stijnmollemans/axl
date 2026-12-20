@@ -31,8 +31,9 @@ vérifie lui-même si l'assistant a le droit de faire ce qu'il demande.
 Soyons honnêtes : AXL est expérimental. C'est un langage ouvert avec une référence qui fonctionne,
 pas un produit fini.
 
-- Il n'y a ni application ni programme d'installation. Quelqu'un qui a quelques connaissances
-  techniques doit le mettre en place.
+- Il existe une [application](../app/README.md) qui montre AXL et vous permet de l'essayer. Relier un
+  assistant à un vrai appareil est autre chose : quelqu'un qui a quelques connaissances techniques
+  doit le mettre en place.
 - Les appareils ne sont pas vendus avec AXL aujourd'hui. En pratique, tout passe par un pont :
   votre assistant parle au pont comme à n'importe quel autre connecteur, et le pont parle AXL à
   l'appareil ou au programme. Pour les anciens appareils et les voitures, il existe un adaptateur.
@@ -47,9 +48,14 @@ données : tout tourne sur vos propres appareils.
 
 ## Voyez par vous-même, en cinq minutes
 
-Il vous faut seulement Python (version 3.10 ou plus récente, gratuit sur [python.org](https://www.python.org/downloads/)).
-Ouvrez ensuite une fenêtre de commande (Windows : « Terminal » ou « PowerShell » ; Mac : « Terminal »)
-et tapez ces deux lignes :
+Le plus simple est l'application : [téléchargez-la](https://stijnmollemans.github.io/axl/?lang=fr#download) pour Windows, macOS ou
+Linux, installez-la comme n'importe quel programme et appuyez sur « Lancer la démo ». Les fichiers
+ne sont pas signés avec un certificat payant, Windows et macOS avertissent donc au premier
+lancement ; la page de téléchargement indique quoi choisir.
+
+Ou utilisez Python (version 3.10 ou plus récente, gratuit sur [python.org](https://www.python.org/downloads/)) :
+ouvrez une fenêtre de commande (Windows : « Terminal » ou « PowerShell » ; Mac : « Terminal ») et
+tapez ces deux lignes :
 
 ```
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"

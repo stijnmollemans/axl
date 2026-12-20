@@ -1,8 +1,15 @@
 # Getting started
 
-Requirements: Python 3.10 or newer, on Windows, Linux or macOS, ARM or x86.
+## The app, without Python
 
-## See it work
+[Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS (Apple silicon)
+or Linux. It installs a window with the demo, a message checker and the primer, and the command
+`axl`. The files are not signed with a paid certificate, so Windows and macOS warn at the first
+start: [what to expect](https://github.com/stijnmollemans/axl/blob/main/app/README.md).
+
+## See it work, with Python
+
+Requirements: Python 3.10 or newer, on Windows, Linux or macOS, ARM or x86.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"

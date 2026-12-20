@@ -542,11 +542,19 @@ def selftest(path="-"):
             app.fill(app.check_in, EXAMPLE)
             app.do_check()
             assert T[lang]["fixed"] in app.check_out.get("1.0", "end"), "the checker did not repair the example"
-        lines = []
-        closing, ok = run_demo("en", lines.append)
-        assert ok, closing
+        import time
+        app.set_lang(LANGS["en"])
+        app.book.select(0)
+        app.start_demo()  # the way the button does it: in a thread, shown line by line
+        deadline = time.monotonic() + 120
+        while app.busy and time.monotonic() < deadline:
+            app.root.update()
+            time.sleep(0.02)
+        shown = app.demo_out.get("1.0", "end")
+        closing = T["en"]["demo_ok"].format(n=8)
+        assert not app.busy and closing in shown, shown[-400:]
         result.update(tk=str(app.root.tk.call("info", "patchlevel")), demo=closing, primer=len(primer()),
-                      demo_chars=len("".join(lines)))
+                      demo_chars=len(shown))
         app.root.destroy()
         result["ok"] = True
     except Exception as e:  # the result file must say what failed
@@ -563,12 +571,16 @@ def selftest(path="-"):
 
 
 def main(argv=None):
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["--selftest"]:
-        return selftest(argv[1] if len(argv) > 1 else "-")
-    lang = argv[1] if argv[:1] == ["--lang"] and len(argv) > 1 else None
+    import argparse
+    p = argparse.ArgumentParser(prog="axl app", description="The AXL app: demo, message checker and primer in a window.")
+    p.add_argument("--lang", choices=sorted(T), help="start in this language (default: the system's)")
+    p.add_argument("--demo", action="store_true", help="start with the demo playing")
+    p.add_argument("--selftest", metavar="FILE", nargs="?", const="-", help="test the window and write the result")
+    a = p.parse_args(argv)
+    if a.selftest:
+        return selftest(a.selftest)
     try:
-        app = App(lang)
+        app = App(a.lang)
     except ImportError:
         print("axl app: this Python has no tkinter. Install it (Debian, Ubuntu: sudo apt install python3-tk) "
               "or use the installer from " + SITE, file=sys.stderr)
@@ -578,6 +590,8 @@ def main(argv=None):
             raise
         print(f"axl app: no screen to open a window on ({e})", file=sys.stderr)
         return 1
+    if a.demo:
+        app.root.after(300, app.start_demo)
     app.root.mainloop()
     return 0
 

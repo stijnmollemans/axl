@@ -12,6 +12,7 @@ travels from idea to main is in [docs/sdlc.md](docs/sdlc.md); a review follows [
 | `python/axl` | Reference: message, cbor, noise, token, session, link, guard, plan, bridges (mcp, a2a), check, demo |
 | `c/src`, `c/include` | C99 core without malloc, for chips. `c/third_party` is vendored: do not edit |
 | `site`, `bench` | Website and the measurements behind every number on it |
+| `app` | The window app's installers; the window itself is `python/axl/app.py`. A workflow publishes them from `main` |
 | `docs`, `docs/audits` | Guides (English, Dutch, French) and the audit reports |
 | `docs/intents` | One folder per change: intent.md, spec.md, plan.md |
 | `sdlc` | Checks and evals for this way of working |
