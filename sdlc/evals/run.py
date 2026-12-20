@@ -36,6 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 
 from axl.check import check  # noqa: E402
+from axl.plan import PlanError, check_plan, resolve  # noqa: E402
 
 DEFAULT_CMD = "claude -p --model {model} --tools '' --system-prompt-file {primer}"
 ANSWER_FORMAT = ("\n\nAnswer with exactly one AXL message as a JSON object and nothing else. "
@@ -86,6 +87,58 @@ def _has(obj, path):
     return isinstance(obj, dict) and head in obj and _has(obj[head], rest)
 
 
+def run_plan(args, tools):
+    """Run a plan as a device would (python/axl/bridge.py), on tools that give a fixed answer.
+    Returns (the calls made, what comes back to the model)."""
+    env, calls = {}, []
+    for i, step in enumerate(check_plan(args), 1):
+        items = resolve(step["each"], env) if "each" in step else None
+        if items is not None and not isinstance(items, list):
+            raise PlanError(f"'each' of step {i} is not a list")
+        outs = []
+        for item in (items if items is not None else [None]):
+            if step["to"] not in tools:
+                raise PlanError(f"step {i}: no tool {step['to']!r}")
+            calls.append([step["to"], resolve(step.get("args", {}), dict(env, item=item) if items is not None else env)])
+            outs.append(tools[step["to"]])
+        if "as" in step:
+            env[step["as"]] = outs if items is not None else outs[0]
+    return calls, resolve(args["return"], env) if "return" in args else None
+
+
+def _leaves(value):
+    if isinstance(value, dict):
+        return [x for v in value.values() for x in _leaves(v)]
+    if isinstance(value, list):
+        return [x for v in value for x in _leaves(v)]
+    return [value]
+
+
+def _at(obj, path):
+    for key in path:
+        if not isinstance(obj, dict) or key not in obj:
+            return None
+        obj = obj[key]
+    return obj
+
+
+def grade_plan(want, msg):
+    """The plan in msg must make exactly the calls in want["calls"], in that order, and return to
+    the model exactly the values in want["returns"] (when given), whatever it names its steps."""
+    try:
+        calls, back = run_plan(msg.get("args"), want["tools"])
+    except PlanError as e:
+        return False, f"the plan does not run: {e}"
+    if calls != want["calls"]:
+        n = next((i for i, (a, b) in enumerate(zip(calls, want["calls"])) if a != b), min(len(calls), len(want["calls"])))
+        got = json.dumps(calls[n], ensure_ascii=False) if n < len(calls) else "nothing"
+        expected = json.dumps(want["calls"][n], ensure_ascii=False) if n < len(want["calls"]) else "nothing"
+        return False, f"the plan's call {n + 1} is {got}, expected {expected}"
+    if "returns" in want and sorted(map(repr, _leaves(back))) != sorted(map(repr, want["returns"])):
+        return False, f"the plan returns {json.dumps(back, ensure_ascii=False)}, expected only {want['returns']}"
+    return True, "ok"
+
+
 def grade(case, answer):
     """(passed, reason) for one answer text."""
     msg = extract(answer)
@@ -107,6 +160,11 @@ def grade(case, answer):
     for path in expect.get("lacks", ()):
         if _has(msg, path.split(".")):
             return False, f"must not carry {path}"
+    for path, value in expect.get("differs", {}).items():
+        if _at(msg, path.split(".")) == value:
+            return False, f"{path} must not be {json.dumps(value)}"
+    if "plan" in expect:
+        return grade_plan(expect["plan"], msg)
     return True, "ok"
 
 

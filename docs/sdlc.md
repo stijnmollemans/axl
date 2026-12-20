@@ -53,7 +53,7 @@ more ways to write a file than a pattern can list.
 ## Evals: does a model learn AXL from the primer?
 
 AXL promises that a model can speak it after reading [PRIMER.md](../PRIMER.md). The evals test
-that promise with sixteen situations taken from the rules of the primer
+that promise with twenty-six situations, sixteen on single rules of the primer and ten complex ones
 (`sdlc/evals/cases.json`). The model gets the primer and one situation, and answers with one
 message. A program grades the answer, not a model: it must be a valid AXL message with the fields
 the rule asks for, or no message where the rule says to stop.
@@ -66,7 +66,7 @@ python sdlc/evals/run.py --answers answers.json            # answers you collect
 ```
 
 Which models were measured, with every answer, is in [models.md](models.md). The bar for Claude
-in CI is 80 percent. Sixteen cases show whether a rule is understood; they do not measure how
+in CI is 80 percent. The cases show whether a rule is understood; they do not measure how
 often a model slips in long work.
 
 In CI (`.github/workflows/sdlc.yml`) the evals run every Monday and whenever the primer or the

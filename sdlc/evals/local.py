@@ -2,7 +2,7 @@
 """Run the primer evals on an open model on this computer. No account and no key.
 
 Fetches the weights from Docker Hub (fetch_model.py), starts the server of llama-cpp-python on
-this computer, asks the sixteen cases (run.py) and stops the server.
+this computer, asks the cases (run.py) and stops the server.
 
     pip install 'llama-cpp-python[server]'
     python sdlc/evals/local.py ai/llama3.2:3B-Q4_K_M --name "Llama 3.2 3B" --out result.json
@@ -39,6 +39,7 @@ def main(argv=None):
     ap.add_argument("--dir", default=os.path.join(os.path.expanduser("~"), ".cache", "axl-evals"), help="where the weights are kept")
     ap.add_argument("--name", help="how to call the model in the result")
     ap.add_argument("--out", help="write the full result here as JSON")
+    ap.add_argument("--cases", help="another file of cases than sdlc/evals/cases.json")
     ap.add_argument("--min", default="0.8")
     ap.add_argument("--timeout", default="600")
     args = ap.parse_args(argv)
@@ -64,7 +65,8 @@ def main(argv=None):
         note = f"{args.model} ({digest[:19]}) with llama.cpp on a processor, temperature 0"
         cmd = ["--api", f"http://127.0.0.1:{port}/v1", "--model", "local", "--name", args.name or args.model,
                "--via", "local", "--max-tokens", "700", "--note", note, "--min", args.min, "--timeout", args.timeout]
-        return run.main(cmd + (["--out", args.out] if args.out else []))
+        cmd += ["--out", args.out] if args.out else []
+        return run.main(cmd + (["--cases", args.cases] if args.cases else []))
     finally:
         server.terminate()
         try:

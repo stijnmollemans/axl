@@ -14,7 +14,7 @@ Security modes: the user chooses classic (X25519), hybrid (X25519 + ML-KEM-768; 
 - [App and installers](https://github.com/stijnmollemans/axl/blob/main/app/README.md): the command `axl` and a window with the demo, a message checker and the primer, for Windows, macOS and Linux without Python; not signed with a paid certificate
 - [Quickstart](https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md): install, `axl demo`, `axl check` (names what is wrong with a message and returns the repair), a device with a signed right in forty lines
 - [First steps for users](https://github.com/stijnmollemans/axl/blob/main/docs/first-steps.md): what AXL does for a person who uses an assistant, what it cannot do yet and what each refusal means (also in Dutch and French)
-- [Primer](https://stijnmollemans.github.io/axl/primer.txt): the ~1,000-token block that teaches a model to speak AXL; which models learned it, measured: https://stijnmollemans.github.io/axl/models.json
+- [Primer](https://stijnmollemans.github.io/axl/primer.txt): the ~1,300-token block that teaches a model to speak AXL; which models learned it, measured: https://stijnmollemans.github.io/axl/models.json
 - [Full text for models](https://stijnmollemans.github.io/axl/llms-full.txt): primer plus the full specification
 - [Specification](https://github.com/stijnmollemans/axl/blob/main/SPEC.md): message format, verbs, security, transports, plans (§15)
 - [Why AXL](https://github.com/stijnmollemans/axl/blob/main/docs/why-axl.md): use cases in finance, retail IoT, robotics and legal, with measured gains
