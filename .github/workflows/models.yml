@@ -95,6 +95,8 @@ jobs:
       matrix:
         include:
           # the model asked is a repository variable, so a new model needs no change here
+          # a new provider also needs its secret named in the two KEY lines below: an index such
+          # as secrets[matrix.secret] would hand every secret of the repository to the runner
           - name: Grok
             api: xai
             secret: XAI_API_KEY
@@ -107,7 +109,7 @@ jobs:
       - name: Is there a key for this model?
         id: key
         env:
-          KEY: ${{ secrets[matrix.secret] }}
+          KEY: ${{ matrix.api == 'xai' && secrets.XAI_API_KEY || matrix.api == 'gemini' && secrets.GEMINI_API_KEY || '' }}
           SECRET: ${{ matrix.secret }}
         run: |
           if [ -n "$KEY" ]; then
@@ -127,7 +129,7 @@ jobs:
       - name: Evals
         if: steps.key.outputs.present == 'yes'
         env:
-          KEY: ${{ secrets[matrix.secret] }}
+          KEY: ${{ matrix.api == 'xai' && secrets.XAI_API_KEY || matrix.api == 'gemini' && secrets.GEMINI_API_KEY || '' }}
           API: ${{ matrix.api }}
           MODEL: ${{ matrix.model }}
         run: python sdlc/evals/run.py --api "$API" --key-env KEY --model "$MODEL" --min 0 --out "$API.json"

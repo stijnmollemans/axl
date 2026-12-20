@@ -77,10 +77,9 @@ evals change, and on request.
 | Open models (Llama, Gemma, Mistral, Qwen) on the runner | nothing | always runs |
 | Grok | repository secret `XAI_API_KEY` | skipped, and says so |
 | Gemini | repository secret `GEMINI_API_KEY` | skipped, and says so |
-| Mistral, OpenAI | `MISTRAL_API_KEY`, `OPENAI_API_KEY` | skipped, and says so |
 | Claude (workflow `sdlc`) | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` | skipped, and says so |
 
 Which model of a provider is asked is a repository variable (`EVALS_XAI_MODEL`,
-`EVALS_GEMINI_MODEL`, `EVALS_MISTRAL_MODEL`, `EVALS_OPENAI_MODEL`), so a new model needs no
-change of code. Each job keeps its answers as an artifact. These jobs measure and never fail on
-a low score; only the Claude job has a bar (80 percent).
+`EVALS_GEMINI_MODEL`), so a new model needs no change of code. Another provider is one entry
+more in the workflow, with its secret named in full. Each job keeps its answers as an artifact.
+These jobs measure and never fail on a low score; only the Claude job has a bar (80 percent).
