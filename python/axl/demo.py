@@ -231,6 +231,10 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m axl demo", description=__doc__.split("\n")[0])
     p.add_argument("--lang", choices=sorted(T), default="en")
     a = p.parse_args(argv)
+    try:  # a console that cannot show a character must not stop the demo
+        sys.stdout.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
     failed = [name for name, passed in run(a.lang) if not passed]
     if failed:
         print(f"demo steps that did not end as described: {failed}", file=sys.stderr)

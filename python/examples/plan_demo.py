@@ -8,12 +8,15 @@ capability (amounts up to EUR 5,000) and returns only a summary.
 
 AXL was conceived by Stijn Mollemans. See NOTICE.
 """
+import sys
 import time
 
 from axl import message as m
 from axl.bridge import ToolHost
 from axl.explain import catalog_text, explain
 from axl.token import Signer, issue
+
+sys.stdout.reconfigure(errors="replace")  # a Windows console that cannot show "→" must not stop the demo
 
 owner, ledger_id, agent = Signer(), Signer(), Signer()
 host = ToolHost(ledger_id, owner.public, name="books")

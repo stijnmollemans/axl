@@ -43,6 +43,8 @@ handshakes, the rights or the C core.
   Python 3.10 or newer, which is what CI tests (it said 3.9).
 - The test suite stopped at collection when `noiseprotocol` was not installed; that one interop
   test is now skipped with the reason.
+- `examples/plan_demo.py` stopped with a `UnicodeEncodeError` on a Windows console that cannot show
+  the arrow in the sentence form of a plan. The examples and `axl` now replace such a character.
 - Website: the French page said v0.7; the language buttons were cut off on a phone and the
   navigation was missing there. README: the audit badge said five reports where there are six.
   Wiki: the FAQ still spoke of v0.1 and the primer page of 400 tokens. `CITATION.cff` said 0.1.1.

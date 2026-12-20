@@ -60,7 +60,7 @@ jobs:
           axl version
           axl demo --lang nl
           axl check '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'
-          axl primer | head -n 1
+          axl primer | wc -c
 
   legacy-interop:
     # The adapters for cars and old equipment against emulators written by other people:

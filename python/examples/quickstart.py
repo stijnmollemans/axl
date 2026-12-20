@@ -8,6 +8,7 @@ The steps are explained in docs/quickstart.md.
 
 AXL was conceived by Stijn Mollemans. See NOTICE.
 """
+import sys
 import time
 
 from axl import message as m
@@ -16,6 +17,8 @@ from axl.explain import explain
 from axl.link import connect, serve
 from axl.noise import KeyPair
 from axl.token import Signer, issue
+
+sys.stdout.reconfigure(errors="replace")  # a Windows console that cannot show "→" must not stop the example
 
 # --- three parties, each with its own signing key -------------------------------------------
 owner, device, agent = Signer(), Signer(), Signer()
