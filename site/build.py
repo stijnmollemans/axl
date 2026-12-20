@@ -6,8 +6,9 @@ Writes site/forms.json (example messages in their three forms, made by python/ax
 site/primer.txt (and the same text as python/axl/primer.txt), site/axl.schema.json (JSON Schema of
 a message), site/errors.json (every error code and what to do after it), site/llms-full.txt, site/results.json, site/security.json (the three security
 modes: measured numbers from bench/results.json, the words and the advice of python/axl/security.py)
-and site/scenarios.json (the scenarios of python/examples/scenarios.py, run here). Run bench/run.py and bench/charts.py
-first when the numbers change.
+and site/scenarios.json (the scenarios of python/examples/scenarios.py, run here), and site/models.json with the
+table in docs/models.md (which models learned AXL from the primer: the results in sdlc/evals/results). Run bench/run.py
+and bench/charts.py first when the numbers change.
 
 AXL was conceived by Stijn Mollemans. See NOTICE.
 """
@@ -79,6 +80,36 @@ def pretty(msg):
     return "{" + ",\n ".join(parts) + "}"
 
 
+VIA = {"local": "open weights, on our own machine", "api": "the provider's API",
+       "agent": "a helper agent of Claude Code", "command": "a command line", "stored": "answers collected by hand"}
+
+
+def models(primer_hash):
+    """Which models learned AXL from the primer: one row per file in sdlc/evals/results, best first.
+    'current' says whether the model read the primer as it is today."""
+    folder = os.path.join(ROOT, "sdlc", "evals", "results")
+    rows = []
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".json"):
+            continue
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            r = json.load(f)
+        rows.append({"name": r["source"], "passed": sum(c["pass"] for c in r["cases"]), "of": len(r["cases"]),
+                     "via": r["via"], "date": r["date"], "note": r.get("note", ""),
+                     "current": r["primer"] == primer_hash, "file": name})
+    rows.sort(key=lambda r: (-r["passed"] / r["of"], r["name"]))
+    return rows
+
+
+def models_table(rows):
+    lines = ["| Model | Passed | Asked through | Date | Answers |", "| --- | --- | --- | --- | --- |"]
+    for r in rows:
+        stale = "" if r["current"] else " (an older primer)"
+        lines.append(f"| {r['name']} | {r['passed']} of {r['of']}{stale} | {VIA[r['via']]} | {r['date']} | "
+                     f"[{r['file']}](../sdlc/evals/results/{r['file']}) |")
+    return "\n".join(lines)
+
+
 def main():
     forms = {}
     for k, msg in EXAMPLES.items():
@@ -119,6 +150,17 @@ def main():
     with open(os.path.join(HERE, "security.json"), "w", encoding="utf-8") as f:
         json.dump({"modes": modes, "text": security._T, "advice": advice}, f, ensure_ascii=False, indent=1)
         f.write("\n")
+    sys.path.insert(0, os.path.join(ROOT, "sdlc", "evals"))
+    import run as evals  # the hash of the primer as a model gets it
+    rows = models(evals.primer_hash())
+    with open(os.path.join(HERE, "models.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"primer": evals.primer_hash(), "models": rows}, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    doc = os.path.join(ROOT, "docs", "models.md")
+    text = open(doc, encoding="utf-8").read()
+    head, rest = text.split("<!-- models:start -->", 1)
+    with open(doc, "w", encoding="utf-8", newline="\n") as f:
+        f.write(head + "<!-- models:start -->\n" + models_table(rows) + "\n<!-- models:end -->" + rest.split("<!-- models:end -->", 1)[1])
     sys.path.insert(0, os.path.join(ROOT, "python", "examples"))
     import scenarios  # the real-life scenarios; the site is not built if a check fails
     if scenarios.main(["--json"]):

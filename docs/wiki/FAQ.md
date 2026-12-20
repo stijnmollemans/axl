@@ -13,7 +13,9 @@ a bridge or an adapter.
 
 **Does it work with my assistant?** With assistants that speak MCP, such as Claude Desktop and
 Claude Code, through the [MCP bridge](../mcp-bridge.md), and with agents that speak A2A through
-the [A2A bridge](../a2a-bridge.md). Any other model can learn the language from the primer.
+the [A2A bridge](../a2a-bridge.md). A model without either learns the
+language from the primer. How well depends on the model: see
+[which models were measured](../models.md).
 
 **Do my devices have to know AXL?** No. A device speaks AXL itself (the C core fits chips from
 40 kB), sits behind a bridge, or gets an adapter on the last metre of cable, as for

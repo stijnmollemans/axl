@@ -40,3 +40,4 @@ What nobody has decided yet.
 | --- | --- | --- |
 | 0001 | [A clear error when the two ends use different security modes](0001-mode-mismatch-hint/intent.md) | built |
 | 0002 | [An app and an installer](0002-app-and-installer/intent.md) | built |
+| 0003 | [Measure the primer on other models than Claude](0003-other-models/intent.md) | built |

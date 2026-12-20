@@ -82,7 +82,7 @@ Method and limits: [bench/README.md](bench/README.md). More: [docs/why-axl.md](d
 | Path | Content |
 | --- | --- |
 | [SPEC.md](SPEC.md) | Specification v0.8 |
-| [PRIMER.md](PRIMER.md) | Text that teaches any language model to speak AXL |
+| [PRIMER.md](PRIMER.md) | Text that teaches a language model to speak AXL; [which models learned it](docs/models.md) |
 | `python/axl/` | Reference implementation: deterministic CBOR, messages, Noise, signed rights, sessions |
 | `python/axl/__main__.py` | The command `axl`: `demo`, `check`, `explain`, `encode`, `decode`, `primer`, `schema`, `errors`, `bridge`, `security` |
 | `python/axl/noise.py`, `token.py`, `security.py` | The three security modes, the pre-shared key, reopening in 128 bytes, the classic door (SPEC §5.5 to §5.8) |

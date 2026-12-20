@@ -1,0 +1,2 @@
+# The server of llama.cpp, to run open models on the runner for the workflow "models" (docs/models.md).
+llama-cpp-python[server]

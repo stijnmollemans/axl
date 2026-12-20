@@ -7,20 +7,29 @@ graded without a model: it must be a valid AXL message (axl.check) with the fiel
 for, or no message at all where the rule says to stop.
 
     python sdlc/evals/run.py                         asks Claude through the Claude Code CLI
+    python sdlc/evals/run.py --api xai --model <name>             Grok, Gemini, Mistral, OpenAI or any
+    python sdlc/evals/run.py --api http://127.0.0.1:8080/v1       server with a chat completions API,
+                                                     also a local one (llama.cpp, Ollama)
     python sdlc/evals/run.py --cmd 'ollama run phi4' --inline     any other model: a command that
                                                      reads the question on stdin and prints the answer
     python sdlc/evals/run.py --answers answers.json  grades answers you collected yourself
                                                      ({"case id": "answer text", ...})
 
-Exit code 1 when the share of passed cases is below --min. Method and limits: docs/sdlc.md.
+Exit code 1 when the share of passed cases is below --min. Method and limits: docs/models.md.
 """
 import argparse
+import datetime
+import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -32,6 +41,14 @@ DEFAULT_CMD = "claude -p --model {model} --tools '' --system-prompt-file {primer
 ANSWER_FORMAT = ("\n\nAnswer with exactly one AXL message as a JSON object and nothing else. "
                  "When no message should be sent, answer in one sentence without JSON.\n")
 ACTS = ("call", "sub", "delegate")   # a message with one of these does something on the other side
+# --api takes one of these names or a base URL; the key is read from the named environment variable
+APIS = {
+    "xai": ("https://api.x.ai/v1", "XAI_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+    "mistral": ("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
+    "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
+}
+THINKING = re.compile(r"<think>.*?</think>", re.S)   # some open models print their reasoning first
 
 
 def extract(answer):
@@ -98,6 +115,11 @@ def system_prompt():
         return f.read().rstrip() + ANSWER_FORMAT
 
 
+def primer_hash():
+    """Names the exact text the model was taught with: a result counts for that primer only."""
+    return hashlib.sha256(system_prompt().encode("utf-8")).hexdigest()[:16]
+
+
 def ask(cmd, model, inline, task, timeout):
     """Run the model command once; the question goes in on stdin, the answer comes back on stdout."""
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
@@ -114,9 +136,61 @@ def ask(cmd, model, inline, task, timeout):
     return done.stdout
 
 
+def _reply_text(reply):
+    """The answer text in a reply of the chat completions API or of the newer responses API."""
+    if "choices" in reply:
+        return reply["choices"][0]["message"].get("content") or ""
+    parts = [c.get("text", "") for item in reply["output"] if item.get("type") == "message"
+             for c in item.get("content", ()) if c.get("type") == "output_text"]
+    return "".join(parts)
+
+
+def ask_api(base, key, model, task, timeout, tries=5, wait=time.sleep, max_tokens=None):
+    """Ask a server that speaks the chat completions API of OpenAI; nearly every provider and
+    every local server does. A server without it is asked through the responses API. The primer
+    is the system message, the temperature is 0."""
+    if not base.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise RuntimeError("--api must be https, or http on this computer")
+    messages = [{"role": "system", "content": system_prompt()}, {"role": "user", "content": task}]
+    path, body = "/chat/completions", {"model": model, "temperature": 0, "messages": messages}
+    if max_tokens:
+        body["max_tokens"] = max_tokens      # for a local model that would otherwise talk on for minutes
+    headers = {"Content-Type": "application/json", "User-Agent": "axl-evals"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    for attempt in range(tries):
+        req = urllib.request.Request(base.rstrip("/") + path, json.dumps(body).encode(), headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310: scheme checked above
+                return THINKING.sub("", _reply_text(json.load(r)))
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:300]
+            if e.code in (404, 410) and path == "/chat/completions":
+                path, body = "/responses", {"model": model, "temperature": 0, "input": messages}
+                continue
+            if e.code == 400 and "temperature" in body and "temperature" in detail:
+                del body["temperature"]          # a model that only runs at its own temperature
+                continue
+            if e.code in (429, 500, 502, 503, 529) and attempt + 1 < tries:
+                after = e.headers.get("Retry-After", "")
+                wait(min(int(after) if after.isdigit() else 5 * 2 ** attempt, 90))
+                continue
+            raise RuntimeError(f"the model server answered {e.code}: {detail}") from None
+        except (urllib.error.URLError, KeyError, IndexError, TypeError, ValueError) as e:
+            raise RuntimeError(f"no usable answer from {base}: {e}") from None
+    raise RuntimeError(f"the model server kept refusing after {tries} tries")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cmd", default=DEFAULT_CMD, help="model command; {model} and {primer} (a file) are filled in")
+    ap.add_argument("--api", help="ask a chat completions API instead of a command: " + ", ".join(APIS) + " or a base URL")
+    ap.add_argument("--key-env", help="environment variable that holds the API key (known for the named APIs; a local server needs none)")
+    ap.add_argument("--name", help="how to call the model in the result (default: --model)")
+    ap.add_argument("--note", help="one line about how the model was run, kept in the result")
+    ap.add_argument("--via", choices=("api", "local", "command", "agent", "stored"),
+                    help="how the model was reached, kept in the result (default: from the other options)")
+    ap.add_argument("--max-tokens", type=int, help="with --api: the longest answer the server may write (default: no limit)")
     ap.add_argument("--model", default="claude-haiku-5-5")
     ap.add_argument("--inline", action="store_true", help="put the primer in front of the question instead of in a system prompt")
     ap.add_argument("--answers", help="grade the answers in this JSON file instead of asking a model")
@@ -131,11 +205,23 @@ def main(argv=None):
     if args.answers:
         with open(args.answers, encoding="utf-8") as f:
             stored = json.load(f)
+    base = key = None
+    if args.api:
+        base, key_env = APIS.get(args.api, (args.api, None))
+        key_env = args.key_env or key_env
+        key = os.environ.get(key_env, "") if key_env else ""
+        if key_env and not key:
+            print(f"evals: the environment variable {key_env} is empty", file=sys.stderr)
+            return 2
     rows = []
     for case in cases:
         try:
-            answer = stored.get(case["id"], "") if stored is not None else ask(
-                args.cmd, args.model, args.inline, case["task"], args.timeout)
+            if stored is not None:
+                answer = stored.get(case["id"], "")
+            elif base:
+                answer = ask_api(base, key, args.model, case["task"], args.timeout, max_tokens=args.max_tokens)
+            else:
+                answer = ask(args.cmd, args.model, args.inline, case["task"], args.timeout)
             passed, reason = grade(case, answer)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
             print(f"evals: could not ask the model: {e}", file=sys.stderr)
@@ -143,11 +229,18 @@ def main(argv=None):
         rows.append({"id": case["id"], "rule": case.get("rule"), "pass": passed, "reason": reason, "answer": answer.strip()})
         print(("pass  " if passed else "FAIL  ") + case["id"] + ("" if passed else f": {reason}"))
     share = sum(r["pass"] for r in rows) / len(rows)
-    source = "stored answers" if stored is not None else args.model if "{model}" in args.cmd else args.cmd
+    source = args.name or ("stored answers" if stored is not None
+                           else args.model if base or "{model}" in args.cmd else args.cmd)
     print(f"evals: {sum(r['pass'] for r in rows)} of {len(rows)} passed ({share:.0%}) with {source}; needed {args.min:.0%}")
     if args.out:
+        via = args.via or ("stored" if stored is not None else "api" if base else "command")
+        result = {"source": source, "via": via, "passed": share, "needed": args.min,
+                  "date": datetime.date.today().isoformat(), "primer": primer_hash(), "cases": rows}
+        if args.note:
+            result["note"] = args.note
         with open(args.out, "w", encoding="utf-8") as f:
-            json.dump({"source": source, "passed": share, "needed": args.min, "cases": rows}, f, indent=1, ensure_ascii=False)
+            json.dump(result, f, indent=1, ensure_ascii=False)
+            f.write("\n")
     return 0 if share >= args.min else 1
 
 

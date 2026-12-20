@@ -1,0 +1,140 @@
+name: Models
+
+# docs/models.md. Which models learn AXL from the primer? The same sixteen situations as the
+# evals of sdlc.yml, asked of other models than Claude. These jobs measure: a low score does not
+# fail them, an unreachable model does.
+#   open   open models (Llama, Gemma, Mistral, Qwen) on the runner itself, with llama.cpp. No key.
+#   api    Grok and Gemini through their API. Each runs only when the repository has its key;
+#          otherwise it says so and passes.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "PRIMER.md"
+      - "python/axl/primer.txt"
+      - "python/axl/check.py"
+      - "sdlc/evals/**"
+      - ".github/requirements/models.txt"
+      - ".github/workflows/models.yml"
+  pull_request:
+    paths:
+      - "PRIMER.md"
+      - "python/axl/primer.txt"
+      - "python/axl/check.py"
+      - "sdlc/evals/**"
+      - ".github/requirements/models.txt"
+      - ".github/workflows/models.yml"
+  schedule:
+    - cron: "17 5 * * 1"   # Mondays 05:17 UTC, in case a provider changed its model
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  open:
+    name: open model (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # weights from Docker Hub's namespace ai/, pinned by the SHA-256 of the file
+          - name: Llama 3.2 3B
+            model: "ai/llama3.2:3B-Q4_K_M"
+            sha256: 91651317fc958f8e6b4f1414cd71e2529ad335b4a6af9c3add2f5f09c822fba0
+            file: llama3.2-3b
+          - name: Gemma 3 4B
+            model: "ai/gemma3:4B-Q4_K_M"
+            sha256: 04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19
+            file: gemma3-4b
+          - name: Mistral 7B
+            model: "ai/mistral:7B-Q4_K_M"
+            sha256: 8e82de1e92aa0014bc506f8b6bd41a9f8960a45c99b854829ec3c7f14a25d3c0
+            file: mistral-7b
+          - name: Qwen 2.5 7B
+            model: "ai/qwen2.5:7B-Q4_K_M"
+            sha256: 7848e617403f9c800ec80c974126803ec949388869dcd3d6ff6e886de0576b9b
+            file: qwen2.5-7b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install (llama.cpp is built here, a few minutes)
+        run: |
+          pip install --require-hashes -r .github/requirements/test.txt
+          pip install --require-hashes -r .github/requirements/models.txt
+      - name: Evals
+        env:
+          MODEL: ${{ matrix.model }}
+          SHA256: ${{ matrix.sha256 }}
+          NAME: ${{ matrix.name }}
+          FILE: ${{ matrix.file }}
+        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --min 0 --out "$FILE.json"
+      - name: Keep the answers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: models-${{ matrix.file }}
+          path: ${{ matrix.file }}.json
+          if-no-files-found: ignore
+
+  api:
+    name: ${{ matrix.name }} (needs a key)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the model asked is a repository variable, so a new model needs no change here
+          - name: Grok
+            api: xai
+            secret: XAI_API_KEY
+            model: ${{ vars.EVALS_XAI_MODEL || 'grok-4.7' }}
+          - name: Gemini
+            api: gemini
+            secret: GEMINI_API_KEY
+            model: ${{ vars.EVALS_GEMINI_MODEL || 'gemini-3.8-flash' }}
+    steps:
+      - name: Is there a key for this model?
+        id: key
+        env:
+          KEY: ${{ secrets[matrix.secret] }}
+          SECRET: ${{ matrix.secret }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "present=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No secret $SECRET in this repository (or a pull request from a fork): this model was not asked."
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.present == 'yes'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.key.outputs.present == 'yes'
+        with:
+          python-version: "3.13"
+      - name: Install
+        if: steps.key.outputs.present == 'yes'
+        run: pip install --require-hashes -r .github/requirements/test.txt
+      - name: Evals
+        if: steps.key.outputs.present == 'yes'
+        env:
+          KEY: ${{ secrets[matrix.secret] }}
+          API: ${{ matrix.api }}
+          MODEL: ${{ matrix.model }}
+        run: python sdlc/evals/run.py --api "$API" --key-env KEY --model "$MODEL" --min 0 --out "$API.json"
+      - name: Keep the answers
+        if: always() && steps.key.outputs.present == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: models-${{ matrix.api }}
+          path: ${{ matrix.api }}.json
+          if-no-files-found: ignore

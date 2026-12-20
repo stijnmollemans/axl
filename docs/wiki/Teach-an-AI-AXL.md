@@ -1,7 +1,8 @@
 # Teach an AI AXL
 
 Paste the primer from [PRIMER.md](https://github.com/stijnmollemans/axl/blob/main/PRIMER.md) into the
-system prompt of any model (`axl primer` prints it). It is about 1,000 tokens. The model writes
+system prompt of a model (`axl primer` prints it). It is about 1,000 tokens. How well a model
+learns it differs: [which models were measured](https://github.com/stijnmollemans/axl/blob/main/docs/models.md). The model writes
 JSON; the runtime converts it to binary, signs and encrypts it, so the model never handles keys.
 
 Three more files help a model, or the code around it, to get a message right:

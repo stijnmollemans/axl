@@ -170,3 +170,162 @@ def test_runner_with_stored_answers_and_with_a_command(tmp_path, capsys):
     assert run.main(["--cmd", cmd, "--cases", str(one), "--min", "1"]) == 0
     assert run.main(["--cmd", f'"{sys.executable}" -c "import sys; sys.exit(3)"'.replace("\\", "/"), "--cases", str(one)]) == 2
     assert "1 of 1 passed" in capsys.readouterr().out
+
+
+# --- other models: a chat completions API, open weights, the stored results (docs/models.md) ---
+
+fetch_model = load("evals_fetch_model", "sdlc", "evals", "fetch_model.py")
+GOOD = '{"v":1,"op":"call","id":2,"to":"lamp.set","args":{"pct":40}}'
+
+
+def serve(handle):
+    """A web server on this computer for one test; handle(method, path, headers, body) -> (code, headers, body)."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _do(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            code, headers, data = handle(self.command, self.path, self.headers, body)
+            self.send_response(code)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        do_GET = do_POST = _do
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def test_a_chat_completions_api_gets_the_primer_and_its_answer_is_graded(tmp_path, monkeypatch, capsys):
+    seen = []
+
+    def handle(method, path, headers, body):
+        seen.append((path, headers.get("Authorization"), json.loads(body)))
+        if len(seen) == 1:
+            return 429, {"Retry-After": "1"}, b"slow down"
+        if len(seen) == 2:
+            return 400, {}, b'{"error":"temperature is not supported for this model"}'
+        answer = "<think>maybe {\"op\":\"call\"}</think>" + GOOD
+        return 200, {}, json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
+
+    server, base = serve(handle)
+    waits = []
+    try:
+        assert run.ask_api(base + "/v1", "secret", "m1", "Dim the lamp.", 10, wait=waits.append) == GOOD
+        assert waits == [1]
+        path, auth, body = seen[0]
+        assert path == "/v1/chat/completions" and auth == "Bearer secret" and body["model"] == "m1"
+        assert body["temperature"] == 0 and "temperature" not in seen[2][2]
+        assert "You speak AXL" in body["messages"][0]["content"] and body["messages"][1]["content"] == "Dim the lamp."
+        # the whole runner: the key comes from the environment, the result names model and primer
+        one = tmp_path / "one.json"
+        one.write_text(json.dumps([CASES["call-simple"]]), encoding="utf-8")
+        out = tmp_path / "result.json"
+        monkeypatch.setenv("TEST_MODEL_KEY", "k")
+        args = ["--api", base, "--key-env", "TEST_MODEL_KEY", "--model", "m1", "--cases", str(one), "--out", str(out)]
+        assert run.main(args) == 0
+        result = json.loads(out.read_text(encoding="utf-8"))
+        assert (result["source"], result["via"], result["passed"]) == ("m1", "api", 1)
+        assert result["primer"] == run.primer_hash() and seen[-1][1] == "Bearer k"
+        monkeypatch.delenv("TEST_MODEL_KEY")
+        assert run.main(args) == 2 and "TEST_MODEL_KEY is empty" in capsys.readouterr().err
+    finally:
+        server.shutdown()
+
+
+def test_a_server_without_chat_completions_is_asked_through_responses():
+    def handle(method, path, headers, body):
+        if path.endswith("/chat/completions"):
+            return 404, {}, b"not here"
+        assert path == "/responses" and json.loads(body)["input"][0]["role"] == "system"
+        reply = {"output": [{"type": "reasoning"}, {"type": "message", "content": [{"type": "output_text", "text": GOOD}]}]}
+        return 200, {}, json.dumps(reply).encode()
+
+    server, base = serve(handle)
+    try:
+        assert run.ask_api(base, "", "m1", "Dim the lamp.", 10) == GOOD
+    finally:
+        server.shutdown()
+    bodies = []
+    server, base = serve(lambda m, p, h, body: (bodies.append(json.loads(body)), (200, {}, json.dumps(
+        {"choices": [{"message": {"content": None}}]}).encode()))[1])
+    try:
+        assert run.ask_api(base, "", "m1", "x", 10, max_tokens=700) == ""      # an empty answer is an answer
+        assert run.ask_api(base, "", "m1", "x", 10) == ""
+        assert bodies[0]["max_tokens"] == 700 and "max_tokens" not in bodies[1]
+    finally:
+        server.shutdown()
+
+
+def test_a_model_server_that_fails_or_is_not_https_is_an_error():
+    server, base = serve(lambda *a: (503, {}, b"down"))
+    try:
+        with pytest.raises(RuntimeError, match="answered 503"):
+            run.ask_api(base, "", "m1", "x", 10, tries=2, wait=lambda s: None)
+    finally:
+        server.shutdown()
+    with pytest.raises(RuntimeError, match="must be https"):
+        run.ask_api("http://example.com/v1", "key", "m1", "x", 10)
+    assert all(url.startswith("https://") for url, _ in run.APIS.values())
+
+
+def test_open_weights_are_fetched_checked_and_the_token_stays_with_the_registry(tmp_path, monkeypatch):
+    import hashlib
+    weights = b"GGUF" + bytes(range(256)) * 40
+    digest = "sha256:" + hashlib.sha256(weights).hexdigest()
+    store_saw = []
+
+    def handle(method, path, headers, body):
+        if path.startswith("/token"):
+            return 200, {}, b'{"token":"t0"}'
+        if "/manifests/" in path:
+            assert headers.get("Authorization") == "Bearer t0"
+            layers = [{"mediaType": "application/vnd.docker.ai.gguf.v3", "size": len(weights), "digest": digest},
+                      {"mediaType": "application/vnd.docker.ai.license", "size": 1, "digest": "sha256:00"}]
+            return 200, {}, json.dumps({"layers": layers}).encode()
+        if "/blobs/" in path:
+            return 307, {"Location": "/store/file"}, b""
+        store_saw.append(headers.get("Authorization"))
+        return 200, {}, weights if path == "/store/file" else b"other"
+
+    server, base = serve(handle)
+    monkeypatch.setattr(fetch_model, "AUTH", base + "/token?scope={repo}")
+    monkeypatch.setattr(fetch_model, "REGISTRY", base + "/v2/{repo}/{kind}/{ref}")
+    out = tmp_path / "m.gguf"
+    try:
+        assert fetch_model.main(["ai/tiny:1B", str(out)]) == 0
+        assert out.read_bytes() == weights and store_saw == [None]
+        assert fetch_model.fetch("ai/tiny", "1B", str(out)) == digest and store_saw == [None]   # kept, not fetched again
+        with pytest.raises(SystemExit, match="not the sha256 you asked for"):
+            fetch_model.fetch("ai/tiny", "1B", str(out), "ab" * 32)
+        weights = weights + b"tampered"       # the store now hands out another file than the manifest names
+        out.unlink()
+        with pytest.raises(SystemExit, match="does not match"):
+            fetch_model.fetch("ai/tiny", "1B", str(out))
+        assert not out.exists() and not (tmp_path / "m.gguf.part").exists()
+    finally:
+        server.shutdown()
+
+
+RESULTS = os.path.join(ROOT, "sdlc", "evals", "results")
+
+
+@pytest.mark.parametrize("name", sorted(f for f in os.listdir(RESULTS) if f.endswith(".json")))
+def test_a_published_result_is_what_the_grader_says_of_its_answers(name):
+    """The numbers in docs/models.md and on the site come from these files: grade them again."""
+    with open(os.path.join(RESULTS, name), encoding="utf-8") as f:
+        result = json.load(f)
+    rows = {r["id"]: r for r in result["cases"]}
+    assert set(rows) == set(CASES), "the cases changed: run this model again"
+    for case_id, row in rows.items():
+        assert run.grade(CASES[case_id], row["answer"])[0] == row["pass"], case_id
+    assert result["passed"] == sum(r["pass"] for r in rows.values()) / len(rows)
+    assert result["source"] and result["date"] and result["primer"]
+    assert result["via"] in ("api", "local", "command", "agent", "stored")

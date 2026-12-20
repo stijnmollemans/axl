@@ -16,8 +16,8 @@ three exact forms:
 | a machine | 72 bytes of binary, then encrypted | `a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b …` |
 
 Binary and JSON convert into each other without loss. The sentence is for reading and approving.
-Any model that reads JSON can speak AXL after reading the [primer](../PRIMER.md) (about 800
-tokens); a 40 kB chip speaks the binary form; a person reads the sentence.
+A model learns AXL from the [primer](../PRIMER.md) (about 1,000 tokens), and how well differs
+per model ([measured](models.md)); a 40 kB chip speaks the binary form; a person reads the sentence.
 
 ## Where the gain comes from
 

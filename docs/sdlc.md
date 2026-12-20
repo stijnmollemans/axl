@@ -60,20 +60,21 @@ the rule asks for, or no message where the rule says to stop.
 
 ```sh
 python sdlc/evals/run.py                                   # Claude, through the Claude Code CLI
-python sdlc/evals/run.py --cmd 'ollama run phi4' --inline  # any model with a command line
+python sdlc/evals/run.py --api xai --model <name>          # Grok, Gemini or any chat completions API
+python sdlc/evals/local.py ai/llama3.2:3B-Q4_K_M           # an open model on this computer, no key
 python sdlc/evals/run.py --answers answers.json            # answers you collected yourself
 ```
 
-Honest about today: the grader and the cases are tested (`sdlc/tests`), but no model has been
-measured yet, because that needs a key. The bar is 80 percent until a first run sets a baseline.
-Sixteen cases show whether a rule is understood; they do not measure how often a model slips in
-long work.
+Which models were measured, with every answer, is in [models.md](models.md). The bar for Claude
+in CI is 80 percent. Sixteen cases show whether a rule is understood; they do not measure how
+often a model slips in long work.
 
 In CI (`.github/workflows/sdlc.yml`) the evals run every Monday and whenever the primer or the
 agent files change, once the repository has a secret named `CLAUDE_CODE_OAUTH_TOKEN` (from
 `claude setup-token`, uses a Claude subscription) or `ANTHROPIC_API_KEY`. The same secret turns
 on a review by Claude on pull requests (`.github/workflows/claude-review.yml`). Without it both
-are skipped and say so. Every mistake a model makes in real use becomes a new case.
+are skipped and say so. Other models have a workflow of their own (`models.yml`, see
+[models.md](models.md)). Every mistake a model makes in real use becomes a new case.
 
 ## What we watch
 
@@ -81,7 +82,7 @@ are skipped and say so. Every mistake a model makes in real use becomes a new ca
 | --- | --- |
 | A change passes CI the first time | Actions, the run of the commit |
 | The same mistake twice | a new line under "Mistakes made before" in `CLAUDE.md` |
-| Share of eval cases passed | the `evals` job, artifact `evals-result` |
+| Share of eval cases passed | the `evals` job, artifact `evals-result`; per model in [models.md](models.md) |
 | A finding became a fix | the audit reports in [`docs/audits`](audits), each finding with its test |
 
 ## Not done, and why

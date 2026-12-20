@@ -20,8 +20,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   code and the credit to a person; `python sdlc/check.py` and a workflow that keep these files
   honest.
 - **Evals of the primer** (`sdlc/evals`): sixteen situations that a model answers with one
-  message after reading only the primer, graded by a program. The grader is tested; no model has
-  been measured yet, that needs a key in the repository.
+  message after reading only the primer, graded by a program.
+- **The primer measured on other models than Claude** ([docs/models.md](docs/models.md), intent
+  0003). The evals now ask any model behind a chat completions API (`--api xai`, `gemini`,
+  `mistral`, `openai` or a base URL) and open models on the computer itself, without a key
+  (`sdlc/evals/local.py`, weights from Docker Hub checked by SHA-256). The measured models stand
+  in a table on the site and in the guide, with every answer in `sdlc/evals/results`. A workflow
+  repeats the open models every week; Grok and Gemini run once the repository has their key.
 
 ### Fixed
 - The C core reported itself as version 0.3.0 (`AXL_LIB_VERSION`, `c/CMakeLists.txt`) while the
@@ -32,6 +37,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   serves nobody.
 
 ### Changed
+- The site, the README and the guides no longer say that any model can learn AXL from the
+  primer. They say how well differs per model, and link to what was measured. Grok and Gemini
+  are named as not measured yet.
 - `connect()` says what to check when the handshake does not complete: the usual cause is two
   ends set to different security modes or patterns, and the text names the mode of this end.
   The type of the error is unchanged; nothing on the wire changed
