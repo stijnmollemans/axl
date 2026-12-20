@@ -4,10 +4,14 @@ updates:
     directory: /python
     schedule:
       interval: weekly
+  # The pinned files of the workflows are whole lock files, rebuilt with
+  # .github/requirements/compile.sh. Dependabot raises its alerts for them, but opens no
+  # version bumps: a bump of one line breaks the lock (seen with pint and obd).
   - package-ecosystem: pip
     directory: /.github/requirements
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: /
     schedule:

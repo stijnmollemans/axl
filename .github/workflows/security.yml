@@ -125,7 +125,11 @@ jobs:
       - name: Bandit (medium and high severity fail the build)
         run: bandit -r python/axl -ll
       - name: pip-audit (known vulnerabilities in the dependencies)
-        run: pip-audit --strict --require-hashes --disable-pip -r .github/requirements/test.txt
+        run: |
+          for file in .github/requirements/*.txt; do
+            echo "$file"
+            pip-audit --strict --require-hashes --disable-pip -r "$file"
+          done
       - name: Audit regression tests
         env:
           PYTHONPATH: python
