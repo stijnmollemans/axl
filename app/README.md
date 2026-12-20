@@ -35,7 +35,9 @@ The files are not signed with a paid certificate, so the system warns:
 
 To be sure a file is the one this repository built, compare it with `SHA256SUMS` on the
 [release page](https://github.com/stijnmollemans/axl/releases/tag/app), or run
-`gh attestation verify AXL-Setup-x64.exe --repo stijnmollemans/axl`.
+`gh attestation verify AXL-Setup-x64.exe --repo stijnmollemans/axl`. The proof itself is a file
+of the release too, `axl-app.intoto.jsonl` (build provenance, signed through Sigstore with the
+identity of the workflow run): add `--bundle axl-app.intoto.jsonl` to check against that file.
 
 The app contacts the internet only when you press "Look for a newer version" on the About tab.
 It then reads one small file from GitHub and shows what it says; it never downloads or starts

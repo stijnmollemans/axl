@@ -7,7 +7,8 @@ name: App and installers
 #
 # The files are not signed with a paid certificate, so Windows and macOS warn at the first
 # start (app/README.md says what a user sees). Every file gets a build provenance attestation
-# and a line in SHA256SUMS instead.
+# and a line in SHA256SUMS instead. The attestation is also a file of the release
+# (axl-app.intoto.jsonl), so it can be checked without asking GitHub for it.
 #
 # This is the one release a workflow makes by itself, because the maintainer asked for it. A
 # numbered release (a tag v0.x.y) still waits for a person: docs/sdlc.md.
@@ -205,10 +206,27 @@ jobs:
           python3 app/release_notes.py dist/version.json > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Attest where the files were built
+        id: attest
         if: steps.newest.outputs.yes == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
+      - name: The attestation becomes a file of the release, once it proves every other file
+        if: steps.newest.outputs.yes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -eu
+          test -s "$BUNDLE"
+          cp "$BUNDLE" "$RUNNER_TEMP/axl-app.intoto.jsonl"
+          for f in dist/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --bundle "$RUNNER_TEMP/axl-app.intoto.jsonl" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/app.yml" >/dev/null
+            echo "proven: $f"
+          done
+          mv "$RUNNER_TEMP/axl-app.intoto.jsonl" dist/
       - name: Publish
         if: steps.newest.outputs.yes == 'true'
         env:
