@@ -1,0 +1,4 @@
+# Static analysis and the audit of known vulnerabilities.
+-c ../test.txt
+bandit
+pip-audit

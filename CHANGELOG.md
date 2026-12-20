@@ -12,6 +12,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   `docs/scenarios.md` shortened. The comparison table on the site now says that budgets, the
   second signature, withdrawals and receipts run in Python and in the C core.
 
+### Security
+- The workflows install their Python packages from pinned files with hashes
+  (`.github/requirements/*.txt`, `pip install --require-hashes`; rebuilt with
+  `.github/requirements/compile.sh`, kept fresh by Dependabot). Before, they took the newest
+  version of each package at every run. The known-vulnerability check now audits those pinned
+  versions. Found by the OpenSSF Scorecard (Pinned-Dependencies).
+- `SECURITY.md` links straight to the private reporting form.
+
 ## [0.8.1] - 2026-12-20
 
 A second look at the project from two sides: someone who builds with AXL (a developer, or a

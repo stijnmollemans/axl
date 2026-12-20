@@ -1,0 +1,7 @@
+# The official A2A SDK, for the interop tests of the bridge.
+-c ../test.txt
+cryptography>=48
+pytest
+noiseprotocol==0.3.1
+a2a-sdk[http-server]==1.4.1
+uvicorn

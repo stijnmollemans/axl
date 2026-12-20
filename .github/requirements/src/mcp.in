@@ -1,0 +1,3 @@
+# The official MCP SDK, for the interop tests of the bridge.
+-c ../test.txt
+mcp
