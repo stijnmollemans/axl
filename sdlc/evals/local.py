@@ -53,7 +53,8 @@ def main(argv=None):
     try:
         for _ in range(300):
             if server.poll() is not None:
-                print("local: the model server stopped; is llama-cpp-python[server] installed?", file=sys.stderr)
+                print("local: the model server stopped. Either llama-cpp-python[server] is not installed, or the "
+                      "model needs more memory than this computer has free.", file=sys.stderr)
                 return 2
             try:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=2).close()  # nosec B310: this computer

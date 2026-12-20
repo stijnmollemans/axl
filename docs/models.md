@@ -29,6 +29,8 @@ holds every answer the model gave, and a test grades them again on every change.
   they do not measure how often a model slips in long work.
 - The open models ran on a processor, in the 4-bit form that fits a laptop, at temperature 0.
   The same model at full precision or a larger one of the same family can do better.
+  On another processor the same model can differ by a case: the workflow below keeps its own
+  answers, and the table holds the run named in each result file.
 - Claude was asked through a helper agent of Claude Code, with the primer in the question and
   the sixteen situations in one conversation, because this project has no key yet. The other
   models got each situation in a conversation of its own.
