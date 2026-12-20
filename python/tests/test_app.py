@@ -48,7 +48,7 @@ def test_every_refusal_is_listed():
 def test_the_demo_runs_inside_the_app(lang):
     lines = []
     closing, ok = app.run_demo(lang, lines.append)
-    assert ok and closing == app.T[lang]["demo_ok"].format(n=8)
+    assert ok and closing == app.T[lang]["demo_ok"]
     assert "lamp.set" in "".join(lines)
 
 
@@ -125,4 +125,4 @@ def test_the_window_opens_in_every_language(tmp_path):
     done = subprocess.run([sys.executable, "-m", "axl", "app", "--selftest", str(out)], cwd=root, timeout=120)
     result = json.loads(out.read_text(encoding="utf-8"))
     assert done.returncode == 0 and result["ok"], result
-    assert result["demo"] == app.T["en"]["demo_ok"].format(n=8)
+    assert result["demo"] == app.T["en"]["demo_ok"]

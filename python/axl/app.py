@@ -37,7 +37,7 @@ T = {
                       "the right allows, refuses the rest, signs a receipt and stops when you withdraw the "
                       "right. The lamp is a stand-in; the keys, the encrypted channel and the checks are real.",
         "demo_start": "Start the demo", "demo_busy": "Running...",
-        "demo_ok": "All {n} steps ended as described.",
+        "demo_ok": "Every step ended as described.",
         "demo_bad": "These steps did not end as described: {names}",
         "demo_err": "The demo could not run: {err}",
         "check_intro": "Paste one message as JSON. You read whether it is valid AXL, what it means and how "
@@ -78,7 +78,7 @@ T = {
                       "recht toelaat, weigert de rest, ondertekent een bewijs en stopt wanneer u het recht "
                       "intrekt. De lamp is nagebootst; de sleutels, het versleutelde kanaal en de controles zijn echt.",
         "demo_start": "Start de demo", "demo_busy": "Bezig...",
-        "demo_ok": "Alle {n} stappen eindigden zoals beschreven.",
+        "demo_ok": "Elke stap eindigde zoals beschreven.",
         "demo_bad": "Deze stappen eindigden niet zoals beschreven: {names}",
         "demo_err": "De demo kon niet draaien: {err}",
         "check_intro": "Plak één bericht als JSON. U leest of het geldig AXL is, wat het betekent en hoeveel "
@@ -120,7 +120,7 @@ T = {
                       "que le droit permet, refuse le reste, signe un reçu et s'arrête quand vous retirez le "
                       "droit. La lampe est simulée ; les clés, le canal chiffré et les contrôles sont réels.",
         "demo_start": "Lancer la démo", "demo_busy": "En cours...",
-        "demo_ok": "Les {n} étapes se sont terminées comme décrit.",
+        "demo_ok": "Chaque étape s'est terminée comme décrit.",
         "demo_bad": "Ces étapes ne se sont pas terminées comme décrit : {names}",
         "demo_err": "La démo n'a pas pu tourner : {err}",
         "check_intro": "Collez un message en JSON. Vous lisez s'il est valide en AXL, ce qu'il signifie et "
@@ -307,7 +307,7 @@ def run_demo(lang="en", emit=print):
     failed = [name for name, passed in checks if not passed]
     if failed:
         return t["demo_bad"].format(names=", ".join(failed)), False
-    return t["demo_ok"].format(n=len(checks)), True
+    return t["demo_ok"], True
 
 
 # ---- the window ----
@@ -551,7 +551,7 @@ def selftest(path="-"):
             app.root.update()
             time.sleep(0.02)
         shown = app.demo_out.get("1.0", "end")
-        closing = T["en"]["demo_ok"].format(n=8)
+        closing = T["en"]["demo_ok"]
         assert not app.busy and closing in shown, shown[-400:]
         result.update(tk=str(app.root.tk.call("info", "patchlevel")), demo=closing, primer=len(primer()),
                       demo_chars=len(shown))
