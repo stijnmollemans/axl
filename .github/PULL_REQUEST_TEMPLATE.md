@@ -4,6 +4,7 @@
 
 ## Checklist
 
+- [ ] Larger than a fix: there is an intent in `docs/intents`
 - [ ] Tests added or updated, all tests pass
 - [ ] SPEC.md / PRIMER.md updated if behaviour changed
 - [ ] CHANGELOG.md updated

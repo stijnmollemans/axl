@@ -21,6 +21,13 @@ pip install -e ".[test]"
 python -m pytest -q
 ```
 
+## How a change is made, by a person or by an AI agent
+
+Anything larger than a fix starts as a short intent in [`docs/intents`](docs/intents/README.md),
+then a spec and a plan. The whole way of working, what an agent may do by itself and where a
+person decides, is in [docs/sdlc.md](docs/sdlc.md). An AI agent reads [CLAUDE.md](CLAUDE.md)
+first; a review follows [REVIEW.md](REVIEW.md).
+
 ## Pull requests
 
 - One topic per pull request, with a clear description and linked issue.

@@ -139,7 +139,7 @@ external security audit (last; needs an independent party). Order and reasons: [
 
 ## Community
 
-[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [CITATION.cff](CITATION.cff) · [Wiki source](docs/wiki/Home.md)
+[Contributing](CONTRIBUTING.md) · [How a change is made](docs/sdlc.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [CITATION.cff](CITATION.cff) · [Wiki source](docs/wiki/Home.md)
 
 ## Credit and license
 

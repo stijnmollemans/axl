@@ -1,0 +1,91 @@
+# How a change is made here
+
+Most of AXL is written by AI agents under the direction of one person. This page says how an idea
+becomes a change on `main`, what an agent may do by itself, and where a person decides. It
+follows Anthropic's [AI-native SDLC playbook](https://claude.com/blog/the-ai-native-sdlc-playbook):
+a loop of six stages in which every stage leaves a file that the next one reads.
+
+## The loop
+
+| Stage | What it leaves behind | In this repository |
+| --- | --- | --- |
+| Plan | `intent.md`: what is wanted and why | [`docs/intents`](intents/README.md), one folder per change |
+| Design | `spec.md`: what will be true afterwards, checked against the rules | the same folder; the rules are the skills in `.claude/skills` |
+| Build | `plan.md`, then code and tests | [`CLAUDE.md`](../CLAUDE.md) for the agent, the skills, a gate hook, a verifier |
+| Test | proof that the plan's last section holds | the commands in `CLAUDE.md`; CI on four systems; evals of the primer |
+| Deploy | a reviewed change on `main` | [`REVIEW.md`](../REVIEW.md); pushes to `main` build the website; a release waits for a person |
+| Maintain | a finding, which becomes a new intent | weekly fuzzing, CodeQL, Scorecard, Dependabot, size limits for chips |
+
+A fix (a test that fails, then passes) needs no intent. Anything larger starts with one.
+The first change that went through the whole loop is
+[0001](intents/0001-mode-mismatch-hint/intent.md).
+
+## What an agent reads and obeys
+
+| File | What it is |
+| --- | --- |
+| [`CLAUDE.md`](../CLAUDE.md) | One page: the map, the commands that prove a change, the rules, the mistakes made before. `AGENTS.md` points other models to it |
+| `.claude/skills/wire-change` | The order of work when bytes on the wire change |
+| `.claude/skills/security-change` | The rules when a security property is touched |
+| `.claude/skills/public-claims` | The rules for text and numbers the public reads |
+| `.claude/agents/verifier.md` | A helper that checks a change against its plan and reports; it never fixes |
+| `.claude/hooks/gate.py` | A gate that runs before every command and edit of an agent (below) |
+
+When an agent makes a mistake twice, the mistake goes into `CLAUDE.md`. That file may not grow
+past one page: `python sdlc/check.py` fails when it does, or when it names a file that is gone.
+
+## Who may do what
+
+| What | Who | How it is enforced |
+| --- | --- | --- |
+| Text, tests, tools, examples, a fix | an agent, on `main` once the proof passes | CI |
+| The wire format, a handshake, rights, the C core | an agent, with intent, spec, plan and a failing test first; Stijn Mollemans reviews afterwards | CI, the skills, `REVIEW.md` |
+| A release: a tag, a GitHub release, a package upload | a person | the gate refuses it |
+| Rewriting or deleting `main` | a person | the gate refuses it |
+| Vendored code in `c/third_party`, `NOTICE`, the licences | a person | the gate refuses it |
+
+The gate is a Claude Code hook (`.claude/settings.json`). It works when Claude Code is started
+in the repository folder. A person lifts it for one session by starting that session with
+`AXL_RELEASE_APPROVAL` set to their name. It catches mistakes, not an adversary: a shell has
+more ways to write a file than a pattern can list.
+
+## Evals: does a model learn AXL from the primer?
+
+AXL promises that a model can speak it after reading [PRIMER.md](../PRIMER.md). The evals test
+that promise with sixteen situations taken from the rules of the primer
+(`sdlc/evals/cases.json`). The model gets the primer and one situation, and answers with one
+message. A program grades the answer, not a model: it must be a valid AXL message with the fields
+the rule asks for, or no message where the rule says to stop.
+
+```sh
+python sdlc/evals/run.py                                   # Claude, through the Claude Code CLI
+python sdlc/evals/run.py --cmd 'ollama run phi4' --inline  # any model with a command line
+python sdlc/evals/run.py --answers answers.json            # answers you collected yourself
+```
+
+Honest about today: the grader and the cases are tested (`sdlc/tests`), but no model has been
+measured yet, because that needs a key. The bar is 80 percent until a first run sets a baseline.
+Sixteen cases show whether a rule is understood; they do not measure how often a model slips in
+long work.
+
+In CI (`.github/workflows/sdlc.yml`) the evals run every Monday and whenever the primer or the
+agent files change, once the repository has a secret named `CLAUDE_CODE_OAUTH_TOKEN` (from
+`claude setup-token`, uses a Claude subscription) or `ANTHROPIC_API_KEY`. The same secret turns
+on a review by Claude on pull requests (`.github/workflows/claude-review.yml`). Without it both
+are skipped and say so. Every mistake a model makes in real use becomes a new case.
+
+## What we watch
+
+| Sign | Where to read it |
+| --- | --- |
+| A change passes CI the first time | Actions, the run of the commit |
+| The same mistake twice | a new line under "Mistakes made before" in `CLAUDE.md` |
+| Share of eval cases passed | the `evals` job, artifact `evals-result` |
+| A finding became a fix | the audit reports in [`docs/audits`](audits), each finding with its test |
+
+## Not done, and why
+
+- A model that watches production. AXL is a library, not a running service: there is nothing to
+  watch except CI, and CI is already deterministic.
+- Managed settings that an engineer cannot override. They belong to an organisation with a
+  platform team; here the gate lives in the repository, where a contributor can read it.
