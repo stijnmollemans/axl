@@ -39,3 +39,4 @@ What nobody has decided yet.
 | Nr | Intent | Status |
 | --- | --- | --- |
 | 0001 | [A clear error when the two ends use different security modes](0001-mode-mismatch-hint/intent.md) | built |
+| 0002 | [An app and an installer](0002-app-and-installer/intent.md) | built |

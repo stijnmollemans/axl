@@ -1,0 +1,74 @@
+# The AXL app and its installers
+
+For people who do not want to install Python or open a terminal. Download:
+https://stijnmollemans.github.io/axl/#download
+
+| System | File | Install |
+| --- | --- | --- |
+| Windows 10 and 11 (x64; runs on ARM too) | `AXL-Setup-x64.exe` | run it; no administrator rights needed |
+| macOS on Apple silicon | `AXL-macOS-arm64.dmg` | open it, drag AXL to Applications |
+| Debian, Ubuntu (x64, ARM64) | `axl-app_amd64.deb`, `axl-app_arm64.deb` | `sudo apt install ./axl-app_amd64.deb` |
+| Other Linux (x86_64, aarch64) | `AXL-linux-<arch>.tar.gz` | unpack, start `axl/axl-app` |
+
+## What you get
+
+- **The app**, a window in English, Dutch or French: the demo (a lamp and an assistant on your
+  machine), a checker for one message, the primer to paste into an assistant, what each refusal
+  means, and a page that says which build you have.
+- **The command `axl`** for a terminal, the same one `pip install` gives: `axl demo`,
+  `axl check`, `axl bridge` and the rest ([quickstart](../docs/quickstart.md)).
+
+The app is a way to see AXL and to try a message. Connecting an assistant to a real device still
+goes through the bridge and takes some technical knowledge ([first steps](../docs/first-steps.md)).
+
+Not packed: the sound binding (it needs the ggwave library) and pyserial for a car adapter on a
+serial port. For those, use the Python package.
+
+## What to expect at the first start
+
+The files are not signed with a paid certificate, so the system warns:
+
+- **Windows** shows "Windows protected your PC". Choose *More info*, then *Run anyway*. A
+  company computer may be set to refuse this.
+- **macOS** refuses the first start. Open *System Settings*, *Privacy & Security*, scroll down
+  and choose *Open Anyway*.
+
+To be sure a file is the one this repository built, compare it with `SHA256SUMS` on the
+[release page](https://github.com/stijnmollemans/axl/releases/tag/app), or run
+`gh attestation verify AXL-Setup-x64.exe --repo stijnmollemans/axl`.
+
+The app contacts the internet only when you press "Look for a newer version" on the About tab.
+It then reads one small file from GitHub and shows what it says; it never downloads or starts
+anything by itself. The demo runs on your own machine (127.0.0.1) and nowhere else.
+
+## Removing it
+
+- Windows: *Settings*, *Apps*, AXL, *Uninstall*. The files, the shortcuts and the PATH entry go.
+- macOS: drag AXL from Applications to the bin.
+- Debian, Ubuntu: `sudo apt remove axl-app`.
+
+## How it is built
+
+[`.github/workflows/app.yml`](../.github/workflows/app.yml) runs on every change of
+`python/axl` or of this folder. It builds each installer, installs it on a clean machine the way
+a user would, runs the command and the window's self-test, removes it again, and only then, on
+`main`, replaces the files of the release `app`. So the download links always give the newest
+build that passed.
+
+| File | What |
+| --- | --- |
+| [`../python/axl/app.py`](../python/axl/app.py) | the window (tkinter, standard library); `python -m axl app` starts it from source |
+| `build.py` | runs PyInstaller with `axl.spec`, then makes the installer of the system it runs on |
+| `windows/axl.iss` | the Windows installer (Inno Setup 6) |
+| `linux/axl.desktop` | the menu entry on Linux |
+| `smoke.py` | runs an installed copy and fails loudly |
+| `release_notes.py` | the text of the release |
+| `THIRD-PARTY.md` | what is packed with the app, and under which licence |
+
+To build on your own machine: `pip install --require-hashes -r .github/requirements/app.txt`,
+then `python app/build.py`. The version comes from `python/axl/__init__.py`.
+
+Tested by the workflow: Windows Server 2025 (x64), Windows 11 on ARM (the x64 installer),
+macOS on Apple silicon, Ubuntu on x64 and ARM64. Not tested: other Linux distributions, Intel
+Macs (no build), and the warnings of Windows and macOS described above, which a build machine
+does not show.

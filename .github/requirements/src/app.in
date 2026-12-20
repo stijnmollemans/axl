@@ -1,0 +1,4 @@
+# The tool that packs the app and its installers (app/build.py).
+-c ../test.txt
+cryptography>=48
+pyinstaller

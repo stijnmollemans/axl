@@ -1,6 +1,7 @@
 """One command for everything AXL can do from a terminal.
 
     python -m axl demo [--lang nl|fr]      a lamp and an assistant on this machine, in plain words
+    python -m axl app                      the same and more in a window (needs tkinter)
     python -m axl check '<json>'           is this a valid message? if not: what is wrong, and the repair
     python -m axl explain '<json>'         the sentence a person reads (--lang nl|fr)
     python -m axl encode '<json>'          the binary form, as hex
@@ -60,7 +61,7 @@ ERRORS = {
 }
 
 _FORWARD = {"bridge": "bridge", "security": "security", "gibberlink": "gibberlink", "car": "car",
-            "demo": "demo"}
+            "demo": "demo", "app": "app"}
 
 
 def _source(args):
