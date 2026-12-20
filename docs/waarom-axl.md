@@ -116,6 +116,24 @@ ook hybride. Hoe u kiest: [beveiligingsmodi.md](beveiligingsmodi.md).
 
 ![Bytes om een kanaal te openen per beveiligingsmodus](img/bytes-security.svg)
 
+### 8. Zekerheid rond één handeling
+
+Vier gevallen komen in elk kantoor en elke werkplaats terug, en een vergelijking met de andere
+protocollen ([landschap-2026-12-20.md](landschap-2026-12-20.md)) toonde dat bijna geen enkel ze op
+het toestel zelf oplost. AXL 0.7 doet dat, in de Python-referentie:
+
+- **Een budget over veel aanroepen**: hooguit 5.000 euro vandaag, hooguit 200 ml op deze opdracht.
+  Het toestel telt zelf, ook na een herstart, en hulpagents delen hetzelfde budget.
+- **Een tweede handtekening**: boven een drempel tekent een tweede persoon voor één exacte
+  handeling. De handtekening (247 bytes) past op niets anders en werkt één keer.
+- **Een recht intrekken**: een gestolen laptop wordt gestopt met één getekend bericht van
+  147 bytes, samen met alles wat van zijn recht is doorgegeven.
+- **Een ontvangstbewijs**: de dienst tekent wat er gedaan is, het antwoord en het tijdstip
+  (284 bytes). Een klant of een revisor kijkt het later na met alleen de publieke sleutel van de
+  dienst.
+
+Hoe u ze gebruikt, en wat ze niet doen: [zekerheid.md](zekerheid.md).
+
 ## Wat AXL niet is
 
 - Geen vervanging van MCP of A2A: AXL overbrugt ze en voegt een veilige, compacte laag toe.

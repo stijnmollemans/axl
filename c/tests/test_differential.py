@@ -410,6 +410,13 @@ def test_tokens_agree():
         return m.to_binary({"v": 1, "op": "call", "id": 1, "to": "x", "args": d})
 
     assert both([root, leaf], sub.public, "call", "lamp.set", call_args({"pct": 50}), dev.public)
+    # v0.7: the C core does not count budgets or check approvals, so it refuses a right that asks for
+    # them; so does the Python verifier unless its caller says that it enforces them (SPEC 5.2)
+    for extra in ({"bud": {"n": 3}}, {"apr": {"k": owner.public}}):
+        termed = token.issue(owner, agent.public, "lamp.*", ["call"], now + 100, rsc=dev.public, **extra)
+        assert not both([termed], agent.public, "call", "lamp.set", None, dev.public)
+        token.verify_chain([termed], owner.public, agent.public, "call", "lamp.set", None, now=now,
+                           verifier=dev.public, terms=True)
     ok = 0
     for _ in range(SEEDS // 4):
         chain = [root, leaf] if r.random() < 0.7 else [root]

@@ -21,6 +21,8 @@ import sys
 
 from .plan import PLAN_TOOL
 
+REVOKE_TOOL = "axl.revoke"
+
 _T = {
     "en": {
         "call": "Call {to} with {args}", "call0": "Call {to}", "result": "Result {res}",
@@ -32,7 +34,8 @@ _T = {
         "dry": "dry run: only check rights and arguments, nothing is executed",
         "idem": "at most once, key {k}", "pick": "return only {p}", "untrusted": "untrusted",
         "replayed": "repeated answer, not run again", "true": "true", "false": "false",
-        "with": "with",
+        "with": "with", "rcpt": "with a signed receipt", "apr": "with {n} signed approval(s)",
+        "apr_need": "still needs the signed approval of {n} person(s)", "revoke": "Withdraw a right, for good",
     },
     "nl": {
         "call": "Roep {to} aan met {args}", "call0": "Roep {to} aan", "result": "Resultaat {res}",
@@ -45,7 +48,9 @@ _T = {
         "dry": "proefrun: enkel rechten en argumenten controleren, er wordt niets uitgevoerd",
         "idem": "hooguit één keer, sleutel {k}", "pick": "geef enkel {p} terug", "untrusted": "onbetrouwbaar",
         "replayed": "herhaald antwoord, niet opnieuw uitgevoerd", "true": "waar", "false": "onwaar",
-        "with": "met",
+        "with": "met", "rcpt": "met ondertekend ontvangstbewijs", "apr": "met {n} ondertekende goedkeuring(en)",
+        "apr_need": "heeft nog de ondertekende goedkeuring van {n} perso(o)n(en) nodig",
+        "revoke": "Trek een recht in, voorgoed",
     },
     "fr": {
         "call": "Appelle {to} avec {args}", "call0": "Appelle {to}", "result": "Résultat {res}",
@@ -58,7 +63,9 @@ _T = {
         "dry": "essai à blanc : seuls les droits et les arguments sont vérifiés, rien n'est exécuté",
         "idem": "une seule fois au plus, clé {k}", "pick": "ne renvoie que {p}", "untrusted": "non fiable",
         "replayed": "réponse répétée, pas exécutée à nouveau", "true": "vrai", "false": "faux",
-        "with": "avec",
+        "with": "avec", "rcpt": "avec un reçu signé", "apr": "avec {n} approbation(s) signée(s)",
+        "apr_need": "nécessite encore l'approbation signée de {n} personne(s)",
+        "revoke": "Retire un droit, définitivement",
     },
 }
 
@@ -141,6 +148,8 @@ def explain(msg, lang="en"):
                 name += "(" + _pairs(s["args"], t, 1) + ")"  # step arguments are shown too (audit P9)
             parts.append(t["each"].format(to=name, ref=_q(s["each"])) if "each" in s else name)
         text = t["plan"].format(n=len(args["steps"]), steps=" → ".join(parts))
+    elif op == "call" and to == REVOKE_TOOL:
+        text = t["revoke"]  # the arguments are a signed record and its proof: bytes, nothing to read
     elif op == "call":
         text = (t["call"] if args else t["call0"]).format(to=_q(to), args=_pairs(args, t) if isinstance(args, dict)
                                                          else _val(args, t))
@@ -166,6 +175,13 @@ def explain(msg, lang="en"):
         notes.append(t["pick"].format(p=", ".join(_q(p) for p in meta["pick"])))
     if meta.get("replayed") is True:
         notes.append(t["replayed"])
+    if "rcpt" in meta:
+        notes.append(t["rcpt"])
+    apr = (msg.get("ext") or {}).get("apr") if isinstance(msg.get("ext"), dict) else None
+    if op == "call" and isinstance(apr, list) and apr:
+        notes.append(t["apr"].format(n=len(apr)))
+    if op == "error" and isinstance(meta.get("apr"), list) and meta["apr"]:
+        notes.append(t["apr_need"].format(n=len(meta["apr"])))
     tail = f" ({'; '.join(notes)})" if notes else ""
     return f"{text}{tail} (#{_q(msg.get('id'))})."
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-Last reviewed on 2026-12-19. Every open item was checked against the code, the spec and outside
+Last reviewed on 2026-12-20. Every open item was checked against the code, the spec and outside
 sources on that day; the result is in the column "Still needed?".
 
 ## Done
@@ -19,6 +19,7 @@ sources on that day; the result is in the column "Still needed?".
 | Hybrid protection in the C core (X25519 + ML-KEM-768), and a pre-shared key on the classic mode for chips too small for it | Done (v0.6.0), see c/README.md and SPEC §5.5.3. About 9 kB of flash and 20 kB of free RAM for hybrid; tested under emulation, not yet on real hardware. |
 | Smaller hybrid and post-quantum contacts: reopening a channel with a ticket, 128 bytes in every mode | Done (v0.6.0), see docs/security-modes.md and SPEC §5.8. Checked, with a new internal audit (docs/audits/2026-12-19-compaction-audit.md). The first contact keeps its size. |
 | Classic stays available: a separate classic door next to hybrid or post-quantum, with its own list of allowed tools | Done (v0.6.0), SPEC §5.5.4 |
+| Certainty around one action: withdrawing a right (token revocation), a second signature on one exact call (four eyes), budgets over many calls, signed receipts | Done in Python (v0.7.0), see docs/certainty.md and SPEC §5.9 to §5.12. Chosen after a comparison with other protocols (docs/landscape-2026-12-20.md), with an internal audit (docs/audits/2026-12-20-certainty-audit.md). Not in the C core yet. |
 
 ## Open, in planned order
 
@@ -29,36 +30,41 @@ The external audit comes last, so that it looks at the finished design.
 | --- | --- | --- | --- | --- |
 | 1 | Sound: real hardware | Planned | Yes. The sound binding has only been tested with audio passed in memory. | Test through real loudspeakers and microphones, test against a running Gibberlink agent, a C example for ESP32 and RP2040. Needs hardware from the owner. |
 | 2 | Hybrid protection in the C core | Done (v0.6.0) | Built: hybrid X25519 + ML-KEM-768, and a pre-shared key for chips too small for ML-KEM. Classic stays possible. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
-| 3 | Token revocation | Planned, design below | Yes. A token stays valid until `exp`; a stolen or mistaken token cannot be withdrawn today (SPEC §16). | Spec text, Python, C, tests. Starts after step 2 because both change the token code in C. |
+| 3 | Certainty in the C core | Python done (v0.7.0), C planned | Yes. Withdrawal, budgets, approvals and receipts work in the Python reference. A Nano device refuses a right with a budget or an approval rule and keeps no list of withdrawn rights. | C: the two token fields, a withdrawal list of 16 records with the room rule of SPEC §5.11 in a compact form, counting for whole numbers, receipts. Test vectors from Python. |
 | 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented; WebSocket, HTTP, serial and Bluetooth are in the spec only. | WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
 | 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first now costs 128 bytes in each mode (reopening with a ticket); checked, audited internally, sites updated. The first contact still costs 2,756 bytes in hybrid and 24,264 in post-quantum, almost all of it keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
 | 6 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
+
+Found in the comparison of 2026-12-20 and not planned in a step yet: one trace id and one cancel
+through every hop and through the bridges, payloads larger than one message, undoing the finished
+steps of a plan that fails halfway, units in argument types, an attack study with language models
+in the loop (as the DCP paper did).
 
 Also open, from SPEC §16: Nano limits on real ESP32 and RP2040 hardware, A2A streaming and push
 notifications, plans with conditions, IANA tag for untrusted text, post-quantum in the C core beyond
 hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
 
-## 3. Token revocation: design
+## 3. Withdrawing a right: what was built, and what C still needs
 
-Modelled on the UCAN revocation rules, kept small enough for a Nano device.
+Built in v0.7.0 as SPEC §5.11, modelled on the UCAN revocation rules. What changed against the
+first design, and why:
 
-- **Record**: a signed statement "token with hash H is withdrawn", where H is the 32-byte BLAKE2s
-  hash that already links tokens in a chain (`prf`). It carries the `exp` of that token so the
-  receiver knows when it may forget the record.
-- **Who may revoke**: the issuer of that token, or any issuer above it in the chain, up to the root
-  the device trusts. Nobody else.
-- **Effect**: the device checks every token of a presented chain against its list. A hit on any
-  link refuses the whole chain, so withdrawing one token also withdraws everything delegated from it.
-- **Irreversible**: a record cannot be taken back. To restore access, issue a new token.
-- **Delivery**: no new verb. A `call` to the reserved name `axl.revoke`, accepted from any peer
-  because the record proves itself by its signature. Records can be passed on by gateways.
-- **Storage**: a list with a fixed upper size, saved across restarts. Nano: 16 records (about
-  0.6 kB). When the list is full the device refuses new tokens from that issuer rather than drop a
-  record. Records are removed once the `exp` of the token has passed.
-- **Short lifetimes stay the first defence**: a device that was offline cannot hear a revocation, so
-  tokens for sensitive actions should still expire within hours.
-- **Open choice**: also allow "everything this issuer signed before time T is withdrawn" (one record
-  instead of many, useful after a lost key). It needs an issue time in each token.
+- **A record comes with the chain that proves it**, from the device's root down to the withdrawn
+  token. The device then stores only the hash, so strangers cannot fill the list with records
+  about rights that do not exist.
+- **The holder may withdraw its own right** as well as every issuer above it.
+- **Room is bounded beneath every token** (256, 64, 16, 4 by depth). The first design charged
+  room to the signer; the audit showed that a holder can make signers for free. When the room
+  beneath a token is used up, that token itself is withdrawn in place of the records beneath it:
+  nothing is dropped, and only the subtree that used up its room pays.
+- **The owner's records have reserved room.**
+- Still true: irreversible, kept until the token ends, delivered with a `call` to `axl.revoke` by
+  anyone, short lifetimes stay the first defence because an offline device hears nothing.
+
+For the C core: a Nano list of 16 records needs the paths in a compact form (for example the
+first 4 bytes of each token hash above the record), storage across restarts through a callback,
+and the same answers as Python on shared test vectors. Open choice, unchanged: "everything this
+issuer signed before time T is withdrawn" in one record, which needs an issue time in each token.
 
 ## 4. Phones, tablets and Macs: plan per port
 

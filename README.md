@@ -3,13 +3,13 @@
 [![Security checks](https://github.com/stijnmollemans/axl/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/security.yml)
 [![CodeQL](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stijnmollemans/axl/badge)](https://scorecard.dev/viewer/?uri=github.com/stijnmollemans/axl)
-[![Audit: internal, AI-assisted, 4 reports, 2026-12-19](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%204%20reports%2C%202026--12--19-blue)](docs/audits/2026-12-19-compaction-audit.md)
+[![Audit: internal, AI-assisted, 5 reports, 2026-12-20](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%205%20reports%2C%202026--12--20-blue)](docs/audits/2026-12-20-certainty-audit.md)
 
 **Originated by Stijn Mollemans.** A compact, always-encrypted language that lets AI agents (Claude, Grok,
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.6, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md), [hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v0.7, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md), [hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md), [budgets, approvals, withdrawals and receipts](docs/audits/2026-12-20-certainty-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
 
@@ -74,15 +74,17 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 
 | Path | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Specification v0.6 |
+| [SPEC.md](SPEC.md) | Specification v0.7 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
 | `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French); pre-shared key patterns (§5.5.3); `link.Tickets` reopens a channel in 128 bytes (§5.8); `bridge.Door` is the classic door of a gateway (§5.5.4) |
 | [`interop/clatter/`](interop/clatter/src/main.rs) | A small Rust peer on the independent `clatter` library; CI checks that Python and Rust agree byte for byte on the post-quantum patterns |
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
+| `python/axl/guard.py`, [`docs/certainty.md`](docs/certainty.md) | Certainty around one action (SPEC §5.9 to §5.12): a budget over many calls, a second signature on one exact call (four eyes), withdrawing a right with everything passed on from it, and a receipt signed by the device that anyone can check offline. Python reference only; the C core refuses rights that carry a budget or an approval rule |
+| [`docs/landscape-2026-12-20.md`](docs/landscape-2026-12-20.md) | What else exists (MCP, A2A, DCP, µACP, LAP, SLIM, IronMesh, the IETF working group), what it lacks, and where the others are ahead |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
 | [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
-| `python/tests/` | Over 450 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
+| `python/tests/` | Over 500 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
 | `python/axl/bridge.py`, `mcp.py`, `schema.py`, `link.py` | [MCP ⇄ AXL bridge](docs/mcp-bridge.md): MCP servers as AXL tools and AXL devices as MCP tools for Claude, with capability checks, schema validation, description pinning and a hash-chained audit log; JSON Schema ⇄ mini-notation; AXL over TCP |
 | `python/axl/a2a.py` | [A2A ⇄ AXL bridge](docs/a2a-bridge.md) (A2A v1.0, JSON-RPC): A2A agents as AXL tools and AXL devices as one A2A agent with an Agent Card, per-key skill allow-lists, untrusted-text marking, skill pinning and audit; interop-tested with the official `a2a-sdk` |
 | `python/examples/a2a_bridge_demo.py` | An A2A client books a Belgian invoice (21 % VAT, OGM) and moves a robot arm through AXL; the device's token refuses a move outside its limits |
@@ -130,14 +132,16 @@ logistics, IT operations, old equipment and cars (see the tested scenarios below
 
 ## Tested scenarios
 
-Seventeen cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
+Twenty-one cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
 [code](python/examples/scenarios.py)): bank reconciliation, a payment run with a poisoned invoice,
 shelf labels, charging points under a peak limit, a cobot cell over a lossy link, a GDPR access
 request, a Home Assistant evening routine, field sensors and a valve over LoRa, a night round in a
 care home, a maintenance window on one machine, a parcel locker, IT operations, one filing in the
 three security modes, a 1990s controller and a shop scale behind an adapter, the dashboards of
-twenty car makes through the diagnostic socket, the screen in the car with the maker's cloud, and a
-8-bit chip of a few euros that speaks AXL itself with an installed key (Pico).
+twenty car makes through the diagnostic socket, the screen in the car with the maker's cloud, an
+8-bit chip of a few euros that speaks AXL itself with an installed key (Pico), payments with a
+second signature and a day budget, a stolen laptop whose rights are withdrawn, a signed receipt
+for a filing, and a dosing pump that counts what it gave.
 The backends are simulated; the messages, capabilities, encryption and logs are real.
 
     cd python && PYTHONPATH=. python examples/scenarios.py
@@ -165,14 +169,14 @@ use it and when not: [docs/pico.md](docs/pico.md) ([Nederlands](docs/pico-vorm.m
 3. Bridges: MCP ⇄ AXL (done, see [docs/mcp-bridge.md](docs/mcp-bridge.md)) and A2A ⇄ AXL (done, see [docs/a2a-bridge.md](docs/a2a-bridge.md))
 4. Sound binding on ggwave with a Gibberlink translator in both directions (done in Python, see [docs/sound.md](docs/sound.md); tests on real loudspeakers and a C example for small chips are open)
 5. Hybrid protection in the C core, and a pre-shared key for chips too small for it (done, see [c/README.md](c/README.md))
-6. Token revocation (planned, design ready)
+6. Certainty around one action: withdrawing a right (token revocation), a second signature on one exact call, budgets over many calls, signed receipts (done in Python in v0.7, see [docs/certainty.md](docs/certainty.md); the same in the C core is open)
 7. Phones, tablets and Macs: WebSocket and HTTP, AXL in the browser, serial, Bluetooth LE, QR and NFC discovery (planned)
 8. Smaller hybrid and post-quantum messages: a channel is reopened in 128 bytes in every mode; checked, audited internally and on the sites (done for every contact after the first, see [docs/security-modes.md](docs/security-modes.md); the first contact cannot shrink below the size of the keys and signatures)
 9. External security audit (last; needs an independent party)
 
 The classic mode stays available in every step, for small, old or otherwise incompatible devices.
 
-The order, the reason each step is still needed and the design notes are in the [roadmap](docs/wiki/Roadmap.md), last reviewed on 2026-12-19.
+The order, the reason each step is still needed and the design notes are in the [roadmap](docs/wiki/Roadmap.md), last reviewed on 2026-12-20.
 
 ## Community
 

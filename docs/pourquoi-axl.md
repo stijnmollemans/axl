@@ -123,6 +123,25 @@ Les appareils petits ou anciens restent en classique, au besoin avec une clé pr
 derrière une passerelle dotée d'une porte classique séparée ; le noyau C pour les puces parle
 aussi l'hybride. Comment choisir : [modes-de-securite.md](modes-de-securite.md).
 
+### 8. La certitude autour d'une action
+
+Quatre situations reviennent dans chaque bureau et chaque atelier, et une comparaison avec les
+autres protocoles ([landscape-2026-12-20.md](landscape-2026-12-20.md), en anglais) a montré que
+presque aucun ne les règle sur l'appareil lui-même. AXL 0.7 le fait, dans la référence Python :
+
+- **Un budget sur de nombreux appels** : au plus 5 000 euros aujourd'hui, au plus 200 ml sur cet
+  ordre. L'appareil tient lui-même le compte, même après un redémarrage, et les agents auxiliaires
+  partagent le même budget.
+- **Une deuxième signature** : au-delà d'un seuil, une deuxième personne signe une action précise.
+  La signature (247 octets) ne vaut pour rien d'autre et ne sert qu'une fois.
+- **Retirer un droit** : un ordinateur portable volé est arrêté par un seul message signé de
+  147 octets, avec tout ce qui a été transmis à partir de son droit.
+- **Un accusé de réception** : le service signe ce qui a été fait, la réponse et l'heure
+  (284 octets). Un client ou un réviseur le vérifie plus tard avec la seule clé publique du
+  service.
+
+Comment les utiliser, et ce qu'ils ne font pas : [certainty.md](certainty.md) (en anglais).
+
 ## Ce qu'AXL n'est pas
 
 - Pas un remplaçant de MCP ou d'A2A : AXL fait le pont vers eux et ajoute une couche sûre et

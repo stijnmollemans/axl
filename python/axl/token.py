@@ -12,7 +12,16 @@ A token is a deterministic CBOR map:
     rsc  bytes  optional: Ed25519 key of the device or service this token is for
                 (prevents a token being used at another device of the same owner)
     nce  bytes  optional random nonce, makes every token unique
+    bud  map    optional budget over the token's whole life, counted by the device (SPEC §5.9):
+                {"n": 10} at most 10 calls; {"sum": {"amount": 2000}} the amounts of all calls
+                together stay at or below 2000
+    apr  map    optional approval rule (SPEC §5.10): {"k": key} every call needs a signed approval
+                of that exact call by the holder of key; with "free": {"amount": [0, 500]} only the
+                calls outside those bounds need one
     sig  bytes  Ed25519 signature by iss over the map without sig
+
+bud and apr are not narrowed by delegation: a verifier applies the budget and the approval rule of
+EVERY token in a chain, so a delegated token can add to them but never escape them.
 
 Post-quantum signature (optional; required in the post-quantum mode, SPEC §5.6):
     pqk  bytes  ML-DSA-87 public key of the issuer (FIPS 204, 2592 bytes)
@@ -122,9 +131,12 @@ def token_hash(token_bytes):
 
 
 def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, nonce=True,
-          pq=None, aud_pq=None):
+          pq=None, aud_pq=None, bud=None, apr=None):
     """Issue a token. pq (a PQSigner) and aud_pq (pq_id of the holder's ML-DSA key) add the
-    post-quantum signature; give both or neither."""
+    post-quantum signature; give both or neither.
+
+    bud: a budget, {"n": calls} and/or {"sum": {argument: maximum}}.
+    apr: an approval rule, {"k": approver's Ed25519 key} with optional "free": {argument: [lo, hi]}."""
     if (pq is None) != (aud_pq is None):
         raise TokenError("a post-quantum token needs both pq (our PQSigner) and aud_pq (the holder's pq id)")
     body = {"iss": signer.public, "aud": aud, "to": to, "ops": sorted(ops), "exp": int(exp)}
@@ -138,6 +150,12 @@ def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, 
         body["nbf"] = int(nbf)
     if parent is not None:
         body["prf"] = token_hash(parent)
+    if bud is not None:
+        body["bud"] = {k: (dict(v) if k == "sum" else v) for k, v in bud.items()}
+    if apr is not None:
+        body["apr"] = {k: ({a: list(b) for a, b in v.items()} if k == "free" else v) for k, v in apr.items()}
+    if bud is not None or apr is not None:
+        _check_terms(body)  # never sign a rule that no verifier would accept
     if pq is not None:
         if not (isinstance(aud_pq, bytes) and len(aud_pq) == 32):
             raise TokenError("aud_pq must be the 32-byte pq id of the holder")
@@ -148,7 +166,9 @@ def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, 
 
 
 _PQ_FIELDS = ("pqk", "apq", "pqs")
-_FIELDS = {"iss", "aud", "to", "ops", "lim", "nbf", "exp", "prf", "rsc", "nce", "sig", *_PQ_FIELDS}
+_FIELDS = {"iss", "aud", "to", "ops", "lim", "nbf", "exp", "prf", "rsc", "nce", "bud", "apr", "sig", *_PQ_FIELDS}
+BUDGET_MAX_ARGS = 8       # arguments one budget can add up
+BUDGET_MAX_CALLS = 2 ** 32
 
 
 def _num(x):
@@ -187,13 +207,108 @@ def _check_schema(tok):
             raise TokenError("apq must be 32 bytes")
         if not (isinstance(tok["pqs"], bytes) and len(tok["pqs"]) == PQ_SIGLEN):
             raise TokenError("pqs must be a 4627-byte ML-DSA-87 signature")
-    lim = tok.get("lim", {})
-    if not isinstance(lim, dict):
-        raise TokenError("lim must be a map")
-    for k, v in lim.items():
-        if not (isinstance(k, str) and isinstance(v, list) and len(v) == 2
-                and all(_num(x) for x in v) and v[0] <= v[1]):
-            raise TokenError(f"lim '{k}' must be [lo, hi] numbers")
+    _bounds(tok.get("lim", {}), "lim")
+    _check_terms(tok)
+
+
+def _bounds(v, what):
+    if not isinstance(v, dict):
+        raise TokenError(f"{what} must be a map")
+    for k, b in v.items():
+        if not (isinstance(k, str) and isinstance(b, list) and len(b) == 2
+                and all(_num(x) for x in b) and b[0] <= b[1]):
+            raise TokenError(f"{what} '{k}' must be [lo, hi] numbers")
+
+
+def _check_terms(tok):
+    """The shape of a budget (bud) and an approval rule (apr)."""
+    if "bud" in tok:
+        bud = tok["bud"]
+        if not (isinstance(bud, dict) and bud and set(bud) <= {"n", "sum"}):
+            raise TokenError("bud must be a map with n and/or sum")
+        if "n" in bud and not (type(bud["n"]) is int and 1 <= bud["n"] <= BUDGET_MAX_CALLS):
+            raise TokenError(f"bud n must be a whole number from 1 to {BUDGET_MAX_CALLS}")
+        if "sum" in bud:
+            sums = bud["sum"]
+            if not (isinstance(sums, dict) and 1 <= len(sums) <= BUDGET_MAX_ARGS):
+                raise TokenError(f"bud sum must name 1 to {BUDGET_MAX_ARGS} arguments")
+            for k, v in sums.items():
+                if not (isinstance(k, str) and _num(v) and v == v and 0 <= v < 2 ** 64):
+                    raise TokenError(f"bud sum '{k}' must be a number from 0 to below 2^64")
+    if "apr" in tok:
+        apr = tok["apr"]
+        if not (isinstance(apr, dict) and set(apr) <= {"k", "free"}
+                and isinstance(apr.get("k"), bytes) and len(apr["k"]) == 32):
+            raise TokenError("apr must be a map with k (a 32-byte key) and optionally free")
+        if "free" in apr:
+            _bounds(apr["free"], "apr free")
+            if not apr["free"]:
+                raise TokenError("apr free must name at least one argument")
+
+
+def chain_terms(chain):
+    """The budgets and approval rules of a chain that verify_chain accepted, root first:
+    [{"h": token hash, "path": hashes of the tokens above it (root first), "exp": ...,
+    "bud": ... or None, "apr": ... or None}], only the tokens that carry one. Each applies to
+    every call made with the chain (SPEC §5.9, §5.10)."""
+    out, path = [], []
+    for raw in chain:
+        tok, h = decode(raw), token_hash(raw)
+        if isinstance(tok, dict) and ("bud" in tok or "apr" in tok):
+            out.append({"h": h, "path": tuple(path), "exp": tok["exp"], "bud": tok.get("bud"),
+                        "apr": tok.get("apr")})
+        path.append(h)
+    return out
+
+
+def _narrows(tok, prev, prev_bytes):
+    """A delegated token must come from the holder of the token above it and stay inside it."""
+    if tok["iss"] != prev["aud"]:
+        raise TokenError("delegation not issued by previous holder")
+    if tok.get("prf") != token_hash(prev_bytes):
+        raise TokenError("prf does not match parent")
+    if not set(tok["ops"]) <= set(prev["ops"]):
+        raise TokenError("delegation widens ops")
+    if not _pattern_within(tok["to"], prev["to"]):
+        raise TokenError("delegation widens target")
+    if tok["exp"] > prev["exp"]:
+        raise TokenError("delegation outlives parent")
+    if "rsc" in prev and tok.get("rsc") != prev["rsc"]:
+        raise TokenError("delegation drops or changes rsc")
+    for k, (lo, hi) in prev.get("lim", {}).items():
+        child = tok.get("lim", {}).get(k)
+        if child is None or child[0] < lo or child[1] > hi:
+            raise TokenError(f"delegation widens limit '{k}'")
+
+
+def chain_links(chain, root):
+    """Check that `chain` is a delegation chain from `root` that could be used: signatures, and
+    every token comes from the holder of the one above it and stays inside it. Return the decoded
+    tokens. Validity in time, the holder and the call are NOT checked: this is for statements
+    about a token (a withdrawal, SPEC §5.11), not for using it. Raises TokenError."""
+    try:
+        if not isinstance(chain, (list, tuple)) or not 1 <= len(chain) <= 8:
+            raise TokenError("chain must hold 1 to 8 tokens")
+        toks, prev_raw = [], None
+        for raw in chain:
+            if not isinstance(raw, bytes):
+                raise TokenError("a token is bytes")
+            tok = decode(raw)
+            _check_schema(tok)
+            # who it claims to come from first: a stranger's chain costs no signature check
+            if not toks:
+                if tok["iss"] != root or "prf" in tok:
+                    raise TokenError("root token not issued by trusted key")
+            else:
+                _narrows(tok, toks[-1], prev_raw)
+            _check_sig(tok)
+            toks.append(tok)
+            prev_raw = raw
+        return toks
+    except TokenError:
+        raise
+    except (CBORError, TypeError, ValueError, KeyError, AttributeError) as e:
+        raise TokenError(f"malformed token: {e}") from e
 
 
 def _check_sig(tok):
@@ -218,7 +333,7 @@ def _matches(target, pattern):
 
 
 def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=None,
-                 require_pq=False, root_pq=None, holder_pq=None, sig_cache=None):
+                 require_pq=False, root_pq=None, holder_pq=None, sig_cache=None, terms=False):
     """Verify a delegation chain [root_token, ..., leaf_token] (each as bytes).
 
     root:     public key the verifier trusts (usually its owner).
@@ -232,14 +347,21 @@ def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=
               verified are remembered by the hash of their exact bytes, so a chain that is checked
               again (per tool, per plan step) costs no further signature checks. Every other check
               is always repeated.
+    terms:    say True only if you enforce budgets and approval rules yourself (chain_terms,
+              axl.guard; ToolHost does). Otherwise a chain in which any token carries bud or apr
+              is refused: a verifier that cannot count or check approvals must not let the call
+              through as if the rule were not there.
     Returns the decoded leaf token or raises TokenError (never another exception).
     """
     try:
         if require_pq and not (isinstance(root_pq, bytes) and len(root_pq) == 32
                                and isinstance(holder_pq, bytes) and len(holder_pq) == 32):
             raise TokenError("post-quantum verification needs the root's and the peer's pq id")
-        return _verify(chain, root, holder, op, target, args, now, verifier, require_pq, root_pq, holder_pq,
+        leaf = _verify(chain, root, holder, op, target, args, now, verifier, require_pq, root_pq, holder_pq,
                        sig_cache)
+        if not terms and chain_terms(chain):
+            raise TokenError("this right carries a budget or an approval rule, which this verifier does not enforce")
+        return leaf
     except TokenError:
         raise
     except (CBORError, TypeError, ValueError, KeyError, AttributeError) as e:
@@ -289,22 +411,7 @@ def _verify(chain, root, holder, op, target, args, now, verifier, require_pq=Fal
                 raise TokenError("delegation not signed by the previous holder's post-quantum key")
             if has_pq and "apq" not in prev:
                 raise TokenError("a post-quantum delegation needs a post-quantum parent")
-            if tok["iss"] != prev["aud"]:
-                raise TokenError("delegation not issued by previous holder")
-            if tok.get("prf") != token_hash(prev_bytes):
-                raise TokenError("prf does not match parent")
-            if not set(tok["ops"]) <= set(prev["ops"]):
-                raise TokenError("delegation widens ops")
-            if not _pattern_within(tok["to"], prev["to"]):
-                raise TokenError("delegation widens target")
-            if tok["exp"] > prev["exp"]:
-                raise TokenError("delegation outlives parent")
-            if "rsc" in prev and tok.get("rsc") != prev["rsc"]:
-                raise TokenError("delegation drops or changes rsc")
-            for k, (lo, hi) in prev.get("lim", {}).items():
-                child = tok.get("lim", {}).get(k)
-                if child is None or child[0] < lo or child[1] > hi:
-                    raise TokenError(f"delegation widens limit '{k}'")
+            _narrows(tok, prev, prev_bytes)
         prev, prev_bytes = tok, raw
     if prev["aud"] != holder:
         raise TokenError("token not addressed to this peer")

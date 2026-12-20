@@ -211,8 +211,8 @@ class A2aGateway(ToolHost):
     or `python -m axl.bridge approve`); Pins(tofu=True) trusts skills on first use.
     """
 
-    def __init__(self, agents, signer, root, prefix="a2a.", pins=None, audit=None):
-        super().__init__(signer, root, audit, name="axl-a2a-gateway")
+    def __init__(self, agents, signer, root, prefix="a2a.", pins=None, audit=None, state=None):
+        super().__init__(signer, root, audit, name="axl-a2a-gateway", state=state)
         self.agents, self.prefix = dict(agents), prefix
         self.pins = pins or Pins()
         self.refresh()

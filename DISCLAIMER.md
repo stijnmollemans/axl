@@ -16,11 +16,12 @@ suitable for your purpose and you carry the consequences of that decision.
   8 (Limitation of Liability) apply in full: see [LICENSE](LICENSE).
 - The specification text is licensed under CC BY 4.0, whose section 5 holds the same kind of
   disclaimer and limitation: see [LICENSE-SPEC.md](LICENSE-SPEC.md).
-- The audits of 2026-12-19 are internal, AI-assisted reviews
+- The audits of 2026-12-19 and 2026-12-20 are internal, AI-assisted reviews
   ([round 1](docs/audits/2026-12-19-internal-audit.md),
   [round 2](docs/audits/2026-12-19-internal-audit-round-2.md),
   [post-quantum report](docs/audits/2026-12-19-post-quantum-audit.md),
-  [report on hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md)).
+  [report on hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md),
+  [report on budgets, approvals, withdrawals and receipts](docs/audits/2026-12-20-certainty-audit.md)).
   They are not independent
   external audits and not a certification. No external audit has been done yet.
 - The post-quantum and hybrid modes use algorithms standardised by NIST (ML-KEM, ML-DSA) through
@@ -56,11 +57,12 @@ gevolgen van die beslissing.
   (beperking van aansprakelijkheid) gelden volledig: zie [LICENSE](LICENSE).
 - De tekst van de specificatie valt onder CC BY 4.0, met in artikel 5 een gelijkaardige
   uitsluiting en beperking: zie [LICENSE-SPEC.md](LICENSE-SPEC.md).
-- De audits van 19 december 2026 zijn interne, AI-ondersteunde controles
+- De audits van 19 en 20 december 2026 zijn interne, AI-ondersteunde controles
   ([ronde 1](docs/audits/2026-12-19-internal-audit.md),
   [ronde 2](docs/audits/2026-12-19-internal-audit-round-2.md),
   [post-quantumrapport](docs/audits/2026-12-19-post-quantum-audit.md),
-  [rapport over hybride in C, vooraf gedeelde sleutel en heropenen](docs/audits/2026-12-19-compaction-audit.md)).
+  [rapport over hybride in C, vooraf gedeelde sleutel en heropenen](docs/audits/2026-12-19-compaction-audit.md),
+  [rapport over budgetten, goedkeuringen, intrekkingen en ontvangstbewijzen](docs/audits/2026-12-20-certainty-audit.md)).
   Het zijn geen
   onafhankelijke externe audits en geen certificering. Er is nog geen externe audit gebeurd.
 - De post-quantum- en de hybride modus gebruiken algoritmen die NIST heeft gestandaardiseerd
@@ -97,10 +99,11 @@ décidez si AXL convient à votre usage, et vous assumez les conséquences de ce
   de responsabilité) s'appliquent pleinement : voir [LICENSE](LICENSE).
 - Le texte de la spécification est sous licence CC BY 4.0, dont l'article 5 contient une
   exclusion et une limitation du même ordre : voir [LICENSE-SPEC.md](LICENSE-SPEC.md).
-- Les audits du 19 décembre 2026 sont des examens internes assistés par IA
+- Les audits des 19 et 20 décembre 2026 sont des examens internes assistés par IA
   ([rapport](docs/audits/2026-12-19-internal-audit.md),
   [rapport post-quantique](docs/audits/2026-12-19-post-quantum-audit.md),
-  [rapport sur l'hybride en C, la clé prépartagée et la réouverture](docs/audits/2026-12-19-compaction-audit.md)).
+  [rapport sur l'hybride en C, la clé prépartagée et la réouverture](docs/audits/2026-12-19-compaction-audit.md),
+  [rapport sur les budgets, les approbations, les retraits et les accusés de réception](docs/audits/2026-12-20-certainty-audit.md)).
   Ce ne sont ni des
   audits externes indépendants ni une certification. Aucun audit externe n'a encore eu lieu.
 - Les modes post-quantique et hybride utilisent des algorithmes normalisés par le NIST (ML-KEM,

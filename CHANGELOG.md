@@ -4,6 +4,48 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
+Four everyday cases that a comparison with other agent protocols showed almost nobody solves on
+the device itself ([docs/landscape-2026-12-20.md](docs/landscape-2026-12-20.md)). Python reference
+only; guide in [docs/certainty.md](docs/certainty.md) and [docs/zekerheid.md](docs/zekerheid.md).
+
+### Added
+- **Budgets** (SPEC §5.9): token field `bud`, `{"n": calls}` and/or `{"sum": {argument: maximum}}`,
+  counted by the device per token until it expires. The budget of every token in a chain applies,
+  so delegating never multiplies it. Error code `over_budget`. A dry run of a plan adds its steps up.
+- **Approval of one action, four eyes** (SPEC §5.10): token field `apr` names an approver and,
+  optionally, the bounds inside which no approval is needed. An approval is a signed statement
+  for one exact call, one agent, one device, a short time, and it works once; it travels in
+  `ext.apr`. Error code `approval_required` with `meta.apr` naming what is missing.
+- **Withdrawing a right** (SPEC §5.11): a signed record of 147 bytes sent to the reserved tool
+  `axl.revoke`, by anyone, with the chain that proves it. Signed by an issuer in the chain or by
+  the holder. Everything delegated from the token stops too, on every call. Error code `revoked`.
+  Room in the list is bounded beneath every token, with reserved room for the owner; a full
+  share withdraws the token above it instead of dropping a record.
+- **Receipts** (SPEC §5.12): with `meta.rcpt` the result carries a receipt signed by the device
+  (caller, call, result, time, a log entry), 284 bytes, checkable offline with only the device's
+  public key. One run, one receipt: a retry with `meta.idem` brings the same bytes.
+- `python/axl/guard.py`; `ToolHost(state=DIR)` and `expose-mcp --state DIR` keep withdrawn rights,
+  used budgets and used approvals across restarts; a change that cannot be saved is refused.
+- Command line: `issue --max-calls --max-sum --approver --free`, `revoke`, `receipt-verify`.
+- Sentence form (English, Dutch, French) for withdrawals, receipts and approvals.
+- Scenarios 18 to 21: payments with four eyes and a day budget, a stolen laptop, proof of a
+  filing, a dosing pump that counts. 21 scenarios, 170 checks.
+- Comparison with DCP, µACP, LAP, SLIM, IronMesh, Pilot, AHP, TRAIL and the requirements of the
+  IETF working group `agentproto`, in English and Dutch.
+- Internal, AI-assisted audit of the above by a separate reviewer run:
+  [docs/audits/2026-12-20-certainty-audit.md](docs/audits/2026-12-20-certainty-audit.md).
+  19 findings (2 high, 4 medium, 6 low, 7 informational): 15 fixed, each code fix with a
+  regression test, 1 fixed in part, 3 stated as limits or notes. Not an external audit.
+
+### Changed
+- `verify_chain` refuses a chain in which a token carries `bud` or `apr` unless the caller says it
+  enforces them itself (`terms=True`). A verifier MUST refuse a token with a field it does not
+  know (SPEC §5.2). The C core already did; it refuses rights with a budget or an approval rule
+  until it implements them.
+- Tool names starting with `axl.` are reserved.
+
 ## [0.6.0] - 2026-12-19
 
 ### Added

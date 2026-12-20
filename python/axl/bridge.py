@@ -36,7 +36,9 @@ from .plan import (PLAN_TOOL, MAX_CALLS, IDEM_MAX_LEN, IdemStore, PlanError, che
                    resolve, strip_refs)
 from .mcp import McpClient, McpError, McpServer, error_result
 from .schema import ANNOTATIONS, SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
-from .token import Signer, TokenError, issue, token_hash, verify_chain
+from .token import Signer, TokenError, chain_terms, issue, token_hash, verify_chain
+from .guard import (MAX_APPROVALS, REVOKE_TOOL, Budgets, GuardError, Revocations, UsedApprovals, act_hash,
+                    make_receipt, needs_approval)
 
 __all__ = ["AuditLog", "verify_audit", "Pins", "ToolHost", "McpGateway", "DeviceBridge", "Peer",
            "describe_hash", "main"]
@@ -117,6 +119,12 @@ class AuditLog:
                 raise
             self._seq, self._prev = body["seq"], h
             return h
+
+    @property
+    def head(self):
+        """Hash of the last entry (32 bytes), or None while the log is empty."""
+        with self._lock:
+            return bytes.fromhex(self._prev) if self._seq else None
 
 
 def verify_audit(path):
@@ -292,8 +300,24 @@ class _Tool:
         return {"$untrusted": self.doc or ""} if self.untrusted_doc else (self.doc or "")
 
 
-def _error(msg_id, code, text):
-    return {"v": 1, "op": "error", "id": msg_id, "err": {"code": code, "msg": text}}
+def _error(msg_id, code, text, meta=None):
+    out = {"v": 1, "op": "error", "id": msg_id, "err": {"code": code, "msg": text}}
+    if meta:
+        out["meta"] = meta
+    return out
+
+
+class Revoked(TokenError):
+    """The chain is in order, but one of its tokens was withdrawn (SPEC §5.11)."""
+
+
+class _Refusal(str):
+    """The text of a refusal that has an error code of its own."""
+
+    def __new__(cls, text, code):
+        out = super().__new__(cls, text)
+        out.code = code
+        return out
 
 
 class ToolHost:
@@ -306,14 +330,25 @@ class ToolHost:
     discover and describe show a tool only to a peer whose capability covers it (ops call,
     discover or describe on a matching target). Tools added with public=True are listed
     without a capability (calling them still needs one).
+
+    state: a directory in which withdrawn rights, used budgets and used approvals are kept
+    across restarts (SPEC §5.9 to §5.11). Without it they live in memory only, which is fine
+    for a test and wrong for money, medicine or machines.
     """
 
-    def __init__(self, signer, root, audit=None, name="axl-host", root_pq=None):
+    def __init__(self, signer, root, audit=None, name="axl-host", root_pq=None, state=None):
         self.signer, self.root, self.audit, self.name = signer, root, audit, name
         self.root_pq = root_pq  # pq id of the owner's ML-DSA-87 key; needed on post-quantum channels
         self.tools = {}
         self._lock = threading.Lock()
         self.idem = IdemStore()
+        if state:
+            os.makedirs(state, exist_ok=True)
+        where = (lambda n: os.path.join(state, n)) if state else (lambda n: None)
+        self.revoked = Revocations(path=where("revoked.json"))
+        self.budgets = Budgets(path=where("budgets.json"))
+        self.approvals = UsedApprovals(path=where("approvals.json"))
+        self._guard = threading.Lock()  # budgets and approvals are counted together, all or nothing
 
     def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False):
         js = parse(schema) if isinstance(schema, str) else schema
@@ -336,9 +371,15 @@ class ToolHost:
         if door is not None:
             door.check(chain, name)
         root = door.root if door is not None and door.root is not None else self.root
-        return verify_chain(chain, root, conn.peer_key, op, name, args, verifier=self.signer.public,
+        leaf = verify_chain(chain, root, conn.peer_key, op, name, args, verifier=self.signer.public,
                             require_pq=bool(getattr(conn, "require_pq", False)), root_pq=self.root_pq,
-                            holder_pq=getattr(conn, "peer_pq", None), sig_cache=sigs)
+                            holder_pq=getattr(conn, "peer_pq", None), sig_cache=sigs, terms=True)
+        # only a peer whose chain is otherwise in order learns that a link of it was withdrawn
+        gone = self.revoked.hit(chain)
+        if gone is not None:
+            raise Revoked("this right was withdrawn" if gone == token_hash(chain[-1])
+                          else "a right this one was delegated from was withdrawn")
+        return leaf
 
     def _visible(self, conn, cap):
         """Return (tools this peer may see, error text or None)."""
@@ -364,6 +405,8 @@ class ToolHost:
                 try:
                     self._verify(conn, chain, op, t.name)
                     seen.append(t)
+                except Revoked as e:
+                    err = _Refusal(str(e), "revoked")
                 except TokenError as e:
                     err = str(e)
         if any(not t.public for t in seen):
@@ -405,7 +448,7 @@ class ToolHost:
             if op == "discover":
                 tools, err = self._visible(conn, msg.get("cap"))
                 if err:
-                    return _error(mid, "denied", err)
+                    return _error(mid, getattr(err, "code", "denied"), str(err))
                 items = []
                 for t in tools:
                     it = {"name": t.name, "kind": "tool", "doc": t.doc_value(), "hash": _b64(t.hash),
@@ -422,6 +465,8 @@ class ToolHost:
                 return {"v": 1, "op": "result", "id": mid, "res": {
                     "name": t.name, "kind": "tool", "doc": t.doc_value(), "hash": _b64(t.hash),
                     "schema": t.mini, "exact": t.exact, "jsonschema": json_to_axl(t.json_schema)}}
+            if op == "call" and msg.get("to") == REVOKE_TOOL:
+                return self._revoke(conn, msg)
             if op == "call":
                 return self._call_meta(conn, msg)
             if op in ("result", "error", "hello"):
@@ -438,24 +483,69 @@ class ToolHost:
             raise LookupError(f"no tool named {name!r}")
         return self.tools[name]
 
+    def _revoke(self, conn, msg):
+        """Take in a withdrawal (SPEC §5.11). No capability is needed: the record and its chain
+        prove themselves, so a gateway or the next visitor can deliver it. meta.dry checks it and
+        says what would happen; nothing else in meta applies to a withdrawal."""
+        mid, args, meta = msg["id"], msg.get("args"), msg.get("meta") or {}
+        peer = _b64(conn.peer_key) if conn.peer_key else None
+        try:
+            if set(meta) - {"dry"} or meta.get("dry", True) is not True:
+                raise GuardError("invalid_args", "axl.revoke takes no meta but dry: true")
+            if not (isinstance(args, dict) and set(args) == {"rec", "chain"} and isinstance(args["chain"], list)
+                    and 1 <= len(args["chain"]) <= 8):
+                raise GuardError("invalid_args", "axl.revoke takes {rec: bytes, chain: [tokens]}")
+            rec = _unb64(args["rec"], "rec")
+            chain = [_unb64(c, "token") for c in args["chain"]]
+            if self.audit and self.audit.broken:
+                raise GuardError("unavailable", AUDIT_DOWN)
+            door = getattr(conn, "door", None)
+            side = door.root if door is not None and door.root not in (None, self.root) else None
+            try:  # the owner's withdrawals are taken in through every door
+                out = self.revoked.add(rec, chain, self.root, verifier=self.signer.public, dry="dry" in meta)
+            except GuardError as e:
+                if side is None or e.code != "denied":
+                    raise
+                out = self.revoked.add(rec, chain, side, verifier=self.signer.public, owner=False,
+                                       dry="dry" in meta)
+        except (GuardError, TokenError, m.AXLError) as e:
+            code = getattr(e, "code", "invalid_args")
+            self._record(peer=peer, tool=REVOKE_TOOL, outcome=code, msg=str(e))
+            return _error(mid, code, str(e))
+        # the signed record itself goes into the log: it shows for good who withdrew what
+        entry = {"peer": peer, "tool": REVOKE_TOOL, "outcome": "dry" if "dry" in meta else "revoked",
+                 "token": out["revoked"].hex(), "by": _b64(out["by"]), "record": _b64(rec), "stored": out["stored"]}
+        res = {"revoked": _b64(out["revoked"]), "stored": out["stored"]}
+        if "dry" in meta:
+            res["dry"] = True
+        if "collapsed" in out:
+            entry["collapsed"] = out["collapsed"].hex()
+            res["collapsed"] = _b64(out["collapsed"])
+        self._record(**entry)
+        return {"v": 1, "op": "result", "id": mid, "res": res}
+
     def _call_meta(self, conn, msg):
         """A call with the optional workflow features of SPEC §15: plan, dry, idem, pick."""
         mid, meta = msg["id"], msg.get("meta") or {}
         dry, idem, paths = meta.get("dry") is True, meta.get("idem"), meta.get("pick")
+        rcpt = meta.get("rcpt")
         if idem is not None and not (isinstance(idem, str) and 1 <= len(idem) <= IDEM_MAX_LEN):
             return _error(mid, "invalid_args", f"meta.idem must be text of 1 to {IDEM_MAX_LEN} characters")
+        if rcpt is not None and rcpt is not True:
+            return _error(mid, "invalid_args", "meta.rcpt must be true")
         if paths is not None:  # checked before anything runs: no error may follow a finished call (R-P1)
             try:
                 check_pick(paths)
             except PlanError as e:
                 return _error(mid, "invalid_args", str(e))
         if idem is None or dry:
-            return self._picked(self._run(conn, msg, dry, {"ran": False}), paths)
+            reply = self._run(conn, msg, dry, {"ran": False})
+            return self._picked(self._receipt(conn, msg, reply) if rcpt and not dry else reply, paths)
         # A replayed result is still a call: the capability must be valid now (audit P2c).
-        denied, principal = self._may_call(conn, msg)
+        code, denied, principal = self._may_call(conn, msg)
         if denied:
-            self._log_meta(conn, msg, "denied", denied)
-            return _error(mid, "denied", denied)
+            self._log_meta(conn, msg, code, denied)
+            return _error(mid, code, denied)
         fp, peer = self.idem.fingerprint(msg), conn.peer_key
         while True:
             with self._lock:  # reserve the key atomically: one run per key (audit P2a)
@@ -473,14 +563,17 @@ class ToolHost:
                     return _error(mid, "unavailable", f"meta.idem {idem!r}: the first call is still running")
                 continue  # finished (stored or released): look again
             self._log_meta(conn, msg, "replayed")
-            return self._picked(dict(seen[1], id=mid, meta={"replayed": True}), paths)
+            again = dict(seen[1], id=mid, meta={**seen[1].get("meta", {}), "replayed": True})
+            return self._picked(self._shown(again, rcpt), paths)
         if not reserved:
             text = "too many calls with meta.idem are running for this capability; nothing was run"
             self._log_meta(conn, msg, "unavailable", text)
             return _error(mid, "unavailable", text)
         state, reply = {"ran": False}, None
         try:
-            reply = self._run(conn, msg, False, state)
+            # One run, one receipt: it is signed now and kept with the reply, whether or not this
+            # call asks for it, so a retry with this key gets the same receipt, byte for byte.
+            reply = self._receipt(conn, msg, self._run(conn, msg, False, state))
         finally:
             with self._lock:
                 if state["ran"]:
@@ -494,12 +587,34 @@ class ToolHost:
                 else:  # nothing ran: release the key so a corrected call can use it
                     self.idem.delete(peer, idem)
             pending.done.set()
-        return self._picked(reply, paths)
+        return self._picked(self._shown(reply, rcpt), paths)
+
+    @staticmethod
+    def _shown(reply, rcpt):
+        """A stored reply as it is sent: the receipt only when this call asks for it."""
+        meta = reply.get("meta")
+        if rcpt or not meta or "rcpt" not in meta:
+            return reply
+        meta = {k: v for k, v in meta.items() if k != "rcpt"}
+        out = {k: v for k, v in reply.items() if k != "meta"}
+        return dict(out, meta=meta) if meta else out
 
     def _run(self, conn, msg, dry, state):
         if msg.get("to") == PLAN_TOOL:
             return self._plan(conn, msg, dry, state)
         return self._call(conn, msg, dry, state=state)
+
+    def _receipt(self, conn, msg, reply):
+        """Add a signed receipt to a result (SPEC §5.12). An error gets none. The receipt covers
+        the whole result, also when meta.pick returns only part of it."""
+        if reply is None or reply["op"] != "result" or not conn.peer_key:
+            return reply
+        try:
+            raw = make_receipt(self.signer, conn.peer_key, msg.get("to"), msg.get("args", {}), reply["res"],
+                               log=self.audit.head if self.audit else None)
+        except Exception:  # a result no message can carry (a huge number, text that is not UTF-8):
+            return reply   # a receipt that cannot be made never undoes or hides a finished call
+        return dict(reply, meta={**reply.get("meta", {}), "rcpt": _b64(raw)})
 
     @staticmethod
     def _picked(reply, paths):
@@ -520,9 +635,9 @@ class ToolHost:
     IDEM_WAIT = 300  # seconds a duplicate waits for the first call with the same meta.idem
 
     def _may_call(self, conn, msg):
-        """(None, principal) if the message's capability allows calling its tool(s) now, else
-        (reason, None). The principal is the holder of the chain's root token: the party the
-        owner gave the right to, whoever it was delegated to afterwards."""
+        """(None, None, principal) if the message's capability allows calling its tool(s) now,
+        else (error code, reason, None). The principal is the holder of the chain's root token:
+        the party the owner gave the right to, whoever it was delegated to afterwards."""
         try:
             chain = self._chain(conn, msg.get("cap"))
             if msg.get("to") == PLAN_TOOL:
@@ -532,12 +647,14 @@ class ToolHost:
                 targets = [(msg.get("to"), msg.get("args", {}))]
             for name, args in targets:
                 if not isinstance(name, str):
-                    return "call needs a tool name in 'to'", None
+                    return "denied", "call needs a tool name in 'to'", None
                 plain = _unwrap_untrusted(axl_to_json(args))
                 self._verify(conn, chain, "call", name, plain)
-            return None, decode(chain[0])["aud"]
+            return None, None, decode(chain[0])["aud"]
+        except Revoked as e:
+            return "revoked", str(e), None
         except (TokenError, m.AXLError, PlanError) as e:
-            return str(e), None
+            return "denied", str(e), None
 
     def _plan(self, conn, msg, dry, state=None):
         """Run the steps of an axl.plan call in order; every step is a full, checked call."""
@@ -547,6 +664,7 @@ class ToolHost:
         except PlanError as e:
             return _error(mid, "invalid_args", str(e))
         env, calls, report = {}, 0, []
+        scratch = {"scratch": {}}  # a dry run adds the budgets up over its steps
         for i, s in enumerate(steps, 1):
             args = s.get("args", {})
             if dry:
@@ -556,10 +674,15 @@ class ToolHost:
                        "args": strip_refs(args) if partial else args}
                 if cap is not None:
                     sub["cap"] = cap
-                r = self._call(conn, sub, True, schema=not partial)
+                if "ext" in msg:
+                    sub["ext"] = msg["ext"]
+                r = self._call(conn, sub, True, schema=not partial, state=scratch)
                 if r["op"] == "error":
-                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']}")
-                report.append({"to": s["to"], "checked": "partial" if partial else "full"})
+                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']}", r.get("meta"))
+                line = {"to": s["to"], "checked": "partial" if partial else "full"}
+                if "approval" in r["res"]:
+                    line["approval"] = r["res"]["approval"]
+                report.append(line)
                 continue
             try:
                 items = resolve(s["each"], env) if "each" in s else None
@@ -580,10 +703,13 @@ class ToolHost:
                 sub = {"v": 1, "op": "call", "id": mid, "to": s["to"], "args": sub_args}
                 if cap is not None:
                     sub["cap"] = cap
+                if "ext" in msg:
+                    sub["ext"] = msg["ext"]
                 r = self._call(conn, sub, state=state)
                 if r["op"] == "error":
                     done = f"{calls - 1} call(s) done before" if calls > 1 else "nothing done before"
-                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']} ({done})")
+                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']} ({done})",
+                                  r.get("meta"))
                 outs.append(r["res"])
             if "as" in s:
                 env[s["as"]] = outs if items is not None else outs[0]
@@ -609,14 +735,16 @@ class ToolHost:
             plain = _unwrap_untrusted(plain)
             log["untrusted_args"] = True
 
-        def deny(code, text):
+        def deny(code, text, meta=None):
             self._record(**log, outcome=code, msg=text)
-            return _error(mid, code, text)
+            return _error(mid, code, text, meta)
 
         # capability first: a peer without rights learns nothing, not even whether the tool exists
         try:
             chain = self._chain(conn, msg.get("cap"))
             self._verify(conn, chain, "call", name, plain)
+        except Revoked as e:
+            return deny("revoked", str(e))
         except (TokenError, m.AXLError) as e:
             return deny("denied", str(e))
         self._remember(conn, chain)
@@ -631,11 +759,54 @@ class ToolHost:
                 validate(plain, t.json_schema, "args")
             except SchemaError as e:
                 return deny("invalid_args", str(e))
+        # budgets and approval rules of every token in the chain (SPEC §5.9, §5.10). A dry run of a
+        # plan step whose arguments are not known yet (schema=False) cannot be judged here.
+        terms = chain_terms(chain) if schema else []
+        wanted, offered, act = [], [], None
+        try:
+            for term in terms:
+                if term["apr"] and needs_approval(term["apr"], plain) \
+                        and term["apr"]["k"] not in [k for k, _ in wanted]:
+                    wanted.append((term["apr"]["k"], term["path"] + (term["h"],)))
+            if wanted:
+                if getattr(conn, "require_pq", False):
+                    # an approval is an Ed25519 signature, which is what this mode does not rely on
+                    return deny("denied", "this right needs a signed approval, which the post-quantum mode "
+                                          "does not offer yet")
+                sent = (msg.get("ext") or {}).get("apr", [])
+                if not isinstance(sent, list) or len(sent) > MAX_APPROVALS:
+                    return deny("invalid_args", f"ext.apr must be a list of at most {MAX_APPROVALS} approvals")
+                offered, act = [_unb64(a, "approval") for a in sent], act_hash(name, args)
+        except m.AXLError as e:
+            return deny("invalid_args", str(e))
         if dry:
+            res = {"dry": True, "ok": True}
+            try:
+                self.budgets.check(terms, plain, scratch=state.get("scratch") if state else None)
+                if wanted:
+                    self.approvals.find(wanted, offered, act, peer, self.signer.public)
+            except GuardError as e:
+                if e.code != "approval_required":
+                    return deny(e.code, str(e), e.meta)
+                res["approval"] = e.meta["apr"]  # not a refusal of a dry run: it says what to ask for
             self._record(**log, outcome="dry")
-            return {"v": 1, "op": "result", "id": mid, "res": {"dry": True, "ok": True}}
+            return {"v": 1, "op": "result", "id": mid, "res": res}
         if self.audit and self.audit.broken:
             return _error(mid, "unavailable", AUDIT_DOWN)
+        try:
+            with self._guard:  # checked and counted in one step: nothing is used up by a refused call
+                self.budgets.check(terms, plain)
+                used = self.approvals.find(wanted, offered, act, peer, self.signer.public) if wanted else []
+                self.approvals.use(used)
+                try:
+                    self.budgets.check(terms, plain, commit=True)
+                except GuardError:
+                    self.approvals.forget(used)
+                    raise
+        except GuardError as e:
+            return deny(e.code, str(e), e.meta)
+        if wanted:
+            log["approved_by"] = [_b64(k) for k, _ in wanted]
         if state is not None:
             state["ran"] = True  # from here on the outcome belongs to the call's meta.idem key
         try:
@@ -715,8 +886,9 @@ class McpGateway(ToolHost):
     mark_data: text inside the server's structured results is marked untrusted, like its plain
     text results (default). Turn it off only for an MCP server you run and trust yourself."""
 
-    def __init__(self, client, signer, root, prefix="", pins=None, audit=None, root_pq=None, mark_data=True):
-        super().__init__(signer, root, audit, name="axl-mcp-gateway", root_pq=root_pq)
+    def __init__(self, client, signer, root, prefix="", pins=None, audit=None, root_pq=None, mark_data=True,
+                 state=None):
+        super().__init__(signer, root, audit, name="axl-mcp-gateway", root_pq=root_pq, state=state)
         self.client, self.prefix, self.mark_data = client, prefix, mark_data
         self.pins = pins or Pins()
         self.refresh()
@@ -1204,9 +1376,45 @@ def _cmd_issue(a):
     pq = {}
     if a.holder_pq:  # post-quantum token: also signed with the owner's ML-DSA-87 key
         pq = {"pq": _load_pq(a.owner)[1], "aud_pq": m.b64d(a.holder_pq)}
+    num = lambda x: float(x) if "." in x else int(x)  # noqa: E731
+    bud = {}
+    if a.max_calls:
+        bud["n"] = a.max_calls
+    for spec in a.max_sum or []:
+        k, _, top = spec.partition("=")
+        bud.setdefault("sum", {})[k] = num(top)
+    apr = None
+    if a.approver:
+        apr = {"k": m.b64d(a.approver)}
+        for spec in a.free or []:
+            k, _, rng = spec.partition("=")
+            lo, _, hi = rng.partition(":")
+            apr.setdefault("free", {})[k] = [num(lo), num(hi)]
+    elif a.free:
+        sys.exit("--free needs --approver")
     tok = issue(signer, m.b64d(a.holder), a.target, a.ops.split(","), time.time() + a.hours * 3600,
-                lim=lim or None, rsc=m.b64d(a.rsc) if a.rsc else None, **pq)
+                lim=lim or None, rsc=m.b64d(a.rsc) if a.rsc else None, bud=bud or None, apr=apr, **pq)
     print(m.b64e(tok))
+
+
+def _cmd_revoke(a):
+    """Print a signed withdrawal of a token. Deliver it with a call to axl.revoke
+    (axl.guard.revoke_args builds the arguments); it cannot be taken back."""
+    from .guard import revoke
+    signer, _ = _load_key(a.key)
+    print(m.b64e(revoke(signer, m.b64d(a.token))))
+
+
+def _cmd_receipt(a):
+    from .guard import verify_receipt
+    try:
+        got = verify_receipt(m.b64d(a.receipt), m.b64d(a.device))
+    except (GuardError, m.AXLError) as e:
+        sys.exit(f"NOT VALID: {e}")
+    print(f"OK: signed by this device at {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(got['t']))}")
+    for k in ("for", "act", "res", "log"):
+        if k in got:
+            print(f"  {k}: {m.b64e(got[k]) if k != 'log' else got[k].hex()}")
 
 
 def _cmd_expose(a):
@@ -1226,7 +1434,7 @@ def _cmd_expose(a):
     client.initialize()
     gw = McpGateway(client, signer, m.b64d(a.owner_pub), prefix=a.prefix,
                     pins=Pins(a.pins, tofu=a.tofu), audit=audit,
-                    root_pq=m.b64d(a.owner_pq) if a.owner_pq else None)
+                    root_pq=m.b64d(a.owner_pq) if a.owner_pq else None, state=a.state)
     host, port = _hostport(a.listen)
     srv = Server(host, port, signer, static, gw.handle, pattern=pattern, **kw)
     ident = f"pq_id {m.b64e(kw['pq_signer'].id)}" if "pq_signer" in kw else f"static key {m.b64e(static.public)}"
@@ -1395,7 +1603,8 @@ def _cmd_audit(a):
     sys.exit(0 if ok else 1)
 
 
-_KEY_OPTIONS = ("--holder", "--holder-pq", "--rsc", "--owner-pub", "--owner-pq", "--classic-owner-pub")
+_KEY_OPTIONS = ("--holder", "--holder-pq", "--rsc", "--owner-pub", "--owner-pq", "--classic-owner-pub",
+                "--approver", "--token", "--receipt", "--device")
 
 
 def _join_key_options(argv):
@@ -1447,7 +1656,22 @@ def main(argv=None):
     s.add_argument("--lim", action="append", help="argument bound, e.g. amount_eur=0:5000")
     s.add_argument("--rsc", help="Ed25519 key of the one gateway/device the token is for")
     s.add_argument("--holder-pq", help="holder's pq_id: also sign with ML-DSA-87 (needed in the post-quantum mode)")
+    s.add_argument("--max-calls", type=int, help="budget: at most this many calls over the token's life")
+    s.add_argument("--max-sum", action="append", metavar="ARG=MAX",
+                   help="budget: this argument, added up over all calls, stays at or below MAX (repeatable)")
+    s.add_argument("--approver", help="Ed25519 public key of a second person who must sign each call (four eyes)")
+    s.add_argument("--free", action="append", metavar="ARG=LO:HI",
+                   help="with --approver: calls with this argument inside the bounds need no approval (repeatable)")
     s.set_defaults(fn=_cmd_issue)
+    s = sub.add_parser("revoke", help="sign a withdrawal of a token (prints base64url); cannot be taken back")
+    s.add_argument("--key", required=True, help="key file of the issuer of the token, of an issuer above it, "
+                                                "or of its holder")
+    s.add_argument("--token", required=True, help="the token to withdraw (base64url)")
+    s.set_defaults(fn=_cmd_revoke)
+    s = sub.add_parser("receipt-verify", help="check a receipt against a device's public key")
+    s.add_argument("--device", required=True, help="Ed25519 public key of the device (base64url)")
+    s.add_argument("--receipt", required=True, help="the receipt (base64url)")
+    s.set_defaults(fn=_cmd_receipt)
     s = sub.add_parser("expose-mcp", help="serve an MCP server's tools over AXL")
     s.add_argument("--key", required=True)
     s.add_argument("--owner-pub", required=True, help="Ed25519 key that issues capabilities")
@@ -1472,6 +1696,8 @@ def main(argv=None):
     s.add_argument("--tofu", action="store_true",
                    help="trust on first use instead of approval by a person (not for finance/legal)")
     s.add_argument("--audit")
+    s.add_argument("--state", metavar="DIR", help="keep withdrawn rights, used budgets and used approvals here "
+                                                  "across restarts (needed for money, medicine, machines)")
     s.add_argument("command", nargs=argparse.REMAINDER, help="-- mcp server command")
     s.set_defaults(fn=_cmd_expose)
     s = sub.add_parser("serve-mcp", help="MCP stdio server exposing AXL devices (for Claude)")

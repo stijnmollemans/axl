@@ -1,6 +1,6 @@
 # Tested scenarios
 
-Seventeen cases from daily practice, run end to end against the Python reference implementation.
+Twenty-one cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
@@ -8,12 +8,12 @@ on Linux, Windows and macOS, on x86-64 and ARM.
 
 What is real and what is simulated: the bank, the ledger, the label gateway, the chargers, the
 robot, the house, the valve, the ward, the presses, the locker, the servers, the cold-room
-controller, the scale, the twenty cars and the 8-bit chip are small in-memory stand-ins. The AXL messages (through their binary form), the signed
+controller, the scale, the twenty cars, the 8-bit chip, the payment service, the ledger, the filing service and the dosing pump are small in-memory stand-ins. The AXL messages (through their binary form), the signed
 capabilities, the Noise encryption in the robot and field scenarios, the MCP gateway in the home scenario, and the hash-chained logs are the real
 ones. These runs show that the protocol behaves as promised. They are not a test on real
 hardware or against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (132 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (170 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -34,6 +34,10 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (132 chec
 | 15 | **Twenty dashboards through the diagnostic socket** (cars) | Reads speed, engine speed, temperatures, fuel, battery, warning lamp and fault codes of 20 stand-in cars of the best-known makes through an OBD-II adapter ([cars.md](cars.md)) | 19 of 20 read correctly in 1 message each; the 20th has no OBD-II answers and gives an error. Cars from 2001 to 2006 on pre-CAN wires give the same fields. What a car does not report is `null`. An answer with the wrong service byte is dropped. P, C, B and U codes are decoded. The vehicle number needs its own right and is not in the log. Erasing faults is refused without the right, while driving, and by a car with a secure gateway; on a 2003 car standing still it happens once. No raw command can be sent |
 | 16 | **The screen in the car and the maker's cloud** (cars) | An assistant sets the climate, a charging agent sets a charge limit through a gateway that signs for the car, a bookkeeper fetches a month of trips | The door lock is not listed for the assistant. A song title with an instruction stays `$untrusted`. 27 °C is refused by the signed limit although the car allows 28. A destination is refused while driving. The car ignores a command not signed with the enrolled key. 80 % reaches the car once; 100 % and unlocking are refused before anything is signed. 6 trips in 1 message, private trips without addresses; the trips add up to the odometer; the GPS route is another right |
 | 17 | **An 8-bit chip that speaks AXL itself** (Pico) | Reads a freezer thermometer on an 8-bit chip and sets its alarm limit, through a gateway. The chip is too small for a handshake: a key was written into it once ([pico.md](pico.md)) | A session opens with 18 + 34 bytes and no public-key arithmetic. The label text on the chip stays `$untrusted`. A repeated request sets the limit once. A limit outside the signed range and a change with a read-only right stop at the gateway; a limit that the right allows but the chip's own program does not is refused by the chip. A recorded request played again, one changed bit, and the whole recording after a power cut get no answer. A stranger's opening packet does not cut the session. A lost request is reported as unknown and not sent twice. A chip with another key is not believed. **The price is checked too**: with the key read out of the chip, a recorded request can be read back |
+| 18 | **Four eyes and a day budget** (finance) | Pays suppliers with a right that says: up to 500 euro alone, above that the manager signs that exact payment, and at most 5,000 euro today ([certainty.md](certainty.md)) | 312.40 euro goes through. A dry run of 1,850 euro pays nothing and names whose signature is needed. Without it nothing leaves. The signature does not fit another account number, cannot be used by someone else, and the agent cannot sign for itself. With it the payment is made once; a retry gets the stored answer; the same signature does not pay twice. A helper with a delegated right shares the day budget: the run stops at 4,562.40 euro. The log names the approver |
+| 19 | **A stolen laptop** (office) | The office withdraws the right that was on an accountant's stolen laptop | A stranger cannot withdraw someone else's right. One signed record of 147 bytes, delivered by a colleague's agent, withdraws it. The laptop is refused with the reason, also for a stored answer and when it names the right by its hash. The right the accountant had passed on to a trainee stops too. The withdrawal survives a restart. A new right on a new laptop works at once |
+| 20 | **Proof that a return was filed** (legal) | Files a periodic return and brings back a receipt signed by the filing service | Filed once; the retry after a lost answer brings the same receipt, byte for byte. The receipt of 284 bytes checks out with only the service's public key. It does not fit another amount, another result, another agent or another service, and one changed bit makes it worthless. It names an entry of the service's log; a log rewritten afterwards no longer holds that entry. A refused filing gets no receipt. The log holds only hashes |
+| 21 | **A dosing pump that counts** (care, industry) | Doses through a pump whose right says: at most 50 ml per dose, 200 ml and 6 doses in total | A dose whose answer was lost is given once, and the retry brings the same receipt. 80 ml at once is refused. The evening agent, with a right passed on by the first, counts on the same budget. After a power cut the pump still knows that 150 ml were given. 40 ml more fits, 20 ml more does not, and the pump says that 10 ml is left. The pump gave exactly 200 ml in 5 doses |
 
 ## What the test runs found
 
@@ -91,6 +95,17 @@ the log now records these with outcomes `replayed`, `conflict` and `denied` (SPE
   diesel since 2004). The twenty cars are stand-ins shaped after public information, not
   recordings of real vehicles. Makes, sources and the Belgian angle (Car-Pass, trip register for
   VAT): [cars.md](cars.md).
+
+- **Scenarios 18 to 21** come from a comparison with other agent protocols
+  ([landscape-2026-12-20.md](landscape-2026-12-20.md)): the IETF working group on agent
+  protocols asks for withdrawal along a chain and for approval of one specific operation, and
+  an IETF draft on radio links describes the double pump dose after a lost answer. The amounts,
+  the 500 euro threshold and the 200 ml are example values. The filing service is a stand-in,
+  not a tax authority's system. A receipt is not a qualified electronic signature or time stamp
+  under the eIDAS regulation. A pump's right is a second line of defence: AXL is not a medical
+  device and does not replace a pump's own safety functions.
+  [IETF requirements](https://datatracker.ietf.org/doc/draft-ietf-agentproto-usecases-requirements/),
+  [mailbox receipts over LoRa](https://datatracker.ietf.org/doc/draft-kintzele-agentproto-lora-idempotent-mailbox/)
 
 These references explain why the scenarios look the way they do. They are not legal, tax or
 safety advice: see [DISCLAIMER.md](../DISCLAIMER.md).

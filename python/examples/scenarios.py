@@ -1,4 +1,4 @@
-"""Seventeen real-life scenarios, run end to end against the reference implementation.
+"""Twenty-one real-life scenarios, run end to end against the reference implementation.
 
 Each scenario builds a small service or device with the tools it would have in practice, gives
 an agent a signed capability, and checks what AXL promises: fewer messages, limits enforced by
@@ -28,6 +28,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from axl import message as m
 from axl.bridge import AuditLog, McpGateway, ToolFailure, ToolHost, _AxlValue, verify_audit
+from axl.guard import GuardError, act_hash, approve, revoke, revoke_args, verify_receipt
 from axl.car import PIDS, Elm327, add_car_tools
 from axl.legacy import LineDevice, ModbusRtu, add_line_tool, add_modbus_tools
 from axl.noise import Handshake, KeyPair, NoiseError
@@ -53,11 +54,15 @@ class Wire:
         self.host, self.conn = host, _Conn(agent_key)
         self.messages = self.bytes = self.next_id = 0
 
-    def call(self, to, args, cap, meta=None):
+    def call(self, to, args, cap=None, meta=None, ext=None):
         self.next_id += 1
-        msg = {"v": 1, "op": "call", "id": self.next_id, "to": to, "args": args, "cap": cap}
+        msg = {"v": 1, "op": "call", "id": self.next_id, "to": to, "args": args}
+        if cap is not None:
+            msg["cap"] = cap
         if meta:
             msg["meta"] = meta
+        if ext:
+            msg["ext"] = ext
         wire = m.to_binary(msg)
         reply = self.host.handle(self.conn, m.from_binary(wire))
         self.messages += 1
@@ -1281,9 +1286,272 @@ def pico_freezer():
                 ["every attempt, allowed or refused, is in the gateway's chained log", log_ok and entries >= 10]]}
 
 
+def code(r):
+    return r["err"]["code"] if r["op"] == "error" else None
+
+
+def b64(b):
+    return "b64:" + m.b64e(b)
+
+
+# ---- 18. finance: four eyes and a day budget ---------------------------------------------
+
+def four_eyes_payments():
+    """Payments up to 500 euro go through; above that a second person signs that exact payment.
+    All payments of the day together stay under 5,000 euro, whoever makes them."""
+    firm, bank, agent, helper, manager, thief = (Signer() for _ in range(6))
+    path = os.path.join(tempfile.mkdtemp(prefix="axl-scn-"), "audit.jsonl")
+    host = ToolHost(bank, firm.public, audit=AuditLog(path), name="payments")
+    paid = []
+    host.add_tool("pay.send", "Send one payment.", "{iban: text<15..34>, amount: num<0.01..>, ref: text<1..35>}",
+                  lambda a: paid.append(a) or {"nr": len(paid)})
+    day = int(time.time()) + 12 * 3600
+    tok = issue(firm, agent.public, "pay.send", ["call"], day, rsc=bank.public,
+                bud={"sum": {"amount": 5000}}, apr={"k": manager.public, "free": {"amount": [0, 500]}})
+    cap, w = cap_of(tok), Wire(host, agent.public)
+    small = {"iban": "BE68539007547034", "amount": 312.4, "ref": "F2026-118"}
+    big = {"iban": "BE71096123456769", "amount": 1850, "ref": "F2026-121"}
+    r_small = w.call("pay.send", small, cap, {"idem": small["ref"]})
+    r_dry = w.call("pay.send", big, cap, {"dry": True})
+    r_ask = w.call("pay.send", big, cap, {"idem": big["ref"]})
+    after_ask = len(paid)
+
+    def sign(args, who=manager, aud=agent):
+        # the manager's app shows the sentence form of the call and signs what it showed
+        return b64(approve(who, "pay.send", args, aud.public, bank.public, int(time.time()) + 300))
+
+    ok_by = sign(big)
+    swapped = dict(big, iban="BE43068999999501")               # the invoice was tampered with after approval
+    r_swap = w.call("pay.send", swapped, cap, ext={"apr": [ok_by]})
+    r_thief = Wire(host, thief.public).call("pay.send", big, cap, ext={"apr": [ok_by]})
+    r_self = w.call("pay.send", big, cap, ext={"apr": [sign(big, who=agent)]})   # the agent approves itself
+    r_big = w.call("pay.send", big, cap, {"idem": big["ref"]}, ext={"apr": [ok_by]})
+    r_retry = w.call("pay.send", big, cap, {"idem": big["ref"]})                 # the answer got lost: retry
+    r_again = w.call("pay.send", big, cap, ext={"apr": [ok_by]})                 # the same signature, a new payment
+    # the lead agent hands the afternoon run to a helper: the day budget is shared, not doubled
+    sub = issue(agent, helper.public, "pay.send", ["call"], day, parent=tok, rsc=bank.public)
+    hw, hcap = Wire(host, helper.public), cap_of(tok, sub)
+    rest = [{"iban": "BE68539007547034", "amount": 480, "ref": f"F2026-{130 + i}"} for i in range(7)]
+    r_rest = [hw.call("pay.send", a, hcap) for a in rest]
+    total = sum(a["amount"] for a in paid)
+    log = [json.loads(line) for line in open(path, encoding="utf-8")]
+    signed = [e for e in log if e.get("approved_by")]
+    return {"id": "foureyes",
+            "numbers": {"payments": len(paid), "paid_eur": round(total, 2), "day_budget_eur": 5000,
+                        "refused": 5 + sum(1 for r in r_rest if not ok(r)),
+                        "approval_bytes": len(m.b64d(ok_by[4:]))},
+            "checks": [
+                ["a payment of 312.40 euro needs no second signature", ok(r_small)],
+                ["a dry run of 1,850 euro pays nothing and names whose signature is needed",
+                 ok(r_dry) and r_dry["res"]["approval"][0]["k"] == b64(manager.public)],
+                ["without that signature the payment is refused and nothing leaves",
+                 code(r_ask) == "approval_required" and after_ask == 1
+                 and r_ask["meta"]["apr"][0]["act"] == b64(act_hash("pay.send", big))],
+                ["the signature covers one exact payment: another account number is refused",
+                 code(r_swap) == "approval_required"],
+                ["someone else cannot use the signed approval", code(r_thief) == "denied"],
+                ["the agent cannot approve its own payment", code(r_self) == "approval_required"],
+                ["with the manager's signature the payment is made once; a retry gets the stored answer",
+                 ok(r_big) and r_retry.get("meta", {}).get("replayed") is True
+                 and [a["ref"] for a in paid].count(big["ref"]) == 1],
+                ["the same signature does not pay a second time", code(r_again) == "approval_required"],
+                ["a helper with a delegated right shares the day budget: the run stops before 5,000 euro",
+                 [ok(r) for r in r_rest] == [True] * 5 + [False] * 2 and code(r_rest[5]) == "over_budget"
+                 and total == 4562.4],
+                ["the log names the approver of the large payment and verifies",
+                 verify_audit(path)[0] and len(signed) == 1 and signed[0]["approved_by"] == [b64(manager.public)]]]}
+
+
+# ---- 19. office: a stolen laptop ----------------------------------------------------------
+
+def stolen_laptop():
+    """An accountant's laptop is stolen. The office withdraws the right on it; the right the
+    accountant had passed on to a trainee stops too. Nobody has to reach the laptop."""
+    office, ledger, accountant, trainee, visitor, thief = (Signer() for _ in range(6))
+    state = tempfile.mkdtemp(prefix="axl-scn-")
+    path = os.path.join(state, "audit.jsonl")
+
+    def start():
+        h = ToolHost(ledger, office.public, audit=AuditLog(path), name="ledger", state=state)
+        h.add_tool("ledger.read", "Read the entries of one period.", "{period: text<7..7>}",
+                   lambda a: {"entries": 212, "period": a["period"]})
+        h.add_tool("ledger.book", "Book one entry.", "{account: text<6..6>, amount: num}",
+                   lambda a: booked.append(a) or {"booked": len(booked)})
+        return h
+
+    booked, host = [], start()
+    week = int(time.time()) + 7 * 86400
+    tok = issue(office, accountant.public, "ledger.*", ["call"], week, rsc=ledger.public)
+    sub = issue(accountant, trainee.public, "ledger.read", ["call"], week, parent=tok, rsc=ledger.public)
+    laptop, desk = Wire(host, accountant.public), Wire(host, trainee.public)
+    entry = {"account": "604000", "amount": 121}
+    r_before = laptop.call("ledger.book", entry, cap_of(tok), {"idem": "F1"})
+    r_sub_before = desk.call("ledger.read", {"period": "2026-11"}, cap_of(tok, sub))
+    # the laptop is gone. The thief first tries to lock everyone else out: it cannot.
+    other = issue(office, visitor.public, "ledger.read", ["call"], week, rsc=ledger.public)
+    r_abuse = Wire(host, thief.public).call("axl.revoke", revoke_args(revoke(thief, other), [other]))
+    # the office signs the withdrawal; a colleague who happens to be connected delivers it
+    record = revoke(office, tok)
+    r_revoke = Wire(host, visitor.public).call("axl.revoke", revoke_args(record, [tok]))
+    r_after = laptop.call("ledger.book", {"account": "604000", "amount": 9999}, cap_of(tok))
+    r_replay = laptop.call("ledger.book", entry, cap_of(tok), {"idem": "F1"})
+    r_hash = laptop.call("ledger.read", {"period": "2026-11"}, {"h": b64(token_hash(tok))})
+    r_sub_after = desk.call("ledger.read", {"period": "2026-11"}, cap_of(tok, sub))
+    r_other = Wire(host, visitor.public).call("ledger.read", {"period": "2026-11"}, cap_of(other))
+    host = start()                                             # the ledger service restarts overnight
+    r_restart = Wire(host, accountant.public).call("ledger.read", {"period": "2026-11"}, cap_of(tok))
+    new_key = Signer()                                         # a new laptop, a new key, a new right
+    fresh = issue(office, new_key.public, "ledger.*", ["call"], week, rsc=ledger.public)
+    r_fresh = Wire(host, new_key.public).call("ledger.read", {"period": "2026-11"}, cap_of(fresh))
+    ok_log, entries, _ = verify_audit(path)
+    return {"id": "withdraw",
+            "numbers": {"record_bytes": len(record), "rights_stopped": 2, "messages_to_withdraw": 1,
+                        "log_entries": entries},
+            "checks": [
+                ["before the theft the accountant books and the trainee reads", ok(r_before) and ok(r_sub_before)],
+                ["a stranger cannot withdraw someone else's right", code(r_abuse) == "denied" and ok(r_other)],
+                [f"one signed record of {len(record)} bytes withdraws the right; anyone may deliver it",
+                 ok(r_revoke) and r_revoke["res"]["stored"] is True],
+                ["the stolen laptop is refused, with the reason", code(r_after) == "revoked" and len(booked) == 1],
+                ["a stored answer is not handed to the thief either", code(r_replay) == "revoked"],
+                ["naming the right by its hash does not get around it", code(r_hash) == "revoked"],
+                ["the right passed on to the trainee stops with it",
+                 code(r_sub_after) == "revoked" and "delegated from" in r_sub_after["err"]["msg"]],
+                ["the withdrawal survives a restart of the service", code(r_restart) == "revoked"],
+                ["a new right on a new laptop works at once", ok(r_fresh)],
+                ["every step is in the log, and it verifies", ok_log and entries >= 10]]}
+
+
+# ---- 20. legal: proof that a filing was made ----------------------------------------------
+
+def filing_receipt():
+    """An agent files a return and brings back a receipt signed by the filing service. The client,
+    or an auditor a year later, checks it with nothing but the service's public key."""
+    owner, service, agent, other = (Signer() for _ in range(4))
+    path = os.path.join(tempfile.mkdtemp(prefix="axl-scn-"), "audit.jsonl")
+    host = ToolHost(service, owner.public, audit=AuditLog(path, log_args=False), name="filing")
+    filed = []
+    host.add_tool("return.file", "File one periodic return.",
+                  "{vat_nr: text<10..12>, period: text<7..7>, due: num, deductible: num}",
+                  lambda a: filed.append(a) or {"nr": f"R-{len(filed):06d}", "balance": round(a["due"] - a["deductible"], 2)})
+    tok = issue(owner, agent.public, "return.file", ["call"], int(time.time()) + 3600, rsc=service.public)
+    cap, w = cap_of(tok), Wire(host, agent.public)
+    args = {"vat_nr": "BE0123456749", "period": "2026-11", "due": 18420.55, "deductible": 11306.1}
+    r1 = w.call("return.file", args, cap, {"idem": "2026-11", "rcpt": True})
+    r2 = w.call("return.file", args, cap, {"idem": "2026-11", "rcpt": True})     # the answer got lost: retry
+    receipt = m.b64d(r1["meta"]["rcpt"][4:])
+
+    def holds(**kw):
+        try:
+            return verify_receipt(receipt, kw.pop("device", service.public), **kw)
+        except GuardError:
+            return None
+
+    got = holds(to="return.file", args=args, res=r1["res"], caller=agent.public)
+    log = [json.loads(line) for line in open(path, encoding="utf-8")]
+    in_log = got is not None and got["log"].hex() in [e["h"] for e in log]
+    # someone edits the log afterwards and repairs the chain: the receipt no longer fits it
+    forged = [dict(e) for e in log]
+    forged[0]["args_h"] = "0" * 64
+    from axl.bridge import _blake
+    prev = "0" * 64
+    for e in forged:
+        e["prev"] = prev
+        e.pop("h")
+        e["h"] = prev = _blake(e)
+    still_in_log = got is not None and got["log"].hex() in [e["h"] for e in forged]
+    r_err = w.call("return.file", dict(args, vat_nr="X"), cap, {"rcpt": True})
+    return {"id": "receipt",
+            "numbers": {"receipt_bytes": len(receipt), "filed": len(filed), "keys_needed_to_check": 1},
+            "checks": [
+                ["the return is filed once; the retry gets the stored answer",
+                 ok(r1) and r2["meta"].get("replayed") is True and len(filed) == 1],
+                ["the retry brings the same receipt, byte for byte", r2["meta"]["rcpt"] == r1["meta"]["rcpt"]],
+                [f"the receipt ({len(receipt)} bytes) checks out with only the service's public key",
+                 got is not None and abs(got["t"] - time.time()) < 60],
+                ["it does not fit a return with another amount",
+                 holds(to="return.file", args=dict(args, due=8420.55)) is None],
+                ["it does not fit another result", holds(res=dict(r1["res"], balance=0)) is None],
+                ["it does not pass as a receipt for another agent or from another service",
+                 holds(caller=other.public) is None and holds(device=owner.public) is None],
+                ["one changed bit makes it worthless",
+                 not _receipt_ok(receipt[:40] + bytes([receipt[40] ^ 1]) + receipt[41:], service.public)],
+                ["the receipt names an entry of the service's log", in_log],
+                ["a log that was rewritten afterwards no longer holds that entry", not still_in_log],
+                ["a refused filing gets no receipt", r_err["op"] == "error" and "rcpt" not in r_err.get("meta", {})],
+                ["the log holds only hashes of what was filed", all("args" not in e for e in log)]]}
+
+
+def _receipt_ok(raw, device):
+    try:
+        verify_receipt(raw, device)
+        return True
+    except GuardError:
+        return False
+
+
+# ---- 21. care and industry: a dosing pump with a day budget ---------------------------------
+
+def dosing_pump():
+    """A dosing pump gives at most 50 ml per dose and 200 ml in total on one right. The pump
+    counts itself, so a retry after a lost answer, a second agent or a restart cannot add a dose."""
+    owner, pump, agent, night = (Signer() for _ in range(4))
+    state = tempfile.mkdtemp(prefix="axl-scn-")
+    given = []
+
+    def start():
+        h = ToolHost(pump, owner.public, audit=AuditLog(os.path.join(state, "audit.jsonl")), name="pump",
+                     state=state)
+        h.add_tool("pump.dose", "Give one dose.", "{ml: int<1..100>, line: int<1..4>}",
+                   lambda a: given.append(a["ml"]) or {"given_ml": a["ml"], "total_ml": sum(given)})
+        return h
+
+    host = start()
+    until = int(time.time()) + 24 * 3600
+    tok = issue(owner, agent.public, "pump.dose", ["call"], until, rsc=pump.public,
+                lim={"ml": [1, 50], "line": [2, 2]}, bud={"n": 6, "sum": {"ml": 200}})
+    cap, w = cap_of(tok), Wire(host, agent.public)
+    dose = {"ml": 50, "line": 2}
+    r1 = w.call("pump.dose", dose, cap, {"idem": "08:00", "rcpt": True})
+    r1b = w.call("pump.dose", dose, cap, {"idem": "08:00", "rcpt": True})    # no answer on the radio link: retry
+    after_retry = list(given)
+    r_big = w.call("pump.dose", {"ml": 80, "line": 2}, cap)
+    r2 = w.call("pump.dose", dose, cap, {"idem": "12:00"})
+    # the evening shift is another agent, with a right passed on by the first: same budget
+    sub = issue(agent, night.public, "pump.dose", ["call"], until, parent=tok, rsc=pump.public,
+                lim={"ml": [1, 50], "line": [2, 2]})
+    nw, ncap = Wire(host, night.public), cap_of(tok, sub)
+    r3 = nw.call("pump.dose", dose, ncap, {"idem": "16:00"})
+    host = start()                                             # power cut: the pump restarts
+    nw, w = Wire(host, night.public), Wire(host, agent.public)
+    calls_known, ml_known = host.budgets.used(token_hash(tok))
+    r4 = nw.call("pump.dose", {"ml": 40, "line": 2}, ncap, {"idem": "20:00"})
+    r5 = nw.call("pump.dose", {"ml": 20, "line": 2}, ncap)
+    r6 = w.call("pump.dose", {"ml": 10, "line": 2}, cap)
+    r7 = w.call("pump.dose", {"ml": 1, "line": 2}, cap)
+    receipt = m.b64d(r1["meta"]["rcpt"][4:])
+    return {"id": "dosing",
+            "numbers": {"doses": len(given), "given_ml": sum(given), "budget_ml": 200, "refused": 4,
+                        "receipt_bytes": len(receipt)},
+            "checks": [
+                ["a dose whose answer was lost is given once; the retry brings the same signed receipt",
+                 ok(r1) and after_retry == [50] and r1b["meta"]["rcpt"] == r1["meta"]["rcpt"]
+                 and _receipt_ok(receipt, pump.public)],
+                ["80 ml in one dose is refused by the signed limit", denied(r_big, "outside [1, 50]")],
+                ["the evening agent's doses count on the same budget", ok(r2) and ok(r3) and sum(given[:3]) == 150],
+                ["after a power cut the pump still knows that 150 ml were given in 3 doses",
+                 calls_known == 3 and ml_known == {"ml": 150}],
+                ["40 ml still fits; 20 ml more does not, and the pump says how much is left",
+                 ok(r4) and code(r5) == "over_budget" and "10 of 200 is left" in r5["err"]["msg"]],
+                ["the last 10 ml are given; after that even 1 ml is refused",
+                 ok(r6) and code(r7) == "over_budget" and sum(given) == 200],
+                ["the pump gave exactly 200 ml in 5 doses", given == [50, 50, 50, 40, 10]]]}
+
+
 SCENARIOS = [bank_reconciliation, payment_fraud, shelf_labels, ev_charging, robot_cell, gdpr_request,
              smart_home, field_irrigation, care_night_round, maintenance_window, parcel_locker, it_operations,
-             long_term_secrecy, old_equipment, car_dashboards, car_cockpit, pico_freezer]
+             long_term_secrecy, old_equipment, car_dashboards, car_cockpit, pico_freezer,
+             four_eyes_payments, stolen_laptop, filing_receipt, dosing_pump]
 
 
 def run_all():

@@ -1,4 +1,4 @@
-# AXL — Agent eXchange Language — Specification v0.6 (draft)
+# AXL — Agent eXchange Language — Specification v0.7 (draft)
 
 Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review and a re-evaluation (see `docs/re-evaluation-2026-12-19.md`). Licensed CC BY 4.0.
 
@@ -47,8 +47,8 @@ A message is a map. Binary form uses integer keys; text form uses names.
 | 5 | `args` | map | call | Arguments |
 | 6 | `res` | any | result, event | Result |
 | 7 | `err` | map | error | `{"code": text, "msg": text}` |
-| 8 | `meta` | map | no | Trace id, deadline, priority, language, `async` |
-| 9 | `ext` | map | no | Named extensions |
+| 8 | `meta` | map | no | Trace id, deadline, priority, language, `async`; the workflow keys of §15; `rcpt` (§5.12) |
+| 9 | `ext` | map | no | Named extensions; `apr` carries signed approvals (§5.10) |
 
 Rules:
 
@@ -92,6 +92,9 @@ Rules:
 
 Long tasks: `call` with `meta.async = true` returns a `result` holding a task handle; `sub` on that
 handle streams progress.
+
+Tool names that start with `axl.` are reserved for the protocol itself: `axl.plan` (§15.1) and
+`axl.revoke` (§5.11). An owner MUST NOT give a tool such a name.
 
 Argument schemas use a one-line notation: `{name: text, pct?: int<0..100>, colors: list<text>}`,
 with a defined mapping to JSON Schema 2020-12 so MCP tools bridge 1:1:
@@ -166,6 +169,8 @@ A token is a deterministic CBOR map signed with Ed25519:
 | `prf` | BLAKE2s hash of the parent token (delegation) |
 | `rsc` | Optional: Ed25519 key of the one device or service the token is for (prevents use at another device of the same owner) |
 | `nce` | Random nonce (12 bytes), makes every token unique |
+| `bud` | Optional budget over the token's whole life, counted by the device (§5.9) |
+| `apr` | Optional approval rule: which calls need the signature of a second person (§5.10) |
 | `sig` | Signature by `iss` over the map without `sig` |
 
 A verifier checks the chain from its trusted root: each token's `iss` equals the previous `aud`,
@@ -175,6 +180,11 @@ invalid. A chain holds at most 8 tokens. A limited argument that is absent is al
 one MUST be a number (not a boolean) inside the bounds. The leaf's `aud` MUST equal the peer's
 key proven in `hello`. After a chain has been verified in a session, the client MAY send only
 `{"h": BLAKE2s(leaf)}`, which saves ~170 bytes per call.
+
+A verifier MUST refuse a token with a field it does not know. In particular a verifier that
+does not count budgets or check approvals MUST refuse a chain in which any token carries `bud`
+or `apr`; it MUST NOT let the call through as if the rule were not there. A withdrawn token
+(§5.11) makes the chain invalid on every call, also when the chain is named by its hash.
 
 ### 5.3 Channel binding (anti man-in-the-middle)
 
@@ -636,6 +646,146 @@ What a reopened channel rests on, per mode:
 Measured with the reference (laptop): 0.25 ms of CPU for both sides together, against 0.4 to
 0.8 ms for the handshake alone plus one or two signature checks per `hello` and per right.
 
+### 5.9 Budgets
+
+A limit (`lim`) bounds one call. A budget bounds all calls together: a right to pay at most
+500 euro per payment still allows a thousand payments.
+
+`bud` is a map with `n` (a whole number from 1: at most that many calls), `sum` (a map from
+argument name to a maximum: the values of that argument in all calls together stay at or below
+it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
+
+- The device that verifies the token counts, per token hash, until the token expires. The count
+  therefore holds per device. A budget that must hold overall belongs on a token that is bound
+  to one device with `rsc`.
+- Delegation does not narrow `bud`; instead a verifier applies the budget of **every** token in
+  the chain to every call made with it. A call made with a delegated token counts against the
+  budgets of all tokens above it, so handing a right on never multiplies a budget, and a holder
+  can give a helper a smaller budget of its own.
+- A call counts from the moment its tool is started, whatever the outcome (as in §15.3): an
+  amount that may have left is not available again. A call that is refused before a tool
+  started counts for nothing. A dry run and an answer repeated for `meta.idem` count for nothing.
+- An argument named in `sum` MUST be present in the call as a finite number of 0 or more (not a
+  boolean); unlike a limited argument, an absent one is refused. Values are added exactly, as
+  the decimal numbers they are written as (0.1 + 0.2 is 0.3). Devices without floating point
+  SHOULD only accept whole numbers there (cents, millilitres).
+- A call that does not fit is answered with error code `over_budget` and nothing runs. A dry
+  run reports the same; a dry run of a plan adds the amounts of its steps up.
+- Hosts for money, medicine and machines MUST keep the counts across restarts.
+
+### 5.10 Approval of one action (four eyes)
+
+`apr` is a map with `k`, the Ed25519 key of an approver, and optionally `free`, a map of argument
+bounds like `lim`. Without `free` every call made with the token needs an approval. With `free`
+a call is free of it only if every argument named there is present, a number, and inside its
+bounds; every other call needs one. Example: `{"k": <key of the manager>, "free": {"amount":
+[0, 500]}}` is "above 500, the manager signs".
+
+An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
+
+| Field | Meaning |
+| --- | --- |
+| `k` | The approver's Ed25519 key |
+| `act` | BLAKE2s over the deterministic CBOR of `{"to": tool name, "args": arguments}`: one exact call |
+| `aud` | Ed25519 key of the agent that will make the call |
+| `rsc` | Ed25519 key of the device |
+| `exp` | End of validity, epoch seconds. A device refuses an approval that still runs for more than 24 hours; minutes are the intended scale |
+| `nce` | 12 random bytes |
+| `sig` | Ed25519 signature by `k` over `"AXL/1 approval"` followed by the map without `sig` |
+
+- The caller sends approvals in `ext.apr`, a list of at most 8. A call that needs one and has
+  none that fits is answered with error code `approval_required` and
+  `meta.apr = [{"k": key, "act": hash}]`, one entry per approval still missing. Nothing runs and
+  a `meta.idem` key stays free. A dry run is answered with a `result` that lists the same under
+  `approval`.
+- An approval works once. The device remembers a used approval until it expires. Hosts for
+  money, medicine and machines MUST keep that memory across restarts.
+- The approver's software MUST compute `act` itself from the call it showed the person (for
+  example in the sentence form of §15.6). It MUST NOT sign a hash that someone else supplied.
+  To approve with a change, the approver signs the changed call and the agent sends that call.
+- As with budgets, the rule of **every** token in a chain applies, so a holder can add an
+  approver for its helper and cannot remove the owner's. One approval per approver key suffices.
+- An approval is bound to the call, the caller and the device, not to a token. An agent that
+  holds two rights naming the same approver can spend an approval on either.
+- An approval and a budget are used up together or not at all.
+- In the `pq` mode (§5.5) a right that needs an approval is refused: an approval is an Ed25519
+  signature, which that mode does not rely on. A post-quantum form is an open question (§16).
+
+### 5.11 Withdrawing a right
+
+A token is valid until `exp` unless it is withdrawn. A **withdrawal** is a deterministic CBOR map
+`{rev, iss, sig}`: `rev` is the BLAKE2s hash of the token (the same hash as `prf`), `iss` the
+signer's Ed25519 key, `sig` an Ed25519 signature over `"AXL/1 revoke"` followed by the map without
+`sig`. A withdrawal cannot be taken back; to give the right again, issue a new token.
+
+- **Delivery.** A `call` to the reserved tool `axl.revoke` with
+  `args = {"rec": withdrawal, "chain": [tokens]}`, the chain running from the device's root down
+  to the withdrawn token. No capability is needed and any peer may deliver it, because record
+  and chain prove themselves: a gateway, a colleague's agent or the next visitor can carry a
+  withdrawal to a device the signer cannot reach. It is not allowed as early data (§5.1).
+  `meta.dry` checks it and stores nothing; no other `meta` key is allowed.
+- **Who may withdraw.** The signer MUST be the issuer of the withdrawn token, the issuer of a
+  token above it in the chain (the device's root included), or the holder of the withdrawn token
+  itself. The chain MUST be one that could be used: signatures, issuers and narrowing as in §5.2.
+- **Effect.** A device refuses every chain that contains a withdrawn token, with error code
+  `revoked`, on every call: also for a chain it remembered by hash, on a reopened channel (§5.8),
+  for an answer stored for `meta.idem`, and in `discover`. Withdrawing a token therefore stops
+  everything that was delegated from it. A peer learns `revoked` only if its chain is otherwise
+  in order.
+- **Keeping.** A record is kept until its token ends, which is the earliest `exp` in its chain,
+  and across restarts. A device MUST NOT drop a record earlier. A withdrawal of a token that has
+  ended, that is bound by `rsc` to another device, or that is already covered by a record is
+  answered with `stored: false`.
+- **Room.** The list is bounded (reference: 4,096 records). So that no holder can fill it for
+  others, room is bounded beneath every token: 256 records beneath a token issued by the owner,
+  64 beneath a token delegated from it, 16 one level deeper, 4 below that *(provisional)*. When
+  there is no room for one more record beneath a token, the device stores **one** record that
+  withdraws that token itself in place of the records beneath it, and reports its hash as
+  `collapsed`. Nothing that was withdrawn comes back to life; the cost falls on the subtree that
+  used up its room. Records signed by the device's owner count against no token, and a quarter
+  of the list is reserved for them. Only when the list as a whole has no room is the answer
+  `unavailable`; the right is then **not** withdrawn, and the signer must act (withdraw a token
+  higher up, or wait for records to end).
+- **Limits.** A device that is offline cannot hear a withdrawal, so short lifetimes stay the
+  first defence for sensitive rights. A holder learns of a withdrawal at its next call; there
+  is no push to everyone along the chain. The log entry of a withdrawal holds the signed record,
+  so it stays provable who withdrew what.
+
+### 5.12 Receipts
+
+With `meta.rcpt = true` on a `call`, the `result` carries `meta.rcpt`: a **receipt**, a
+deterministic CBOR map signed by the device.
+
+| Field | Meaning |
+| --- | --- |
+| `by` | The device's Ed25519 key |
+| `for` | The caller's Ed25519 key |
+| `act` | The call, hashed as in §5.10 |
+| `res` | BLAKE2s over the deterministic CBOR of the whole result |
+| `t` | Time of signing, epoch seconds |
+| `nce` | 12 random bytes: two runs of the same call have different receipts |
+| `log` | Optional: hash of an entry of the device's audit log written at or after this call |
+| `sig` | Ed25519 signature by `by` over `"AXL/1 receipt"` followed by the map without `sig` |
+
+- Anyone who knows the device's public key can check a receipt offline against the call and the
+  result, long after the channel is gone: a client, an auditor, a court expert.
+- One run, one receipt. For a call with `meta.idem` the receipt is made when the tool has run
+  and is kept with the stored reply, so a retry brings the same receipt, byte for byte, whether
+  the first reply was lost or not.
+- The receipt covers the whole result, also when `meta.pick` returned part of it. A caller that
+  wants to prove the result itself asks without `meta.pick`. A plan gets one receipt for the
+  plan and its returned value. An `error` gets no receipt, and neither does a dry run.
+- `log` ties the receipt to the device's hash-chained log: a log that was rewritten afterwards
+  no longer contains that entry.
+- A receipt proves what the holder of the device's key signed. It is not a qualified electronic
+  signature or time stamp in the sense of Regulation (EU) No 910/2014 (eIDAS); what it is worth
+  as evidence depends on the law that applies and on who controls that key.
+
+The three signed statements of §5.10 to §5.12 start their signed bytes with a label of their own,
+and a token's signed bytes start with a CBOR map, so none can pass for another or for a `hello`.
+Reference: `python/axl/guard.py`. The C core of v0.7 does not know `bud` and `apr` and refuses a
+token that carries them, and it has no withdrawal list yet (§16).
+
 ## 6. Discovery
 
 1. **Find**: `/.well-known/axl` on a website, mDNS `_axl._udp`, a QR code or NFC tag with the static
@@ -832,7 +982,8 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
 - A JSON Schema from outside is applied within a fixed work budget. A `pattern` is applied only when
   its worst case is bounded (no repeat inside a repeat, no back-reference, no alternatives inside a
   repeat that can start alike) and the text is short enough for it; otherwise the value is refused.
-- Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`, `conflict` (§15.3).
+- Error codes: `denied`, `invalid_args`, `changed`, `not_found`, `tool_error`, `unavailable`, `conflict` (§15.3),
+  `over_budget` (§5.9), `approval_required` (§5.10), `revoked` (§5.11).
 - Plain JSON values are converted to text form with the `~` escape (§3), so they arrive unchanged.
 - A bridge SHOULD offer one MCP tool `<alias>__axl_plan` per peer for plans (§15.1), with `dry` and
   `idem` as arguments. It MUST refuse a plan step whose target is not an exposed, approved tool.
@@ -951,7 +1102,19 @@ characters escaped.
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Sound (§8): tests on real loudspeakers, microphones and rooms; a narrow-band profile for telephone lines; a C example on ESP32 and RP2040; a test against a running Gibberlink agent (the translator follows the published demo source).
-- Token revocation (UCAN 1.0 has a revocation sub-spec; AXL has none yet). A design is in the roadmap (docs/wiki/Roadmap.md): a signed record per token hash, checked on every link of a chain, irreversible, kept until the token expires.
+- Budgets, approvals, withdrawals and receipts (§5.9 to §5.12, v0.7) exist in the Python reference
+  only. Open: the same in the C core (a Nano device today refuses a token with `bud` or `apr` and
+  keeps no withdrawal list; the room rule of §5.11 needs a compact form for 16 records);
+  post-quantum signatures on approvals, withdrawals and receipts; "everything this issuer signed
+  before time T is withdrawn" in one record (needs an issue time in tokens); telling every holder
+  along a chain about a withdrawal instead of at its next call; budgets per period (per day)
+  inside one long-lived token; approval by k of n people; a signed refusal next to the signed
+  receipt.
+- From the comparison of 2026-12-20 (`docs/landscape-2026-12-20.md`), things other protocols have
+  or the IETF asks for and AXL lacks: one trace id and one `cancel` that run through every hop and
+  through the MCP and A2A bridges; payloads larger than one message (documents, firmware) as a
+  resource stream; undoing the finished steps of a plan that fails halfway; units as part of an
+  argument's type; real-time audio and video.
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
 - Post-quantum protection (§5.5, §5.6). Done since v0.6: `hybrid` in the C core (vendored
   mlkem-native), tested byte for byte against the Python reference with fixed vectors. Open: the

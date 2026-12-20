@@ -7,7 +7,10 @@ AXL is built for repetitive work where speed and certainty matter.
 | Robotics | An AI planner sends pick-and-place jobs to a robot arm controller | Tiny binary messages, datagram mode for real-time links, limits in the token (speed, zone) |
 | Manufacturing / IoT | Agents read sensors and switch actuators on a factory floor | Runs on microcontrollers, no broker or OAuth server needed |
 | Administration | An agent files incoming invoices into the document system | Every action signed and loggable in text form |
-| Finance | An agent prepares payments; a human approves above a threshold | Capability limits such as `amount: [0, 1000]`, delegation that can only narrow |
+| Finance | An agent prepares payments; a second person signs above a threshold | Limits such as `amount: [0, 1000]`, a signature on one exact payment that works once, a day budget that delegation cannot multiply |
+| Office | A laptop with rights on it is stolen | One signed record withdraws the right and everything passed on from it; anyone may deliver it |
+| Legal, tax | An agent files a return and must be able to prove it | A receipt signed by the service, checkable offline by a client or an auditor with one public key |
+| Care, process industry | A dosing pump with a prescription or a recipe | The pump itself counts millilitres and doses; a retry, a second agent or a power cut cannot add a dose |
 | Legal | An agent collects contract clauses from several systems | Untrusted text is tagged, so injected instructions in documents are not obeyed |
 | Agent to agent | Two voice assistants switch to data over sound (Gibberlink style) | Compact frames, then hand-off to the internet |
 | Home | An assistant runs the evening routine on Home Assistant | Tools approved one by one, heating limits in the token, locks out of reach, rights that expire |
@@ -21,7 +24,8 @@ AXL is built for repetitive work where speed and certainty matter.
 | Cars | The screen in the car and the maker's cloud; a trip register for the bookkeeper | Comfort yes, doors no; private trips without addresses, the route out of reach |
 | Small chips | A freezer thermometer on an 8-bit chip of a few euros speaks AXL itself (Pico: an installed key instead of a handshake) | 9 ms to open a session instead of 40 s; the gateway checks the rights; forward secrecy is given up, and that is said |
 
-Seventeen scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Twenty-one scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Budgets, second signatures, withdrawals and receipts: [certainty.md](../certainty.md). How AXL compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md).
 Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
 
 These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-axl.md](../why-axl.md) ([Nederlands](../waarom-axl.md)).
