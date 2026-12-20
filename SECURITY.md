@@ -6,7 +6,7 @@ AXL is a security protocol, so we take reports seriously and handle them quickly
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x (main) | Yes |
+| 0.8.x (main) | Yes |
 | older | No |
 
 AXL is experimental. Do not use it for safety-critical systems until an external audit is done.
