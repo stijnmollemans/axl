@@ -1,0 +1,6 @@
+# Emulators written by other people, for the car and Modbus adapters.
+-c ../test.txt
+cryptography>=48
+pytest
+ELM327-emulator==4.0.0
+pymodbus==3.16.3

@@ -4,10 +4,10 @@ on:
   push:
     branches: [main]
     paths: ["python/axl/a2a.py", "python/axl/bridge.py", "python/tests/test_a2a.py",
-            "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml"]
+            "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml", ".github/requirements/**"]
   pull_request:
     paths: ["python/axl/a2a.py", "python/axl/bridge.py", "python/tests/test_a2a.py",
-            "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml"]
+            "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml", ".github/requirements/**"]
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install the official A2A SDK
-        run: pip install cryptography pytest noiseprotocol==0.3.1 "a2a-sdk[http-server]==1.4.1" uvicorn
+        run: pip install --require-hashes -r .github/requirements/a2a.txt
       - name: Test (interop tests must run, not skip)
         working-directory: python
         env:

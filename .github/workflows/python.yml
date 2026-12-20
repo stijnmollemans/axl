@@ -3,9 +3,9 @@ name: Python reference
 on:
   push:
     branches: [main]
-    paths: ["python/**", "interop/**", "c/third_party/ggwave/**", "c/Makefile", ".github/workflows/python.yml"]
+    paths: ["python/**", "interop/**", "c/third_party/ggwave/**", "c/Makefile", ".github/workflows/python.yml", ".github/requirements/**"]
   pull_request:
-    paths: ["python/**", "interop/**", "c/third_party/ggwave/**", "c/Makefile", ".github/workflows/python.yml"]
+    paths: ["python/**", "interop/**", "c/third_party/ggwave/**", "c/Makefile", ".github/workflows/python.yml", ".github/requirements/**"]
 
 permissions:
   contents: read
@@ -30,8 +30,8 @@ jobs:
       - name: Install
         working-directory: python
         run: |
-          pip install cryptography pytest noiseprotocol==0.3.1 kyber-py==1.2.0
-          pip install mcp || echo "official MCP SDK unavailable here; interop tests will be skipped"
+          pip install --require-hashes -r ../.github/requirements/test.txt
+          pip install --require-hashes -r ../.github/requirements/mcp.txt || echo "official MCP SDK unavailable here; interop tests will be skipped"
       - name: Build the ggwave modem for the sound tests
         if: runner.os != 'Windows'
         run: make -C c sound
@@ -55,7 +55,9 @@ jobs:
         # outside the source folder, so that only what was installed is found
         shell: bash
         run: |
-          pip install ./python
+          pip wheel --no-deps -w wheelhouse ./python
+          pip install --no-deps wheelhouse/*.whl
+          pip check
           cd "$RUNNER_TEMP"
           axl version
           axl demo --lang nl
@@ -74,7 +76,7 @@ jobs:
       - name: Install
         # The emulator's setup script adds the run number of a GitHub build to its own version,
         # which pip then refuses as a mismatch; so that variable is hidden from the install.
-        run: env -u GITHUB_RUN_NUMBER pip install cryptography pytest ELM327-emulator==4.0.0 pymodbus==3.16.3
+        run: env -u GITHUB_RUN_NUMBER pip install --require-hashes -r .github/requirements/emulators.txt
       - name: Car adapter and Modbus adapter against independent emulators
         working-directory: python
         env:
@@ -93,7 +95,7 @@ jobs:
       - name: Build the Rust peer
         run: cargo build --release --locked --manifest-path interop/clatter/Cargo.toml
       - name: Install
-        run: pip install "cryptography>=48" pytest
+        run: pip install --require-hashes -r .github/requirements/test.txt
       - name: Python and Rust agree on pqNN, pqXX, pqIK and pqKK
         working-directory: python
         env:

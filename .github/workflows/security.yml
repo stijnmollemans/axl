@@ -92,7 +92,7 @@ jobs:
           python-version: "3.13"
       - name: Seed corpus from the Python reference
         run: |
-          pip install "cryptography>=48" kyber-py==1.2.0
+          pip install --require-hashes -r .github/requirements/test.txt
           PYTHONPATH=python python c/fuzz/gen_seeds.py c/fuzz/corpus
       - name: Build (libFuzzer + ASan + UBSan)
         working-directory: c
@@ -121,11 +121,15 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install
-        run: pip install cryptography pytest noiseprotocol==0.3.1 kyber-py==1.2.0 bandit pip-audit
+        run: pip install --require-hashes -r .github/requirements/test.txt -r .github/requirements/security.txt
       - name: Bandit (medium and high severity fail the build)
         run: bandit -r python/axl -ll
       - name: pip-audit (known vulnerabilities in the dependencies)
-        run: pip-audit --strict -r <(printf 'cryptography\n')
+        run: |
+          for file in .github/requirements/*.txt; do
+            echo "$file"
+            pip-audit --strict --require-hashes --disable-pip -r "$file"
+          done
       - name: Audit regression tests
         env:
           PYTHONPATH: python

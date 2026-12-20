@@ -3,9 +3,9 @@ name: C core
 on:
   push:
     branches: [main]
-    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml"]
+    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml", ".github/requirements/**"]
   pull_request:
-    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml"]
+    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml", ".github/requirements/**"]
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
           python-version: "3.13"
       - name: Vectors are up to date with the Python reference
         run: |
-          pip install cryptography pytest noiseprotocol==0.3.1 kyber-py==1.2.0
+          pip install --require-hashes -r ../.github/requirements/test.txt
           PYTHONPATH=../python python ../c/tools/gen_vectors.py > /tmp/vectors.h
           diff -q /tmp/vectors.h tests/vectors.h
       - name: Test (portable C)

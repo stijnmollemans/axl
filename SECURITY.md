@@ -16,8 +16,10 @@ Use is at your own risk: see [DISCLAIMER.md](DISCLAIMER.md).
 
 **Do not open a public issue for security problems.**
 
-Report privately through GitHub: open the **Security** tab of this repository and click
-**Report a vulnerability** (GitHub private vulnerability reporting).
+Report privately through GitHub:
+[report a vulnerability](https://github.com/stijnmollemans/axl/security/advisories/new)
+(GitHub private vulnerability reporting; the same form is behind **Report a vulnerability** on the
+**Security** tab of this repository).
 
 Please include:
 - the affected component (spec section, Python module, C file) and version or commit
