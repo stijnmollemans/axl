@@ -70,6 +70,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   one line breaks a lock. Found by the OpenSSF Scorecard (Pinned-Dependencies).
 - Pages actions updated: configure-pages 6.0.0, upload-pages-artifact 5.0.1, deploy-pages 5.0.1.
 - `SECURITY.md` links straight to the private reporting form.
+- The build provenance of the app's installers is now also a file of the release `app`
+  (`axl-app.intoto.jsonl`), added only after it proved every other file of that release
+  (`gh attestation verify --bundle`). Before, the proof existed only in GitHub's attestation
+  store. Found by the OpenSSF Scorecard (Signed-Releases).
 
 ## [0.8.1] - 2026-12-20
 
