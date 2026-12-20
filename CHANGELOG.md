@@ -4,6 +4,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- Shorter texts, no change in behaviour. Website: the six untested example cards above the
+  scenarios are gone, each of the thirty scenario cards keeps its two most telling results, the
+  audit status is one line with a link to the reports, two questions that repeated "Honest about
+  today" are gone. README about half as long. `llms.txt`, the wiki roadmap and the opening of
+  `docs/scenarios.md` shortened. The comparison table on the site now says that budgets, the
+  second signature, withdrawals and receipts run in Python and in the C core.
+
 ## [0.8.1] - 2026-12-20
 
 A second look at the project from two sides: someone who builds with AXL (a developer, or a

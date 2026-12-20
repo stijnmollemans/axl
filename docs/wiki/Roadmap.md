@@ -5,22 +5,16 @@ sources on that day; the result is in the column "Still needed?".
 
 ## Done
 
-| Step | Status |
-| --- | --- |
-| Spec v0.1, primer, Python reference | Done |
-| Security review and fixes (v0.1.1) | Done |
-| C core for microcontrollers, ARM and non-ARM, Windows and Linux | Done (v0.4.0), see c/ |
-| Fortran binding and assembly hot paths | Done (v0.4.0) |
-| MCP bridge (MCP tools as AXL tools and back) | Done (v0.2.0), see docs/mcp-bridge.md |
-| A2A bridge | Done (v0.4.0), see docs/a2a-bridge.md |
-| Security modes chosen by the user: classic, hybrid (X25519 + ML-KEM-768), post-quantum (ML-KEM-1024, ML-DSA-87) | Done (v0.5.0), see docs/security-modes.md |
-| Sound binding on ggwave (beacon, handshake, `hello`, messages) | Done in Python (2026-12-19), see docs/sound.md. Tested on real ggwave audio in memory. |
-| Gibberlink translator, both directions | Done in Python (2026-12-19), see docs/sound.md. Follows the published demo source. |
-| Hybrid protection in the C core (X25519 + ML-KEM-768), and a pre-shared key on the classic mode for chips too small for it | Done (v0.6.0), see c/README.md and SPEC §5.5.3. About 9 kB of flash and 20 kB of free RAM for hybrid; tested under emulation, not yet on real hardware. |
-| Smaller hybrid and post-quantum contacts: reopening a channel with a ticket, 128 bytes in every mode | Done (v0.6.0), see docs/security-modes.md and SPEC §5.8. Checked, with a new internal audit (docs/audits/2026-12-19-compaction-audit.md). The first contact keeps its size. |
-| Classic stays available: a separate classic door next to hybrid or post-quantum, with its own list of allowed tools | Done (v0.6.0), SPEC §5.5.4 |
-| Certainty around one action: withdrawing a right (token revocation), a second signature on one exact call (four eyes), budgets over many calls, signed receipts | Done in Python (v0.7.0), see docs/certainty.md and SPEC §5.9 to §5.12. Chosen after a comparison with other protocols (docs/landscape-2026-12-20.md), with an internal audit (docs/audits/2026-12-20-certainty-audit.md). |
-| The same certainty on the chip: budgets, second signature, withdrawal and receipts in the C core | Done (v0.8.0), see c/README.md and the example c/examples/nano_pump.c. About 10 kB of flash, 5 kB of stack and 3.9 kB of RAM for two tables of 8 rows; tested against the Python reference and under emulation, not yet on real hardware. Internal audit: docs/audits/2026-12-20-c-guard-audit.md. |
+| Step | Version | More |
+| --- | --- | --- |
+| Spec, primer, Python reference, security review | v0.1 | SPEC.md |
+| MCP bridge | v0.2 | docs/mcp-bridge.md |
+| C core for chips, Fortran binding, assembly hot paths, A2A bridge | v0.4 | c/README.md, docs/a2a-bridge.md |
+| Security modes chosen by the user: classic, hybrid, post-quantum | v0.5 | docs/security-modes.md |
+| Sound binding on ggwave and a Gibberlink translator, in Python; tested on audio in memory | v0.6 | docs/sound.md |
+| Hybrid in the C core, a pre-shared key, reopening a channel in 128 bytes, a separate classic door; hybrid in C tested under emulation | v0.6 | SPEC §5.5 and §5.8 |
+| Withdrawing a right, a second signature, budgets and signed receipts, in Python | v0.7 | docs/certainty.md |
+| The same on the chip, in the C core; tested against Python and under emulation | v0.8 | c/README.md |
 
 ## Open, in planned order
 
@@ -30,10 +24,10 @@ The external audit comes last, so that it looks at the finished design.
 | # | Step | Status | Still needed? | Next action |
 | --- | --- | --- | --- | --- |
 | 1 | Sound: real hardware | Planned | Yes. The sound binding has only been tested with audio passed in memory. | Test through real loudspeakers and microphones, test against a running Gibberlink agent, a C example for ESP32 and RP2040. Needs hardware from the owner. |
-| 2 | Hybrid protection in the C core | Done (v0.6.0) | Built: hybrid X25519 + ML-KEM-768, and a pre-shared key for chips too small for ML-KEM. Classic stays possible. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
-| 3 | Certainty in the C core | Done (v0.8.0) | Built: a chip counts budgets, asks for the second signature, obeys withdrawals and signs receipts, with tables the application stores. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Later: the reference keeps ended rows the way the chip does, budgets per period, approval by k of n people. |
+| 2 | Hybrid protection in the C core | Done (v0.6.0) | Built. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
+| 3 | Certainty in the C core | Done (v0.8.0) | Built. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Later: budgets per period, approval by k of n people. |
 | 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented; WebSocket, HTTP, serial and Bluetooth are in the spec only. | WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
-| 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first now costs 128 bytes in each mode (reopening with a ticket); checked, audited internally, sites updated. The first contact still costs 2,756 bytes in hybrid and 24,264 in post-quantum, almost all of it keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
+| 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first costs 128 bytes. The first contact keeps its size: almost all of it is keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
 | 6 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
 
 Found in the comparison of 2026-12-20 and not planned in a step yet: one trace id and one cancel
@@ -44,31 +38,6 @@ in the loop (as the DCP paper did).
 Also open, from SPEC §16: Nano limits on real ESP32 and RP2040 hardware, A2A streaming and push
 notifications, plans with conditions, IANA tag for untrusted text, post-quantum in the C core beyond
 hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
-
-## 3. Withdrawing a right: what was built
-
-Built in v0.7.0 as SPEC §5.11, modelled on the UCAN revocation rules. What changed against the
-first design, and why:
-
-- **A record comes with the chain that proves it**, from the device's root down to the withdrawn
-  token. The device then stores only the hash, so strangers cannot fill the list with records
-  about rights that do not exist.
-- **The holder may withdraw its own right** as well as every issuer above it.
-- **Room is bounded beneath every token** (256, 64, 16, 4 by depth). The first design charged
-  room to the signer; the audit showed that a holder can make signers for free. When the room
-  beneath a token is used up, that token itself is withdrawn in place of the records beneath it:
-  nothing is dropped, and only the subtree that used up its room pays.
-- **The owner's records have reserved room.**
-- Still true: irreversible, kept until the token ends, delivered with a `call` to `axl.revoke` by
-  anyone, short lifetimes stay the first defence because an offline device hears nothing.
-
-In the C core since v0.8.0: a row holds the full hashes of the path (at most 4 rights deep, 176
-bytes per row), the application stores the table and writes it before it answers, and the
-answers are the same as Python's on shared test vectors and in random tests. The shares are
-scaled to the table, so a table of 8 rows collapses a right at the fourth withdrawal beneath it.
-A row whose right has ended stays until its place is needed, so a clock that runs ahead for a
-moment brings nothing back to life. Open choice, unchanged: "everything this
-issuer signed before time T is withdrawn" in one record, which needs an issue time in each token.
 
 ## 4. Phones, tablets and Macs: plan per port
 

@@ -6,12 +6,12 @@ on Linux, Windows and macOS, on x86-64 and ARM.
 
     cd python && PYTHONPATH=. python examples/scenarios.py
 
-What is real and what is simulated: the bank, the ledger, the label gateway, the chargers, the
-robot, the house, the valve, the ward, the presses, the locker, the servers, the cold-room
-controller, the scale, the twenty cars, the 8-bit chip, the payment service, the ledger, the filing service, the dosing pump, the wallbox, the pump station, the water meter, the lift controller, the lab bench, the inverter, the temperature logger, the client's books and the hotel room are small in-memory stand-ins. The AXL messages (through their binary form), the signed
-capabilities, the Noise encryption in the robot and field scenarios, the MCP gateway in the home scenario, and the hash-chained logs are the real
-ones. These runs show that the protocol behaves as promised. They are not a test on real
-hardware or against real banking or payroll systems.
+What is real and what is simulated: the bank, the ledger, the house, the machines, the cars, the
+chips and every other device or service are small in-memory stand-ins. The AXL messages (through
+their binary form), the signed capabilities, the Noise encryption in the robot and field
+scenarios, the MCP gateway in the home scenario and the hash-chained logs are the real ones.
+These runs show that the protocol behaves as promised. They are not a test on real hardware or
+against real banking or payroll systems.
 
 Results of the last run: [site/scenarios.json](../site/scenarios.json) (250 checks, all passed).
 
