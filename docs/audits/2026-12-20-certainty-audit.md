@@ -14,7 +14,7 @@
 | Date | 2026-12-20 |
 | Audited | What v0.7.0 adds: budgets (`bud`), approval of one action (`apr`, `ext.apr`), withdrawing a right (`axl.revoke`) and signed receipts (`meta.rcpt`); SPEC §5.9 to §5.12 |
 | Baseline | The working tree before the first commit of this work. It was not committed separately, so there is no baseline hash; every confirmed finding is kept as a regression test instead |
-| Fixes | The commit that adds this report (see `git log -- docs/audits/2026-12-20-certainty-audit.md`) |
+| Fixes | `35ff191`, the commit that adds this report; tag `audit-2026-12-20-certainty` |
 | Auditor | Claude Fable 5.2 (AI), for Stijn Mollemans |
 | Result | 19 findings: 0 critical, 2 high, 4 medium, 6 low, 7 informational. 15 fixed in code or documentation, each code fix with a regression test; 1 fixed in part, the rest stated as a limit; 3 are limits or notes, now written down |
 
