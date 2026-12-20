@@ -1,8 +1,5 @@
 # More cases the others do not have
 
-20 December 2026. Originated by **Stijn Mollemans**. Written by Claude (Fable 5.2) at Stijn's
-request: search further and wider for use cases that other agent protocols do not have.
-
 Nederlands: [meer-toepassingen-2026-12-20.md](meer-toepassingen-2026-12-20.md). This follows
 [landscape-2026-12-20.md](landscape-2026-12-20.md), which compared the protocols themselves.
 Everything below was read online on 20 December 2026; the links are at the end. Much of it is

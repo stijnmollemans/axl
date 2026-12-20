@@ -1,9 +1,5 @@
 # AXL re-evaluation, 19 December 2026
 
-Originated by **Stijn Mollemans**. Written by Claude (Opus 5.5) at Stijn's request: compare AXL with
-similar projects, look at it again from the point of view of an AI model that has to use it, change
-what needs changing, and measure the result.
-
 ## 1. What else exists
 
 | Project | What it is | Encoding | Security | Smallest target | What AXL takes or does differently |

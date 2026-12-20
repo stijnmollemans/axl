@@ -1,8 +1,5 @@
 # Meer toepassingen die de anderen niet hebben
 
-20 december 2026. Bedacht door **Stijn Mollemans**. Geschreven door Claude (Fable 5.2) op vraag
-van Stijn: zoek verder en breder naar toepassingen die andere agent-protocollen niet hebben.
-
 English: [more-use-cases-2026-12-20.md](more-use-cases-2026-12-20.md). Dit volgt op
 [landschap-2026-12-20.md](landschap-2026-12-20.md), dat de protocollen zelf vergeleek. Alles
 hieronder is online gelezen op 20 december 2026; de links staan onderaan. Veel ervan is
