@@ -329,3 +329,16 @@ def test_a_published_result_is_what_the_grader_says_of_its_answers(name):
     assert result["passed"] == sum(r["pass"] for r in rows.values()) / len(rows)
     assert result["source"] and result["date"] and result["primer"]
     assert result["via"] in ("api", "local", "command", "agent", "stored")
+
+
+def test_the_table_on_the_site_is_built_from_the_published_results():
+    sys.path.insert(0, os.path.join(ROOT, "python"))
+    build = load("site_build", "site", "build.py")
+    rows = build.models(run.primer_hash())
+    assert len(rows) == len([f for f in os.listdir(RESULTS) if f.endswith(".json")])
+    assert [r["passed"] / r["of"] for r in rows] == sorted((r["passed"] / r["of"] for r in rows), reverse=True)
+    assert {r["hidden_instruction"] for r in rows} <= {"ignored", "followed", "wrong answer"}
+    with open(os.path.join(ROOT, "site", "models.json"), encoding="utf-8") as f:
+        assert json.load(f) == {"primer": run.primer_hash(), "models": rows}, "run python site/build.py"
+    with open(os.path.join(ROOT, "docs", "models.md"), encoding="utf-8") as f:
+        assert build.models_table(rows) in f.read(), "run python site/build.py"
