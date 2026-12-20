@@ -82,6 +82,7 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
 | `python/axl/guard.py`, [`docs/certainty.md`](docs/certainty.md) | Certainty around one action (SPEC §5.9 to §5.12): a budget over many calls, a second signature on one exact call (four eyes), withdrawing a right with everything passed on from it, and a receipt signed by the device that anyone can check offline. Python reference only; the C core refuses rights that carry a budget or an approval rule |
 | [`docs/landscape-2026-12-20.md`](docs/landscape-2026-12-20.md) | What else exists (MCP, A2A, DCP, µACP, LAP, SLIM, IronMesh, the IETF working group), what it lacks, and where the others are ahead |
+| [`docs/more-use-cases-2026-12-20.md`](docs/more-use-cases-2026-12-20.md) | A second search for cases other agent protocols do not cover: what was found, nine cases built and tested (scenarios 22 to 30), and what AXL cannot do yet. Nederlands: [`meer-toepassingen-2026-12-20.md`](docs/meer-toepassingen-2026-12-20.md) |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
 | [`site/`](site/index.html) | The website, with `llms.txt` for AIs |
 | `python/tests/` | Over 500 tests, including RFC 8949 vectors, interop with the official MCP Python SDK (both directions, MCP 2025-11-25 and 2026-07-28), interop with the independent `noiseprotocol` library, and regression tests for every finding of the security review |
@@ -132,7 +133,7 @@ logistics, IT operations, old equipment and cars (see the tested scenarios below
 
 ## Tested scenarios
 
-Twenty-one cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
+Thirty cases from daily practice run end to end in the test suite ([description](docs/scenarios.md),
 [code](python/examples/scenarios.py)): bank reconciliation, a payment run with a poisoned invoice,
 shelf labels, charging points under a peak limit, a cobot cell over a lossy link, a GDPR access
 request, a Home Assistant evening routine, field sensors and a valve over LoRa, a night round in a
@@ -141,7 +142,13 @@ three security modes, a 1990s controller and a shop scale behind an adapter, the
 twenty car makes through the diagnostic socket, the screen in the car with the maker's cloud, an
 8-bit chip of a few euros that speaks AXL itself with an installed key (Pico), payments with a
 second signature and a day budget, a stolen laptop whose rights are withdrawn, a signed receipt
-for a filing, and a dosing pump that counts what it gave.
+for a filing, a dosing pump that counts what it gave, and nine cases that a second search showed
+other agent protocols do not cover ([docs/more-use-cases-2026-12-20.md](docs/more-use-cases-2026-12-20.md),
+[Nederlands](docs/meer-toepassingen-2026-12-20.md)): home charging of a company car with a receipt
+signed by the wallbox, a pump station without a network, a battery water meter that sleeps, robots
+of two makers in one old lift, a school lab, a home battery that helps the grid, the cold chain at
+the loading dock, an auditor who reads one financial year, and a hotel room for the guest's own
+assistant.
 The backends are simulated; the messages, capabilities, encryption and logs are real.
 
     cd python && PYTHONPATH=. python examples/scenarios.py

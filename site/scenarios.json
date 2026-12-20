@@ -457,9 +457,9 @@
      "pq": 9520
     },
     "handshake_ms": {
-     "classic": 0.34,
-     "hybrid": 0.58,
-     "pq": 0.65
+     "classic": 0.36,
+     "hybrid": 0.55,
+     "pq": 0.67
     },
     "right_bytes": {
      "classic": 195,
@@ -928,8 +928,445 @@
      true
     ]
    ]
+  },
+  {
+   "id": "homecharge",
+   "numbers": {
+    "kwh": 212.4,
+    "sessions": 9,
+    "eur_per_kwh": 0.3225,
+    "reimbursed_eur": 68.5,
+    "agent_messages": 1,
+    "receipt_bytes": 284
+   },
+   "checks": [
+    [
+     "the month total of the company car comes back in one message: 212.4 kWh in 9 sessions",
+     true
+    ],
+    [
+     "at 0.3225 euro per kWh that is 68.50 euro on the payslip",
+     true
+    ],
+    [
+     "the receipt (284 bytes) checks out with only the wallbox's public key",
+     true
+    ],
+    [
+     "a total that was raised afterwards does not fit the receipt, and neither does another wallbox",
+     true
+    ],
+    [
+     "repeating the payroll run brings the same receipt, so the month is not paid twice",
+     true
+    ],
+    [
+     "the family's own car is refused by the signed limit",
+     true
+    ],
+    [
+     "at what hour the car was plugged in needs another right",
+     true
+    ],
+    [
+     "payroll cannot stop a charging session",
+     true
+    ],
+    [
+     "when the employee leaves, one signed record ends the employer's right",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "carried",
+   "numbers": {
+    "network_links_of_the_station": 0,
+    "delegation_levels": 3,
+    "order_bytes": 976,
+    "channel_bytes": 410,
+    "pump_runs": 1,
+    "receipt_bytes": 284,
+    "withdrawal_bytes": 147,
+    "log_entries": 11
+   },
+   "checks": [
+    [
+     "the station, which has no network, checks the whole chain itself and runs pump 2 for 60 minutes",
+     true
+    ],
+    [
+     "another pump and a longer run than the order says are refused",
+     true
+    ],
+    [
+     "an order that arrives after its time is refused",
+     true
+    ],
+    [
+     "a retry gets the stored answer, and the same order cannot run a second job",
+     true
+    ],
+    [
+     "the order does not work at the next station or on another phone",
+     true
+    ],
+    [
+     "the phone also delivers a withdrawal: last year's contractor is refused from then on",
+     true
+    ],
+    [
+     "after a power cut the station still knows that the order was carried out",
+     true
+    ],
+    [
+     "the receipt taken back proves to the control room what ran, with only the station's key",
+     true
+    ],
+    [
+     "the station's own log holds every attempt and verifies",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "watermeter",
+   "numbers": {
+    "full_opening_bytes": 490,
+    "reopening_bytes": 136,
+    "times_smaller": 3.6,
+    "reading_bytes": 351,
+    "floor_lph": 50
+   },
+   "checks": [
+    [
+     "the first channel is a full handshake; the reading comes back",
+     true
+    ],
+    [
+     "the next day the channel is reopened in 136 bytes instead of 490",
+     true
+    ],
+    [
+     "on the reopened channel the meter still knows who is calling and checks the right",
+     true
+    ],
+    [
+     "limiting the flow without the official's signature is refused",
+     true
+    ],
+    [
+     "closing the tap completely is refused even with a signature: the right says at least 50 litres per hour",
+     true
+    ],
+    [
+     "a signature given for another meter does not count",
+     true
+    ],
+    [
+     "with the signature for this meter and this value, the flow goes to 50 litres per hour",
+     true
+    ],
+    [
+     "the same signature cannot be used again for another value",
+     true
+    ],
+    [
+     "once the bill is paid the tap opens fully again, without waiting for a signature",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "lift",
+   "numbers": {
+    "makers": 2,
+    "robots": 3,
+    "agent_messages_per_ride": 1,
+    "modbus_frames_per_ride": 6,
+    "rides_done": 3,
+    "lift_commands_tonight": 8
+   },
+   "checks": [
+    [
+     "the dry run of a ride puts nothing on the lift's old wire",
+     true
+    ],
+    [
+     "one message calls the lift to floor 0 and sends it to floor 3",
+     true
+    ],
+    [
+     "a retry after a lost answer does not call the lift twice",
+     true
+    ],
+    [
+     "floor 5 is outside the signed floors and never reaches the wire",
+     true
+    ],
+    [
+     "a robot cannot take the lift out of service, and a robot without a right gets nothing",
+     true
+    ],
+    [
+     "another maker's robot rides with its own right from the hospital, inside its own floors",
+     true
+    ],
+    [
+     "the second robot of the fleet rides on the same budget",
+     true
+    ],
+    [
+     "after 8 lift commands the fleet's budget for tonight is used up, whichever robot asks",
+     true
+    ],
+    [
+     "in fire service the controller's own refusal comes back as an error, and the robot can read why",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "schoollab",
+   "numbers": {
+    "points": 10,
+    "agent_messages": 1,
+    "receipt_bytes": 246,
+    "free_up_to_volt": 30,
+    "school_limit_volt": 60
+   },
+   "checks": [
+    [
+     "ten measuring points in one message, from 9.1 mA at 2 V to 90.9 mA at 20 V",
+     true
+    ],
+    [
+     "the bench signs the series: the table in the lab report checks out with the bench's public key",
+     true
+    ],
+    [
+     "a table with one number changed does not fit, and another group cannot hand it in as its own",
+     true
+    ],
+    [
+     "the right of bench 3 does nothing on bench 4",
+     true
+    ],
+    [
+     "a dry run of 45 volt changes nothing and names the teacher as the one who must sign",
+     true
+    ],
+    [
+     "45 volt without the teacher's signature is refused",
+     true
+    ],
+    [
+     "with the teacher's signature for exactly 45 volt it is set, once",
+     true
+    ],
+    [
+     "70 volt is refused even with the teacher's signature: the school's limit is 60",
+     true
+    ],
+    [
+     "a pupil's agent cannot calibrate the supply",
+     true
+    ],
+    [
+     "after the bell the right does nothing",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "flex",
+   "numbers": {
+    "activations": 3,
+    "asked_kwh": 5.5,
+    "delivered_kwh": 5.0,
+    "month_budget_kwh": 6,
+    "max_kw": 3,
+    "reserve_pct": 30,
+    "receipt_bytes": 284
+   },
+   "checks": [
+    [
+     "2 kWh at 3 kW are delivered and the inverter signs it",
+     true
+    ],
+    [
+     "a retry after a lost answer discharges the battery once and brings the same receipt",
+     true
+    ],
+    [
+     "an invoice line of 3 kWh for that activation does not fit the receipt, and neither does a receipt from another inverter",
+     true
+    ],
+    [
+     "5 kW is refused: the owner signed for at most 3 kW",
+     true
+    ],
+    [
+     "the company cannot lower the owner's reserve",
+     true
+    ],
+    [
+     "the night desk, with a right passed on, draws on the same month budget",
+     true
+    ],
+    [
+     "at the owner's reserve of 30 % the battery stops and reports 0.5 kWh instead of the 1 kWh asked",
+     true
+    ],
+    [
+     "the month budget of 6 kWh is used up: the inverter says that 0.5 kWh is left",
+     true
+    ],
+    [
+     "the three receipts add up to 5 kWh to settle",
+     true
+    ],
+    [
+     "when the owner changes company, one record stops the desk and the night desk",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "coldchain",
+   "numbers": {
+    "readings": 192,
+    "agent_messages": 2,
+    "deliveries_accepted": 1,
+    "deliveries_refused": 1,
+    "minutes_too_warm": 45,
+    "receipt_bytes": 246
+   },
+   "checks": [
+    [
+     "96 readings of the chilled trip come back as one summary: highest 6.4 degrees, no minute above 7",
+     true
+    ],
+    [
+     "the frozen trip was above -18 degrees for 45 minutes, up to -12.5: the agent refuses the delivery",
+     true
+    ],
+    [
+     "the logger's receipt proves the refusal with only the logger's public key",
+     true
+    ],
+    [
+     "neither the carrier nor the shop can change the numbers afterwards",
+     true
+    ],
+    [
+     "a summary from a logger the shop does not know is not accepted",
+     true
+    ],
+    [
+     "the driver's note stays outside text, whatever it says",
+     true
+    ],
+    [
+     "the shop cannot read another customer's trip",
+     true
+    ],
+    [
+     "the driver cannot erase the readings",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "audit",
+   "numbers": {
+    "accounts_sampled": 5,
+    "agent_messages": 1,
+    "refused": 4,
+    "entries_seen": 67,
+    "log_entries": 15,
+    "receipt_bytes": 284
+   },
+   "checks": [
+    [
+     "the junior samples five purchase accounts of 2025 in one message",
+     true
+    ],
+    [
+     "sales accounts are outside the junior's part of the right, and inside the partner's",
+     true
+    ],
+    [
+     "2024 is another financial year and is refused",
+     true
+    ],
+    [
+     "the auditor cannot book an entry and cannot read the pay slips",
+     true
+    ],
+    [
+     "a memo in the books that speaks to the assistant stays outside text",
+     true
+    ],
+    [
+     "the trial balance comes with a receipt signed by the client's ledger, for the audit file",
+     true
+    ],
+    [
+     "a balance changed afterwards does not fit that receipt",
+     true
+    ],
+    [
+     "the company's log shows which accounts were opened, and it verifies",
+     true
+    ],
+    [
+     "after the report is signed, one record ends the partner's right and the junior's with it",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "hotel",
+   "numbers": {
+    "accounts_needed": 0,
+    "rights_at_check_in": 4,
+    "room_service_eur": 80.5,
+    "room_service_budget_eur": 100,
+    "agent_messages_evening": 1
+   },
+   "checks": [
+    [
+     "lights off, 21 degrees and do-not-disturb in one message, without the hotel's app or an account",
+     true
+    ],
+    [
+     "26 degrees is refused: the hotel signed 18 to 24",
+     true
+    ],
+    [
+     "the right for room 214 does not open room 215",
+     true
+    ],
+    [
+     "two room-service orders go on the bill; a third does not fit the 100 euro and the room says what is left",
+     true
+    ],
+    [
+     "the guest passes on the door, and only the door, to a child's phone",
+     true
+    ],
+    [
+     "a late check-out needs the reception's signature; with it, check-out moves to 13:00",
+     true
+    ],
+    [
+     "after check-out the old right opens nothing, and the next guest's right works at once",
+     true
+    ]
+   ]
   }
  ],
- "checks": 170,
- "passed": 170
+ "checks": 250,
+ "passed": 250
 }

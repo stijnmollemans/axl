@@ -4,6 +4,22 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- A second search for cases other agent protocols do not cover, with what was found online on
+  20 December 2026 (a register of 769 agent protocols, the Model Hardware Standard, Attenuating
+  Authorization Tokens, the Agent Identity Protocol, agents over radio mesh, lifts, hotels):
+  [docs/more-use-cases-2026-12-20.md](docs/more-use-cases-2026-12-20.md),
+  [docs/meer-toepassingen-2026-12-20.md](docs/meer-toepassingen-2026-12-20.md). It also lists
+  eight cases AXL cannot do yet.
+- Scenarios 22 to 30, all with existing features: home charging of a company car (receipt
+  signed by the wallbox), a pump station without a network (the right travels in a phone, real
+  Noise IK channel at the cabinet), a battery water meter (channel reopened in 136 bytes on the
+  wire, second signature, a floor of 50 litres per hour), robots of two makers in a 1990s lift
+  (Modbus adapter, shared budget), a school lab, a home battery that helps the grid, the cold
+  chain at the loading dock, an auditor who reads one financial year, a hotel room for the
+  guest's own assistant. 30 scenarios, 250 checks.
+- Website: nine cards for these scenarios in English, Dutch and French.
+
 ## [0.7.0] - 2026-12-20
 
 Four everyday cases that a comparison with other agent protocols showed almost nobody solves on

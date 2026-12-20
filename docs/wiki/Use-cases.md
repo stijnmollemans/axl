@@ -23,9 +23,18 @@ AXL is built for repetitive work where speed and certainty matter.
 | Cars | The dashboard and fault codes of any make through the diagnostic socket | Read-only by default, a missing value is never estimated, erasing faults never while driving |
 | Cars | The screen in the car and the maker's cloud; a trip register for the bookkeeper | Comfort yes, doors no; private trips without addresses, the route out of reach |
 | Small chips | A freezer thermometer on an 8-bit chip of a few euros speaks AXL itself (Pico: an installed key instead of a handshake) | 9 ms to open a session instead of 40 s; the gateway checks the rights; forward secrecy is given up, and that is said |
+| Fleet, payroll | Home charging of a company car is reimbursed per kWh | The wallbox signs the month total; payroll checks it with one public key and sees nothing else of the house |
+| Water utility | A pump station that is never online gets an order | The right travels in a technician's phone; the station checks three signatures alone, runs once and signs a receipt |
+| Smart city | A battery water meter that listens a few seconds a day | The channel is reopened in 136 bytes; limiting the flow needs a second signature and has a floor in the right |
+| Robotics, buildings | Robots of two makers use one lift from the 1990s | The building owner signs floors and a shared budget; no maker's cloud; nothing unsigned reaches the old wire |
+| Education | Each group works on its own bench in a school lab | A right until the bell, the teacher's signature for dangerous values, measurements signed by the bench |
+| Energy grid | A company draws on a home battery to help the grid | The owner's limits are checked by the inverter, which counts the month and signs every delivery |
+| Retail, transport | A shop checks the cold chain when goods arrive | The logger signs the summary of the trip; neither carrier nor shop can change the numbers afterwards |
+| Audit | An auditor reads one financial year | One year, read only, narrower for a junior; a signed receipt for the audit file and a log for the company |
+| Hospitality | A hotel guest's own assistant runs the room | Rights from check-in to check-out without an app or an account; a budget for room service |
 
-Twenty-one scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
-Budgets, second signatures, withdrawals and receipts: [certainty.md](../certainty.md). How AXL compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md).
+Thirty scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Budgets, second signatures, withdrawals and receipts: [certainty.md](../certainty.md). How AXL compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md). Cases the others do not have: [more-use-cases-2026-12-20.md](../more-use-cases-2026-12-20.md).
 Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
 
 These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-axl.md](../why-axl.md) ([Nederlands](../waarom-axl.md)).

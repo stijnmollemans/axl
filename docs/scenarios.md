@@ -1,6 +1,6 @@
 # Tested scenarios
 
-Twenty-one cases from daily practice, run end to end against the Python reference implementation.
+Thirty cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
@@ -8,12 +8,12 @@ on Linux, Windows and macOS, on x86-64 and ARM.
 
 What is real and what is simulated: the bank, the ledger, the label gateway, the chargers, the
 robot, the house, the valve, the ward, the presses, the locker, the servers, the cold-room
-controller, the scale, the twenty cars, the 8-bit chip, the payment service, the ledger, the filing service and the dosing pump are small in-memory stand-ins. The AXL messages (through their binary form), the signed
+controller, the scale, the twenty cars, the 8-bit chip, the payment service, the ledger, the filing service, the dosing pump, the wallbox, the pump station, the water meter, the lift controller, the lab bench, the inverter, the temperature logger, the client's books and the hotel room are small in-memory stand-ins. The AXL messages (through their binary form), the signed
 capabilities, the Noise encryption in the robot and field scenarios, the MCP gateway in the home scenario, and the hash-chained logs are the real
 ones. These runs show that the protocol behaves as promised. They are not a test on real
 hardware or against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (170 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (250 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -38,6 +38,15 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (170 chec
 | 19 | **A stolen laptop** (office) | The office withdraws the right that was on an accountant's stolen laptop | A stranger cannot withdraw someone else's right. One signed record of 147 bytes, delivered by a colleague's agent, withdraws it. The laptop is refused with the reason, also for a stored answer and when it names the right by its hash. The right the accountant had passed on to a trainee stops too. The withdrawal survives a restart. A new right on a new laptop works at once |
 | 20 | **Proof that a return was filed** (legal) | Files a periodic return and brings back a receipt signed by the filing service | Filed once; the retry after a lost answer brings the same receipt, byte for byte. The receipt of 284 bytes checks out with only the service's public key. It does not fit another amount, another result, another agent or another service, and one changed bit makes it worthless. It names an entry of the service's log; a log rewritten afterwards no longer holds that entry. A refused filing gets no receipt. The log holds only hashes |
 | 21 | **A dosing pump that counts** (care, industry) | Doses through a pump whose right says: at most 50 ml per dose, 200 ml and 6 doses in total | A dose whose answer was lost is given once, and the retry brings the same receipt. 80 ml at once is refused. The evening agent, with a right passed on by the first, counts on the same budget. After a power cut the pump still knows that 150 ml were given. 40 ml more fits, 20 ml more does not, and the pump says that 10 ml is left. The pump gave exactly 200 ml in 5 doses |
+| 22 | **Home charging of a company car** (fleet, payroll) | Reads from the employee's wallbox how many kWh went into the company car last month, and reimburses that at the quarter's ceiling per kWh ([more-use-cases-2026-12-20.md](more-use-cases-2026-12-20.md)) | 212.4 kWh in 9 sessions in 1 message, 68.50 euro at 0.3225 euro per kWh. The wallbox's receipt of 284 bytes checks out with only its public key; a total raised afterwards and a receipt from another wallbox do not fit. Repeating the payroll run brings the same receipt, so the month is not paid twice. The family's own car, the hours of the sessions and stopping a session are refused. When the employee leaves, one signed record ends the employer's right |
+| 23 | **A pump station without a network** (water utility) | A technician's phone carries the control room's order to a station that is never online: a right passed on control room → phone, for one pump, at most 90 minutes, one job | The station checks the chain of three by itself and runs pump 2 for 60 minutes. Another pump, a longer run and an order that arrives after its time are refused. A retry gets the stored answer; the same order cannot run a second job, also after a power cut. The order does not work at the next station or on another phone. The phone also delivers a withdrawal of last year's contractor's right (147 bytes). The receipt taken back proves in the control room what ran. The local link is a real encrypted channel (Noise IK) |
+| 24 | **A battery water meter that sleeps** (smart city) | Reads a meter that listens a few seconds a day, and limits the flow after the official who decides on it has signed | The first channel costs 490 bytes on the wire; from then on it is reopened in 136 bytes (SPEC §5.8), and the meter still knows who calls. Limiting without the signature is refused. 0 litres per hour is refused even with a signature: the right says at least 50. A signature for another meter does not count, and one signature cannot be used for a second value. Once the bill is paid the tap opens fully without waiting for a signature |
+| 25 | **A robot takes the lift** (robotics, buildings) | Transport robots of two makers use a hospital's service lift, whose 1990s controller sits behind an adapter (Modbus). The hospital signs who may ride where | The dry run puts nothing on the old wire. One message calls the lift to floor 0 and sends it to floor 3 (6 Modbus frames); a retry does not call it twice. Floor 5 never reaches the wire. A robot cannot take the lift out of service. The other maker's robot rides with its own right, inside its own floors. The fleet's robots share a budget of 8 lift commands. In fire service the controller's own refusal comes back as an error and the robot can read why |
+| 26 | **One bench per group in a school lab** (education) | A group's agent measures a series on the power supply of its own bench, until the bell | Ten points in 1 message. The bench signs the series: the table in the lab report checks out with the bench's public key, a changed number does not, and another group cannot hand it in as its own. The right does nothing on the next bench. 45 volt needs the teacher's signature for exactly that value, once. 70 volt is refused even with it (school limit 60). Calibrating is refused. After the bell the right does nothing |
+| 27 | **A home battery helps the grid** (energy grid) | A company that sells flexibility draws on a home battery inside what the owner signed: 3 kW, 6 kWh this month | 2 kWh are delivered and signed by the inverter; a retry discharges once. An invoice line of 3 kWh does not fit the receipt. 5 kW is refused. The company cannot lower the owner's reserve. The night desk, with a right passed on, draws on the same month budget. At the 30 % reserve the battery reports 0.5 kWh instead of the 1 kWh asked. The budget ends with 0.5 kWh left. Three receipts add up to 5 kWh. When the owner changes company, one record stops both desks |
+| 28 | **The cold chain at the loading dock** (retail, transport) | A shop's agent reads the signed summary of each trip from the temperature logger in the trailer and accepts or refuses the delivery | 96 readings of the chilled trip come back as one summary: highest 6.4 degrees, accepted. The frozen trip was above -18 degrees for 45 minutes, up to -12.5: refused. The logger's receipt proves the refusal with only the logger's public key; neither the carrier nor the shop can change the numbers afterwards, and an unknown logger is not accepted. The driver's note stays `$untrusted`. Another customer's trip and erasing the readings are refused |
+| 29 | **The auditor looks at one financial year** (audit) | An audit firm reads the client's books for 2025, to read only; a junior gets the purchase accounts only | Five accounts sampled in 1 message. Sales accounts are outside the junior's part and inside the partner's. 2024, booking an entry and the pay slips are refused. A memo in the books that speaks to the assistant stays `$untrusted`. The trial balance comes with a receipt signed by the client's ledger, for the audit file; a changed balance does not fit. The company's log shows which accounts were opened. After the report is signed, one record ends the partner's right and the junior's with it |
+| 30 | **A hotel room for the guest's own assistant** (hospitality) | At check-in the guest's assistant gets four rights for room 214 until check-out: room, door, room service, later check-out. No hotel app and no account | Lights, heating and do-not-disturb in 1 message. 26 degrees is refused (18 to 24 signed). The right does not open room 215. Two orders go on the bill; the third does not fit the 100 euro and the room says that 19.50 euro is left. The guest passes on the door, and only the door, to a child's phone. A later check-out needs the reception's signature. After check-out the old right opens nothing and the next guest's right works at once |
 
 ## What the test runs found
 
@@ -52,6 +61,17 @@ retry, a key conflict, or a refusal before the run) left no entry in the audit l
 the log now records these with outcomes `replayed`, `conflict` and `denied` (SPEC §15.3), and with
 `log_args=False` the key itself is stored as a hash. Regression test in
 `python/tests/test_plan.py`.
+
+Scenario 23 started as "a sealed order that travels on a USB stick". The specification does not
+allow that, and for a good reason: a one-way message can be recorded and sent again, so a
+receiver accepts nothing there that changes state (SPEC §5.1). The scenario therefore carries
+the *right* in the phone and opens a short encrypted channel at the cabinet. A sealed order with
+no live channel at all (a data diode, a satellite pass) is written down as an open question in
+[more-use-cases-2026-12-20.md](more-use-cases-2026-12-20.md).
+
+Scenario 26 and 30 showed a rule to remember when writing rights: an approval rule with "free"
+bounds applies to every tool the right covers, so a tool without that argument always needs the
+signature. Give such tools their own right (the hotel scenario hands out four).
 
 ## Background of the scenarios
 
@@ -106,6 +126,38 @@ the log now records these with outcomes `replayed`, `conflict` and `denied` (SPE
   device and does not replace a pump's own safety functions.
   [IETF requirements](https://datatracker.ietf.org/doc/draft-ietf-agentproto-usecases-requirements/),
   [mailbox receipts over LoRa](https://datatracker.ietf.org/doc/draft-kintzele-agentproto-lora-idempotent-mailbox/)
+
+- **Scenarios 22 to 30** come from a second search for cases other agent protocols do not cover
+  ([more-use-cases-2026-12-20.md](more-use-cases-2026-12-20.md), with all sources).
+  - *Home charging*: Belgian employers may reimburse the electricity an employee uses at home
+    for a company car, at the real cost or at a ceiling per kWh that the regulator CREG publishes
+    per quarter and per Region (circulars 2024/C/77 and 2025/C/38; no end date). 0.3225 euro per
+    kWh is the Flemish ceiling for the fourth quarter of 2026 as published by FLEET.be; look up
+    the quarter you pay. The scenario is not tax advice.
+    [Attentia](https://www.attentia.be/nl/nieuws/vergoeding-laadkosten-thuis-derde-kwartaal-2026),
+    [FLEET.be](https://www.fleet.be/bedrijfswagens-dit-zijn-de-creg-tarieven-voor-de-terugbetaling-van-thuisladen-in-q4-2026/),
+    [CREG](https://www.creg.be/nl/consumenten/prijzen-en-tarieven/tarief-voor-terugbetaling-thuisladen-bedrijfswagens)
+  - *Water meter*: the Flemish general water sales regulation (article 5) asks for a notice
+    period of six weeks before the flow of a household is limited and says that at least 50
+    litres per hour must remain. Who must agree first is in that regulation; the scenario models
+    it as one second signature. The meter is a stand-in, and the scenario is not legal advice.
+    [Algemeen waterverkoopreglement](https://www.farys.be/en/file-download/download/public/3868906)
+  - *Lift*: lift makers offer robots a cloud interface of their own (Otis Integrated Dispatch
+    works with Otis equipment; more than 60 robot makers have worked with it). The scenario puts an adapter on
+    the controller instead. A signed limit is not a lift safety function; fire service stays the
+    controller's own.
+    [The Robot Report](https://www.therobotreport.com/otis-shares-secrets-controlling-elevators-robots/)
+  - *School lab*: 30 and 60 volt are example values, not a safety rule for class rooms.
+  - *Grid*: in Flanders a flexibility service provider contracts with households and steers
+    their battery, boiler or charger. 3 kW, 6 kWh and 30 % are example values.
+    [Vlaamse Nutsregulator](https://www.vlaamsenutsregulator.be/elektriciteit-en-aardgas/netbeheer/flexibiliteit)
+  - *Cold chain*: 7 and -18 degrees are example limits; the limit for each product is in the
+    sector guide of the food agency. A signed summary is not a calibration certificate of the
+    logger.
+  - *Auditor*: the scenario shows access and proof, not an audit standard.
+  - *Hotel*: hotels use agents today mostly for staff work on the booking system; a guest's own
+    assistant in the room was not found.
+    [Hospitality Net](https://www.hospitalitynet.org/news/4135158.html)
 
 These references explain why the scenarios look the way they do. They are not legal, tax or
 safety advice: see [DISCLAIMER.md](../DISCLAIMER.md).
