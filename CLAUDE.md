@@ -51,6 +51,8 @@ not the test.
 - A plan's sentence form contains an arrow that crashes a Windows console: reconfigure stdout
   with `errors="replace"` in anything that prints it.
 - `| head` in a CI step fails under pipefail.
+- CI installs Python packages from pinned files with hashes: add a package to
+  `.github/requirements/src` and run `.github/requirements/compile.sh`, never a bare `pip install`.
 - Actions are pinned to a commit hash; pick the newest tag with `sort -V`.
 - A repair that guessed a verb turned "dance" into "cancel": repair the shape, never the content.
 - A new version left old numbers behind: README badge, CITATION.cff, SECURITY.md, the site in

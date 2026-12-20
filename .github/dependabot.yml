@@ -16,3 +16,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The Claude Code CLI that the evals job runs (sdlc/evals), pinned by a lock file.
+  - package-ecosystem: npm
+    directory: /sdlc/evals/cli
+    schedule:
+      interval: monthly

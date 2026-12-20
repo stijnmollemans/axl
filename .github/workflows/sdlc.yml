@@ -56,7 +56,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install
-        run: pip install cryptography pytest
+        run: pip install --require-hashes -r .github/requirements/test.txt
       - name: The files an agent works from
         run: python sdlc/check.py
       - name: Gate hook, check and eval grader
@@ -87,8 +87,9 @@ jobs:
       - name: Install
         if: steps.key.outputs.present == 'yes'
         run: |
-          pip install cryptography
-          npm install -g @anthropic-ai/claude-code
+          pip install --require-hashes -r .github/requirements/test.txt
+          npm ci --prefix sdlc/evals/cli
+          echo "$PWD/sdlc/evals/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Evals
         if: steps.key.outputs.present == 'yes'
         env:

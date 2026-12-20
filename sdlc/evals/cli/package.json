@@ -1,0 +1,8 @@
+{
+  "name": "axl-evals-cli",
+  "private": true,
+  "description": "The Claude Code CLI at a pinned version, for the evals job in CI (sdlc/evals/run.py).",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.353"
+  }
+}
