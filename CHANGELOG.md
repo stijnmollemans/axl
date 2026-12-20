@@ -16,6 +16,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   been measured yet, that needs a key in the repository.
 
 ### Fixed
+- The C core reported itself as version 0.3.0 (`AXL_LIB_VERSION`, `c/CMakeLists.txt`) while the
+  project is at 0.8.1. It now says 0.8.1, and a test keeps the Python package, the C core and
+  `CITATION.cff` on one number.
 - `Server.close()` in `python/axl/link.py` left its thread waiting for a connection, so on Linux
   one more client still got a full channel after the server was closed. A closed server now
   serves nobody.

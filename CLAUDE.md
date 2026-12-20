@@ -55,6 +55,6 @@ not the test.
   `.github/requirements/src` and run `.github/requirements/compile.sh`, never a bare `pip install`.
 - Actions are pinned to a commit hash; pick the newest tag with `sort -V`.
 - A repair that guessed a verb turned "dance" into "cancel": repair the shape, never the content.
-- A new version left old numbers behind: README badge, CITATION.cff, SECURITY.md, the site in
-  three languages, the wiki.
+- A new version left old numbers behind: README badge, CITATION.cff, SECURITY.md, the C core
+  (`c/include/axl.h`, `c/CMakeLists.txt`), the site in three languages, the wiki.
 - Git tags cannot be pushed from an agent session: add a line to `docs/audits/TAGS` instead.

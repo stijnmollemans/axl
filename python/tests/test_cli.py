@@ -138,3 +138,25 @@ def test_the_quickstart_example_runs(capsys):
     runpy.run_path(os.path.join(HERE, "..", "examples", "quickstart.py"), run_name="__main__")
     lines = capsys.readouterr().out.strip().splitlines()
     assert len(lines) == 4 and "(denied)" in lines[1] and "dry = true" in lines[2] and lines[3].endswith("pct = 30 (#4).")
+
+
+def test_one_version_everywhere():
+    """The C core once stayed at 0.3.0 while the project went to 0.8.1."""
+    import os
+    import re
+
+    import axl
+
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+    def find(pattern, *path):
+        with open(os.path.join(root, *path), encoding="utf-8") as f:
+            return re.search(pattern, f.read(), re.M).group(1)
+
+    found = {
+        "python/pyproject.toml": find(r'^version = "([^"]+)"', "python", "pyproject.toml"),
+        "CITATION.cff": find(r"^version: (\S+)", "CITATION.cff"),
+        "c/include/axl.h": find(r'#define AXL_LIB_VERSION "([^"]+)"', "c", "include", "axl.h"),
+        "c/CMakeLists.txt": find(r"project\(axl VERSION (\S+)", "c", "CMakeLists.txt"),
+    }
+    assert all(v == axl.__version__ for v in found.values()), (axl.__version__, found)

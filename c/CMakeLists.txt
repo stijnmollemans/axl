@@ -2,7 +2,7 @@
 # Works with MSVC, clang-cl, MinGW, GCC and Clang; Windows, Linux, macOS, cross toolchains.
 #   cmake -B build && cmake --build build && ctest --test-dir build
 cmake_minimum_required(VERSION 3.13)
-project(axl VERSION 0.3.0 LANGUAGES C)
+project(axl VERSION 0.8.1 LANGUAGES C)
 
 option(AXL_ASM "Use assembly hot paths where available (GCC/Clang-style assemblers)" OFF)
 option(AXL_HYBRID "Hybrid handshakes: X25519 + ML-KEM-768 (vendored mlkem-native). OFF for the Nano profile" ON)
