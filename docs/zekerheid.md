@@ -2,8 +2,9 @@
 
 English: [certainty.md](certainty.md). Specificatie: [SPEC §5.9 tot §5.12](../SPEC.md).
 Waarom deze vier: [landschap-2026-12-20.md](landschap-2026-12-20.md). Nagekeken in
-[audits/2026-12-20-certainty-audit.md](audits/2026-12-20-certainty-audit.md) (intern, door AI
-ondersteund, geen externe audit). Gebruik op eigen risico: [DISCLAIMER.md](../DISCLAIMER.md).
+[audits/2026-12-20-certainty-audit.md](audits/2026-12-20-certainty-audit.md) en, voor chips, in
+[audits/2026-12-20-c-guard-audit.md](audits/2026-12-20-c-guard-audit.md) (intern, door AI
+ondersteund, geen externe audits). Gebruik op eigen risico: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Een ondertekend recht met grenzen zegt wat een agent in één aanroep mag doen. De dagelijkse
 praktijk stelt nog vier vragen. Sinds AXL 0.7 beantwoordt het toestel ze zelf, ook zonder
@@ -16,8 +17,8 @@ verbinding met iets anders.
 | "De laptop is weg. Hoe stop ik hem?" | een **intrekking** | één ondertekend bericht, gestuurd naar `axl.revoke` |
 | "Kun je bewijzen dat je het gedaan hebt?" | een **ontvangstbewijs** | ondertekend door het toestel, gevraagd met `meta.rcpt` |
 
-Dit alles zit in de Python-referentie. De C-kern voor kleine chips heeft het nog niet: een chip
-weigert een recht met een budget of een goedkeuringsregel, zodat er niets door glipt.
+Dit alles zit in de Python-referentie (sinds 0.7) en in de C-kern voor kleine chips (sinds 0.8,
+zie [Op een chip](#op-een-chip) hieronder).
 
 ## 1. Budget
 
@@ -131,7 +132,34 @@ die map leven ze in het geheugen, wat goed is voor een test en fout voor geld, m
 machines. Gebruik één host per map. Een wijziging die niet bewaard kan worden, wordt geweigerd:
 het toestel voert nooit een aanroep uit die het niet kon tellen.
 
+## Op een chip
+
+Sinds AXL 0.8 doet de C-kern hetzelfde op de chip zelf, zonder computer erachter
+(`c/src/axl_guard.c`, voorbeeld `c/examples/nano_pump.c`, details in
+[c/README.md](../c/README.md)). Een doseerpomp met enkele kilobytes geheugen telt zelf haar
+milliliters, vraagt de tweede handtekening, volgt een intrekking en ondertekent haar eigen
+ontvangstbewijs.
+
+- **Kost.** Ongeveer 10 kB programmageheugen, 5 kB stack terwijl een aanroep wordt nagekeken,
+  en 3,9 kB geheugen voor twee tabellen van 8 rijen en één ontvangstbewijs. Gemeten met de
+  compiler en in een emulator, nog niet op een echte chip.
+- **De opslag is van u.** De tabellen zijn gewone rijen die uw programma naar flash schrijft.
+  De regel: is een tabel gewijzigd, schrijf ze dan weg voor u de motor start of antwoordt.
+  Mislukt het schrijven, start dan niet en antwoord `unavailable`.
+- **Een chip weigert meer, nooit minder.** Hij aanvaardt ketens van hoogstens 4 rechten, telt
+  alleen gehele getallen (milliliters, centen; een breuk wordt geweigerd) en telt hoogstens
+  4 argumenten per recht op.
+- **De klok mag niet teruglopen.** Bewaar de hoogste tijd die u gezien hebt. Een klok die even
+  voorloopt, doet niets verloren gaan.
+- **Er is weinig plaats.** Met 8 rijen trekt de vierde intrekking onder één recht dat recht
+  zelf in, en het antwoord zegt dat. Geef rechten die snel eindigen, of maak de tabellen groter.
+- Een bericht van 512 bytes bevat één recht met een budget, geen keten van twee.
+
 ## Getest
+
+Elke build van de C-kern speelt 60 opgenomen stappen uit de Python-referentie na, willekeurige
+aanroepen gaan door beide en moeten hetzelfde antwoord krijgen, en een fuzzer stuurt de code
+van de chip aan met een eigen boekhouding ernaast.
 
 Vier scenario's draaien bij elke wijziging in de tests ([scenarios.md](scenarios.md), 18 tot 21):
 betalingen met vier ogen en een dagbudget, een gestolen laptop, het bewijs van een indiening,

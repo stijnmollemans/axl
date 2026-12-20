@@ -879,3 +879,55 @@ def test_withdrawals_through_a_side_door(bank):
     assert stored == [True] * 4 + [False] * 2            # 4 of the 6 places; 2 stay free for the owner
     again = bank.token()
     assert send_revoke(bank, revoke(bank.owner, again), [again])["res"]["stored"] is True
+
+
+# ---- from the review of the C guard (docs/audits/2026-12-20-c-guard-audit.md) ---------------
+
+def test_terms_name_arguments_as_the_message_carries_them():
+    """The text form writes an argument called "$top" as "~$top" and one called "~x" as "~~x".
+    A bound, a budget and an approval rule name the argument itself, as it is in the message."""
+    owner, device, agent, boss = (Signer() for _ in range(4))
+    exp = int(time.time()) + HOUR
+    sent = {"~$top": 1000, "~~x": 1000}              # the arguments "$top" and "~x", in text form
+    for terms, code in (({"lim": {"$top": [0, 10]}}, "denied"),
+                        ({"bud": {"sum": {"~x": 10}}}, "over_budget"),
+                        ({"apr": {"k": boss.public, "free": {"$top": [0, 10]}}}, "approval_required")):
+        host = ToolHost(device, owner.public)
+        host.add_tool("odata.list", "List.", {"type": "object"}, lambda a: {"ok": True})
+        tok = issue(owner, agent.public, "odata.*", ["call"], exp, rsc=device.public, **terms)
+        r = host.handle(FakeConn(agent.public), call("odata.list", sent, chain(tok)))
+        assert r["op"] == "error" and r["err"]["code"] == code, (terms, r)
+        # names that only look alike are other arguments
+        r = host.handle(FakeConn(agent.public), call("odata.list", {"top": 1000, "x": 1000}, chain(tok)))
+        assert (r["op"] == "result") == ("lim" in terms), (terms, r)
+
+
+def test_a_bound_on_arguments_that_are_not_named_is_refused():
+    owner, agent = Signer(), Signer()
+    tok = issue(owner, agent.public, "t", ["call"], int(time.time()) + HOUR, lim={"pct": [0, 10]})
+    verify_chain([tok], owner.public, agent.public, "call", "t", {"pct": 5})
+    for args in ("set pct to 99", ["pct", 99], 5):
+        with pytest.raises(TokenError):
+            verify_chain([tok], owner.public, agent.public, "call", "t", args)
+
+
+def test_a_right_with_a_budget_or_an_approval_rule_covers_calls_only():
+    """A budget counts calls and an approval names one call. No other verb can be held to them,
+    so the right does not cover it; finding and describing what can be called stays free."""
+    owner, agent, boss = Signer(), Signer(), Signer()
+    exp = int(time.time()) + HOUR
+    ops = ["call", "describe", "discover", "sub", "cancel"]
+    plain = issue(owner, agent.public, "feed.*", ops, exp)
+    for terms in ({"bud": {"n": 1}}, {"apr": {"k": boss.public}}):
+        tok = issue(owner, agent.public, "feed.*", ops, exp, **terms)
+        for op in ("call", "describe", "discover"):
+            verify_chain([tok], owner.public, agent.public, op, "feed.x", terms=True)
+        for op in ("sub", "cancel"):
+            verify_chain([plain], owner.public, agent.public, op, "feed.x", terms=True)
+            with pytest.raises(TokenError):
+                verify_chain([tok], owner.public, agent.public, op, "feed.x", terms=True)
+        # and beneath it: a helper's plain right is held to the terms above it
+        helper = Signer()
+        sub = issue(agent, helper.public, "feed.x", ["sub"], exp, parent=tok)
+        with pytest.raises(TokenError):
+            verify_chain([tok, sub], owner.public, helper.public, "sub", "feed.x", terms=True)

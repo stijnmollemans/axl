@@ -2,7 +2,7 @@
 # Works with MSVC, clang-cl, MinGW, GCC and Clang; Windows, Linux, macOS, cross toolchains.
 #   cmake -B build && cmake --build build && ctest --test-dir build
 cmake_minimum_required(VERSION 3.13)
-project(axl VERSION 0.2.0 LANGUAGES C)
+project(axl VERSION 0.3.0 LANGUAGES C)
 
 option(AXL_ASM "Use assembly hot paths where available (GCC/Clang-style assemblers)" OFF)
 option(AXL_HYBRID "Hybrid handshakes: X25519 + ML-KEM-768 (vendored mlkem-native). OFF for the Nano profile" ON)
@@ -15,7 +15,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 add_library(axl STATIC
   src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c
-  src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c
+  src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c src/axl_guard.c
   third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
   third_party/blake2/axl_blake2s.c)
 target_include_directories(axl PUBLIC include

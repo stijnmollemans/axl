@@ -52,7 +52,7 @@ Books:  {"v":1,"op":"result","id":8,"res":{"count":50}}
 
 ---
 
-# AXL — Agent eXchange Language — Specification v0.7 (draft)
+# AXL — Agent eXchange Language — Specification v0.8 (draft)
 
 Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review and a re-evaluation (see `docs/re-evaluation-2026-12-19.md`). Licensed CC BY 4.0.
 
@@ -231,7 +231,11 @@ A verifier checks the chain from its trusted root: each token's `iss` equals the
 `prf` matches, `ops`, `to`, `lim` and `exp` only narrow, and `rsc` is kept. Verifiers MUST check
 the schema of every token (key lengths, types, known verbs) and treat any malformed token as
 invalid. A chain holds at most 8 tokens. A limited argument that is absent is allowed; a present
-one MUST be a number (not a boolean) inside the bounds. The leaf's `aud` MUST equal the peer's
+one MUST be a number (not a boolean) inside the bounds. The names in `lim`, in `bud.sum` and in
+`apr.free` are the names of the arguments as the message carries them, byte for byte: the text
+form's `~` escape (§3) is not applied to them, so an argument called `$top` is bounded by the
+name `$top`. A token that bounds named arguments MUST be refused for a call whose `args` are
+not a map. The leaf's `aud` MUST equal the peer's
 key proven in `hello`. After a chain has been verified in a session, the client MAY send only
 `{"h": BLAKE2s(leaf)}`, which saves ~170 bytes per call.
 
@@ -726,6 +730,14 @@ it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
 - A call that does not fit is answered with error code `over_budget` and nothing runs. A dry
   run reports the same; a dry run of a plan adds the amounts of its steps up.
 - Hosts for money, medicine and machines MUST keep the counts across restarts.
+- A token with `bud` or `apr` covers the verbs `call`, `discover` and `describe` only. A
+  subscription or any other verb cannot be counted or approved, so a verifier MUST refuse it
+  with such a token.
+- **Small devices.** The C core counts on the chip itself (`c/src/axl_guard.c`) and may refuse
+  more than this section asks, never less: it takes chains of at most 4 tokens, it counts whole
+  numbers only (a fraction is answered `over_budget`, a maximum that is not whole is rounded
+  down, and a token with a maximum from 2^53 is refused), and it sums at most 4 arguments per
+  token. The application MUST write a changed count to storage before it starts the tool.
 
 ### 5.10 Approval of one action (four eyes)
 
@@ -800,6 +812,13 @@ signer's Ed25519 key, `sig` an Ed25519 signature over `"AXL/1 revoke"` followed 
   of the list is reserved for them. Only when the list as a whole has no room is the answer
   `unavailable`; the right is then **not** withdrawn, and the signer must act (withdraw a token
   higher up, or wait for records to end).
+- **Small devices.** The C core keeps the same rule in a table the application sizes (8 rows in
+  the example). The shares are scaled to the table, so with 8 rows the fourth withdrawal beneath
+  one token already withdraws that token itself; the sender is told through `collapsed`. A row
+  whose token has ended is not erased: it stops counting toward room, is still honoured, and its
+  place is reused last. A clock that runs ahead for a moment therefore brings nothing back to
+  life. The device's clock MUST NOT go backward (keep the highest time seen), and a changed table
+  MUST be in storage before the device answers.
 - **Limits.** A device that is offline cannot hear a withdrawal, so short lifetimes stay the
   first defence for sensitive rights. A holder learns of a withdrawal at its next call; there
   is no push to everyone along the chain. The log entry of a withdrawal holds the signed record,
@@ -837,8 +856,10 @@ deterministic CBOR map signed by the device.
 
 The three signed statements of §5.10 to §5.12 start their signed bytes with a label of their own,
 and a token's signed bytes start with a CBOR map, so none can pass for another or for a `hello`.
-Reference: `python/axl/guard.py`. The C core of v0.7 does not know `bud` and `apr` and refuses a
-token that carries them, and it has no withdrawal list yet (§16).
+Reference: `python/axl/guard.py`. Since v0.8 the C core carries out all four on the chip
+(`c/src/axl_guard.c`, see `c/README.md`): the three statements are the same bytes in both, and
+the tests ask the same answers of both. The plain `axl_token_verify`, which enforces no terms,
+still refuses a token with `bud` or `apr`.
 
 ## 6. Discovery
 
@@ -1156,9 +1177,12 @@ characters escaped.
 - Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Sound (§8): tests on real loudspeakers, microphones and rooms; a narrow-band profile for telephone lines; a C example on ESP32 and RP2040; a test against a running Gibberlink agent (the translator follows the published demo source).
-- Budgets, approvals, withdrawals and receipts (§5.9 to §5.12, v0.7) exist in the Python reference
-  only. Open: the same in the C core (a Nano device today refuses a token with `bud` or `apr` and
-  keeps no withdrawal list; the room rule of §5.11 needs a compact form for 16 records);
+- Budgets, approvals, withdrawals and receipts (§5.9 to §5.12). In the Python reference since
+  v0.7 and in the C core since v0.8. Open for the C core: a test on a real chip with real flash
+  (sizes and stack were measured with the compiler and under QEMU); a Nano message of 512 bytes
+  holds one token with a budget and not a chain of two; a device clock that went backward is
+  the application's to prevent. Open for the reference: it still erases a row as soon as its
+  token has ended, where the C core keeps it until the place is needed (§5.11). Open for both:
   post-quantum signatures on approvals, withdrawals and receipts; "everything this issuer signed
   before time T is withdrawn" in one record (needs an issue time in tokens); telling every holder
   along a chain about a withdrawal instead of at its next call; budgets per period (per day)

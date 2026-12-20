@@ -31,7 +31,7 @@ extern "C" {
 #  define AXL_API
 #endif
 
-#define AXL_LIB_VERSION "0.2.0"
+#define AXL_LIB_VERSION "0.3.0"
 #define AXL_PROTOCOL_VERSION 1
 
 /* ---- limits --------------------------------------------------------------- */
@@ -65,7 +65,12 @@ typedef enum {
     AXL_E_RNG = -13,     /* no random source available */
     AXL_E_KEY = -14,     /* invalid public key (low-order point, or a bad ML-KEM key), or no pre-shared key for this peer */
     AXL_E_UNSUPPORTED = -15, /* not in this build (a hybrid pattern without AXL_HYBRID) */
-    AXL_E_BUILD = -16    /* the application and the library were built with different AXL_HYBRID settings */
+    AXL_E_BUILD = -16,   /* the application and the library were built with different settings (AXL_HYBRID,
+                            AXL_GUARD_CHAIN, AXL_GUARD_SUMS) */
+    AXL_E_REVOKED = -17, /* the right, or one it was delegated from, was withdrawn (error code "revoked") */
+    AXL_E_BUDGET = -18,  /* the call does not fit the budget of the right ("over_budget") */
+    AXL_E_APPROVAL = -19,/* the call needs a signed approval that was not sent ("approval_required") */
+    AXL_E_FULL = -20     /* no room left in a table of the device; nothing was changed ("unavailable") */
 } axl_status;
 
 AXL_API const char *axl_strerror(int status);
@@ -398,7 +403,7 @@ AXL_API int axl_dg_encrypt(axl_datagram *d, const uint8_t *pt, size_t n,
 AXL_API int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n,
                            uint8_t *out, size_t cap, size_t *out_len);
 
-/* ---- capability tokens (verification only) -------------------------------- */
+/* ---- capability tokens ------------------------------------------------------ */
 
 /* Verify chain[0..n) (root first) for `op` on `target` with arguments `args`
  * (raw CBOR map item, or empty slice; anything else that is not a canonical AXL
@@ -420,6 +425,241 @@ AXL_API int axl_token_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
 /* Extract the token chain from a message's cap field ({"chain": [bytes...]}). */
 AXL_API int axl_cap_chain(axl_slice cap, axl_slice *chain, size_t max, size_t *n);
 AXL_API void axl_token_hash(uint8_t out[32], axl_slice token);
+
+/* ---- certainty around one action (SPEC 5.9 to 5.12) -------------------------
+ *
+ * Four things a signed right with limits does not give by itself:
+ *   a budget      (token field bud): at most so many calls, or so much in total
+ *   an approval   (token field apr): a second person signs one exact call (four eyes)
+ *   a withdrawal  : a signed record stops a right and everything delegated from it
+ *   a receipt     : the device signs what it ran, for whom, with what result, and when
+ *
+ * axl_token_verify refuses a right that carries a budget or an approval rule, because it does
+ * not enforce them. A device that wants these rights, or a list of withdrawn rights, calls
+ * axl_guard_check in place of axl_token_verify, for EVERY message that carries a capability.
+ *
+ * The device keeps three small tables. The application owns their memory (no malloc) and their
+ * storage: a table is plain data, so the rows can be written to flash and read back as they are.
+ * Every function that changes a table sets its `dirty` flag. The rule for the application:
+ *
+ *     write a dirty table to storage BEFORE you start the tool or send the answer, then clear
+ *     the flag. If the write fails, do not start the tool, and answer "unavailable".
+ *
+ * What is in memory is then never behind what was acted on. A count or a used approval that
+ * was not saved stays in memory until the next restart, which is the safe side. Only these
+ * functions change a row, and only when they set the flag: a check that is refused and a dry
+ * run change nothing at all.
+ *
+ * Storage is the application's to protect. Write a table so that a power cut leaves the old or
+ * the new one, never half of each, and keep axl_table_digest with it: an empty or half-written
+ * table that is read back as "no rows" would set every count to zero and forget every
+ * withdrawal. If a table cannot be read back, the device must not serve these rights.
+ *
+ * The clock. Every row is kept until the right it belongs to has ended, and `now` decides when
+ * that is. Give these functions a clock that does not go backward: keep the highest time you
+ * have seen with the tables, and when the clock is behind it (an empty battery, a reset), use
+ * the stored time or refuse until the time is known again. A clock that runs AHEAD for a moment
+ * does no lasting harm: a row is not wiped when its time has passed, it only stops taking room,
+ * and its place is given away last, to the row that needs one.
+ *
+ * Room. Every token may have a number of rows beneath it (its share); when that is used up, a
+ * new withdrawal beneath it withdraws that token itself in their place (axl_revoke_result:
+ * did_collapse), and a new budget beneath it is refused (AXL_E_FULL). A quarter of the list of
+ * withdrawals is kept for the owner. In a small table this comes soon: with 8 rows and the
+ * default shares the fourth withdrawal beneath one right withdraws that right, and two holders
+ * can use all the room that is not the owner's. Size the table for the withdrawals you expect
+ * between the start and the end of the rights you issue, issue rights that end soon, or pass
+ * your own shares. Tell the sender when did_collapse is set: more was withdrawn than was asked.
+ *
+ * What a chip does differently from the Python reference, on purpose:
+ *   - A chain may hold at most AXL_GUARD_CHAIN tokens (the reference: 8). Every row stores the
+ *     hashes of the tokens above it, and that is what the limit keeps small.
+ *   - Budgets count whole numbers only (cents, millilitres), as SPEC 5.9 advises for devices
+ *     without exact decimals. A call whose counted argument is not a whole number below 2^53 is
+ *     refused with AXL_E_BUDGET. Whenever the chip accepts, it counts what the reference counts.
+ *   - A budget may add up at most AXL_GUARD_SUMS arguments (the reference: 8). A right that
+ *     asks for more is refused: the device never honours a right whose terms it cannot enforce.
+ * A right that carries a budget or an approval rule covers calls (and discover and describe),
+ * no other verb: a subscription cannot be counted or approved, so it is refused (SPEC 5.9).
+ * These functions are not reentrant: one call at a time per table. */
+
+#ifndef AXL_GUARD_CHAIN
+#  define AXL_GUARD_CHAIN 4  /* longest chain a guarded device accepts: 1 to AXL_MAX_CHAIN */
+#endif
+#ifndef AXL_GUARD_SUMS
+#  define AXL_GUARD_SUMS 4   /* arguments one budget can add up: 1 to 8 */
+#endif
+#define AXL_RECORD_MAX 512u          /* bytes of an approval, a receipt or a withdrawal */
+#define AXL_APPROVALS_MAX 8u         /* approvals in one message (ext.apr) */
+#define AXL_APPROVAL_MAX_LIFE 86400  /* seconds an approval may still have to run when it is used */
+
+#define AXL_ROW_USED 1u   /* the row holds something */
+#define AXL_ROW_OWNER 2u  /* a withdrawal signed by the owner: counts against no token */
+
+/* One row of a table: something the device remembers until `exp`. path holds the hashes of the
+ * tokens above (root first), so the room beneath every token can be bounded (SPEC 5.11, Room). */
+typedef struct {
+    uint8_t key[32];                    /* token hash, or the hash of a used approval */
+    uint8_t path[AXL_GUARD_CHAIN][32];
+    int64_t exp;
+    uint8_t depth;                      /* entries of path in use */
+    uint8_t flags;                      /* AXL_ROW_USED, AXL_ROW_OWNER; 0 = free */
+} axl_row;
+
+typedef struct {
+    axl_row row;
+    uint64_t n;                         /* calls counted */
+    uint64_t sum[AXL_GUARD_SUMS];       /* in the order of the names in the token's bud.sum */
+} axl_budget_row;
+
+#define AXL_TABLE_REVOKED 1   /* rows: axl_row */
+#define AXL_TABLE_BUDGETS 2   /* rows: axl_budget_row */
+#define AXL_TABLE_APPROVALS 3 /* rows: axl_row */
+
+typedef struct {
+    void *rows;          /* the application's array of axl_row or axl_budget_row */
+    size_t size;         /* rows in that array */
+    size_t stride;       /* bytes per row */
+    size_t reserve;      /* size / 4: rows kept free for the owner's own */
+    uint16_t share[4];   /* rows beneath one token, by its depth: owner-issued, delegated, ... */
+    int kind;
+    int dirty;           /* set by every change; the application clears it after saving */
+} axl_table;
+
+/* Attach `size` rows (1 to 65535) to a table. load = 0: start empty. load = 1: `rows` holds what
+ * was saved earlier; what cannot be a row is refused with AXL_E_ARG (the storage is damaged).
+ * That check sees a broken row, not a missing one: compare axl_table_digest for that. After any
+ * error the table is unusable, and every function that is given it answers AXL_E_ARG.
+ * shares: rows that may exist beneath one token, for a token issued by the owner, one delegated
+ * from it, one below that, and any deeper one; NULL picks the reference's 256, 64, 16, 4, scaled
+ * down for a small table. Returns AXL_E_BUILD if application and library disagree on
+ * AXL_GUARD_CHAIN or AXL_GUARD_SUMS. Use the macro. */
+AXL_API int axl_table_init_sized(axl_table *t, int kind, void *rows, size_t size, const uint16_t *shares,
+                                 int load, size_t row_bytes, size_t guard_chain);
+#define axl_table_init(t, kind, rows, size, shares, load) \
+    axl_table_init_sized((t), (kind), (rows), (size), (shares), (load), \
+                         (kind) == AXL_TABLE_BUDGETS ? sizeof(axl_budget_row) : sizeof(axl_row), AXL_GUARD_CHAIN)
+/* Rows that take room at time `now`: those whose time has not passed. */
+AXL_API size_t axl_table_count(const axl_table *t, int64_t now);
+/* 32 bytes (BLAKE2s) over the rows as they are and the build parameters. Store them with the
+ * rows; after reading the rows back, attach them (load = 1) and compare. A difference means a
+ * write that was cut off, a worn cell, or rows from firmware built with other parameters. It
+ * is a check on accidents, not a protection against someone who can write the storage. */
+AXL_API int axl_table_digest(const axl_table *t, uint8_t out[32]);
+
+typedef struct {
+    axl_table *revoked;    /* withdrawn rights, or NULL: this device keeps no such list */
+    axl_table *budgets;    /* or NULL: a right with a budget is refused */
+    axl_table *approvals;  /* or NULL: a right with an approval rule is refused */
+    const uint8_t *root;   /* the owner's Ed25519 key */
+    const uint8_t *device; /* this device's Ed25519 key (what rsc in a token or approval names) */
+} axl_guard;
+
+typedef struct {
+    uint8_t act[32];       /* the hash that names this exact call (set when an approval rule applies) */
+    uint8_t token[32];     /* AXL_E_REVOKED: the hash of the withdrawn token */
+    size_t approvers;      /* AXL_E_APPROVAL: approvals still missing; AXL_OK: approvals used */
+    uint8_t approver[AXL_GUARD_CHAIN][32]; /* their keys */
+} axl_guard_report;
+
+#define AXL_GUARD_DRY 0 /* check everything, change nothing (meta.dry) */
+#define AXL_GUARD_RUN 1 /* count the call and use up the approvals: the tool is about to start */
+
+/* Check a capability chain for one message, with everything SPEC 5.9 to 5.11 asks:
+ *  1. the chain itself, as axl_token_verify does (AXL_E_TOKEN);
+ *  2. no token in it was withdrawn (AXL_E_REVOKED; only a peer whose chain is otherwise in order
+ *     learns this);
+ *  3. a right with a budget or an approval rule is refused (AXL_E_TOKEN) for a verb other than
+ *     call, discover and describe, and for every verb if the table it needs is NULL;
+ *  and for op == AXL_OP_CALL:
+ *  4. the budget of every token in the chain (AXL_E_BUDGET; AXL_E_FULL if there is no room to
+ *     count another one, or if a stored count cannot be right);
+ *  5. the approval rule of every token: `ext` is the message's ext field (or empty), whose
+ *     "apr" list holds the approvals sent along. AXL_E_MSG if that list is malformed,
+ *     AXL_E_APPROVAL if one is missing: rep->act and rep->approver say what to ask for, which the
+ *     answer carries as meta.apr = [{"k": key, "act": hash}].
+ * With AXL_GUARD_RUN the call is counted and the approvals are used up, all or nothing, and only
+ * when the answer is AXL_OK. Call it once per run: not for an answer repeated for meta.idem.
+ * rep may be NULL. */
+AXL_API int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const uint8_t holder[32],
+                            int op, const char *target, size_t target_len, axl_slice args, axl_slice ext,
+                            int64_t now, int mode, axl_guard_report *rep);
+
+/* What is used of the budget of the token with this hash: AXL_OK, or AXL_E_ARG if nothing was
+ * counted yet. sums (optional) gets AXL_GUARD_SUMS values. */
+AXL_API int axl_budget_used(const axl_table *t, const uint8_t token_hash[32], uint64_t *calls, uint64_t *sums);
+
+/* Issue a token with a budget and/or an approval rule, byte-identical to python/axl/token.py.
+ * bud: raw CBOR map {"n": calls, "sum": {"name": max}}; apr: raw CBOR map {"k": key, "free":
+ * {"name": [lo, hi]}}; either may be empty. Otherwise as axl_token_issue. */
+AXL_API int axl_token_issue_terms(const uint8_t issuer_sk[64], const uint8_t aud[32],
+                                  const char *to, uint32_t ops_mask, int64_t exp, int64_t nbf,
+                                  const uint8_t *rsc, const uint8_t *nonce12, axl_slice lim,
+                                  axl_slice bud, axl_slice apr, const axl_slice *parent,
+                                  uint8_t *out, size_t cap, size_t *out_len);
+
+/* The 32-byte name of one exact call: BLAKE2s over {"to": tool, "args": arguments} in
+ * deterministic CBOR. args: the raw args item of the message, or empty for none. */
+AXL_API int axl_act_hash(uint8_t out[32], const char *to, size_t to_len, axl_slice args);
+
+/* Sign an approval of one exact call (the approver's side). aud: the agent that will make the
+ * call; rsc: the device; exp: keep it short (minutes). nonce12: 12 random bytes, or NULL to take
+ * them from axl_random. The approver's software MUST build `to` and `args` from what it showed
+ * the person, never from a hash someone else supplied. */
+AXL_API int axl_approval_make(const uint8_t approver_sk[64], const char *to, size_t to_len, axl_slice args,
+                              const uint8_t aud[32], const uint8_t rsc[32], int64_t exp,
+                              const uint8_t *nonce12, uint8_t *out, size_t cap, size_t *out_len);
+
+/* ---- withdrawing a right (SPEC 5.11) ---- */
+
+typedef struct {
+    uint8_t revoked[32];   /* the token the record withdraws */
+    uint8_t by[32];        /* who signed it */
+    uint8_t collapsed[32]; /* if did_collapse: the token that was withdrawn in place of the records beneath it */
+    int stored;            /* 0: nothing needed storing (ended, for another device, covered already) */
+    int did_collapse;
+} axl_revoke_result;
+
+/* Sign a withdrawal of `token`. It cannot be taken back. */
+AXL_API int axl_revoke_make(const uint8_t signer_sk[64], axl_slice token, uint8_t *out, size_t cap, size_t *out_len);
+/* Take the arguments of a call to "axl.revoke" apart: {"rec": record, "chain": [tokens]}.
+ * AXL_E_MSG if they are anything else. */
+AXL_API int axl_revoke_args(axl_slice args, axl_slice *record, axl_slice *chain, size_t max, size_t *n);
+/* Take in a withdrawal. The record must be signed by an issuer in the chain (the root included)
+ * or by the holder of the withdrawn token, and the chain must run from `root` down to that
+ * token (AXL_E_TOKEN otherwise: nobody can withdraw a stranger's right). No capability is
+ * needed to deliver one. device: this device's key, or NULL. owner: `root` is the device's
+ * owner (and not the root of a side door), so its records use the reserved room. dry: check and
+ * report, store nothing. AXL_E_FULL: the list has no room, and the right is NOT withdrawn. */
+AXL_API int axl_revoke_add(axl_table *t, axl_slice record, const axl_slice *chain, size_t n,
+                           const uint8_t root[32], const uint8_t *device, int owner, int64_t now, int dry,
+                           axl_revoke_result *out);
+/* AXL_E_REVOKED (and the token's hash, if `token` is given) if a token of the chain is on the list.
+ * AXL_E_TOKEN for a chain of more than AXL_GUARD_CHAIN tokens: this device can neither store nor
+ * find a withdrawal that deep, so it must not accept such a chain from axl_token_verify either.
+ * axl_guard_check does all of this; use this function only to look at the list. */
+AXL_API int axl_revoke_hit(axl_table *t, const axl_slice *chain, size_t n, int64_t now, uint8_t *token);
+
+/* ---- receipts (SPEC 5.12) ---- */
+
+typedef struct {
+    const uint8_t *by, *caller, *act, *res; /* 32 bytes each, inside the receipt */
+    const uint8_t *log;                     /* 32 bytes, or NULL */
+    uint64_t t;                             /* time of signing */
+} axl_receipt;
+
+/* Sign a receipt: this device ran the call `to`(`args`) for `caller` at time t with result `res`
+ * (the raw res item of the answer). log32: hash of an entry of the device's log, or NULL.
+ * nonce12 as in axl_approval_make. One run, one receipt: keep it with the answer stored for
+ * meta.idem, so a retry brings the same bytes. */
+AXL_API int axl_receipt_make(const uint8_t device_sk[64], const uint8_t caller[32], const char *to, size_t to_len,
+                             axl_slice args, axl_slice res, int64_t t, const uint8_t *nonce12,
+                             const uint8_t *log32, uint8_t *out, size_t cap, size_t *out_len);
+/* Check a receipt with nothing but the device's public key, and, where given, against the call
+ * (to non-NULL: `to` and `args` together), the whole result (res non-empty) and the caller
+ * (non-NULL). AXL_E_TOKEN if it does not hold. out (optional) points into `receipt`. */
+AXL_API int axl_receipt_verify(axl_slice receipt, const uint8_t device[32], const char *to, size_t to_len,
+                               axl_slice args, axl_slice res, const uint8_t *caller, axl_receipt *out);
 
 /* ---- session helpers ------------------------------------------------------ */
 
@@ -523,6 +763,9 @@ AXL_API size_t axl_sizeof_handshake(void);
 AXL_API size_t axl_sizeof_transport(void);
 AXL_API size_t axl_sizeof_datagram(void);
 AXL_API size_t axl_sizeof_msg(void);
+AXL_API size_t axl_sizeof_row(void);
+AXL_API size_t axl_sizeof_budget_row(void);
+AXL_API size_t axl_sizeof_table(void);
 
 #ifdef __cplusplus
 }

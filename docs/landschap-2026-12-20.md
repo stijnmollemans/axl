@@ -74,6 +74,10 @@ Alle vier zitten in de Python-referentie, in de specificatie (§5.9 tot §5.12),
 tests en in vier nieuwe geteste scenario's ([scenarios.md](scenarios.md), nummers 18 tot 21).
 Uitleg voor gebruikers: [zekerheid.md](zekerheid.md).
 
+Update, AXL 0.8 (dezelfde dag): de C-kern voor kleine chips doet nu alle vier op de chip zelf,
+voor ongeveer 10 kB programmageheugen ([c/README.md](../c/README.md), nagekeken in
+[audits/2026-12-20-c-guard-audit.md](audits/2026-12-20-c-guard-audit.md)).
+
 - **Intrekken** (§5.11): één ondertekend bericht van 147 bytes. Iedereen mag het afleveren, dus
   het bereikt ook een toestel waar de ondertekenaar zelf niet bij kan. Alles wat van het
   ingetrokken recht doorgegeven was, stopt mee, ook een bewaard antwoord en een onthouden
@@ -103,7 +107,7 @@ door AI ondersteunde controle, geen externe audit.
 | Transparantielogboeken met getuigen (TRAIL) | een geketend logboek per toestel; een ontvangstbewijs legt één regel vast |
 | Routering in een mesh en NAT-doorgang (IronMesh, Pilot) | punt tot punt, via gateways |
 | Getest tegen meerdere taalmodellen onder aanval (DCP: 675 aanroepen, 5 modellen) | geteste scenario's, geen aanvalsstudie met een model in de lus |
-| Budgetten, goedkeuringen en intrekkingen op de chip | enkel Python; de C-kern weigert zulke rechten voorlopig, wat de veilige kant is |
+| Budgetten, goedkeuringen en intrekkingen op de chip | gebouwd in de C-kern sinds 0.8, gemeten in een emulator; nog niet op een echte chip gedraaid |
 | Externe controle | enkel interne, door AI ondersteunde audits |
 
 Deze punten staan bij de open vragen van de specificatie (§16) en in de

@@ -338,6 +338,8 @@ def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=
 
     root:     public key the verifier trusts (usually its owner).
     holder:   Ed25519 key of the peer presenting the chain (proven by its hello).
+    args:     the arguments of the call with their names as the message carries them: plain
+              values, not the text form with its "~" escape (a host passes axl_to_json(args)).
     verifier: our own Ed25519 key; tokens carrying rsc must name it.
     require_pq: every token must also carry a valid ML-DSA-87 signature (post-quantum mode).
     root_pq:  pq id (BLAKE2s of the ML-DSA key) of the trusted root; holder_pq: pq id of the
@@ -361,6 +363,9 @@ def verify_chain(chain, root, holder, op, target, args=None, now=None, verifier=
                        sig_cache)
         if not terms and chain_terms(chain):
             raise TokenError("this right carries a budget or an approval rule, which this verifier does not enforce")
+        if op not in ("call", "discover", "describe") and chain_terms(chain):
+            # a budget counts calls and an approval names one call: no other verb can be held to them
+            raise TokenError(f"a right with a budget or an approval rule covers calls, not '{op}'")
         return leaf
     except TokenError:
         raise
@@ -421,6 +426,9 @@ def _verify(chain, root, holder, op, target, args, now, verifier, require_pq=Fal
         raise TokenError(f"op '{op}' not allowed")
     if not _matches(target, prev["to"]):
         raise TokenError(f"target '{target}' not allowed")
+    # the names in lim are the names of the arguments as the message carries them (no "~" escape)
+    if prev.get("lim") and not isinstance(args, dict):
+        raise TokenError("this right bounds named arguments, and the call has none by name")
     for k, (lo, hi) in prev.get("lim", {}).items():
         if k in args and not (_num(args[k]) and lo <= args[k] <= hi):
             raise TokenError(f"argument '{k}'={args[k]} outside [{lo}, {hi}]")

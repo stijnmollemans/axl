@@ -120,7 +120,8 @@ ook hybride. Hoe u kiest: [beveiligingsmodi.md](beveiligingsmodi.md).
 
 Vier gevallen komen in elk kantoor en elke werkplaats terug, en een vergelijking met de andere
 protocollen ([landschap-2026-12-20.md](landschap-2026-12-20.md)) toonde dat bijna geen enkel ze op
-het toestel zelf oplost. AXL 0.7 doet dat, in de Python-referentie:
+het toestel zelf oplost. AXL doet dat, in de Python-referentie sinds 0.7 en op kleine chips (de
+C-kern) sinds 0.8, waar het ongeveer 10 kB programmageheugen kost:
 
 - **Een budget over veel aanroepen**: hooguit 5.000 euro vandaag, hooguit 200 ml op deze opdracht.
   Het toestel telt zelf, ook na een herstart, en hulpagents delen hetzelfde budget.
@@ -138,6 +139,6 @@ Hoe u ze gebruikt, en wat ze niet doen: [zekerheid.md](zekerheid.md).
 
 - Geen vervanging van MCP of A2A: AXL overbrugt ze en voegt een veilige, compacte laag toe.
 - Geen manier om ruwe "gedachten" tussen modellen uit te wisselen: AXL blijft leesbaar.
-- Niet door een derde geaudit: er zijn twee interne, AI-ondersteunde audits gebeurd
+- Niet door een derde geaudit: er zijn interne, AI-ondersteunde audits gebeurd
   ([rapporten](audits/)), geen onafhankelijke externe audit. Experimenteel, niet voor
   veiligheidskritische toepassingen.

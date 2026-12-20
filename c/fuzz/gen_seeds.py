@@ -116,3 +116,36 @@ for i, msg in enumerate([{"v": 1, "op": "call", "id": 1, "to": "t"},
     put("pico", f"msg{i}", b"\x03" + b)
     put("pico", f"pkt{i}", b"\x02" + p_gw.seal(b))
 
+
+# ---- guard (SPEC 5.9 to 5.11): fuzz_guard.c reads a script of events; it holds the keys itself ----
+ISSUE, CALL, REVOKE, TIME, RESTART = 0, 1, 2, 3, 4
+issue_ = lambda parent=0, aud=1, bud=0, ml=0, apr=0, exp=15, rsc=1: bytes([ISSUE, parent, aud, bud, ml, apr, exp, rsc])
+call_ = lambda tok, ml, flags=1, approvals=(): bytes([CALL, tok, 0, flags, ml, len(approvals)]) + b"".join(
+    bytes(a) for a in approvals)
+revoke_ = lambda tok, signer, flags=0: bytes([REVOKE, tok, signer, flags])
+# a budget of three calls and 100 ml, used up, and still there after a restart
+put("guard", "budget", b"\x55" + issue_(bud=3, ml=100) + call_(0, 30) * 2 + call_(0, 50) + call_(0, 40)
+    + bytes([RESTART]) + call_(0, 1) + bytes([TIME, 60]) + call_(0, 1))
+# every call needs the signature of key 2: none, one that fits, the same one again, one for another call
+put("guard", "approval", b"\x55" + issue_(apr=4 | 1) + call_(0, 9) + call_(0, 9, approvals=[(2, 2, 0)])
+    + call_(0, 9, approvals=[(2, 2, 1)]) + call_(0, 9, approvals=[(3, 2, 0), (2, 200, 0)]))
+# free up to 5 ml, above that the signature of key 2; with a budget beside it
+put("guard", "free", b"\x55" + issue_(bud=2, ml=20, apr=0x5d) + call_(0, 3) + call_(0, 9)
+    + call_(0, 9, 0x41, approvals=[(2, 3, 0)]) + call_(0, 3))
+# a right passed on twice, withdrawn in the middle by its issuer; a stranger's withdrawal; a dry one
+put("guard", "withdraw", b"\x55" + issue_(bud=3) + issue_(parent=1, aud=2, bud=2) + issue_(parent=2, aud=3)
+    + call_(2, 1) + revoke_(1, 4) + revoke_(1, 1, 1) + revoke_(1, 1) + call_(2, 1) + call_(1, 1) + call_(0, 1)
+    + bytes([RESTART]))
+# little room: three rights beneath one, withdrawn one by one until the one above takes their place
+put("guard", "collapse", b"\x00" + issue_() + issue_(parent=1, aud=2) + issue_(parent=1, aud=3)
+    + issue_(parent=1, aud=4) + revoke_(1, 2) + revoke_(2, 3) + revoke_(3, 4) + call_(1, 1) + call_(0, 1))
+# a chain of five (one more than a guarded device takes), and counted amounts that are not whole
+put("guard", "deep", b"\xff" + issue_(bud=4 | 1, ml=9) + issue_(parent=1, aud=2) + issue_(parent=2, aud=3)
+    + issue_(parent=3, aud=4) + issue_(parent=4, aud=1) + call_(4, 1) + call_(3, 1, 0x11) + call_(3, 1, 0x31)
+    + revoke_(4, 0) + revoke_(3, 0, 2))
+# a clock that runs years ahead for one question, then the same right again; default shares (0xA5)
+put("guard", "glitch", b"\xa5" + issue_(bud=1, ml=50) + call_(0, 20) + call_(0, 20, 1 | 8) + call_(0, 20, 8)
+    + call_(0, 20) + revoke_(0, 0) + call_(0, 1, 8) + call_(0, 1))
+# storage that comes back changed, and a device that goes on with it
+put("guard", "damage", b"\x55" + issue_(bud=3, ml=100) + call_(0, 30) + bytes([6, 1, 9, 6, 1, 4, 255, 255, 0, 9])
+    + call_(0, 30) + bytes([RESTART]) + bytes([6, 0, 0, 40]) + bytes(range(40)) + revoke_(0, 0) + call_(0, 1))

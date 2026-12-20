@@ -2,8 +2,9 @@
 
 Nederlands: [zekerheid.md](zekerheid.md). Specification: [SPEC §5.9 to §5.12](../SPEC.md).
 Why these four: [landscape-2026-12-20.md](landscape-2026-12-20.md). Reviewed in
-[audits/2026-12-20-certainty-audit.md](audits/2026-12-20-certainty-audit.md) (internal,
-AI-assisted, not an external audit). Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
+[audits/2026-12-20-certainty-audit.md](audits/2026-12-20-certainty-audit.md) and, for chips, in
+[audits/2026-12-20-c-guard-audit.md](audits/2026-12-20-c-guard-audit.md) (internal,
+AI-assisted, not external audits). Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 A signed right with limits says what an agent may do in one call. Daily practice asks four more
 questions. Since AXL 0.7 the device itself answers them, also without a connection to anything
@@ -16,8 +17,8 @@ else.
 | "The laptop is gone. How do I stop it?" | a **withdrawal** | one signed record, sent to `axl.revoke` |
 | "Can you prove you did it?" | a **receipt** | signed by the device, asked with `meta.rcpt` |
 
-Everything here is in the Python reference. The C core for small chips does not have it yet: a
-chip refuses a right that carries a budget or an approval rule, so nothing slips through.
+Everything here is in the Python reference (since 0.7) and in the C core for small chips (since
+0.8, [On a chip](#on-a-chip) below).
 
 ## 1. Budget
 
@@ -125,7 +126,33 @@ in memory, which is fine for a test and wrong for money, medicine or machines. U
 state directory. A change that cannot be saved is refused, so the device never runs a call it
 could not count.
 
+## On a chip
+
+Since AXL 0.8 the C core does the same on the chip itself, with no computer behind it
+(`c/src/axl_guard.c`, example `c/examples/nano_pump.c`, details in
+[c/README.md](../c/README.md)). A dosing pump with a few kilobytes of memory counts its own
+millilitres, asks for the second signature, obeys a withdrawal and signs its own receipt.
+
+- **Cost.** About 10 kB of program memory, 5 kB of stack while a call is checked, and 3.9 kB of
+  memory for two tables of 8 rows and one receipt. Measured with the compiler and under an
+  emulator, not yet on a real chip.
+- **You own the storage.** The tables are plain rows that your program writes to flash. The
+  rule: when a table changed, write it before you start the motor or answer. If the write
+  fails, do not start, and answer `unavailable`.
+- **A chip refuses more, never less.** It takes chains of at most 4 rights, it counts whole
+  numbers only (millilitres, cents; a fraction is refused), and it sums at most 4 arguments
+  per right.
+- **The clock must not go backward.** Keep the highest time you have seen. A clock that runs
+  ahead for a moment loses nothing.
+- **Room is small.** With 8 rows, the fourth withdrawal beneath one right withdraws that right
+  itself, and the answer says so. Give rights that end soon, or make the tables larger.
+- A message of 512 bytes holds one right with a budget, not a chain of two.
+
 ## Tested
+
+Every build of the C core replays 60 recorded steps from the Python reference, random calls go
+through both and must get the same answer, and a fuzzer drives the chip's code with its own
+books beside it.
 
 Four scenarios run in the test suite on every change ([scenarios.md](scenarios.md), 18 to 21):
 payments with four eyes and a day budget, a stolen laptop, proof of a filing, and a dosing pump

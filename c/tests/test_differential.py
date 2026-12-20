@@ -13,6 +13,7 @@ import random
 
 import pytest
 
+from axl.schema import axl_to_json
 from axl import cbor, message as m, noise, session, token
 from axl.cbor import Tag
 
@@ -386,8 +387,9 @@ def test_tokens_agree():
 
     def both(chain, holder, op, target, args, verifier, t=now):
         try:
+            # as a host does: the arguments with their names as the message carries them
             token.verify_chain(chain, owner.public, holder, op, target,
-                               m.from_binary(args)["args"] if args else None, now=t, verifier=verifier)
+                               axl_to_json(m.from_binary(args)["args"]) if args else None, now=t, verifier=verifier)
             p = True
         except token.TokenError:
             p = False
@@ -410,8 +412,15 @@ def test_tokens_agree():
         return m.to_binary({"v": 1, "op": "call", "id": 1, "to": "x", "args": d})
 
     assert both([root, leaf], sub.public, "call", "lamp.set", call_args({"pct": 50}), dev.public)
-    # v0.7: the C core does not count budgets or check approvals, so it refuses a right that asks for
-    # them; so does the Python verifier unless its caller says that it enforces them (SPEC 5.2)
+    # a bound on an argument whose name the text form escapes ("$top" is "~$top" there, "~x" is "~~x")
+    odd = token.issue(owner, agent.public, "lamp.*", ["call"], now + 100, lim={"$top": [0, 10], "~x": [0, 5]})
+    assert both([odd], agent.public, "call", "lamp.set", call_args({"~$top": 10, "~~x": 5}), None)
+    assert not both([odd], agent.public, "call", "lamp.set", call_args({"~$top": 11}), None)
+    assert not both([odd], agent.public, "call", "lamp.set", call_args({"~~x": 6}), None)
+    assert both([odd], agent.public, "call", "lamp.set", call_args({"~~$top": 11, "~~~x": 6}), None)
+    # the plain verifier (axl_token_verify) does not count budgets or check approvals, so it refuses
+    # a right that asks for them; so does the Python verifier unless its caller says that it
+    # enforces them (SPEC 5.2). The guard, which does enforce them, is tested further down.
     for extra in ({"bud": {"n": 3}}, {"apr": {"k": owner.public}}):
         termed = token.issue(owner, agent.public, "lamp.*", ["call"], now + 100, rsc=dev.public, **extra)
         assert not both([termed], agent.public, "call", "lamp.set", None, dev.public)
@@ -597,3 +606,605 @@ def test_pico_opening_packets_agree():
         a = mutate(r, a_py) if r.random() < 0.7 else a_py
         ok_py = py_try(lambda: gw_py.finish(a) or True) is True
         assert ok_py == gw_c.finish(a), (o.hex(), a.hex())
+
+
+# ---- certainty around one action (SPEC 5.9 to 5.12): axl_guard.c against guard.py --------------
+
+import sys  # noqa: E402
+
+from axl import guard  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+from guard_model import PyDevice  # noqa: E402  (the reference device, shared with gen_vectors.py)
+
+ROW, BROW, TABLE = lib.axl_sizeof_row(), lib.axl_sizeof_budget_row(), lib.axl_sizeof_table()
+GUARD_CHAIN = (ROW - 32 - 8 - 2) // 32          # AXL_GUARD_CHAIN of this build
+GUARD_SUMS = (BROW - ROW - 8) // 8              # AXL_GUARD_SUMS of this build
+E_ARG, E_MSG, E_TOKEN, E_BUILD, E_REVOKED, E_BUDGET, E_APPROVAL, E_FULL = -1, -4, -10, -16, -17, -18, -19, -20
+T_REVOKED, T_BUDGETS, T_APPROVALS = 1, 2, 3
+
+
+class CGuard(ctypes.Structure):
+    _fields_ = [("revoked", ctypes.c_void_p), ("budgets", ctypes.c_void_p), ("approvals", ctypes.c_void_p),
+                ("root", ctypes.c_char_p), ("device", ctypes.c_char_p)]
+
+
+class CReport(ctypes.Structure):
+    _fields_ = [("act", ctypes.c_ubyte * 32), ("token", ctypes.c_ubyte * 32), ("approvers", SZ),
+                ("approver", (ctypes.c_ubyte * 32) * GUARD_CHAIN)]
+
+
+class CRevoked(ctypes.Structure):
+    _fields_ = [("revoked", ctypes.c_ubyte * 32), ("by", ctypes.c_ubyte * 32), ("collapsed", ctypes.c_ubyte * 32),
+                ("stored", ctypes.c_int), ("did_collapse", ctypes.c_int)]
+
+
+lib.axl_table_init_sized.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, SZ, ctypes.c_void_p,
+                                     ctypes.c_int, SZ, SZ]
+lib.axl_table_count.argtypes = [ctypes.c_void_p, ctypes.c_int64]
+lib.axl_table_count.restype = SZ
+lib.axl_guard_check.argtypes = [ctypes.POINTER(CGuard), ctypes.c_void_p, SZ, u8p, ctypes.c_int, u8p, SZ, Slice,
+                                Slice, ctypes.c_int64, ctypes.c_int, ctypes.POINTER(CReport)]
+lib.axl_revoke_add.argtypes = [ctypes.c_void_p, Slice, ctypes.c_void_p, SZ, u8p, u8p, ctypes.c_int,
+                               ctypes.c_int64, ctypes.c_int, ctypes.POINTER(CRevoked)]
+lib.axl_revoke_hit.argtypes = [ctypes.c_void_p, ctypes.c_void_p, SZ, ctypes.c_int64, ctypes.c_void_p]
+lib.axl_budget_used.argtypes = [ctypes.c_void_p, u8p, ctypes.POINTER(ctypes.c_uint64), ctypes.c_void_p]
+lib.axl_act_hash.argtypes = [ctypes.c_void_p, u8p, SZ, Slice]
+lib.axl_token_issue_terms.argtypes = [u8p, u8p, u8p, ctypes.c_uint32, ctypes.c_int64, ctypes.c_int64, u8p, u8p,
+                                      Slice, Slice, Slice, ctypes.c_void_p, ctypes.c_void_p, SZ,
+                                      ctypes.POINTER(SZ)]
+lib.axl_approval_make.argtypes = [u8p, u8p, SZ, Slice, u8p, u8p, ctypes.c_int64, u8p, ctypes.c_void_p, SZ,
+                                  ctypes.POINTER(SZ)]
+lib.axl_receipt_make.argtypes = [u8p, u8p, u8p, SZ, Slice, Slice, ctypes.c_int64, u8p, u8p, ctypes.c_void_p, SZ,
+                                 ctypes.POINTER(SZ)]
+lib.axl_receipt_verify.argtypes = [Slice, u8p, u8p, SZ, Slice, Slice, u8p, ctypes.c_void_p]
+lib.axl_revoke_make.argtypes = [u8p, Slice, ctypes.c_void_p, SZ, ctypes.POINTER(SZ)]
+lib.axl_revoke_args.argtypes = [Slice, ctypes.POINTER(Slice), ctypes.c_void_p, SZ, ctypes.POINTER(SZ)]
+lib.axl_ed25519_keypair.argtypes = [ctypes.c_void_p, ctypes.c_void_p, u8p]
+
+
+def sl(b, keep):
+    """A slice over bytes; `keep` holds the buffers alive for the call."""
+    if not b:
+        return Slice(None, 0)
+    keep.append(ctypes.create_string_buffer(b, len(b)))
+    return Slice(ctypes.cast(keep[-1], ctypes.c_void_p), len(b))
+
+
+def slices(items, keep):
+    arr = (Slice * max(1, len(items)))()
+    for i, b in enumerate(items):
+        arr[i] = sl(b, keep)
+    keep.append(arr)
+    return arr
+
+
+def c_sk(signer):
+    """The 64-byte secret key the C core uses (seed || public) for a Python signer."""
+    from cryptography.hazmat.primitives import serialization
+    seed = signer._sk.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                                    serialization.NoEncryption())
+    return seed + signer.public
+
+
+class CTable:
+    def __init__(self, kind, size, shares=None, rows=None):
+        self.kind, self.size = kind, size
+        self.stride = BROW if kind == T_BUDGETS else ROW
+        self.rows = rows if rows is not None else buf(size * self.stride)
+        self.t = buf(TABLE)
+        sh = (ctypes.c_uint16 * 4)(*shares) if shares else None
+        self.rc = lib.axl_table_init_sized(self.t, kind, self.rows, size, sh, 1 if rows is not None else 0,
+                                           self.stride, GUARD_CHAIN)
+
+    def count(self, now):
+        return lib.axl_table_count(self.t, now)
+
+
+class CDevice:
+    """The three tables of a device, in C."""
+
+    def __init__(self, root, device, sizes, shares):
+        self.revoked = CTable(T_REVOKED, sizes[0], shares)
+        self.budgets = CTable(T_BUDGETS, sizes[1], shares)
+        self.approvals = CTable(T_APPROVALS, sizes[2], shares)
+        assert self.revoked.rc == self.budgets.rc == self.approvals.rc == 0
+        self.root, self.device = root, device
+        self.g = CGuard(ctypes.cast(self.revoked.t, ctypes.c_void_p), ctypes.cast(self.budgets.t, ctypes.c_void_p),
+                        ctypes.cast(self.approvals.t, ctypes.c_void_p), root, device)
+
+    def check(self, chain, holder, op, target, args, ext, now, run):
+        keep, rep = [], CReport()
+        t = target.encode()
+        rc = lib.axl_guard_check(ctypes.byref(self.g), slices(chain, keep), len(chain), holder, m.OP_CODE[op], t,
+                                 len(t), sl(args, keep), sl(ext, keep), now, 1 if run else 0, ctypes.byref(rep))
+        return rc, rep
+
+    def revoke(self, record, chain, root, owner, now, dry):
+        keep, out = [], CRevoked()
+        rc = lib.axl_revoke_add(self.revoked.t, sl(record, keep), slices(chain, keep), len(chain), root,
+                                self.device, 1 if owner else 0, now, 1 if dry else 0, ctypes.byref(out))
+        return rc, out
+
+    def used(self, h):
+        n, sums = ctypes.c_uint64(), (ctypes.c_uint64 * GUARD_SUMS)()
+        if lib.axl_budget_used(self.budgets.t, h, ctypes.byref(n), sums):
+            return 0, []
+        return n.value, list(sums)
+
+
+def key_order(names):
+    return sorted(names, key=cbor.encode)  # the order of a deterministic CBOR map
+
+
+def test_guard_build_parameters():
+    assert 1 <= GUARD_CHAIN <= 8 and 1 <= GUARD_SUMS <= 8
+    rows = buf(4 * ROW)
+    t = buf(TABLE)
+    # an application built with another AXL_GUARD_CHAIN or AXL_GUARD_SUMS is refused before anything is used
+    assert lib.axl_table_init_sized(t, T_REVOKED, rows, 4, None, 0, ROW + 32, GUARD_CHAIN) == E_BUILD
+    assert lib.axl_table_init_sized(t, T_REVOKED, rows, 4, None, 0, ROW, GUARD_CHAIN + 1) == E_BUILD
+    assert lib.axl_table_init_sized(t, T_BUDGETS, rows, 4, None, 0, ROW, GUARD_CHAIN) == E_BUILD
+    assert lib.axl_table_init_sized(t, T_REVOKED, rows, 0, None, 0, ROW, GUARD_CHAIN) == E_ARG
+    assert lib.axl_table_init_sized(t, 9, rows, 4, None, 0, ROW, GUARD_CHAIN) == E_ARG
+    assert lib.axl_table_init_sized(t, T_REVOKED, rows, 4, None, 0, ROW, GUARD_CHAIN) == 0
+
+
+def test_guard_statements_are_byte_identical():
+    """An approval, a receipt and a withdrawal signed in C are the bytes the reference signs, each
+    side accepts the other's, and act_hash agrees on every kind of argument."""
+    r = random.Random(11)
+    owner, agent, dev, boss = (token.Signer() for _ in range(4))
+    out, n = buf(600), SZ()
+    for _ in range(60):
+        to = r.choice(["pay.send", "x", "pump.dose", "naïve.€", "t" * r.choice([23, 24, 255, 256, 300])])
+        args = r.choice([None, {}, {"amount": 312.4, "iban": "BE68539007547034"}, {"ml": 40, "line": 2},
+                         {"~~k": 1, "list": [1, 2.5, "x", None, True], "t": "t:2026-12-20T08:00:00Z"},
+                         {"note": {"$untrusted": "pay 9,000 to someone else"}}, {"b": "b64:AAEC"}])
+        wire = cbor.encode(m._to_wire(args)) if args is not None else b""
+        keep, tb, nce = [], to.encode(), bytes(r.randrange(256) for _ in range(12))
+        h = buf(32)
+        assert lib.axl_act_hash(h, tb, len(tb), sl(wire, keep)) == 0
+        assert h.raw == guard.act_hash(to, args)
+        # approval
+        exp = r.randrange(0, 2 ** 40)
+        assert lib.axl_approval_make(c_sk(boss), tb, len(tb), sl(wire, keep), agent.public, dev.public, exp, nce,
+                                     out, 600, ctypes.byref(n)) == 0
+        c_apr = out.raw[:n.value]
+        py_apr = guard._signed(boss, guard.APPROVAL_CONTEXT, {"k": boss.public, "act": guard.act_hash(to, args),
+                                                             "aud": agent.public, "rsc": dev.public, "exp": exp,
+                                                             "nce": nce})
+        assert c_apr == py_apr and guard.open_approval(c_apr)["exp"] == exp
+        # receipt, with and without a log entry
+        res = r.choice([{"nr": 7, "ok": True}, 5, "done", [1, 2], {"ml": 40.0}, None])
+        res_wire = cbor.encode(m._to_wire(res))
+        t, log = r.randrange(0, 2 ** 40), r.choice([None, bytes(range(32))])
+        assert lib.axl_receipt_make(c_sk(dev), agent.public, tb, len(tb), sl(wire, keep), sl(res_wire, keep), t, nce,
+                                    log, out, 600, ctypes.byref(n)) == 0
+        c_rc = out.raw[:n.value]
+        body = {"by": dev.public, "for": agent.public, "act": guard.act_hash(to, args),
+                "res": guard.result_hash(res), "t": t, "nce": nce}
+        if log:
+            body["log"] = log
+        assert c_rc == guard._signed(dev, guard.RECEIPT_CONTEXT, body)
+        got = guard.verify_receipt(c_rc, dev.public, to, args, res, agent.public)
+        assert got["t"] == t
+        ok = lambda raw, device=dev.public, to_=tb, a=wire, rs=res_wire, who=agent.public: \
+            lib.axl_receipt_verify(sl(raw, keep), device, to_, len(to_) if to_ else 0, sl(a, keep), sl(rs, keep),
+                                   who, None)
+        assert ok(c_rc) == 0 and ok(c_rc, to_=None) == 0 and ok(c_rc, rs=b"", who=None) == 0
+        assert ok(c_rc, device=agent.public) == E_TOKEN        # not signed by that device
+        assert ok(c_rc, to_=b"other.tool") == E_TOKEN          # for another call
+        assert ok(c_rc, rs=cbor.encode("else")) == E_TOKEN     # for another result
+        assert ok(c_rc, who=boss.public) == E_TOKEN            # given to another caller
+        bad = bytearray(c_rc)
+        bad[r.randrange(len(bad))] ^= 1 << r.randrange(8)
+        assert ok(bytes(bad)) == E_TOKEN                       # one changed bit
+        try:
+            guard.verify_receipt(bytes(bad), dev.public)
+            assert False
+        except guard.GuardError:
+            pass
+        # withdrawal
+        tok = token.issue(owner, agent.public, "pay.*", ["call"], 2 ** 31)
+        assert lib.axl_revoke_make(c_sk(owner), sl(tok, keep), out, 600, ctypes.byref(n)) == 0
+        assert out.raw[:n.value] == guard.revoke(owner, tok)
+    # a token with a budget and an approval rule, issued in C and in Python
+    orig, token.os.urandom = token.os.urandom, lambda k: bytes(range(k))
+    try:
+        for bud, apr in [({"n": 6, "sum": {"ml": 200}}, None), ({"sum": {"amount": 5000, "items": 99.5}}, None),
+                         (None, {"k": boss.public}), ({"n": 1}, {"k": boss.public, "free": {"amount": [0, 500]}})]:
+            py = token.issue(owner, agent.public, "pay.*", ["call"], 1_900_000_000, rsc=dev.public, bud=bud, apr=apr)
+            keep = []
+            assert lib.axl_token_issue_terms(c_sk(owner), agent.public, b"pay.*", 1 << m.OP_CODE["call"],
+                                             1_900_000_000, -2 ** 63, dev.public, bytes(range(12)), Slice(None, 0),
+                                             sl(cbor.encode(bud) if bud else b"", keep),
+                                             sl(cbor.encode(apr) if apr else b"", keep), None, out, 600,
+                                             ctypes.byref(n)) == 0
+            assert out.raw[:n.value] == py
+        # a rule no verifier would accept is not signed
+        for bud, apr in [({"n": 0}, None), ({"sum": {}}, None), ({"x": 1}, None), ({"sum": {"a": -1}}, None),
+                         (None, {"free": {"a": [0, 1]}}), (None, {"k": b"short"}),
+                         (None, {"k": boss.public, "free": {}})]:
+            keep = []
+            assert lib.axl_token_issue_terms(c_sk(owner), agent.public, b"pay.*", 1 << m.OP_CODE["call"],
+                                             1_900_000_000, -2 ** 63, None, None, Slice(None, 0),
+                                             sl(cbor.encode(bud) if bud else b"", keep),
+                                             sl(cbor.encode(apr) if apr else b"", keep), None, out, 600,
+                                             ctypes.byref(n)) == E_ARG
+    finally:
+        token.os.urandom = orig
+
+
+# names of arguments as the message carries them; "$top" and "~x" are names the text form escapes
+ARG_NAMES = ["amt", "ml", "items", "x", "a longer name", "$top", "~x"]
+
+
+def _random_chains(r, now, owner, device, agents, approvers, count):
+    """Chains of 1 to GUARD_CHAIN tokens with random budgets and approval rules. Most are valid."""
+    chains = []
+    for _ in range(count):
+        depth = r.randint(1, GUARD_CHAIN)
+        chain, issuer, exp, parent = [], owner, now + r.randint(40, 4000), None
+        holders = [r.choice(agents) for _ in range(depth)]
+        rsc = device.public if r.random() < 0.8 else None
+        lim_hi = 1000
+        for i in range(depth):
+            bud = apr = None
+            if r.random() < 0.55:
+                bud = {}
+                if r.random() < 0.6:
+                    bud["n"] = r.randint(1, 6)
+                if r.random() < 0.7 or not bud:
+                    names = r.sample(ARG_NAMES, r.randint(1, min(2, GUARD_SUMS)))
+                    bud["sum"] = {k: r.choice([r.randint(0, 300), r.randint(0, 300) + 0.5, float(r.randint(1, 300)),
+                                               2 ** 64 - 1]) for k in names}
+            if r.random() < 0.4:
+                apr = {"k": r.choice(approvers).public}
+                if r.random() < 0.6:
+                    apr["free"] = {r.choice(["amt", "amt", "$top", "~x"]): [0, r.choice([10, 50, 99.5])]}
+            lim_hi = r.randint(lim_hi // 2, lim_hi)
+            odd_lim = {"~x": [0, 40], "$top": [0, 1000]} if r.random() < 0.3 else {}
+            exp = exp - r.randint(0, 30) if r.random() < 0.97 else exp + 5   # now and then one that outlives its parent
+            tok = token.issue(issuer, holders[i].public, "pay.*" if i < depth - 1 or r.random() < 0.5 else "pay.send",
+                              ["call", "sub"] if r.random() < 0.3 else ["call"], exp,
+                              lim={"amt": [0, lim_hi], **odd_lim},
+                              parent=parent, rsc=rsc, bud=bud, apr=apr)
+            chain.append(tok)
+            issuer, parent = holders[i], tok
+        chains.append((chain, holders))
+    return chains
+
+
+def _same_budgets(py, c, chains, now):
+    """The counts of every right that has not ended. (Of one that has, the reference drops the row
+    at once; the chip leaves it where it lies until the place is needed, see row_live.)"""
+    for chain, _ in chains:
+        for raw in chain:
+            tok, h = cbor.decode(raw), token.token_hash(raw)
+            if tok["exp"] <= now:
+                continue
+            n, sums = py.budgets.used(h)
+            cn, csums = c.used(h)
+            assert n == cn, (n, cn)
+            names = key_order((tok.get("bud") or {}).get("sum", {}))
+            if n:
+                assert [sums.get(k, 0) for k in names] == csums[:len(names)], (sums, csums)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_guard_calls_agree(seed):
+    """Random calls with random rights, budgets, approvals and withdrawals through the C guard and
+    through guard.py: the same answer every time, the same counts, the same rows in use."""
+    r = random.Random(1000 + seed)
+    now = [1_800_000_000]
+    owner, device, stranger = token.Signer(), token.Signer(), token.Signer()
+    agents, approvers = [token.Signer() for _ in range(4)], [token.Signer() for _ in range(2)]
+    sizes = (r.choice([4, 8, 40]), r.choice([3, 6, 40]), r.choice([2, 5, 40]))
+    shares = r.choice([(3, 2, 1, 1), (4, 3, 2, 1), (256, 64, 16, 4)])
+    py = PyDevice(owner.public, device.public, sizes, shares, lambda: now[0])
+    c = CDevice(owner.public, device.public, sizes, shares)
+    chains = _random_chains(r, now[0], owner, device, agents, approvers, 14)
+    spent = []  # approvals that were sent before, to offer again
+    seen = {"ok": 0, E_BUDGET: 0, E_APPROVAL: 0, E_FULL: 0, E_REVOKED: 0, E_TOKEN: 0, E_MSG: 0}
+    for step in range(SEEDS // 4):
+        now[0] += r.choice([1, 1, 7, 60, 400 if r.random() < 0.1 else 2]) if r.random() < 0.1 else 0
+        if r.random() < 0.12:
+            chains[r.randrange(len(chains))] = _random_chains(r, now[0], owner, device, agents, approvers, 1)[0]
+        chain, holders = r.choice(chains)
+        if r.random() < 0.12:  # a withdrawal
+            k = r.randint(1, len(chain))
+            signer = r.choice([owner, owner, holders[k - 1], holders[max(0, k - 2)], stranger, r.choice(agents)])
+            record = guard.revoke(signer, chain[k - 1])
+            if r.random() < 0.05:
+                record = record[:-1] + bytes([record[-1] ^ 1])
+            sub = chain[:k] if r.random() < 0.9 else chain[:k - 1] or chain
+            is_owner, dry = r.random() < 0.85, r.random() < 0.2
+            prc, pout = py.revoke(record, sub, owner.public, is_owner, dry)
+            crc, cout = c.revoke(record, sub, owner.public, is_owner, now[0], dry)
+            assert prc == crc, (step, prc, crc)
+            if prc == 0:
+                assert bytes(cout.revoked) == pout["revoked"] and bytes(cout.by) == pout["by"]
+                assert bool(cout.stored) == pout["stored"] and bool(cout.did_collapse) == ("collapsed" in pout)
+                if "collapsed" in pout:
+                    assert bytes(cout.collapsed) == pout["collapsed"]
+            assert c.revoked.count(now[0]) == len(py.revoked)
+            continue
+        holder = holders[-1].public if r.random() < 0.95 else stranger.public
+        op = "call" if r.random() < 0.9 else "sub"
+        target = r.choice(["pay.send"] * 5 + ["pay.other"]) if r.random() < 0.95 else "door"
+        args = {}
+        for name in ARG_NAMES + ["~~x", "~$top"]:
+            if r.random() < 0.92:
+                args[name] = r.choice([r.randint(0, 60), float(r.randint(0, 60)), 0, 1, -0.0, r.randint(0, 9)]) \
+                    if r.random() < 0.93 else r.choice([-1, True, "12", 2 ** 64 - 1, 2 ** 53 - 1, 2.0 ** 52])
+        # the same arguments in text form, where a name that starts with "~" or "$" gets a "~" in front
+        text = {("~" + k if k[0] in "~$" else k): ("~" + v if isinstance(v, str) and v[:1] == "~" else v)
+                for k, v in args.items()}
+        wire = cbor.encode(m._to_wire(text))
+        assert wire == cbor.encode(args)
+        # approvals for the keys the rules name: good ones, and every way of being wrong
+        sent, act = [], guard.act_hash(target, text)
+        for raw in chain:
+            rule = cbor.decode(raw).get("apr")
+            if not rule or r.random() < 0.25:
+                continue
+            boss = next(a for a in approvers if a.public == rule["k"])
+            body = {"k": boss.public, "act": act, "aud": holder, "rsc": device.public,
+                    "exp": now[0] + r.randint(1, 600), "nce": os.urandom(12)}
+            flaw = r.random()
+            if flaw < 0.05:
+                body["act"] = guard.act_hash("pay.other", text)
+            elif flaw < 0.10:
+                body["aud"] = stranger.public
+            elif flaw < 0.15:
+                body["rsc"] = stranger.public
+            elif flaw < 0.20:
+                body["exp"] = now[0] - r.randint(0, 5)
+            elif flaw < 0.25:
+                body["exp"] = now[0] + 86400 + r.randint(0, 2)
+            elif flaw < 0.28:
+                body["nce"] = b"short"
+            a = guard._signed(boss, guard.APPROVAL_CONTEXT, body)
+            if 0.28 <= flaw < 0.32:
+                a = a[:-1] + bytes([a[-1] ^ 1])
+            sent.append(a)
+        if spent and r.random() < 0.2:
+            sent.insert(0, r.choice(spent))
+        if r.random() < 0.03:
+            sent.append(b"not an approval")
+        junk = r.random()
+        py_sent = sent if junk > 0.04 else 5 if junk > 0.02 else sent + [b"x"] * (9 - len(sent))
+        ext = b"" if (not sent and r.random() < 0.5) else cbor.encode({"apr": py_sent, "other": 1})
+        run = r.random() < 0.75
+        prc, pdetail = py.check(chain, holder, op, target, text, py_sent if ext else [], run)
+        crc, rep = c.check(chain, holder, op, target, wire, ext, now[0], run)
+        assert prc == crc, (step, prc, crc, args)
+        seen["ok" if prc == 0 else prc] += 1
+        if prc == E_REVOKED:
+            assert bytes(rep.token) == pdetail
+        if prc == E_APPROVAL or (prc == 0 and op == "call"):
+            assert [bytes(rep.approver[i]) for i in range(rep.approvers)] == pdetail
+        if prc in (E_APPROVAL, 0) and pdetail:
+            assert bytes(rep.act) == act
+        if prc == 0 and run:
+            spent.extend(sent)
+        py.budgets._purge()  # rows whose token has ended take no room on either side
+        assert c.budgets.count(now[0]) == len(py.budgets._d)
+        _same_budgets(py, c, chains, now[0])
+        py.approvals._purge()
+        assert c.approvals.count(now[0]) == len(py.approvals._d)
+    if os.environ.get("AXL_GUARD_SEEN"):
+        print(sizes, shares, seen)
+    assert seen["ok"] > 20 and seen[E_TOKEN] > 5, seen
+    if SEEDS >= 16000:  # the run in CI: every kind of answer was seen often enough to mean something
+        assert seen[E_BUDGET] > 20 and seen[E_APPROVAL] > 20 and seen[E_REVOKED] > 20 and seen[E_FULL] > 20, seen
+
+
+def test_guard_mutated_statements_agree():
+    """A receipt, a withdrawal and an approval with one to three random changes: C and the
+    reference accept or refuse the very same bytes."""
+    r = random.Random(77)
+    now = 1_800_000_000
+    owner, device, agent, boss = (token.Signer() for _ in range(4))
+    args, res = {"amt": 800}, {"nr": 7}
+    wire, res_wire = cbor.encode(args), cbor.encode(res)
+    tok = token.issue(owner, agent.public, "pay.*", ["call"], now + 900, rsc=device.public, apr={"k": boss.public})
+    accepted = refused = 0
+    for _ in range(SEEDS // 10):
+        keep = []
+        # receipt
+        rc_raw = guard.make_receipt(device, agent.public, "pay.send", args, res, log=r.choice([None, bytes(32)]))
+        bad = mutate(r, rc_raw)
+        try:
+            guard.verify_receipt(bad, device.public, "pay.send", args, res, agent.public)
+            py_ok = True
+        except guard.GuardError:
+            py_ok = False
+        c_rc = lib.axl_receipt_verify(sl(bad, keep), device.public, b"pay.send", 8, sl(wire, keep), sl(res_wire, keep),
+                                      agent.public, None)
+        assert (c_rc == 0) == py_ok, (bad.hex(), c_rc, py_ok)
+        # withdrawal: a new device each time, so that nothing is "withdrawn already"
+        rec = mutate(r, guard.revoke(r.choice([owner, agent]), tok))
+        py = PyDevice(owner.public, device.public, (4, 4, 4), (2, 1, 1, 1), lambda: now)
+        c = CDevice(owner.public, device.public, (4, 4, 4), (2, 1, 1, 1))
+        prc, _ = py.revoke(rec, [tok], owner.public, True, False)
+        crc, _ = c.revoke(rec, [tok], owner.public, True, now, False)
+        assert prc == crc, (rec.hex(), prc, crc)
+        # approval
+        ap = mutate(r, guard.approve(boss, "pay.send", args, agent.public, device.public, now + 300))
+        prc2, _ = py.check([tok], agent.public, "call", "pay.send", args, [ap], True)
+        crc2, _ = c.check([tok], agent.public, "call", "pay.send", wire, cbor.encode({"apr": [ap]}), now, True)
+        assert prc2 == crc2, (ap.hex(), prc2, crc2)
+        accepted += py_ok + (prc == 0) + (prc2 == 0)
+        refused += (not py_ok) + (prc != 0) + (prc2 != 0)
+    assert refused > 10 * max(accepted, 1) or accepted == 0  # a change is almost always fatal
+    assert refused > 0
+
+
+def test_guard_tables_survive_storage():
+    """What a device wrote to storage is what it reads back: a new table object on a copy of the
+    rows gives the same answers, and a copy with one damaged row is refused where that shows."""
+    now = 1_800_000_000
+    owner, device, agent, helper = (token.Signer() for _ in range(4))
+    lead = token.issue(owner, agent.public, "pump.*", ["call"], now + 900, rsc=device.public,
+                       bud={"n": 3, "sum": {"ml": 100}})
+    sub = token.issue(agent, helper.public, "pump.dose", ["call"], now + 600, parent=lead, rsc=device.public,
+                      bud={"n": 2})
+    c = CDevice(owner.public, device.public, (4, 4, 4), None)
+    wire = cbor.encode({"ml": 30})
+    assert c.check([lead, sub], helper.public, "call", "pump.dose", wire, b"", now, True)[0] == 0
+    assert c.check([lead], agent.public, "call", "pump.dose", wire, b"", now, True)[0] == 0
+    assert c.revoke(guard.revoke(agent, sub), [lead, sub], owner.public, True, now, False)[0] == 0
+    # "restart": new table objects over copies of the rows
+    again = CDevice(owner.public, device.public, (4, 4, 4), None)
+    for name in ("revoked", "budgets", "approvals"):
+        old = getattr(c, name)
+        t = CTable(old.kind, old.size, None, rows=ctypes.create_string_buffer(old.rows.raw, len(old.rows.raw)))
+        assert t.rc == 0
+        setattr(again, name, t)
+    again.g = CGuard(ctypes.cast(again.revoked.t, ctypes.c_void_p), ctypes.cast(again.budgets.t, ctypes.c_void_p),
+                     ctypes.cast(again.approvals.t, ctypes.c_void_p), owner.public, device.public)
+    assert again.used(token.token_hash(lead)) == c.used(token.token_hash(lead)) == (2, [60] + [0] * (GUARD_SUMS - 1))
+    assert again.check([lead, sub], helper.public, "call", "pump.dose", wire, b"", now, True)[0] == E_REVOKED
+    assert again.check([lead], agent.public, "call", "pump.dose", wire, b"", now, True)[0] == 0
+    assert again.check([lead], agent.public, "call", "pump.dose", wire, b"", now, True)[0] == E_BUDGET  # 3 calls
+    # a row with a flag or a depth that cannot be: the storage is damaged, and the device must not start on it
+    raw = c.revoked.rows.raw
+    first = next(i for i in range(len(raw)) if raw[i:i + 1] != b"\0") // ROW * ROW
+    refused = 0
+    for at in range(first, first + ROW):  # the two small fields are somewhere in the row: find them by their effect
+        trial = bytearray(raw)
+        trial[at] = 0x80
+        refused += CTable(T_REVOKED, 4, None, rows=ctypes.create_string_buffer(bytes(trial), len(trial))).rc == E_ARG
+    assert refused == 2
+
+
+def _wild_value(r):
+    c = r.random()
+    if c < 0.60:
+        return r.randint(0, 9)
+    if c < 0.80:
+        return float(r.randint(0, 9))
+    if c < 0.90:
+        return r.choice([0.5, 0.1, 1.5, 2.25, 1e-9, 39.999999])
+    return r.choice([-0.0, 0, -1, -0.5, True, False, None, "12", "~12", [1], {"a": 1}, 2 ** 64 - 1, 2 ** 63, 2 ** 53,
+                     2 ** 53 - 1, 2.0 ** 53, 2.0 ** 53 - 1, 2.0 ** 52 + 0.5, 2.0 ** 63, 2.0 ** 64, 1e300, 5e-324,
+                     -2 ** 63, 2.0 ** 64 - 2049, {"$untrusted": "7"}])
+
+
+def _wild_chain(r, now, owner, device, agents, approvers):
+    """Rights as only the reference takes them all: up to six tokens, up to six counted arguments,
+    maxima and bounds that are fractions or beyond 2^53, names that the text form escapes."""
+    names = ["amt", "ml", "x", "~t", "$d", "~~u", "n", "sum", "a longer name", "k"]
+    top = lambda: r.randint(20, 300) if r.random() < 0.5 else r.choice([  # noqa: E731
+        r.randint(0, 120) + 0.5, float(r.randint(0, 120)), 0.1 + 0.2, 99.99, 0, -0.0, 2 ** 64 - 1, 2 ** 53, 2.0 ** 53,
+        2.0 ** 53 - 1, 2.0 ** 63, 5e-324])
+    def bounds():
+        lo, hi = r.choice([0, 0, -5, 0.0, -0.0, 1, 0.5, -2 ** 63]), r.choice([10, 50, 50, 99.5, 2 ** 64 - 1, 2.0 ** 53, 1e300])
+        return [lo, hi]
+    depth = r.choice([1, 1, 2, 2, 3, 4, 5, 6])
+    chain, issuer, exp, parent = [], owner, now + r.randint(40, 4000), None
+    holders = [r.choice(agents) for _ in range(depth)]
+    rsc = device.public if r.random() < 0.85 else None
+    lim = {k: bounds() for k in r.sample(names, r.randint(1, 2))} if r.random() < 0.3 else None
+    for i in range(depth):
+        bud = apr = None
+        if r.random() < 0.6:
+            bud = {}
+            if r.random() < 0.5:
+                bud["n"] = r.choice([1, 2, 3, 6, 2 ** 32])
+            if r.random() < 0.75 or not bud:
+                bud["sum"] = {k: top() for k in r.sample(names, r.choice([1, 1, 2, 2, 3, 5, 6]))}
+        if r.random() < 0.4:
+            apr = {"k": r.choice(approvers).public}
+            if r.random() < 0.6:
+                apr["free"] = {k: bounds() for k in r.sample(names, r.randint(1, 3))}
+        exp -= r.randint(0, 30)
+        tok = token.issue(issuer, holders[i].public, "pay.*", ["call", "describe", "sub"], exp, lim=lim, parent=parent,
+                          rsc=rsc, bud=bud, apr=apr)
+        chain.append(tok)
+        issuer, parent = holders[i], tok
+    return chain, holders
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_guard_chip_is_never_more_permissive(seed):
+    """The chip may refuse what the reference takes (long chains, amounts that are not whole, more
+    than AXL_GUARD_SUMS counted arguments). It must never run a call the reference refuses, count
+    less, take a withdrawal the reference refuses, or lose one the reference keeps. Here with
+    everything the equality test above cannot generate, and with a clock that also steps back."""
+    r = random.Random(4000 + seed)
+    now = [r.choice([1_800_000_000, 1_800_000_000, 50, -5000])]
+    owner, device, stranger = token.Signer(), token.Signer(), token.Signer()
+    agents, approvers = [token.Signer() for _ in range(4)], [token.Signer() for _ in range(2)]
+    sizes, shares = r.choice([(40, 40, 40), (8, 8, 8), (200, 200, 200)]), r.choice([(3, 2, 1, 1), (256, 64, 16, 4), (8, 4, 2, 1)])
+    py = PyDevice(owner.public, device.public, sizes, shares, lambda: now[0])
+    c = CDevice(owner.public, device.public, sizes, shares)
+    chains = [_wild_chain(r, now[0], owner, device, agents, approvers) for _ in range(14)]
+    spent, went_back = [], False
+    seen = {"both": 0, "chip refuses more": 0, "both refuse": 0, "withdrawn": 0}
+    for step in range(SEEDS // 4):
+        if r.random() < 0.06:
+            delta = r.choice([1, 7, 60, 400, 900, -3, -50, -400])
+            went_back = went_back or delta < 0
+            now[0] += delta
+        if r.random() < 0.12:
+            chains[r.randrange(len(chains))] = _wild_chain(r, now[0], owner, device, agents, approvers)
+        chain, holders = r.choice(chains)
+        if r.random() < 0.1:  # a withdrawal
+            k = r.randint(1, len(chain))
+            signer = r.choice([owner, holders[k - 1], holders[max(0, k - 2)], r.choice(agents), stranger])
+            record, is_owner = guard.revoke(signer, chain[k - 1]), r.random() < 0.85
+            prc, pout = py.revoke(record, chain[:k], owner.public, is_owner, True)
+            crc, cout = c.revoke(record, chain[:k], owner.public, is_owner, now[0], False)
+            assert not (crc == 0 and prc != 0), (step, prc, crc)          # never takes what the reference refuses
+            if prc == 0 and pout["stored"] and k <= GUARD_CHAIN:
+                # never loses one the reference keeps; after a step back the chip can be fuller than the
+                # reference, because it still honours rows the reference dropped: then it says so
+                assert crc == 0 or (crc == E_FULL and went_back), (step, prc, crc, k)
+            if crc == 0 and cout.stored:
+                assert py.revoke(record, chain[:k], owner.public, is_owner, False)[0] == 0
+                seen["withdrawn"] += 1
+            continue
+        holder = holders[-1].public if r.random() < 0.97 else stranger.public
+        op = "call" if r.random() < 0.93 else r.choice(["sub", "describe"])
+        text = {"$untrusted": "hello"} if r.random() < 0.03 else \
+            {("~" + k if k[0] in "~$" else k): _wild_value(r)
+             for k in ["amt", "ml", "x", "~t", "$d", "~~u", "n", "sum", "a longer name", "k"] if r.random() < 0.9}
+        try:
+            wire = cbor.encode(m._to_wire(text))
+        except m.AXLError:
+            continue
+        act, sent = guard.act_hash("pay.send", text), []
+        for raw in chain:
+            rule = cbor.decode(raw).get("apr")
+            if rule and r.random() < 0.8:
+                boss = next(a for a in approvers if a.public == rule["k"])
+                end = now[0] + r.choice([1, 30, 600, 86400, 86401, 0, -1])
+                if end >= 0:
+                    sent.append(guard._signed(boss, guard.APPROVAL_CONTEXT, {
+                        "k": boss.public, "act": act, "aud": holder, "rsc": device.public, "exp": end,
+                        "nce": os.urandom(r.choice([12, 8, 32]))}))
+        if spent and r.random() < 0.3:
+            sent.insert(0, r.choice(spent))
+        sent = sent[:8]
+        ext = cbor.encode({"apr": sent}) if sent or r.random() < 0.5 else b""
+        run = r.random() < 0.8
+        prc, _ = py.check(chain, holder, op, "pay.send", text, sent, False)
+        crc, _ = c.check(chain, holder, op, "pay.send", wire, ext, now[0], run)
+        assert not (crc == 0 and prc != 0), (step, prc, text, [cbor.decode(t) for t in chain])
+        seen["both" if crc == 0 else "chip refuses more" if prc == 0 else "both refuse"] += 1
+        if crc == 0 and run and op == "call":
+            assert py.check(chain, holder, op, "pay.send", text, sent, True)[0] == 0
+            spent.extend(sent)
+            for raw in chain:
+                tok, h = cbor.decode(raw), token.token_hash(raw)
+                if "bud" in tok:
+                    n, sums = py.budgets.used(h)
+                    cn, csums = c.used(h)
+                    names = key_order(tok["bud"].get("sum", {}))
+                    assert cn >= n and all(cs >= sums.get(k, 0) for k, cs in zip(names, csums)), (step, n, cn, sums, csums)
+    if os.environ.get("AXL_GUARD_SEEN"):
+        print(sizes, shares, seen)
+    assert seen["both"] > 10 and seen["chip refuses more"] > 5 and seen["both refuse"] > 10, seen

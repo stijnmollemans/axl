@@ -72,6 +72,10 @@ All four are in the Python reference, in the specification (§5.9 to §5.12), in
 in four new tested scenarios ([scenarios.md](scenarios.md), numbers 18 to 21). Explained for
 users in [certainty.md](certainty.md).
 
+Update, AXL 0.8 (same day): the C core for small chips now does all four on the chip itself, for
+about 10 kB of program memory ([c/README.md](../c/README.md), reviewed in
+[audits/2026-12-20-c-guard-audit.md](audits/2026-12-20-c-guard-audit.md)).
+
 - **Withdrawal** (§5.11): one signed record of 147 bytes. Anyone may deliver it, so it reaches
   a device its signer cannot reach. Everything delegated from the withdrawn right stops with
   it, also a stored answer and a remembered chain. Survives a restart.
@@ -98,7 +102,7 @@ internal, AI-assisted review, not an external audit.
 | Transparency logs with witnesses (TRAIL) | a hash-chained log per device; a receipt pins one entry |
 | Mesh routing and NAT traversal (IronMesh, Pilot) | point to point, through gateways |
 | Tested against several language models under attack (DCP: 675 calls, 5 models) | tested scenarios, no model-in-the-loop attack study |
-| Budgets, approvals and withdrawals on the chip | Python only; the C core refuses such rights for now, which is the safe side |
+| Budgets, approvals and withdrawals on the chip | built in the C core since 0.8, measured under an emulator; not yet run on a real chip |
 | External review | internal AI-assisted audits only |
 
 These are in the specification's open questions (§16) and in the [roadmap](wiki/Roadmap.md).

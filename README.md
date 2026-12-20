@@ -9,7 +9,7 @@
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
 without loss and without man-in-the-middle attacks.
 
-> Status: v0.7, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md), [hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md), [budgets, approvals, withdrawals and receipts](docs/audits/2026-12-20-certainty-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v0.8, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md), [hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md), [budgets, approvals, withdrawals and receipts](docs/audits/2026-12-20-certainty-audit.md), [the same on a chip](docs/audits/2026-12-20-c-guard-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
 
@@ -74,13 +74,13 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 
 | Path | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Specification v0.7 |
+| [SPEC.md](SPEC.md) | Specification v0.8 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
 | `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French); pre-shared key patterns (§5.5.3); `link.Tickets` reopens a channel in 128 bytes (§5.8); `bridge.Door` is the classic door of a gateway (§5.5.4) |
 | [`interop/clatter/`](interop/clatter/src/main.rs) | A small Rust peer on the independent `clatter` library; CI checks that Python and Rust agree byte for byte on the post-quantum patterns |
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls, result projection (SPEC §15); sentence form in English, Dutch and French; model view of `discover` |
-| `python/axl/guard.py`, [`docs/certainty.md`](docs/certainty.md) | Certainty around one action (SPEC §5.9 to §5.12): a budget over many calls, a second signature on one exact call (four eyes), withdrawing a right with everything passed on from it, and a receipt signed by the device that anyone can check offline. Python reference only; the C core refuses rights that carry a budget or an approval rule |
+| `python/axl/guard.py`, `c/src/axl_guard.c`, [`docs/certainty.md`](docs/certainty.md) | Certainty around one action (SPEC §5.9 to §5.12): a budget over many calls, a second signature on one exact call (four eyes), withdrawing a right with everything passed on from it, and a receipt signed by the device that anyone can check offline. In the Python reference and, since v0.8, in the C core: a chip counts, checks and signs by itself for about 10 kB of program memory (example `c/examples/nano_pump.c`) |
 | [`docs/landscape-2026-12-20.md`](docs/landscape-2026-12-20.md) | What else exists (MCP, A2A, DCP, µACP, LAP, SLIM, IronMesh, the IETF working group), what it lacks, and where the others are ahead |
 | [`docs/more-use-cases-2026-12-20.md`](docs/more-use-cases-2026-12-20.md) | A second search for cases other agent protocols do not cover: what was found, nine cases built and tested (scenarios 22 to 30), and what AXL cannot do yet. Nederlands: [`meer-toepassingen-2026-12-20.md`](docs/meer-toepassingen-2026-12-20.md) |
 | [`bench/`](bench/README.md) | Reproducible benchmark and the charts |
@@ -176,7 +176,7 @@ use it and when not: [docs/pico.md](docs/pico.md) ([Nederlands](docs/pico-vorm.m
 3. Bridges: MCP ⇄ AXL (done, see [docs/mcp-bridge.md](docs/mcp-bridge.md)) and A2A ⇄ AXL (done, see [docs/a2a-bridge.md](docs/a2a-bridge.md))
 4. Sound binding on ggwave with a Gibberlink translator in both directions (done in Python, see [docs/sound.md](docs/sound.md); tests on real loudspeakers and a C example for small chips are open)
 5. Hybrid protection in the C core, and a pre-shared key for chips too small for it (done, see [c/README.md](c/README.md))
-6. Certainty around one action: withdrawing a right (token revocation), a second signature on one exact call, budgets over many calls, signed receipts (done in Python in v0.7, see [docs/certainty.md](docs/certainty.md); the same in the C core is open)
+6. Certainty around one action: withdrawing a right (token revocation), a second signature on one exact call, budgets over many calls, signed receipts (done: in Python in v0.7 and in the C core for chips in v0.8, see [docs/certainty.md](docs/certainty.md); a test on a real chip is open)
 7. Phones, tablets and Macs: WebSocket and HTTP, AXL in the browser, serial, Bluetooth LE, QR and NFC discovery (planned)
 8. Smaller hybrid and post-quantum messages: a channel is reopened in 128 bytes in every mode; checked, audited internally and on the sites (done for every contact after the first, see [docs/security-modes.md](docs/security-modes.md); the first contact cannot shrink below the size of the keys and signatures)
 9. External security audit (last; needs an independent party)

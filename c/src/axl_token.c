@@ -6,13 +6,15 @@
 
 /* ---- exact numbers (CBOR uint / negint / float), compared like Python ------ */
 
-typedef struct {
-    int kind;      /* 0 = uint (value u), 1 = negint (value -1 - u), 2 = float */
-    uint64_t u;
-    double f;
-} num_t;
+typedef axl_num num_t;
+typedef axl_tok tok_t;
+#define num_of axl_i_num_of
+#define num_cmp axl_i_num_cmp
+#define num_i64 axl_i_num_i64
+#define check_lim axl_i_bounds
+#define arg_get axl_i_arg_get
 
-static int num_of(const axl_item *it, num_t *n)
+int axl_i_num_of(const axl_item *it, axl_num *n)
 {
     if (it->type == AXL_T_UINT) { n->kind = 0; n->u = it->u; return 1; }
     if (it->type == AXL_T_NEGINT) { n->kind = 1; n->u = it->u; return 1; }
@@ -51,7 +53,7 @@ static int cmp_int_dbl(const num_t *a, double d)
     return frac > 0 ? 1 : 0;
 }
 
-static int num_cmp(const num_t *a, const num_t *b)
+int axl_i_num_cmp(const axl_num *a, const axl_num *b)
 {
     if (a->kind == 2 && b->kind == 2) {
         if (a->f != a->f || b->f != b->f) return 2;
@@ -68,7 +70,7 @@ static int num_cmp(const num_t *a, const num_t *b)
     return a->u > b->u ? -1 : 1; /* negatives: bigger m = smaller value */
 }
 
-static num_t num_i64(int64_t v)
+axl_num axl_i_num_i64(int64_t v)
 {
     num_t n;
     if (v >= 0) { n.kind = 0; n.u = (uint64_t)v; }
@@ -78,18 +80,6 @@ static num_t num_i64(int64_t v)
 }
 
 /* ---- token parsing ------------------------------------------------------------ */
-
-typedef struct {
-    axl_slice raw;
-    const uint8_t *iss, *aud, *sig, *prf, *rsc;
-    axl_slice to;           /* text content */
-    axl_slice ops;          /* raw array */
-    axl_slice lim;          /* raw map, n == 0 if absent */
-    num_t exp, nbf;
-    int has_nbf;
-    size_t sig_start, sig_end; /* span of the "sig" entry inside raw */
-    size_t count;
-} tok_t;
 
 static int text_is(const axl_item *k, const char *s)
 {
@@ -106,7 +96,7 @@ static int op_known(const uint8_t *s, size_t n)
     return 0;
 }
 
-static int check_lim(axl_slice lim)
+int axl_i_bounds(axl_slice lim)
 {
     axl_reader r;
     axl_item m, k, a, lo, hi;
@@ -176,6 +166,10 @@ static int parse_token(axl_slice raw, tok_t *t)
         } else if (text_is(&k, "lim")) {
             if (check_lim(vraw)) return AXL_E_TOKEN;
             t->lim = vraw;
+        } else if (text_is(&k, "bud")) {
+            t->bud = vraw; /* shape and use: axl_guard.c (SPEC 5.9); refused without it */
+        } else if (text_is(&k, "apr")) {
+            t->apr = vraw; /* SPEC 5.10 */
         } else {
             return AXL_E_TOKEN; /* unknown field */
         }
@@ -259,29 +253,18 @@ static int lim_get(axl_slice lim, const uint8_t *key, size_t kn, num_t *lo, num_
     return 0;
 }
 
-/* Find an argument by its text-form key name (the reference compares lim keys
- * with text-form argument keys, where a binary key starting with '~' or '$' is
- * written with an extra '~'). Returns 1 and the item if present. */
-static int arg_get(axl_slice args, const uint8_t *key, size_t kn, axl_item *out)
+/* Find an argument by its name. The names in a token's lim, bud.sum and apr.free are the names
+ * of the arguments as they are in the message, byte for byte: the binary form has no escape,
+ * so an argument called "$top" or "~x" is found under exactly that name (the reference host
+ * compares the same way: bridge.py hands the un-escaped arguments to the checks). Arguments
+ * that are not a map hold no named argument. Returns 1 and the item if present. */
+int axl_i_arg_get(axl_slice args, const uint8_t *key, size_t kn, axl_item *out)
 {
     axl_reader r;
     axl_item m, k;
-    const uint8_t *want = key;
-    size_t wn = kn;
     if (!args.n) return 0;
     axl_r_init(&r, args.p, args.n);
-    if (axl_r_next(&r, &m)) return 0;
-    if (m.type == AXL_T_TAG && m.u == AXL_UNTRUSTED_TAG) {
-        /* text form {"$untrusted": "..."}: only that key exists, and it is text */
-        if (kn == 10 && memcmp(key, "$untrusted", 10) == 0) return axl_r_next(&r, out) == AXL_OK;
-        return 0;
-    }
-    if (m.type != AXL_T_MAP) return 0;
-    if (kn && key[0] == '$') return 0; /* never a text-form key */
-    if (kn && key[0] == '~') {
-        if (kn < 2 || (key[1] != '~' && key[1] != '$')) return 0;
-        want = key + 1; wn = kn - 1;
-    }
+    if (axl_r_next(&r, &m) || m.type != AXL_T_MAP) return 0;
     for (uint64_t i = 0; i < m.u; i++) {
         axl_slice v;
         if (axl_r_next(&r, &k)) return 0;
@@ -289,7 +272,7 @@ static int arg_get(axl_slice args, const uint8_t *key, size_t kn, axl_item *out)
             if (k.type == AXL_T_ARRAY || k.type == AXL_T_MAP || k.type == AXL_T_TAG) return 0;
         }
         if (axl_r_skip(&r, &v)) return 0;
-        if (k.type == AXL_T_TEXT && k.len == wn && memcmp(k.s, want, wn) == 0)
+        if (k.type == AXL_T_TEXT && k.len == kn && memcmp(k.s, key, kn) == 0)
             return axl_item_of(v, out) == AXL_OK;
     }
     return 0;
@@ -297,35 +280,28 @@ static int arg_get(axl_slice args, const uint8_t *key, size_t kn, axl_item *out)
 
 void axl_token_hash(uint8_t out[32], axl_slice token) { axl_blake2s(out, token.p, token.n); }
 
-int axl_token_verify(const axl_slice *chain, size_t n,
-                     const uint8_t root[32], const uint8_t holder[32],
-                     int op, const char *target, size_t target_len,
-                     axl_slice args, int64_t now, const uint8_t *verifier,
-                     axl_slice *leaf)
+/* The walk over a chain that both axl_token_verify and the guards (axl_guard.c) use.
+ *
+ * now == NULL: links only (python: chain_links). Signatures, issuers and narrowing are checked;
+ * validity in time, the device, the holder and the call are not. That is for a statement about
+ * a token (a withdrawal, SPEC 5.11), not for using it.
+ * terms == NULL: a token that carries a budget or an approval rule is refused, because this
+ * caller does not enforce them (SPEC 5.2). Otherwise terms() checks their shape.
+ * toks: NULL, or room for n tokens, filled root first. */
+int axl_i_chain(const axl_slice *chain, size_t n, const uint8_t root[32], const uint8_t *holder,
+                const char *opname, const char *target, size_t target_len, axl_slice args,
+                const axl_num *now, const uint8_t *verifier, axl_i_terms_fn terms, axl_tok *toks)
 {
     tok_t prev, cur;
     uint8_t prev_hash[32];
-    num_t nnow = num_i64(now);
-    const char *opname = axl_op_name(op);
     num_t zero = num_i64(0);
-    if (!chain || !root || !holder || !opname || (!target && target_len)) return AXL_E_ARG;
-    if (!target) target = ""; /* keep memcmp(NULL, ..., 0) out of the picture (R-C10) */
     if (n == 0 || n > AXL_MAX_CHAIN) return AXL_E_TOKEN;
-    /* Arguments that cannot be parsed must never count as "argument absent", or a
-     * lim bound could be skipped (R-C4): only a canonical map or untrusted text. */
-    if (args.n) {
-        axl_item a;
-        if (!args.p || axl_cbor_check(args.p, args.n, AXL_CBOR_VALUE) || axl_item_of(args, &a)) return AXL_E_TOKEN;
-        if (a.type != AXL_T_MAP && !(a.type == AXL_T_TAG && a.u == AXL_UNTRUSTED_TAG)) return AXL_E_TOKEN;
-    }
-    if (axl_utf8_valid((const uint8_t *)target, target_len) != 1) return AXL_E_TOKEN;
     for (size_t i = 0; i < n; i++) {
         if (parse_token(chain[i], &cur)) return AXL_E_TOKEN;
-        if (check_sig(&cur)) return AXL_E_TOKEN;
-        if (cur.rsc && (!verifier || !axl_ct_equal(cur.rsc, verifier, 32))) return AXL_E_TOKEN;
-        /* an absent nbf counts as 0, exactly like the reference (R-C5) */
-        if (num_cmp(cur.has_nbf ? &cur.nbf : &zero, &nnow) == 1) return AXL_E_TOKEN;
-        if (num_cmp(&cur.exp, &nnow) != 1) return AXL_E_TOKEN;
+        if (cur.bud.n || cur.apr.n) {
+            if (!terms || terms(&cur)) return AXL_E_TOKEN;
+        }
+        /* who it claims to come from first: a stranger's chain costs no signature check */
         if (i == 0) {
             if (!axl_ct_equal(cur.iss, root, 32)) return AXL_E_TOKEN;
             if (cur.prf) return AXL_E_TOKEN;
@@ -352,9 +328,18 @@ int axl_token_verify(const axl_slice *chain, size_t n,
                 }
             }
         }
+        if (check_sig(&cur)) return AXL_E_TOKEN;
+        if (now) {
+            if (cur.rsc && (!verifier || !axl_ct_equal(cur.rsc, verifier, 32))) return AXL_E_TOKEN;
+            /* an absent nbf counts as 0, exactly like the reference (R-C5) */
+            if (num_cmp(cur.has_nbf ? &cur.nbf : &zero, now) == 1) return AXL_E_TOKEN;
+            if (num_cmp(&cur.exp, now) != 1) return AXL_E_TOKEN;
+        }
         axl_token_hash(prev_hash, cur.raw);
         prev = cur;
+        if (toks) toks[i] = cur;
     }
+    if (!now) return AXL_OK;
     if (!axl_ct_equal(prev.aud, holder, 32)) return AXL_E_TOKEN;
     if (!ops_has(prev.ops, (const uint8_t *)opname, strlen(opname))) return AXL_E_TOKEN;
     if (!pattern_match((const uint8_t *)target, target_len, prev.to)) return AXL_E_TOKEN;
@@ -363,6 +348,8 @@ int axl_token_verify(const axl_slice *chain, size_t n,
         axl_item m, k, a, l, h, v;
         axl_r_init(&r, prev.lim.p, prev.lim.n);
         axl_r_next(&r, &m);
+        /* arguments that are one untrusted text and not a map: no bound can be checked on them */
+        if (m.u && args.n && (axl_item_of(args, &a) || a.type != AXL_T_MAP)) return AXL_E_TOKEN;
         for (uint64_t j = 0; j < m.u; j++) {
             num_t lo, hi, nv;
             axl_r_next(&r, &k); axl_r_next(&r, &a);
@@ -374,7 +361,39 @@ int axl_token_verify(const axl_slice *chain, size_t n,
             if (!((c1 == -1 || c1 == 0) && (c2 == -1 || c2 == 0))) return AXL_E_TOKEN;
         }
     }
-    if (leaf) *leaf = prev.raw;
+    return AXL_OK;
+}
+
+/* What every use of a chain checks before the walk: the arguments and the target. */
+int axl_i_call_shape(const char *target, size_t target_len, axl_slice args)
+{
+    /* Arguments that cannot be parsed must never count as "argument absent", or a
+     * lim bound could be skipped (R-C4): only a canonical map or untrusted text. */
+    if (args.n) {
+        axl_item a;
+        if (!args.p || axl_cbor_check(args.p, args.n, AXL_CBOR_VALUE) || axl_item_of(args, &a)) return AXL_E_TOKEN;
+        if (a.type != AXL_T_MAP && !(a.type == AXL_T_TAG && a.u == AXL_UNTRUSTED_TAG)) return AXL_E_TOKEN;
+    }
+    if (axl_utf8_valid((const uint8_t *)target, target_len) != 1) return AXL_E_TOKEN;
+    return AXL_OK;
+}
+
+int axl_token_verify(const axl_slice *chain, size_t n,
+                     const uint8_t root[32], const uint8_t holder[32],
+                     int op, const char *target, size_t target_len,
+                     axl_slice args, int64_t now, const uint8_t *verifier,
+                     axl_slice *leaf)
+{
+    num_t nnow = num_i64(now);
+    const char *opname = axl_op_name(op);
+    int rc;
+    if (!chain || !root || !holder || !opname || (!target && target_len)) return AXL_E_ARG;
+    if (!target) target = ""; /* keep memcmp(NULL, ..., 0) out of the picture (R-C10) */
+    if (n == 0 || n > AXL_MAX_CHAIN) return AXL_E_TOKEN;
+    if ((rc = axl_i_call_shape(target, target_len, args))) return rc;
+    /* no terms: a right with a budget or an approval rule is refused here; use axl_guard_check */
+    if ((rc = axl_i_chain(chain, n, root, holder, opname, target, target_len, args, &nnow, verifier, 0, 0))) return rc;
+    if (leaf) *leaf = chain[n - 1];
     return AXL_OK;
 }
 
@@ -402,6 +421,17 @@ int axl_token_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
                     const uint8_t *rsc, const uint8_t *nonce12, axl_slice lim,
                     const axl_slice *parent, uint8_t *out, size_t cap, size_t *out_len)
 {
+    axl_slice none = {0, 0};
+    return axl_i_issue(issuer_sk, aud, to, ops_mask, exp, nbf, rsc, nonce12, lim, none, none, parent, out, cap,
+                       out_len);
+}
+
+/* bud, apr: raw CBOR maps whose shape the caller has checked, or empty */
+int axl_i_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
+                const char *to, uint32_t ops_mask, int64_t exp, int64_t nbf,
+                const uint8_t *rsc, const uint8_t *nonce12, axl_slice lim, axl_slice bud, axl_slice apr,
+                const axl_slice *parent, uint8_t *out, size_t cap, size_t *out_len)
+{
     /* verbs in Python's sorted() order */
     static const uint8_t ALPHA[10] = {AXL_OP_CALL, AXL_OP_CANCEL, AXL_OP_DELEGATE, AXL_OP_DESCRIBE,
                                       AXL_OP_DISCOVER, AXL_OP_ERROR, AXL_OP_EVENT, AXL_OP_HELLO,
@@ -424,6 +454,8 @@ int axl_token_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
     if (rsc) { axl_w_str(&w, "rsc"); axl_w_bytes(&w, rsc, 32); count++; }
     if (nonce12) { axl_w_str(&w, "nce"); axl_w_bytes(&w, nonce12, 12); count++; }
     if (lim.n) { axl_w_str(&w, "lim"); axl_w_raw(&w, lim.p, lim.n); count++; }
+    if (bud.n) { axl_w_str(&w, "bud"); axl_w_raw(&w, bud.p, bud.n); count++; }
+    if (apr.n) { axl_w_str(&w, "apr"); axl_w_raw(&w, apr.p, apr.n); count++; }
     if (nbf != AXL_NO_NBF) { axl_w_str(&w, "nbf"); axl_w_int(&w, nbf); count++; }
     if (parent) { axl_token_hash(prf, *parent); axl_w_str(&w, "prf"); axl_w_bytes(&w, prf, 32); count++; }
     if (w.err) return w.err;

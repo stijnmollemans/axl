@@ -21,7 +21,11 @@ const char *axl_strerror(int s)
     case AXL_E_RNG: return "no random source";
     case AXL_E_KEY: return "invalid public key, or no pre-shared key for this peer";
     case AXL_E_UNSUPPORTED: return "not in this build";
-    case AXL_E_BUILD: return "application and library built with different AXL_HYBRID settings";
+    case AXL_E_BUILD: return "application and library built with different settings";
+    case AXL_E_REVOKED: return "this right, or one it was delegated from, was withdrawn";
+    case AXL_E_BUDGET: return "the call does not fit the budget of this right";
+    case AXL_E_APPROVAL: return "the call needs a signed approval";
+    case AXL_E_FULL: return "no room left on the device; nothing was changed";
     default: return "unknown error";
     }
 }

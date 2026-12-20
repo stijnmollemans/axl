@@ -21,6 +21,7 @@ from kyber_py.ml_kem import ML_KEM_768
 
 from axl import cbor, message as m, noise, pico, session, token
 from axl.noise import Handshake, KeyPair
+from axl.schema import axl_to_json
 
 R = random.Random(20261219)
 out = []
@@ -254,6 +255,7 @@ t_long = token.issue(agent, sub.public, "lamp.set", ["call"], NOW + 7200, lim={"
                      parent=t_root, rsc=device.public)
 t_simple = token.issue(owner, agent.public, "invoice.*", ["call"], NOW + 60, lim={"amount": [0, 2500.5]})
 t_future = token.issue(owner, agent.public, "x", ["call"], NOW + 600, nbf=NOW + 10)
+t_odd = token.issue(owner, agent.public, "odata.*", ["call"], NOW + 60, lim={"$top": [0, 10], "~x": [0, 5]})
 t_norsc = token.issue(agent, sub.public, "lamp.set", ["call"], NOW + 1800, lim={"pct": [10, 50]}, parent=t_root)
 token.os.urandom = orig_urandom
 bad_sig = bytearray(t_simple)
@@ -284,9 +286,11 @@ def tc(chain, root, holder, op, target, a, verifier, now=NOW):
 
 
 def cbor_args(a):
+    """The arguments as a host hands them to the checks: names and values as the message carries
+    them, without the "~" escape of the text form (bridge.py: axl_to_json)."""
     if a is None:
         return None
-    return m.from_binary(args(a))["args"]
+    return axl_to_json(m.from_binary(args(a))["args"])
 
 
 O, A, S, D = owner.public, agent.public, sub.public, device.public
@@ -331,6 +335,14 @@ tc([t_future], O, A, "call", "x", {}, None)
 tc([t_future], O, A, "call", "x", {}, None, now=NOW + 10)
 tc([t_simple] * 9, O, A, "call", "invoice.book", {}, None)
 tc([t_simple + b"\x00"], O, A, "call", "invoice.book", {}, None)
+# names that the text form escapes ("$top" is written "~$top" there, "~x" is written "~~x"): a bound
+# names the argument as the message carries it
+tc([t_odd], O, A, "call", "odata.list", {"~$top": 10}, None)
+tc([t_odd], O, A, "call", "odata.list", {"~$top": 11}, None)
+tc([t_odd], O, A, "call", "odata.list", {"~~x": 5}, None)
+tc([t_odd], O, A, "call", "odata.list", {"~~x": 6}, None)
+tc([t_odd], O, A, "call", "odata.list", {"~~$top": 99, "~~~x": 99, "top": 99, "x": 99}, None)
+tc([t_odd], O, A, "call", "odata.list", {"~$top": "~10"}, None)
 
 HELLO_STR = ("static const struct { axl_slice si, sr, ei, er, edi, edr, hello_i, hello_r, plain_i, plain_r; } HELLO = {"
   + ", ".join([arr(si.private), arr(sr.private), arr(ei.private), arr(er.private), arr(seed("ed-i")), arr(seed("ed-r")),
@@ -397,6 +409,194 @@ FREEZER_STR = ("static const struct { axl_slice kid, key; uint32_t boot; axl_sli
                " PICO_FREEZER = {%s, %s, 42, %s, %s, {%s}};" % (
                    len(fz_steps), arr(fz_kid), arr(fz_key), arr(fz_open), arr(fz_accept), ", ".join(fz_steps)))
 
+# ---- certainty around one action (SPEC 5.9 to 5.12): a story the C guard replays --------
+# Every answer below comes from the reference (c/tools/guard_model.py), except the steps marked
+# chip=..., where a chip answers differently on purpose (see c/include/axl.h).
+import os  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from guard_model import E_BUDGET, E_TOKEN, PyDevice  # noqa: E402
+from axl import guard  # noqa: E402
+
+boss = token.Signer(seed("boss"))
+B = boss.public
+G_SIZES, G_SHARES = (4, 8, 4), (2, 1, 1, 1)
+g_now = [NOW]
+g_dev = PyDevice(O, D, G_SIZES, G_SHARES, lambda: g_now[0])
+IBAN = "BE68539007547034"
+token.os.urandom = lambda n: bytes(range(n))
+g_pay = token.issue(owner, A, "pay.*", ["call"], NOW + 3600, lim={"amt": [0, 2000]}, rsc=D,
+                    bud={"sum": {"amt": 5000}}, apr={"k": B, "free": {"amt": [0, 500]}})
+g_help = token.issue(agent, S, "pay.send", ["call"], NOW + 1800, lim={"amt": [0, 1000]}, parent=g_pay, rsc=D,
+                     bud={"n": 3})
+g_pump = token.issue(owner, A, "pump.dose", ["call"], NOW + 3600, lim={"ml": [1, 50]}, rsc=D,
+                     bud={"n": 6, "sum": {"ml": 200}})
+g_pump2 = token.issue(agent, S, "pump.dose", ["call"], NOW + 1800, lim={"ml": [1, 50]}, parent=g_pump, rsc=D)
+g_feed = token.issue(owner, A, "feed.*", ["call", "describe", "sub"], NOW + 3600, rsc=D, bud={"n": 1})
+g_door = token.issue(owner, A, "door.*", ["call"], NOW + 900, rsc=D)
+g_d1, g_d2, g_d3 = (token.issue(agent, k, "door.open", ["call"], NOW + 900, parent=g_door, rsc=D)
+                    for k in (S, other.public, B))
+g_e1 = token.issue(owner, A, "e.*", ["call"], NOW + 3600, rsc=D)
+g_f1 = token.issue(owner, A, "f.*", ["call"], NOW + 3600, rsc=D)
+g_long = [token.issue(owner, A, "x", ["call"], NOW + 3600, rsc=D)]
+for nxt in (S, A, S, A):  # five tokens: one more than a chip accepts
+    g_long.append(token.issue(agent if len(g_long) % 2 else sub, nxt, "x", ["call"], NOW + 3600, parent=g_long[-1],
+                              rsc=D))
+g_wide = token.issue(owner, A, "x", ["call"], NOW + 3600, rsc=D,
+                     bud={"sum": {"a": 1, "b": 1, "c": 1, "d": 1, "e": 1}})   # five amounts: one more than a chip adds up
+g_huge = token.issue(owner, A, "x", ["call"], NOW + 3600, rsc=D, bud={"sum": {"a": 2.0 ** 60}})
+token.os.urandom = orig_urandom
+g_steps, g_nce = [], [0]
+
+
+def g_apr(to, a, aud=A, rsc=D, life=300, signer=boss):
+    g_nce[0] += 1
+    return guard._signed(signer, guard.APPROVAL_CONTEXT, {"k": signer.public, "act": guard.act_hash(to, a),
+                                                          "aud": aud, "rsc": rsc, "exp": g_now[0] + life,
+                                                          "nce": bytes([g_nce[0]]) * 12})
+
+
+def g_used(watch):
+    if watch is None:
+        return "{0, 0}", 0, 0
+    n, sums = g_dev.budgets.used(token.token_hash(watch))
+    return arr(token.token_hash(watch)), n, (list(sums.values()) or [0])[0]
+
+
+def g_call(chain, holder, target, a, sent=(), run=True, watch=None, chip=None, op="call", note=""):
+    rc, detail = g_dev.check(chain, holder, op, target, a, list(sent), run) if chip is None else (chip, None)
+    detail = b"".join(detail) if isinstance(detail, list) else (detail or b"")
+    w, wn, ws = g_used(watch)
+    print(f"  guard story {len(g_steps):2d}: {'run' if run else 'dry'} {op} {target} {a} -> {rc} {note}", file=sys.stderr)
+    g_steps.append('{%d, %d, %d, {%s}, %s, "%s", %s, %s, {0, 0}, 0, %dLL, %d, 0, 0, %s, %s, %dull, %dull}' % (
+        1 if run else 0, m.OP_CODE[op], len(chain), ", ".join([arr(c) for c in chain] + ["{0, 0}"] * (5 - len(chain))),
+        arr(holder), target, arr(cbor.encode(a)), arr(cbor.encode({"apr": list(sent)})) if sent else "{0, 0}",
+        g_now[0], rc, arr(detail) if detail else "{0, 0}", w, wn, ws))
+    return rc
+
+
+def g_revoke(signer, tok, chain, owner_flag=True, dry=False, note=""):
+    record = guard.revoke(signer, tok)
+    rc, res = g_dev.revoke(record, chain, O, owner_flag, dry)
+    stored = int(bool(res and res["stored"]))
+    collapsed = int(bool(res and "collapsed" in res))
+    detail = (res["collapsed"] if collapsed else res["revoked"]) if res else b""
+    print(f"  guard story {len(g_steps):2d}: {'dry ' if dry else ''}withdrawal -> {rc} stored={stored} "
+          f"collapsed={collapsed} {note}", file=sys.stderr)
+    g_steps.append('{%d, 0, %d, {%s}, {0, 0}, "", {0, 0}, {0, 0}, %s, %d, %dLL, %d, %d, %d, %s, {0, 0}, 0ull, 0ull}' % (
+        3 if dry else 2, len(chain), ", ".join([arr(c) for c in chain] + ["{0, 0}"] * (5 - len(chain))),
+        arr(record), int(owner_flag), g_now[0], rc, stored, collapsed, arr(detail) if detail else "{0, 0}"))
+    return rc
+
+
+def g_restart():
+    g_steps.append('{4, 0, 0, {{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}}, {0, 0}, "", {0, 0}, {0, 0}, {0, 0}, 0, %dLL, '
+                   '0, 0, 0, {0, 0}, {0, 0}, 0ull, 0ull}' % g_now[0])
+
+
+small, large = {"amt": 312, "iban": IBAN}, {"amt": 1850, "iban": IBAN}
+# a payment run with a day budget and a second signature above 500
+assert g_call([g_pay], A, "pay.send", small, run=False, watch=g_pay) == 0
+assert g_call([g_pay], A, "pay.send", small, watch=g_pay) == 0
+assert g_call([g_pay], A, "pay.send", large, run=False, watch=g_pay, note="dry: names the approver") != 0
+assert g_call([g_pay], A, "pay.send", large, watch=g_pay, note="no approval") != 0
+assert g_call([g_pay], A, "pay.send", large, [g_apr("pay.send", dict(large, iban="BE71096123456769"))],
+              note="approval of another account") != 0
+assert g_call([g_pay], A, "pay.send", large, [g_apr("pay.send", large, aud=S)], note="given to another agent") != 0
+assert g_call([g_pay], A, "pay.send", large, [g_apr("pay.send", large, rsc=O)], note="for another device") != 0
+assert g_call([g_pay], A, "pay.send", large, [g_apr("pay.send", large, life=0)], note="expired") != 0
+assert g_call([g_pay], A, "pay.send", large, [g_apr("pay.send", large, life=86401)], note="runs too long") != 0
+assert g_call([g_pay], A, "pay.send", large, [g_apr("pay.send", large, signer=other)], note="signed by someone else") != 0
+g_good = g_apr("pay.send", large)
+assert g_call([g_pay], A, "pay.send", large, [b"not an approval", g_good[:-1] + bytes([g_good[-1] ^ 1]), g_good],
+              watch=g_pay, note="the third one fits") == 0
+assert g_call([g_pay], A, "pay.send", large, [g_good], watch=g_pay, note="the same approval again") != 0
+assert g_call([g_pay], A, "pay.send", large, [g_good] * 9, note="nine approvals: not a valid message") != 0
+# a helper with a delegated right shares the budget, and has three calls of its own
+for _ in range(3):
+    assert g_call([g_pay, g_help], S, "pay.send", {"amt": 400, "iban": IBAN}, watch=g_help) == 0
+assert g_call([g_pay, g_help], S, "pay.send", {"amt": 400, "iban": IBAN}, watch=g_pay, note="helper: calls used up") != 0
+big = {"amt": 1700, "iban": IBAN}
+assert g_call([g_pay], A, "pay.send", big, [g_apr("pay.send", big)], watch=g_pay, note="over the day budget") != 0
+big = {"amt": 1600, "iban": IBAN}
+assert g_call([g_pay], A, "pay.send", big, [g_apr("pay.send", big)], watch=g_pay) == 0
+assert g_call([g_pay], A, "pay.send", {"amt": 39, "iban": IBAN}, watch=g_pay, note="one euro too much") != 0
+assert g_call([g_pay], A, "pay.send", {"amt": 38.0, "iban": IBAN}, watch=g_pay, note="exactly the budget") == 0
+# a dosing pump: 50 ml per dose, 200 ml and 6 doses in all, across a restart
+for _ in range(3):
+    assert g_call([g_pump], A, "pump.dose", {"ml": 50}, watch=g_pump) == 0
+g_restart()
+assert g_call([g_pump], A, "pump.dose", {"ml": 40}, watch=g_pump) == 0
+assert g_call([g_pump], A, "pump.dose", {"ml": 20}, watch=g_pump, note="does not fit") != 0
+g_call([g_pump], A, "pump.dose", {"ml": 2.5}, run=False, chip=E_BUDGET, note="chip: whole numbers only")
+assert g_call([g_pump, g_pump2], S, "pump.dose", {"ml": 10}, watch=g_pump, note="the helper's dose counts too") == 0
+assert g_call([g_pump], A, "pump.dose", {"ml": 1}, watch=g_pump, note="even 1 ml") != 0
+assert g_call([g_pump], A, "pump.dose", {"ml": 80}, note="above the limit per dose") != 0
+assert g_call([g_pump], A, "pump.dose", {}, note="a counted argument must be there") != 0
+# a budget counts calls: a right that carries one covers no verb that cannot be counted, and
+# describing what can be called costs nothing
+assert g_call([g_feed], A, "feed.x", {}, op="sub", watch=g_feed, note="listening cannot be counted") != 0
+assert g_call([g_feed], A, "feed.x", {}, op="describe", watch=g_feed) == 0
+assert g_call([g_feed], A, "feed.x", {}, watch=g_feed) == 0
+assert g_call([g_feed], A, "feed.x", {}, watch=g_feed) != 0
+assert g_call([g_feed], A, "feed.x", {}, op="describe", watch=g_feed, note="still free") == 0
+# what a chip refuses on purpose
+g_call(g_long, A, "x", {}, chip=E_TOKEN, note="chip: five tokens")
+g_call([g_wide], A, "x", {"a": 0, "b": 0, "c": 0, "d": 0, "e": 0}, chip=E_TOKEN, note="chip: five amounts")
+g_call([g_huge], A, "x", {"a": 1}, chip=E_TOKEN, note="chip: a maximum that is not exact")
+# withdrawals
+g_now[0] += 10
+assert g_revoke(other, g_help, [g_pay, g_help], note="a stranger") != 0
+assert g_revoke(agent, g_pump2, [g_pump], note="the chain does not end in that token") != 0
+assert g_revoke(agent, g_help, [g_pay, g_help], dry=True) == 0
+assert g_call([g_pay, g_help], S, "pay.send", {"amt": 1, "iban": IBAN}, run=False, note="still calls used up") != 0
+assert g_revoke(agent, g_help, [g_pay, g_help]) == 0
+assert g_call([g_pay, g_help], S, "pay.send", {"amt": 1, "iban": IBAN}, note="withdrawn") != 0
+assert g_call([g_pay], A, "pay.send", {"amt": 0, "iban": IBAN}, run=False, note="the agent's own right stands") == 0
+assert g_revoke(agent, g_help, [g_pay, g_help], note="again: nothing to store") == 0
+assert g_revoke(owner, g_pump, [g_pump]) == 0
+assert g_call([g_pump, g_pump2], S, "pump.dose", {"ml": 1}, note="the right above it was withdrawn") != 0
+# room: two records beneath one right, the third takes the right itself
+assert g_revoke(agent, g_d1, [g_door, g_d1]) == 0
+assert g_revoke(agent, g_d2, [g_door, g_d2]) == 0
+assert g_revoke(agent, g_d3, [g_door, g_d3], note="collapses onto the door right") == 0
+assert g_call([g_door, g_d1], S, "door.open", {}, note="withdrawn with the right above it") != 0
+assert g_call([g_door], A, "door.open", {}, note="the door right itself is gone") != 0
+assert g_revoke(agent, g_e1, [g_e1]) == 0
+assert g_revoke(agent, g_f1, [g_f1], note="the list is full: NOT withdrawn") != 0
+assert g_call([g_f1], A, "f.x", {}, run=False, note="so it still works") == 0
+g_now[0] = NOW + 1801   # the helper's token and the door rights have ended: their records go
+assert g_revoke(agent, g_f1, [g_f1], note="room again") == 0
+assert g_call([g_f1], A, "f.x", {}, note="withdrawn now") != 0
+
+# the three signed statements, and a token with terms, as bytes
+g_nce12 = bytes(range(100, 112))
+G_APPROVAL = guard._signed(boss, guard.APPROVAL_CONTEXT, {"k": B, "act": guard.act_hash("pay.send", large), "aud": A,
+                                                          "rsc": D, "exp": NOW + 300, "nce": g_nce12})
+g_res = {"nr": 7, "ok": True}
+G_RECEIPT = guard._signed(device, guard.RECEIPT_CONTEXT, {
+    "by": D, "for": A, "act": guard.act_hash("pay.send", large), "res": guard.result_hash(g_res), "t": NOW,
+    "nce": g_nce12})
+G_RECEIPT_LOG = guard._signed(device, guard.RECEIPT_CONTEXT, {
+    "by": D, "for": A, "act": guard.act_hash("pump.dose", {}), "res": guard.result_hash(g_res), "t": NOW,
+    "nce": g_nce12, "log": seed("log entry")})
+GUARD_STR = (
+    "static const uint8_t GUARD_OWNER_SK[64] = {%s};\nstatic const uint8_t GUARD_NCE[12] = {%s};\n"
+    % (",".join(str(x) for x in seed("owner") + O), ",".join(str(x) for x in range(12)))) + (
+    "typedef struct { int kind, op, n; axl_slice chain[5]; axl_slice holder; const char *target;"
+    " axl_slice args, ext, record; int owner; int64_t now; int rc, stored, collapsed; axl_slice detail;"
+    " axl_slice watch; uint64_t used_n, used_sum; } vec_guard;\n"
+    "static const vec_guard GUARD_STORY[] = {%s};\n"
+    "static const struct { axl_slice owner, device, agent, boss_sk, device_sk, agent_sk; size_t sizes[3];"
+    " uint16_t shares[4]; int64_t now; axl_slice args, res, nce, log, act, approval, receipt, receipt_log,"
+    " revocation, token, lim, bud, apr; } GUARD = {%s, %s, %s, %s, %s, %s, {%d, %d, %d}, {%d, %d, %d, %d}, %dLL,"
+    " %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s};" % (
+        ", ".join(g_steps), arr(O), arr(D), arr(A), arr(seed("boss") + B), arr(seed("device") + D),
+        arr(seed("agent") + A), *G_SIZES, *G_SHARES, NOW, arr(cbor.encode(large)), arr(cbor.encode(g_res)),
+        arr(g_nce12), arr(seed("log entry")), arr(guard.act_hash("pay.send", large)), arr(G_APPROVAL), arr(G_RECEIPT),
+        arr(G_RECEIPT_LOG), arr(guard.revoke(agent, g_help)), arr(g_pay), arr(cbor.encode({"amt": [0, 2000]})),
+        arr(cbor.encode({"sum": {"amt": 5000}})), arr(cbor.encode({"k": B, "free": {"amt": [0, 500]}}))))
+
 # ---- emit ------------------------------------------------------------------------
 w = print
 w("/* Generated by c/tools/gen_vectors.py from python/axl. Do not edit. */")
@@ -439,4 +639,5 @@ w("typedef struct { axl_slice kid, key; uint32_t boot; int session; axl_slice gn
   " vec_pmsg m[6]; } vec_pico;")
 w(f"static const vec_pico PICO[] = {{{', '.join(pico_v)}}};")
 w(FREEZER_STR)
+w(GUARD_STR)
 w("#endif")

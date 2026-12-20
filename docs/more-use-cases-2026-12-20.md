@@ -87,7 +87,7 @@ Said as plainly as the rest:
 | **Emergency access with a review afterwards** | No such rule | A right that works once, always leaves a receipt, and tells the owner |
 | **Proof that the agent stands next to the device** | Sound and NFC bindings do not rule out a relay | Timing bounds; hard to do well |
 | **Units in values** (DCP, LAP and MHS have them) | Bounds are plain numbers | A unit field in the schema notation |
-| **All of this on the chip** | Budgets, approvals, withdrawals and receipts are in the Python reference; the C core refuses such rights | In progress as roadmap step 3 |
+| **All of this on the chip** | Built since this list was made: budgets, approvals, withdrawals and receipts are in the C core since v0.8.0 (about 10 kB of program memory) | A test on a real chip |
 
 ## 5. Sources
 

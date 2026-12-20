@@ -19,7 +19,8 @@ from a Cortex-M0 sensor to a server: the Nano profile and up.
 | Deterministic CBOR | `axl_writer`, `axl_w_*`, `axl_cbor_check`, `axl_reader` | Shortest ints and floats, sorted keys, strict UTF-8, depth ≤ 16; `axl_w_map_sorted` sorts for you |
 | Messages | `axl_msg_encode`, `axl_msg_decode`, `axl_msg_simple` | Accepts exactly what the reference accepts; the encoder re-validates its own output |
 | Noise | `axl_hs_*`, `axl_tr_*`, `axl_dg_*` | `25519_ChaChaPoly_BLAKE2s`, prologue `AXL/1`; 17 patterns: classic N, K, NN, KK, IK, XX, the same six with a pre-shared key, hybrid NNhfs, KKhfs, IKhfs, XXhfs, and NNpsk2 to reopen a channel (see "Security modes" below); datagram mode with 8-byte counter and 2048-packet replay window |
-| Capabilities | `axl_token_verify`, `axl_token_issue`, `axl_cap_chain` | Offline chain verification (narrowing, `rsc`, limits, time); issuing is byte-identical to Python. Budgets, approvals, withdrawals and receipts (SPEC §5.9 to §5.12, v0.7) are not in the C core yet: it refuses a right that carries `bud` or `apr`, so such a right is never honoured without its conditions |
+| Capabilities | `axl_token_verify`, `axl_token_issue`, `axl_cap_chain` | Offline chain verification (narrowing, `rsc`, limits, time); issuing is byte-identical to Python. `axl_token_verify` refuses a right that carries a budget or an approval rule, because it does not enforce them: use `axl_guard_check` for those |
+| Certainty around one action (SPEC §5.9 to §5.12) | `axl_guard_check`, `axl_table_init`, `axl_table_digest`, `axl_revoke_add`, `axl_revoke_args`, `axl_receipt_make`, `axl_receipt_verify`, `axl_approval_make`, `axl_revoke_make`, `axl_token_issue_terms`, `axl_act_hash` | Budgets over many calls, a second signature on one exact call, withdrawing a right with everything passed on from it, receipts signed by the device. Counted and remembered on the chip itself, in rows the application writes to flash. See "Budgets, approvals, withdrawals and receipts on the chip" below |
 | Sessions | `axl_hello_build`, `axl_hello_verify`, `axl_accept_early`, `axl_frame` | Channel-bound, role-bound hello; early data limited to hello/discover |
 | Pico (SPEC §5.7) | `axl_pico_device`, `axl_pico_gateway`, `axl_pico_open`, `axl_pico_accept`, `axl_pico_finish`, `axl_pico_seal`, `axl_pico_unseal` | For 8-bit chips: an installed key instead of a handshake, XChaCha20-Poly1305 from Monocypher, sessions of 18 + 34 bytes, messages up to 128 bytes. Gives up forward secrecy: read [docs/pico.md](../docs/pico.md) first |
 
@@ -30,7 +31,7 @@ cd c
 make test                 # library + test-suite (vectors from the Python reference)
 make test ASM=1           # with assembly hot paths for the host CPU
 make fortran              # Fortran binding test (gfortran)
-make example              # Nano lamp controller, end to end
+make example              # Nano lamp controller, Pico freezer and a dosing pump that keeps count, end to end
 make bench ASM=1          # micro-benchmarks, C vs assembly
 cmake -B build && cmake --build build && ctest --test-dir build   # MSVC, MinGW, IDEs
 ```
@@ -94,6 +95,9 @@ Nano firmware (the lamp example's device side: KK responder, hello, token verifi
 | Cortex-M4 | 40.1 kB | 2.7 kB | ~4 kB |
 | Cortex-M0 | 49.3 kB | 2.7 kB | ~4 kB |
 
+(Without the guard of the next section. A device that also counts budgets, takes withdrawals and
+signs receipts needs about 10 kB more flash and its tables in RAM.)
+
 Measured by the CI job "microcontrollers" for v0.6.0 (GCC 14.2, built with
 `-DAXL_NO_TEST_HOOKS`, without the hybrid handshakes); it prints the current figures on every push.
 The checks of audit round 2 cost 0.7 kB of flash on Cortex-M4 and 1.6 kB on Cortex-M0; the
@@ -107,6 +111,81 @@ analysis): reserve 6 kB of stack on a classic device, and 24 kB where the hybrid
 So the Nano target in the spec (48 kB flash, 8 kB RAM) holds on Cortex-M4 and for RAM; Cortex-M0
 (no Thumb-2) is 1.3 kB above it. Most of the flash is Ed25519: a device that signs `hello` needs
 both signing and verification.
+
+## Budgets, approvals, withdrawals and receipts on the chip
+
+Since v0.8 the C core has the four things of SPEC §5.9 to §5.12 (`src/axl_guard.c`), so a device
+enforces them itself and no gateway has to be trusted with them:
+
+| | What the device does | Bytes |
+| --- | --- | --- |
+| Budget (`bud`) | counts calls and amounts per right, for every right in the chain | a row of 216 B per counted right |
+| Approval (`apr`, `ext.apr`) | checks a second person's signature on this exact call and remembers that it was used | approval 247 B, a row of 176 B |
+| Withdrawal (`axl.revoke`) | takes in a signed record and refuses the right and all passed on from it | record 147 B, a row of 176 B |
+| Receipt (`meta.rcpt`) | signs what it ran, for whom, with what result and when | 246 B (284 B with a log entry) |
+
+`axl_guard_check` replaces `axl_token_verify` for every message that carries a capability. It
+checks the chain, the withdrawals, the budgets of every token and the approval rules in one call,
+and with `AXL_GUARD_RUN` it counts the call and uses up the approvals, all or nothing.
+
+**The rule for the application.** The tables are plain arrays that you own and store. Every change
+sets `table.dirty`. Write a dirty table to storage *before* you start the tool or send the answer;
+if the write fails, do not start the tool and answer `unavailable`. Store `axl_table_digest` with
+the rows and compare it after a restart, so that a half-written table is not read back as "nothing
+used". [`examples/nano_pump.c`](examples/nano_pump.c) shows the whole order, including a flash
+that refuses to write and a restart.
+
+Cost, measured (GCC 13.2 `-Os`, `--gc-sections`, the lamp example with and without the pump
+example added; the CI job "microcontrollers" prints the current figures):
+
+| Target | Flash for the guard and the pump's handler | Stack in `axl_guard_check` (two rights, two budgets, one approval) | Stack for a withdrawal | Stack for a receipt |
+| --- | --- | --- | --- | --- |
+| Cortex-M4 | 9.5 kB | 4.9 kB | 4.2 kB | 2.3 kB |
+| Cortex-M0 | 10.4 kB | 5.1 kB | 4.4 kB | 2.5 kB |
+
+RAM is what you give the tables: 8 budgets and 8 withdrawals are 3.1 kB. `make stack` measures
+the stack on the host.
+
+What a chip does differently from the Python reference, on purpose. In each case the chip may
+refuse what the reference accepts; it never accepts, counts less or keeps a right alive where
+the reference refuses, counts more or stops it (tested both ways, see below):
+
+- **Chains of at most 4 tokens** (`AXL_GUARD_CHAIN`; the reference: 8). Every row stores the
+  hashes of the tokens above it, whole, and this keeps a row small.
+- **Budgets count whole numbers** (cents, millilitres), as SPEC §5.9 advises. A counted argument
+  that is not a whole number below 2^53 is refused; a maximum such as 99.5 counts as 99.
+- **At most 4 counted arguments per budget** (`AXL_GUARD_SUMS`; the reference: 8). A right that
+  asks for more is refused: a device never honours a right whose terms it cannot enforce.
+- **A row is not wiped when its time has passed.** It stops taking room and its place is given
+  away last. A clock that runs ahead for a moment therefore loses no withdrawal and no count.
+
+Things to know before you build on it:
+
+- **The clock must not go backward.** Rows are kept until the right they belong to has ended, and
+  `now` decides when that is. Store the highest time you have seen; after an empty battery use
+  that, or refuse until the time is known again.
+- **Room is small on a small device.** Every token may have a share of the rows beneath it; when
+  that is used up, a new withdrawal beneath it withdraws that token itself in its place
+  (`did_collapse`, which the sender must be told), and a new budget beneath it is refused. With 8
+  rows and the default shares that happens at the fourth withdrawal beneath one right. Size the
+  tables for what you expect, issue rights that end soon, or pass your own shares.
+- **A Nano message (512 bytes) holds one such right**, not a chain of two: a right with a budget
+  is about 250 bytes. A device that takes rights that were passed on needs larger messages.
+- **A right with a budget or an approval rule covers calls** (and `discover` and `describe`), no
+  other verb: a subscription cannot be counted, so it is refused.
+- The names in `lim`, `bud.sum` and `apr.free` are the names of the arguments as the message
+  carries them, byte for byte (an argument called `$top` is found under `$top`).
+- Approvals, withdrawals and receipts are Ed25519 signatures. They are not in the hybrid or
+  post-quantum family; the reference refuses approvals on a post-quantum channel.
+
+Tested: every build replays a story of 60 steps recorded from the Python reference (budgets,
+approvals, withdrawals, a restart), on the host, big-endian targets and Cortex-M under QEMU;
+`tests/test_differential.py` sends random calls through C and Python and asks for the same answer
+and the same counts, and, with everything only the reference accepts, that the chip is never the
+more permissive one; `fuzz/fuzz_guard.c` runs the device through random lists of events with its
+own books beside it. Reviewed in
+[docs/audits/2026-12-20-c-guard-audit.md](../docs/audits/2026-12-20-c-guard-audit.md), an
+AI-assisted internal audit, not an external one.
 
 ## Security modes in the C core
 

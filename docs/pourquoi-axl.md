@@ -127,7 +127,9 @@ aussi l'hybride. Comment choisir : [modes-de-securite.md](modes-de-securite.md).
 
 Quatre situations reviennent dans chaque bureau et chaque atelier, et une comparaison avec les
 autres protocoles ([landscape-2026-12-20.md](landscape-2026-12-20.md), en anglais) a montré que
-presque aucun ne les règle sur l'appareil lui-même. AXL 0.7 le fait, dans la référence Python :
+presque aucun ne les règle sur l'appareil lui-même. AXL le fait, dans la référence Python depuis
+la version 0.7 et sur les petites puces (le noyau C) depuis la 0.8, où cela coûte environ 10 ko
+de programme :
 
 - **Un budget sur de nombreux appels** : au plus 5 000 euros aujourd'hui, au plus 200 ml sur cet
   ordre. L'appareil tient lui-même le compte, même après un redémarrage, et les agents auxiliaires
@@ -148,6 +150,6 @@ Comment les utiliser, et ce qu'ils ne font pas : [certainty.md](certainty.md) (e
   compacte.
 - Pas un moyen d'échanger des « pensées » brutes entre modèles : les modèles ne partagent pas
   d'espace vectoriel, et AXL reste lisible.
-- Pas audité par un tiers : deux audits internes assistés par IA ont été réalisés
+- Pas audité par un tiers : des audits internes assistés par IA ont été réalisés
   ([rapports](audits/)), pas d'audit externe indépendant. Expérimental, à ne pas utiliser pour des
   systèmes critiques pour la sécurité.

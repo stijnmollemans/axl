@@ -4,7 +4,38 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
+The four certainties of v0.7 now run on the chip itself: the C core counts budgets, asks for a
+second signature, obeys withdrawals and signs receipts, with no computer behind it. Details in
+[c/README.md](c/README.md); guide in [docs/certainty.md](docs/certainty.md) and
+[docs/zekerheid.md](docs/zekerheid.md).
+
 ### Added
+- **C core: budgets, approvals, withdrawals and receipts** (SPEC §5.9 to §5.12) in
+  `c/src/axl_guard.c`: `axl_guard_check` in front of a tool, `axl_revoke_args` and
+  `axl_revoke_add` for the reserved tool `axl.revoke`, `axl_receipt_make` and
+  `axl_receipt_verify`, `axl_approval_make` and `axl_approval_verify`, `axl_token_issue_terms`.
+  The tables are plain rows that the application owns and stores (176 and 216 bytes per row);
+  `axl_table_digest` gives a digest to store beside them. The rule for the application: write a
+  changed table before you start the tool or answer. New error codes `AXL_E_REVOKED`,
+  `AXL_E_BUDGET`, `AXL_E_APPROVAL`, `AXL_E_FULL`.
+- Cost, measured with GCC 13.2 at `-Os`: 9.5 kB of flash on Cortex-M4 and 10.4 kB on Cortex-M0,
+  about 5 kB of stack while a call is checked, 3.9 kB of RAM for two tables of 8 rows and one
+  receipt. Measured with the compiler and under QEMU, not yet on a real chip.
+- A chip may refuse more than the reference, never less: chains of at most 4 rights, whole
+  numbers only in a budget, at most 4 summed arguments per right.
+- Example `c/examples/nano_pump.c`: a dosing pump that counts millilitres, stores before it
+  doses, survives a failed write and a restart, obeys a withdrawal and signs a receipt. An
+  example, not a medical device.
+- Tests: a story of 60 steps recorded from the Python reference and replayed by every build;
+  random calls through C and Python that must get the same answer and the same counts; a
+  one-sided test that the chip is never the more permissive one; fuzz target `fuzz_guard` with
+  its own books beside the device (in CI). C: 17,087 checks. Python: 521 tests.
+- Internal, AI-assisted audit of the above by a separate reviewer run:
+  [docs/audits/2026-12-20-c-guard-audit.md](docs/audits/2026-12-20-c-guard-audit.md).
+  7 findings (1 high, 1 medium, 5 low): 5 fixed, each with a regression test, 1 fixed in part,
+  1 stated as a limit. Not an external audit.
 - A second search for cases other agent protocols do not cover, with what was found online on
   20 December 2026 (a register of 769 agent protocols, the Model Hardware Standard, Attenuating
   Authorization Tokens, the Agent Identity Protocol, agents over radio mesh, lifts, hotels):
@@ -19,6 +50,22 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   chain at the loading dock, an auditor who reads one financial year, a hotel room for the
   guest's own assistant. 30 scenarios, 250 checks.
 - Website: nine cards for these scenarios in English, Dutch and French.
+
+### Changed
+- **Argument names in rights.** The names in `lim`, `bud.sum` and `apr.free` are the names of
+  the arguments as the message carries them, byte for byte (SPEC §5.2). A right that bounds
+  named arguments is refused for a call whose arguments are not a map, in C and in Python.
+- A right with a budget or an approval rule covers `call`, `discover` and `describe` only; any
+  other verb is refused with it, in C and in Python (SPEC §5.9).
+- C: `axl_revoke_hit` answers `AXL_E_TOKEN` for a chain it cannot hold; a table that failed to
+  start is cleared; `axl_table_count` counts rows whose right has not ended.
+
+### Security
+- **C core since v0.3.0: a bound (`lim`) on an argument whose name begins with `$` or `~` was
+  not applied.** The lookup read the name in the right as text form, where `~` is an escape,
+  while a message carries plain names; a right with `lim {"$top": [0, 10]}` let `$top: 999`
+  through. The Python reference was not affected. Fixed; rights that bound arguments with
+  ordinary names behaved correctly and still do. Found by the review of this release (K-1).
 
 ## [0.7.0] - 2026-12-20
 

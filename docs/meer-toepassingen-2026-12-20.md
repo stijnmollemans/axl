@@ -90,7 +90,7 @@ Even eerlijk als de rest:
 | **Noodtoegang met nazicht achteraf** | Zo'n regel bestaat niet | Een recht dat één keer werkt, altijd een ontvangstbewijs achterlaat en de eigenaar verwittigt |
 | **Bewijs dat de agent naast het toestel staat** | Geluid en NFC sluiten doorsturen niet uit | Tijdsgrenzen; moeilijk om goed te doen |
 | **Eenheden in waarden** (DCP, LAP en MHS hebben ze) | Grenzen zijn kale getallen | Een eenheidsveld in de schemanotatie |
-| **Dit alles op de chip** | Budgetten, goedkeuringen, intrekkingen en ontvangstbewijzen zitten in de Python-referentie; de C-kern weigert zulke rechten | Bezig, als stap 3 van de roadmap |
+| **Dit alles op de chip** | Gebouwd sinds deze lijst gemaakt is: budgetten, goedkeuringen, intrekkingen en ontvangstbewijzen zitten sinds v0.8.0 in de C-kern (ongeveer 10 kB programmageheugen) | Een test op een echte chip |
 
 ## 5. Bronnen
 

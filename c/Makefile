@@ -14,7 +14,7 @@ HYBRID  ?= 1
 BUILD   ?= build
 
 SRC  := src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c \
-        src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c
+        src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c src/axl_guard.c
 TP   := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
         third_party/blake2/axl_blake2s.c
 ifeq ($(HYBRID),1)
@@ -107,9 +107,13 @@ $(BUILD)/nano_lamp$(EXE): examples/nano_lamp.c $(BUILD)/libaxl.a
 $(BUILD)/pico_freezer$(EXE): examples/pico_freezer.c $(BUILD)/libaxl.a
 	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) examples/pico_freezer.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
 
-example: $(BUILD)/nano_lamp$(EXE) $(BUILD)/pico_freezer$(EXE)
+$(BUILD)/nano_pump$(EXE): examples/nano_pump.c $(BUILD)/libaxl.a
+	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) examples/nano_pump.c $(BUILD)/libaxl.a -o $@ $(LDLIBS)
+
+example: $(BUILD)/nano_lamp$(EXE) $(BUILD)/pico_freezer$(EXE) $(BUILD)/nano_pump$(EXE)
 	$(RUN) $(BUILD)/nano_lamp$(EXE)
 	$(RUN) $(BUILD)/pico_freezer$(EXE)
+	$(RUN) $(BUILD)/nano_pump$(EXE)
 .PHONY: example
 
 # ggwave modem for the sound binding (python/axl/sound.py, SPEC 7 and 8). C++11; not part of the
@@ -127,7 +131,7 @@ sound: $(SOUNDLIB)
 .PHONY: sound
 
 # libFuzzer targets (clang only): make fuzz CC=clang; then e.g. build-fuzz/fuzz_msg fuzz/corpus/msg
-FUZZ_TARGETS := cbor msg token token_signed noise roundtrip issue pico
+FUZZ_TARGETS := cbor msg token token_signed noise roundtrip issue pico guard
 FUZZ_FLAGS := -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
 fuzz: $(FUZZ_TARGETS:%=build-fuzz/fuzz_%)
 build-fuzz/fuzz_%: fuzz/fuzz_%.c $(SRC) $(TP) include/axl.h src/axl_internal.h examples/pico_freezer.c

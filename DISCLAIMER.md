@@ -21,7 +21,8 @@ suitable for your purpose and you carry the consequences of that decision.
   [round 2](docs/audits/2026-12-19-internal-audit-round-2.md),
   [post-quantum report](docs/audits/2026-12-19-post-quantum-audit.md),
   [report on hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md),
-  [report on budgets, approvals, withdrawals and receipts](docs/audits/2026-12-20-certainty-audit.md)).
+  [report on budgets, approvals, withdrawals and receipts](docs/audits/2026-12-20-certainty-audit.md),
+  [report on the same in the C core for chips](docs/audits/2026-12-20-c-guard-audit.md)).
   They are not independent
   external audits and not a certification. No external audit has been done yet.
 - The post-quantum and hybrid modes use algorithms standardised by NIST (ML-KEM, ML-DSA) through
@@ -62,7 +63,8 @@ gevolgen van die beslissing.
   [ronde 2](docs/audits/2026-12-19-internal-audit-round-2.md),
   [post-quantumrapport](docs/audits/2026-12-19-post-quantum-audit.md),
   [rapport over hybride in C, vooraf gedeelde sleutel en heropenen](docs/audits/2026-12-19-compaction-audit.md),
-  [rapport over budgetten, goedkeuringen, intrekkingen en ontvangstbewijzen](docs/audits/2026-12-20-certainty-audit.md)).
+  [rapport over budgetten, goedkeuringen, intrekkingen en ontvangstbewijzen](docs/audits/2026-12-20-certainty-audit.md),
+  [rapport over hetzelfde in de C-kern voor chips](docs/audits/2026-12-20-c-guard-audit.md)).
   Het zijn geen
   onafhankelijke externe audits en geen certificering. Er is nog geen externe audit gebeurd.
 - De post-quantum- en de hybride modus gebruiken algoritmen die NIST heeft gestandaardiseerd
@@ -103,7 +105,8 @@ décidez si AXL convient à votre usage, et vous assumez les conséquences de ce
   ([rapport](docs/audits/2026-12-19-internal-audit.md),
   [rapport post-quantique](docs/audits/2026-12-19-post-quantum-audit.md),
   [rapport sur l'hybride en C, la clé prépartagée et la réouverture](docs/audits/2026-12-19-compaction-audit.md),
-  [rapport sur les budgets, les approbations, les retraits et les accusés de réception](docs/audits/2026-12-20-certainty-audit.md)).
+  [rapport sur les budgets, les approbations, les retraits et les accusés de réception](docs/audits/2026-12-20-certainty-audit.md),
+  [rapport sur les mêmes fonctions dans le noyau C pour les puces](docs/audits/2026-12-20-c-guard-audit.md)).
   Ce ne sont ni des
   audits externes indépendants ni une certification. Aucun audit externe n'a encore eu lieu.
 - Les modes post-quantique et hybride utilisent des algorithmes normalisés par le NIST (ML-KEM,

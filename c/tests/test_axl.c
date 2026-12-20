@@ -1166,6 +1166,439 @@ static void test_pico(void)
     CHECK(axl_sizeof_pico() == sizeof(axl_pico) && !axl_pico_live(NULL));
 }
 
+/* ---- certainty around one action (SPEC 5.9 to 5.12) -------------------------------------- */
+
+#if AXL_GUARD_CHAIN == 4 && AXL_GUARD_SUMS == 4
+#  define GUARD_STORY_BUILD 1 /* the story was recorded for a chip with these settings */
+#else
+#  define GUARD_STORY_BUILD 0
+#endif
+
+static axl_row g_rev_rows[4], g_apr_rows[4], g_flash_rev[4], g_flash_apr[4];
+static axl_budget_row g_bud_rows[8], g_flash_bud[8];
+
+/* The story of tests/vectors.h (a payment run, a dosing pump, withdrawals), with the answer the
+ * Python reference gave at every step. It runs on every target the tests run on. */
+static void test_guard_story(void)
+{
+    axl_table rev, bud, apr;
+    axl_guard g;
+    axl_guard_report rep;
+    axl_revoke_result rr;
+    int runs = 0, refused = 0;
+    CHECK(GUARD.sizes[0] == N(g_rev_rows) && GUARD.sizes[1] == N(g_bud_rows) && GUARD.sizes[2] == N(g_apr_rows));
+    CHECK(axl_table_init(&rev, AXL_TABLE_REVOKED, g_rev_rows, N(g_rev_rows), GUARD.shares, 0) == AXL_OK);
+    CHECK(axl_table_init(&bud, AXL_TABLE_BUDGETS, g_bud_rows, N(g_bud_rows), GUARD.shares, 0) == AXL_OK);
+    CHECK(axl_table_init(&apr, AXL_TABLE_APPROVALS, g_apr_rows, N(g_apr_rows), GUARD.shares, 0) == AXL_OK);
+    g.revoked = &rev; g.budgets = &bud; g.approvals = &apr;
+    g.root = GUARD.owner.p; g.device = GUARD.device.p;
+    for (size_t i = 0; GUARD_STORY_BUILD && i < N(GUARD_STORY); i++) {
+        const vec_guard *s = &GUARD_STORY[i];
+        int rc;
+        if (s->kind == 4) { /* a restart: the tables come back from what was written to storage */
+            memcpy(g_flash_rev, g_rev_rows, sizeof g_rev_rows);
+            memcpy(g_flash_bud, g_bud_rows, sizeof g_bud_rows);
+            memcpy(g_flash_apr, g_apr_rows, sizeof g_apr_rows);
+            memset(g_rev_rows, 0xAA, sizeof g_rev_rows);
+            memset(g_bud_rows, 0xAA, sizeof g_bud_rows);
+            memset(g_apr_rows, 0xAA, sizeof g_apr_rows);
+            CHECK(axl_table_init(&rev, AXL_TABLE_REVOKED, g_rev_rows, N(g_rev_rows), GUARD.shares, 1) == AXL_E_ARG);
+            memcpy(g_rev_rows, g_flash_rev, sizeof g_rev_rows);
+            memcpy(g_bud_rows, g_flash_bud, sizeof g_bud_rows);
+            memcpy(g_apr_rows, g_flash_apr, sizeof g_apr_rows);
+            CHECK(axl_table_init(&rev, AXL_TABLE_REVOKED, g_rev_rows, N(g_rev_rows), GUARD.shares, 1) == AXL_OK);
+            CHECK(axl_table_init(&bud, AXL_TABLE_BUDGETS, g_bud_rows, N(g_bud_rows), GUARD.shares, 1) == AXL_OK);
+            CHECK(axl_table_init(&apr, AXL_TABLE_APPROVALS, g_apr_rows, N(g_apr_rows), GUARD.shares, 1) == AXL_OK);
+            continue;
+        }
+        if (s->kind >= 2) { /* a withdrawal */
+            rc = axl_revoke_add(&rev, s->record, s->chain, (size_t)s->n, GUARD.owner.p, GUARD.device.p, s->owner,
+                                s->now, s->kind == 3, &rr);
+            if (rc != s->rc) printf("  guard story step %u: C=%d python=%d\n", (unsigned)i, rc, s->rc);
+            CHECK(rc == s->rc);
+            if (rc == AXL_OK) {
+                CHECK(rr.stored == s->stored && rr.did_collapse == s->collapsed);
+                CHECK(eq(s->collapsed ? rr.collapsed : rr.revoked, 32, s->detail));
+            }
+            CHECK(rev.dirty == (rc == AXL_OK && rr.stored)); /* only a stored record needs saving */
+            rev.dirty = 0;
+            continue;
+        }
+        rc = axl_guard_check(&g, s->chain, (size_t)s->n, s->holder.p, s->op, s->target, strlen(s->target), s->args,
+                             s->ext, s->now, s->kind, &rep);
+        if (rc != s->rc) printf("  guard story step %u: C=%d python=%d\n", (unsigned)i, rc, s->rc);
+        CHECK(rc == s->rc);
+        if (rc == AXL_OK && s->kind == AXL_GUARD_RUN) runs++;
+        if (rc != AXL_OK) refused++;
+        if (rc == AXL_E_REVOKED) CHECK(eq(rep.token, 32, s->detail));
+        if (rc == AXL_E_APPROVAL || (rc == AXL_OK && s->op == AXL_OP_CALL)) {
+            CHECK(rep.approvers * 32 == s->detail.n);
+            for (size_t k = 0; k < rep.approvers && rep.approvers * 32 == s->detail.n; k++)
+                CHECK(memcmp(rep.approver[k], s->detail.p + 32 * k, 32) == 0);
+        }
+        /* nothing is counted or used up by a dry run or by a refused call */
+        if (rc != AXL_OK || s->kind == AXL_GUARD_DRY) CHECK(!bud.dirty && !apr.dirty);
+        bud.dirty = apr.dirty = 0;
+        if (s->watch.n) {
+            uint64_t un = 0, sums[AXL_GUARD_SUMS];
+            int have = axl_budget_used(&bud, s->watch.p, &un, sums) == AXL_OK;
+            CHECK(have ? (un == s->used_n && sums[0] == s->used_sum) : s->used_n == 0);
+        }
+    }
+    if (GUARD_STORY_BUILD) CHECK(runs >= 15 && refused >= 25);
+}
+
+/* What the review of the guard found (docs/audits/2026-12-20-c-guard-audit.md), each point pinned. */
+static void test_guard_review(void)
+{
+    static axl_row rev_rows[4], apr_rows[2], rev_copy[4], apr_copy[2];
+    static axl_budget_row bud_rows[4], bud_copy[4];
+    static uint8_t tk[6][440], ap[3][AXL_RECORD_MAX], ext[AXL_RECORD_MAX + 16], rec[AXL_RECORD_MAX];
+    axl_table rev, bud, apr;
+    axl_guard g;
+    axl_guard_report rep;
+    axl_revoke_result out;
+    axl_slice t[6], none = {0, 0}, sb, sa, sargs, sext, srec, five[5];
+    uint8_t b[48], a[64], args[32], nce[12], h[32], d1[32], d2[32];
+    uint64_t calls = 0, sums[AXL_GUARD_SUMS];
+    axl_writer w;
+    size_t n = 0;
+    const int64_t now = GUARD.now, year = 31536000;
+    const uint32_t verbs = 1u << AXL_OP_CALL | 1u << AXL_OP_SUB | 1u << AXL_OP_DESCRIBE;
+    const uint8_t *agent = GUARD.agent.p, *dev = GUARD.device.p;
+
+    CHECK(axl_table_init(&rev, AXL_TABLE_REVOKED, rev_rows, 4, NULL, 0) == AXL_OK);
+    CHECK(axl_table_init(&bud, AXL_TABLE_BUDGETS, bud_rows, 4, NULL, 0) == AXL_OK);
+    CHECK(axl_table_init(&apr, AXL_TABLE_APPROVALS, apr_rows, 2, NULL, 0) == AXL_OK);
+    g.revoked = &rev; g.budgets = &bud; g.approvals = &apr; g.root = GUARD.owner.p; g.device = dev;
+    memset(nce, 7, sizeof nce);
+
+    /* rights: [0] one call; [1] every call approved by the boss; [2] the same, another token;
+     * [3] a budget and an approval rule on arguments whose names the text form escapes; [4] one call */
+    axl_w_init(&w, b, sizeof b);
+    axl_w_map(&w, 1); axl_w_str(&w, "n"); axl_w_uint(&w, 1);
+    sb.p = b; sb.n = w.len;
+    axl_w_init(&w, a, sizeof a);
+    axl_w_map(&w, 1); axl_w_str(&w, "k"); axl_w_bytes(&w, GUARD.boss_sk.p + 32, 32);
+    sa.p = a; sa.n = w.len;
+    for (int i = 0; i < 5; i++) {
+        if (i == 3) continue;
+        nce[0] = (uint8_t)i;
+        CHECK(axl_token_issue_terms(GUARD_OWNER_SK, agent, "pump.*", verbs, now + 600, AXL_NO_NBF, dev, nce, none,
+                                    (i == 0 || i == 4) ? sb : none, (i == 1 || i == 2) ? sa : none, NULL,
+                                    tk[i], sizeof tk[i], &n) == AXL_OK);
+        t[i].p = tk[i]; t[i].n = n;
+    }
+    {
+        uint8_t ob[48], oa[80];
+        axl_slice so, sf;
+        axl_w_init(&w, ob, sizeof ob);
+        axl_w_map(&w, 1); axl_w_str(&w, "sum"); axl_w_map(&w, 1); axl_w_str(&w, "$top"); axl_w_uint(&w, 10);
+        so.p = ob; so.n = w.len;
+        axl_w_init(&w, oa, sizeof oa);
+        axl_w_map(&w, 2); axl_w_str(&w, "k"); axl_w_bytes(&w, GUARD.boss_sk.p + 32, 32);
+        axl_w_str(&w, "free"); axl_w_map(&w, 1); axl_w_str(&w, "~x"); axl_w_array(&w, 2); axl_w_uint(&w, 0); axl_w_uint(&w, 5);
+        sf.p = oa; sf.n = w.len;
+        nce[0] = 3;
+        CHECK(axl_token_issue_terms(GUARD_OWNER_SK, agent, "pump.*", verbs, now + 600, AXL_NO_NBF, dev, nce, none, so, sf,
+                                    NULL, tk[3], sizeof tk[3], &n) == AXL_OK);
+        t[3].p = tk[3]; t[3].n = n;
+    }
+#define ASK(tok, verb, ar, ex, when, mode) \
+    axl_guard_check(&g, (tok), 1, agent, (verb), "pump.dose", 9, (ar), (ex), (when), (mode), &rep)
+
+    /* K-1: the names in bud.sum and apr.free are the names in the message, byte for byte */
+    axl_w_init(&w, args, sizeof args);
+    axl_w_map(&w, 2); axl_w_str(&w, "~x"); axl_w_uint(&w, 5); axl_w_str(&w, "$top"); axl_w_uint(&w, 7);
+    sargs.p = args; sargs.n = w.len;
+    CHECK(ASK(&t[3], AXL_OP_CALL, sargs, none, now, AXL_GUARD_RUN) == AXL_OK);
+    axl_token_hash(h, t[3]);
+    CHECK(axl_budget_used(&bud, h, &calls, sums) == AXL_OK && calls == 1 && sums[0] == 7);
+    CHECK(ASK(&t[3], AXL_OP_CALL, sargs, none, now, AXL_GUARD_RUN) == AXL_E_BUDGET);      /* 7 + 7 > 10 */
+    axl_w_init(&w, args, sizeof args);
+    axl_w_map(&w, 2); axl_w_str(&w, "~x"); axl_w_uint(&w, 6); axl_w_str(&w, "$top"); axl_w_uint(&w, 1);
+    sargs.n = w.len;
+    CHECK(ASK(&t[3], AXL_OP_CALL, sargs, none, now, AXL_GUARD_RUN) == AXL_E_APPROVAL);    /* "~x" = 6 is not free */
+    axl_w_init(&w, args, sizeof args);
+    axl_w_map(&w, 2); axl_w_str(&w, "~~x"); axl_w_uint(&w, 1); axl_w_str(&w, "~$top"); axl_w_uint(&w, 1);
+    sargs.n = w.len;
+    CHECK(ASK(&t[3], AXL_OP_CALL, sargs, none, now, AXL_GUARD_DRY) == AXL_E_BUDGET);      /* "$top" is not there */
+
+    /* K-4: a right with a budget or an approval rule covers calls, and no verb that cannot be counted */
+    CHECK(ASK(&t[0], AXL_OP_SUB, none, none, now, AXL_GUARD_RUN) == AXL_E_TOKEN);
+    CHECK(ASK(&t[1], AXL_OP_SUB, none, none, now, AXL_GUARD_RUN) == AXL_E_TOKEN);
+    CHECK(ASK(&t[0], AXL_OP_DESCRIBE, none, none, now, AXL_GUARD_RUN) == AXL_OK);
+    g.budgets = NULL;                                     /* and none at all where it cannot be enforced */
+    CHECK(ASK(&t[0], AXL_OP_DESCRIBE, none, none, now, AXL_GUARD_RUN) == AXL_E_TOKEN);
+    g.budgets = &bud;
+    CHECK(axl_budget_used(&bud, (axl_token_hash(h, t[0]), h), &calls, NULL) == AXL_E_ARG); /* nothing was counted */
+
+    /* K-2: a clock that runs ahead and is set right again loses nothing, and a dry run changes nothing */
+    CHECK(ASK(&t[0], AXL_OP_CALL, none, none, now, AXL_GUARD_RUN) == AXL_OK);
+    CHECK(axl_revoke_make(GUARD_OWNER_SK, t[1], rec, sizeof rec, &n) == AXL_OK);
+    srec.p = rec; srec.n = n;
+    CHECK(axl_revoke_add(&rev, srec, &t[1], 1, GUARD.owner.p, dev, 1, now, 0, &out) == AXL_OK && out.stored);
+    CHECK(axl_approval_make(GUARD.boss_sk.p, "pump.dose", 9, none, agent, dev, now + 60, NULL, ap[0], sizeof ap[0], &n) == AXL_OK);
+    axl_w_init(&w, ext, sizeof ext);
+    axl_w_map(&w, 1); axl_w_str(&w, "apr"); axl_w_array(&w, 1); axl_w_bytes(&w, ap[0], n);
+    sext.p = ext; sext.n = w.len;
+    CHECK(ASK(&t[2], AXL_OP_CALL, none, sext, now, AXL_GUARD_RUN) == AXL_OK && rep.approvers == 1);
+    memcpy(rev_copy, rev_rows, sizeof rev_rows);
+    memcpy(bud_copy, bud_rows, sizeof bud_rows);
+    memcpy(apr_copy, apr_rows, sizeof apr_rows);
+    rev.dirty = bud.dirty = apr.dirty = 0;
+    CHECK(ASK(&t[0], AXL_OP_CALL, none, none, now + 10 * year, AXL_GUARD_DRY) == AXL_E_TOKEN); /* ended, by that clock */
+    CHECK(ASK(&t[4], AXL_OP_CALL, none, none, now + 10 * year, AXL_GUARD_RUN) == AXL_E_TOKEN);
+    CHECK(axl_table_count(&rev, now + 10 * year) == 0 && axl_table_count(&bud, now + 10 * year) == 0);
+    CHECK(axl_revoke_hit(&rev, &t[1], 1, now + 10 * year, NULL) == AXL_E_REVOKED); /* what lies there is honoured */
+    CHECK(memcmp(rev_copy, rev_rows, sizeof rev_rows) == 0 && memcmp(bud_copy, bud_rows, sizeof bud_rows) == 0
+          && memcmp(apr_copy, apr_rows, sizeof apr_rows) == 0 && !rev.dirty && !bud.dirty && !apr.dirty);
+    CHECK(axl_table_count(&rev, now) == 1 && axl_table_count(&bud, now) == 2 && axl_table_count(&apr, now) == 1);
+    CHECK(ASK(&t[0], AXL_OP_CALL, none, none, now + 1, AXL_GUARD_RUN) == AXL_E_BUDGET);        /* the one call is used */
+    CHECK(ASK(&t[1], AXL_OP_CALL, none, none, now + 1, AXL_GUARD_RUN) == AXL_E_REVOKED);
+    CHECK(ASK(&t[2], AXL_OP_CALL, none, sext, now + 61, AXL_GUARD_RUN) == AXL_E_APPROVAL);     /* the approval has ended */
+    CHECK(ASK(&t[2], AXL_OP_CALL, none, sext, now + 30, AXL_GUARD_RUN) == AXL_E_APPROVAL);     /* and is still used */
+    CHECK(!rev.dirty && !bud.dirty && !apr.dirty);
+
+    /* a place is given away only when it is needed, and the row whose time passed longest ago goes first */
+    CHECK(axl_approval_make(GUARD.boss_sk.p, "pump.dose", 9, none, agent, dev, now + 120, NULL, ap[1], sizeof ap[1], &n) == AXL_OK);
+    axl_w_init(&w, ext, sizeof ext);
+    axl_w_map(&w, 1); axl_w_str(&w, "apr"); axl_w_array(&w, 1); axl_w_bytes(&w, ap[1], n);
+    sext.n = w.len;
+    CHECK(ASK(&t[2], AXL_OP_CALL, none, sext, now + 30, AXL_GUARD_RUN) == AXL_E_FULL);  /* one row beneath this right */
+    CHECK(!apr.dirty && memcmp(apr_copy, apr_rows, sizeof apr_rows) == 0);
+    CHECK(ASK(&t[2], AXL_OP_CALL, none, sext, now + 61, AXL_GUARD_RUN) == AXL_OK);      /* the first one's time has passed */
+    CHECK(apr.dirty && axl_table_count(&apr, now + 61) == 1 && axl_table_count(&apr, now) == 2); /* both still lie there */
+    CHECK(axl_approval_make(GUARD.boss_sk.p, "pump.dose", 9, none, agent, dev, now + 400, NULL, ap[2], sizeof ap[2], &n) == AXL_OK);
+    axl_w_init(&w, ext, sizeof ext);
+    axl_w_map(&w, 1); axl_w_str(&w, "apr"); axl_w_array(&w, 1); axl_w_bytes(&w, ap[2], n);
+    sext.n = w.len;
+    CHECK(ASK(&t[2], AXL_OP_CALL, none, sext, now + 121, AXL_GUARD_RUN) == AXL_OK);     /* takes the place of the oldest */
+    CHECK(apr_rows[0].exp + apr_rows[1].exp == (now + 120) + (now + 400));
+
+    {   /* a second form of the same signature (S + L) is no signature: single use and withdrawal go by the bytes */
+        static const uint8_t L[32] = {0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+                                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10};
+        uint8_t alt[AXL_RECORD_MAX];
+        axl_slice sl;
+        unsigned carry = 0;
+        memcpy(alt, GUARD.receipt.p, GUARD.receipt.n);
+        for (size_t i = 0; i < 32; i++) {
+            unsigned v = (unsigned)alt[GUARD.receipt.n - 32 + i] + L[i] + carry;
+            alt[GUARD.receipt.n - 32 + i] = (uint8_t)v;
+            carry = v >> 8;
+        }
+        sl.p = alt; sl.n = GUARD.receipt.n;
+        CHECK(carry == 0 && axl_receipt_verify(sl, dev, NULL, 0, none, none, NULL, NULL) == AXL_E_TOKEN);
+        CHECK(axl_receipt_verify(GUARD.receipt, dev, NULL, 0, none, none, NULL, NULL) == AXL_OK);
+    }
+
+    /* K-5: a chain longer than this device stores is not "not withdrawn" */
+    for (int i = 0; i < 5; i++) five[i] = t[4];
+    CHECK(axl_revoke_hit(&rev, five, 5, now, NULL) == AXL_E_TOKEN && axl_revoke_hit(&rev, five, 0, now, NULL) == AXL_E_TOKEN);
+    CHECK(AXL_GUARD_CHAIN != 4 || axl_revoke_hit(&rev, five, 4, now, NULL) == AXL_OK);
+
+    /* K-6: after a failed start a table is unusable; a count that cannot be right is refused */
+    CHECK(axl_table_digest(&rev, d1) == AXL_OK);
+    memcpy(rev_copy, rev_rows, sizeof rev_rows);
+    {
+        axl_table again, broken;
+        static const uint16_t zero_share[4] = {2, 0, 1, 1};
+        CHECK(axl_table_init(&again, AXL_TABLE_REVOKED, rev_copy, 4, NULL, 1) == AXL_OK);
+        CHECK(axl_table_digest(&again, d2) == AXL_OK && memcmp(d1, d2, 32) == 0);
+        CHECK(axl_revoke_hit(&again, &t[1], 1, now, NULL) == AXL_E_REVOKED);
+        rev_copy[3].key[5] ^= 1;                                    /* a byte that load = 1 cannot judge */
+        CHECK(axl_table_digest(&again, d2) == AXL_OK && memcmp(d1, d2, 32) != 0);
+        rev_copy[0].depth = 200;
+        CHECK(axl_table_init(&broken, AXL_TABLE_REVOKED, rev_copy, 4, NULL, 1) == AXL_E_ARG);
+        CHECK(axl_table_count(&broken, now) == 0 && axl_table_digest(&broken, d2) == AXL_E_ARG);
+        CHECK(axl_revoke_hit(&broken, &t[1], 1, now, NULL) == AXL_E_ARG);
+        CHECK(axl_revoke_add(&broken, srec, &t[1], 1, GUARD.owner.p, dev, 1, now, 0, &out) == AXL_E_ARG);
+        CHECK(axl_table_init(&broken, AXL_TABLE_REVOKED, rev_copy, 4, zero_share, 0) == AXL_E_ARG && broken.rows == NULL);
+        CHECK(axl_table_digest(NULL, d2) == AXL_E_ARG);
+        /* a budget table of the same bytes is another table */
+        CHECK(axl_table_init(&again, AXL_TABLE_BUDGETS, bud_copy, 2, NULL, 0) == AXL_OK && axl_table_digest(&again, d1) == AXL_OK);
+        CHECK(axl_table_init(&broken, AXL_TABLE_BUDGETS, bud_copy, 3, NULL, 0) == AXL_OK && axl_table_digest(&broken, d2) == AXL_OK);
+        CHECK(memcmp(d1, d2, 32) != 0);
+    }
+    memcpy(bud_copy, bud_rows, sizeof bud_rows);
+    {
+        axl_table again;
+        axl_guard g2 = g;
+        axl_budget_row *row = NULL;
+        axl_token_hash(h, t[4]);
+        for (int i = 0; i < 4; i++)
+            if (!(bud_copy[i].row.flags & AXL_ROW_USED)) row = &bud_copy[i];
+        CHECK(row != NULL);
+        if (row) {
+            memcpy(row->row.key, h, 32);
+            row->row.flags = AXL_ROW_USED;
+            row->row.exp = now + 600;
+            row->n = 4294967297ull;                                 /* more calls than any budget allows */
+            CHECK(axl_table_init(&again, AXL_TABLE_BUDGETS, bud_copy, 4, NULL, 1) == AXL_E_ARG);
+            row->n = 4294967296ull;                                 /* cannot go up: nothing runs on it */
+            CHECK(axl_table_init(&again, AXL_TABLE_BUDGETS, bud_copy, 4, NULL, 1) == AXL_OK);
+            g2.budgets = &again;
+            CHECK(axl_guard_check(&g2, &t[4], 1, agent, AXL_OP_CALL, "pump.dose", 9, none, none, now, AXL_GUARD_RUN, NULL)
+                  == AXL_E_FULL);
+            row->n = 0;
+            row->row.exp = now;                                     /* a count that ends before its right does */
+            CHECK(axl_guard_check(&g2, &t[4], 1, agent, AXL_OP_CALL, "pump.dose", 9, none, none, now, AXL_GUARD_RUN, NULL)
+                  == AXL_E_FULL);
+            row->row.exp = now + 600;
+            CHECK(axl_guard_check(&g2, &t[4], 1, agent, AXL_OP_CALL, "pump.dose", 9, none, none, now, AXL_GUARD_RUN, NULL)
+                  == AXL_OK && row->n == 1);
+        }
+    }
+#undef ASK
+}
+
+static void test_guard(void)
+{
+    uint8_t out[AXL_RECORD_MAX + 64], h[32], args[2 * AXL_RECORD_MAX + 1024];
+    size_t n = 0, cn = 0;
+    axl_slice none = {0, 0}, rec, chain[AXL_MAX_CHAIN], a, tok = GUARD.token;
+    axl_receipt r;
+    axl_writer w;
+    const char *to = "pay.send";
+    size_t tl = strlen(to);
+
+    /* the three signed statements and the name of a call are the bytes the reference makes */
+    CHECK(axl_act_hash(h, to, tl, GUARD.args) == AXL_OK && eq(h, 32, GUARD.act));
+    CHECK(axl_approval_make(GUARD.boss_sk.p, to, tl, GUARD.args, GUARD.agent.p, GUARD.device.p, GUARD.now + 300,
+                            GUARD.nce.p, out, sizeof out, &n) == AXL_OK);
+    CHECK(eq(out, n, GUARD.approval));
+    CHECK(axl_receipt_make(GUARD.device_sk.p, GUARD.agent.p, to, tl, GUARD.args, GUARD.res, GUARD.now, GUARD.nce.p,
+                           NULL, out, sizeof out, &n) == AXL_OK);
+    CHECK(eq(out, n, GUARD.receipt));
+    CHECK(axl_receipt_make(GUARD.device_sk.p, GUARD.agent.p, "pump.dose", 9, none, GUARD.res, GUARD.now, GUARD.nce.p,
+                           GUARD.log.p, out, sizeof out, &n) == AXL_OK);
+    CHECK(eq(out, n, GUARD.receipt_log));
+    CHECK(axl_revoke_make(GUARD.agent_sk.p, GUARD_STORY[13].chain[1], out, sizeof out, &n) == AXL_OK);
+    CHECK(eq(out, n, GUARD.revocation));
+    CHECK(axl_token_issue_terms(GUARD_OWNER_SK, GUARD.agent.p, "pay.*", 1u << AXL_OP_CALL, GUARD.now + 3600, AXL_NO_NBF,
+                                GUARD.device.p, GUARD_NCE, GUARD.lim, GUARD.bud, GUARD.apr, NULL, out, sizeof out, &n)
+          == AXL_OK);
+    CHECK(eq(out, n, tok));
+    /* a rule no verifier would accept is not signed */
+    CHECK(axl_token_issue_terms(GUARD_OWNER_SK, GUARD.agent.p, "pay.*", 1u << AXL_OP_CALL, GUARD.now + 3600, AXL_NO_NBF,
+                                NULL, NULL, none, GUARD.lim, none, NULL, out, sizeof out, &n) == AXL_E_ARG);
+    CHECK(axl_token_issue_terms(GUARD_OWNER_SK, GUARD.agent.p, "pay.*", 1u << AXL_OP_CALL, GUARD.now + 3600, AXL_NO_NBF,
+                                NULL, NULL, none, none, GUARD.bud, NULL, out, sizeof out, &n) == AXL_E_ARG);
+
+    /* a receipt is checked with nothing but the device's key */
+    CHECK(axl_receipt_verify(GUARD.receipt, GUARD.device.p, to, tl, GUARD.args, GUARD.res, GUARD.agent.p, &r) == AXL_OK);
+    CHECK(r.t == (uint64_t)GUARD.now && r.log == NULL && memcmp(r.by, GUARD.device.p, 32) == 0
+          && memcmp(r.caller, GUARD.agent.p, 32) == 0 && memcmp(r.act, GUARD.act.p, 32) == 0);
+    CHECK(axl_receipt_verify(GUARD.receipt, GUARD.device.p, NULL, 0, none, none, NULL, NULL) == AXL_OK);
+    CHECK(axl_receipt_verify(GUARD.receipt_log, GUARD.device.p, "pump.dose", 9, none, GUARD.res, NULL, &r) == AXL_OK);
+    CHECK(r.log && memcmp(r.log, GUARD.log.p, 32) == 0);
+    CHECK(axl_receipt_verify(GUARD.receipt, GUARD.agent.p, NULL, 0, none, none, NULL, NULL) == AXL_E_TOKEN);
+    CHECK(axl_receipt_verify(GUARD.receipt, GUARD.device.p, "pay.other", 9, GUARD.args, none, NULL, NULL) == AXL_E_TOKEN);
+    CHECK(axl_receipt_verify(GUARD.receipt, GUARD.device.p, to, tl, none, none, NULL, NULL) == AXL_E_TOKEN);
+    CHECK(axl_receipt_verify(GUARD.receipt, GUARD.device.p, NULL, 0, none, GUARD.args, NULL, NULL) == AXL_E_TOKEN);
+    CHECK(axl_receipt_verify(GUARD.receipt, GUARD.device.p, NULL, 0, none, none, GUARD.device.p, NULL) == AXL_E_TOKEN);
+    CHECK(axl_receipt_verify(GUARD.approval, GUARD.device.p, NULL, 0, none, none, NULL, NULL) == AXL_E_TOKEN);
+    for (size_t i = 0; i < GUARD.receipt.n; i++) { /* any changed byte makes it worthless */
+        memcpy(out, GUARD.receipt.p, GUARD.receipt.n);
+        out[i] ^= 0x04;
+        a.p = out; a.n = GUARD.receipt.n;
+        CHECK(axl_receipt_verify(a, GUARD.device.p, NULL, 0, none, none, NULL, NULL) == AXL_E_TOKEN);
+    }
+    a.p = GUARD.receipt.p; a.n = GUARD.receipt.n - 1;
+    CHECK(axl_receipt_verify(a, GUARD.device.p, NULL, 0, none, none, NULL, NULL) == AXL_E_TOKEN);
+    CHECK(axl_receipt_make(GUARD.device_sk.p, GUARD.agent.p, to, tl, GUARD.args, GUARD.res, -1, GUARD.nce.p, NULL, out,
+                           sizeof out, &n) == AXL_E_ARG);
+    CHECK(axl_receipt_make(GUARD.device_sk.p, GUARD.agent.p, to, tl, GUARD.args, none, 1, GUARD.nce.p, NULL, out,
+                           sizeof out, &n) == AXL_E_ARG);
+    CHECK(axl_receipt_make(GUARD.device_sk.p, GUARD.agent.p, to, tl, GUARD.args, GUARD.res, 1, GUARD.nce.p, NULL, out,
+                           40, &n) == AXL_E_SPACE);
+    /* without a nonce of the caller's the random source supplies one: two receipts of one call differ */
+    CHECK(axl_receipt_make(GUARD.device_sk.p, GUARD.agent.p, to, tl, GUARD.args, GUARD.res, 1, NULL, NULL, out,
+                           sizeof out, &n) == AXL_OK);
+    CHECK(axl_receipt_make(GUARD.device_sk.p, GUARD.agent.p, to, tl, GUARD.args, GUARD.res, 1, NULL, NULL,
+                           out + 300, sizeof out - 300, &cn) == AXL_OK);
+    CHECK(n == cn && memcmp(out, out + 300, n) != 0);
+
+    /* axl_token_verify does not enforce a budget or an approval rule, so it refuses the right */
+    CHECK(axl_token_verify(&tok, 1, GUARD.owner.p, GUARD.agent.p, AXL_OP_CALL, to, tl, none, GUARD.now, GUARD.device.p,
+                           NULL) == AXL_E_TOKEN);
+    {   /* and so does a guard without the table that the term needs */
+        axl_guard g;
+        axl_table t;
+        axl_row rows[2];
+        axl_budget_row brows[2];
+        uint8_t small[8];
+        memset(&g, 0, sizeof g);
+        g.root = GUARD.owner.p; g.device = GUARD.device.p;
+        axl_w_init(&w, small, sizeof small);
+        axl_w_map(&w, 1); axl_w_str(&w, "amt"); axl_w_uint(&w, 7);
+        a.p = small; a.n = w.len;
+        CHECK(axl_guard_check(&g, &tok, 1, GUARD.agent.p, AXL_OP_CALL, to, tl, a, none, GUARD.now, AXL_GUARD_DRY, NULL)
+              == AXL_E_TOKEN);
+        CHECK(axl_table_init(&t, AXL_TABLE_BUDGETS, brows, 2, NULL, 0) == AXL_OK);
+        g.budgets = &t;
+        CHECK(axl_guard_check(&g, &tok, 1, GUARD.agent.p, AXL_OP_CALL, to, tl, a, none, GUARD.now, AXL_GUARD_DRY, NULL)
+              == AXL_E_TOKEN); /* still no table for the approval rule */
+        g.approvals = &t; /* a table of the wrong kind is a mistake of the application */
+        CHECK(axl_guard_check(&g, &tok, 1, GUARD.agent.p, AXL_OP_CALL, to, tl, a, none, GUARD.now, AXL_GUARD_DRY, NULL)
+              == AXL_E_ARG);
+        g.approvals = NULL;
+        g.budgets = NULL;
+        CHECK(axl_guard_check(&g, &tok, 1, GUARD.agent.p, AXL_OP_CALL, to, tl, a, none, GUARD.now, 7, NULL) == AXL_E_ARG);
+        /* the sizes of the rows are part of the contract with the application */
+        CHECK(axl_table_init_sized(&t, AXL_TABLE_REVOKED, rows, 2, NULL, 0, sizeof(axl_row) + 1, AXL_GUARD_CHAIN)
+              == AXL_E_BUILD);
+        CHECK(axl_table_init_sized(&t, AXL_TABLE_REVOKED, rows, 2, NULL, 0, sizeof(axl_row), AXL_GUARD_CHAIN + 1)
+              == AXL_E_BUILD);
+        CHECK(axl_table_init(&t, AXL_TABLE_REVOKED, rows, 0, NULL, 0) == AXL_E_ARG);
+        CHECK(axl_table_init(&t, 0, rows, 2, NULL, 0) == AXL_E_ARG);
+        CHECK(axl_table_init(&t, AXL_TABLE_REVOKED, rows, 2, NULL, 0) == AXL_OK && t.reserve == 0 && t.share[0] == 1);
+        CHECK(axl_sizeof_row() == sizeof(axl_row) && axl_sizeof_budget_row() == sizeof(axl_budget_row)
+              && axl_sizeof_table() == sizeof(axl_table));
+        /* rows that come back damaged from storage are refused, not used */
+        memset(rows, 0, sizeof rows);
+        rows[1].flags = AXL_ROW_USED; rows[1].depth = AXL_GUARD_CHAIN + 1;
+        CHECK(axl_table_init(&t, AXL_TABLE_REVOKED, rows, 2, NULL, 1) == AXL_E_ARG);
+        rows[1].depth = 0; rows[1].flags = 0x40;
+        CHECK(axl_table_init(&t, AXL_TABLE_REVOKED, rows, 2, NULL, 1) == AXL_E_ARG);
+        rows[1].flags = AXL_ROW_USED | AXL_ROW_OWNER;
+        CHECK(axl_table_init(&t, AXL_TABLE_APPROVALS, rows, 2, NULL, 1) == AXL_E_ARG);
+        CHECK(axl_table_init(&t, AXL_TABLE_REVOKED, rows, 2, NULL, 1) == AXL_OK);
+        rows[1].exp = 100;
+        CHECK(axl_table_count(&t, 99) == 1 && axl_table_count(&t, 100) == 0);
+    }
+    {   /* room in a small table is shared out by itself; a large one uses the reference's shares */
+        static axl_row many[64];
+        axl_table t;
+        CHECK(axl_table_init(&t, AXL_TABLE_REVOKED, many, 16, NULL, 0) == AXL_OK);
+        CHECK(t.reserve == 4 && t.share[0] == 6 && t.share[1] == 3 && t.share[2] == 1 && t.share[3] == 1);
+        CHECK(axl_table_init(&t, AXL_TABLE_REVOKED, many, 64, NULL, 0) == AXL_OK);
+        CHECK(t.reserve == 16 && t.share[0] == 24 && t.share[1] == 12 && t.share[2] == 6 && t.share[3] == 3);
+    }
+
+    /* the arguments of a call to "axl.revoke" */
+    axl_w_init(&w, args, sizeof args);
+    axl_w_map(&w, 2);
+    axl_w_str(&w, "rec"); axl_w_bytes(&w, GUARD.revocation.p, GUARD.revocation.n);
+    axl_w_str(&w, "chain"); axl_w_array(&w, 2);
+    axl_w_bytes(&w, GUARD_STORY[13].chain[0].p, GUARD_STORY[13].chain[0].n);
+    axl_w_bytes(&w, GUARD_STORY[13].chain[1].p, GUARD_STORY[13].chain[1].n);
+    CHECK(w.err == 0);
+    a.p = args; a.n = w.len;
+    CHECK(axl_revoke_args(a, &rec, chain, AXL_GUARD_CHAIN, &cn) == AXL_OK && cn == 2);
+    CHECK(eq(rec.p, rec.n, GUARD.revocation) && eq(chain[1].p, chain[1].n, GUARD_STORY[13].chain[1]));
+    CHECK(axl_revoke_args(a, &rec, chain, 1, &cn) == AXL_E_TOKEN); /* longer than this device accepts */
+    a.n--;
+    CHECK(axl_revoke_args(a, &rec, chain, AXL_GUARD_CHAIN, &cn) == AXL_E_MSG);
+    CHECK(axl_revoke_args(GUARD.args, &rec, chain, AXL_GUARD_CHAIN, &cn) == AXL_E_MSG);
+    CHECK(axl_revoke_args(none, &rec, chain, AXL_GUARD_CHAIN, &cn) == AXL_E_MSG);
+    CHECK(strcmp(axl_strerror(AXL_E_REVOKED), axl_strerror(AXL_E_BUDGET)) != 0
+          && strcmp(axl_strerror(AXL_E_APPROVAL), axl_strerror(AXL_E_FULL)) != 0
+          && strcmp(axl_strerror(AXL_E_FULL), "unknown error") != 0);
+    test_guard_story();
+}
+
 int main(void)
 {
     printf("AXL C core %s, hot paths: %s\n", AXL_LIB_VERSION, axl_asm_backend());
@@ -1186,6 +1619,8 @@ int main(void)
     test_audit_round2();
     test_audit_compaction();
     test_pico();
+    test_guard();
+    test_guard_review();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
            checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));
     return fails ? 1 : 0;

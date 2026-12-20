@@ -51,6 +51,12 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 - Signed, attenuable capability tokens, optionally bound to one device (`rsc`)
 
 Past reviews:
+- [docs/audits/2026-12-20-c-guard-audit.md](docs/audits/2026-12-20-c-guard-audit.md):
+  internal, AI-assisted audit of what v0.8.0 adds: budgets, approval of one action, withdrawing
+  a right and signed receipts in the C core for chips (7 findings: 1 high, 1 medium, 5 low;
+  5 fixed, 1 fixed in part, 1 stated as a limit). The high one was older than this work: the C
+  core since v0.3.0 did not apply a bound (`lim`) to an argument whose name begins with `$` or
+  `~`. Not an external audit.
 - [docs/audits/2026-12-20-certainty-audit.md](docs/audits/2026-12-20-certainty-audit.md):
   internal, AI-assisted audit of what v0.7.0 adds: budgets, approval of one action, withdrawing
   a right and signed receipts (19 findings: 2 high, 4 medium, 6 low, 7 informational; 15 fixed,

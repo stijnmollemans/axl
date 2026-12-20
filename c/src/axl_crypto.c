@@ -99,6 +99,16 @@ void axl_blake2s(uint8_t out[32], const uint8_t *in, size_t n)
     crypto_wipe(&s, sizeof s);
 }
 
+void axl_blake2s_parts(uint8_t out[32], const axl_slice *parts, size_t n)
+{
+    blake2s_state s;
+    blake2s_init(&s, 32);
+    for (size_t i = 0; i < n; i++)
+        if (parts[i].n) blake2s_update(&s, parts[i].p, (uint64_t)parts[i].n);
+    blake2s_final(&s, out, 32);
+    crypto_wipe(&s, sizeof s);
+}
+
 void axl_hmac_blake2s(uint8_t out[32], const uint8_t key[32],
                       const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
 {

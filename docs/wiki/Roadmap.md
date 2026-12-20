@@ -19,7 +19,8 @@ sources on that day; the result is in the column "Still needed?".
 | Hybrid protection in the C core (X25519 + ML-KEM-768), and a pre-shared key on the classic mode for chips too small for it | Done (v0.6.0), see c/README.md and SPEC §5.5.3. About 9 kB of flash and 20 kB of free RAM for hybrid; tested under emulation, not yet on real hardware. |
 | Smaller hybrid and post-quantum contacts: reopening a channel with a ticket, 128 bytes in every mode | Done (v0.6.0), see docs/security-modes.md and SPEC §5.8. Checked, with a new internal audit (docs/audits/2026-12-19-compaction-audit.md). The first contact keeps its size. |
 | Classic stays available: a separate classic door next to hybrid or post-quantum, with its own list of allowed tools | Done (v0.6.0), SPEC §5.5.4 |
-| Certainty around one action: withdrawing a right (token revocation), a second signature on one exact call (four eyes), budgets over many calls, signed receipts | Done in Python (v0.7.0), see docs/certainty.md and SPEC §5.9 to §5.12. Chosen after a comparison with other protocols (docs/landscape-2026-12-20.md), with an internal audit (docs/audits/2026-12-20-certainty-audit.md). Not in the C core yet. |
+| Certainty around one action: withdrawing a right (token revocation), a second signature on one exact call (four eyes), budgets over many calls, signed receipts | Done in Python (v0.7.0), see docs/certainty.md and SPEC §5.9 to §5.12. Chosen after a comparison with other protocols (docs/landscape-2026-12-20.md), with an internal audit (docs/audits/2026-12-20-certainty-audit.md). |
+| The same certainty on the chip: budgets, second signature, withdrawal and receipts in the C core | Done (v0.8.0), see c/README.md and the example c/examples/nano_pump.c. About 10 kB of flash, 5 kB of stack and 3.9 kB of RAM for two tables of 8 rows; tested against the Python reference and under emulation, not yet on real hardware. Internal audit: docs/audits/2026-12-20-c-guard-audit.md. |
 
 ## Open, in planned order
 
@@ -30,7 +31,7 @@ The external audit comes last, so that it looks at the finished design.
 | --- | --- | --- | --- | --- |
 | 1 | Sound: real hardware | Planned | Yes. The sound binding has only been tested with audio passed in memory. | Test through real loudspeakers and microphones, test against a running Gibberlink agent, a C example for ESP32 and RP2040. Needs hardware from the owner. |
 | 2 | Hybrid protection in the C core | Done (v0.6.0) | Built: hybrid X25519 + ML-KEM-768, and a pre-shared key for chips too small for ML-KEM. Classic stays possible. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
-| 3 | Certainty in the C core | Python done (v0.7.0), C planned | Yes. Withdrawal, budgets, approvals and receipts work in the Python reference. A Nano device refuses a right with a budget or an approval rule and keeps no list of withdrawn rights. | C: the two token fields, a withdrawal list of 16 records with the room rule of SPEC §5.11 in a compact form, counting for whole numbers, receipts. Test vectors from Python. |
+| 3 | Certainty in the C core | Done (v0.8.0) | Built: a chip counts budgets, asks for the second signature, obeys withdrawals and signs receipts, with tables the application stores. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Later: the reference keeps ended rows the way the chip does, budgets per period, approval by k of n people. |
 | 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented; WebSocket, HTTP, serial and Bluetooth are in the spec only. | WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
 | 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first now costs 128 bytes in each mode (reopening with a ticket); checked, audited internally, sites updated. The first contact still costs 2,756 bytes in hybrid and 24,264 in post-quantum, almost all of it keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
 | 6 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
@@ -44,7 +45,7 @@ Also open, from SPEC §16: Nano limits on real ESP32 and RP2040 hardware, A2A st
 notifications, plans with conditions, IANA tag for untrusted text, post-quantum in the C core beyond
 hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
 
-## 3. Withdrawing a right: what was built, and what C still needs
+## 3. Withdrawing a right: what was built
 
 Built in v0.7.0 as SPEC §5.11, modelled on the UCAN revocation rules. What changed against the
 first design, and why:
@@ -61,9 +62,12 @@ first design, and why:
 - Still true: irreversible, kept until the token ends, delivered with a `call` to `axl.revoke` by
   anyone, short lifetimes stay the first defence because an offline device hears nothing.
 
-For the C core: a Nano list of 16 records needs the paths in a compact form (for example the
-first 4 bytes of each token hash above the record), storage across restarts through a callback,
-and the same answers as Python on shared test vectors. Open choice, unchanged: "everything this
+In the C core since v0.8.0: a row holds the full hashes of the path (at most 4 rights deep, 176
+bytes per row), the application stores the table and writes it before it answers, and the
+answers are the same as Python's on shared test vectors and in random tests. The shares are
+scaled to the table, so a table of 8 rows collapses a right at the fourth withdrawal beneath it.
+A row whose right has ended stays until its place is needed, so a clock that runs ahead for a
+moment brings nothing back to life. Open choice, unchanged: "everything this
 issuer signed before time T is withdrawn" in one record, which needs an issue time in each token.
 
 ## 4. Phones, tablets and Macs: plan per port
