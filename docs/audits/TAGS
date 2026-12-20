@@ -5,3 +5,4 @@ audit-2026-12-19 c4fbe50aa188f3449dd3cce06fac936ddf47a097 docs/audits/2026-12-19
 audit-2026-12-19-round-2 23e7b1a3602f2b22966f14153762b403e214da13 docs/audits/2026-12-19-internal-audit-round-2.md
 audit-2026-12-19-compaction 3d791a65eecbd6c0f23b6eb9be97e3f418f190ff docs/audits/2026-12-19-compaction-audit.md
 audit-2026-12-20-certainty 35ff1914de6451a834459ffb0189bd8e895efbdc docs/audits/2026-12-20-certainty-audit.md
+audit-2026-12-20-c-guard 7b3c345b3866afb794c2d292bdb9a0046e9bc883 docs/audits/2026-12-20-c-guard-audit.md

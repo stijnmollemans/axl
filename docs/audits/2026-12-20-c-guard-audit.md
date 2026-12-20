@@ -14,7 +14,7 @@
 | Date | 2026-12-20 |
 | Audited | What v0.8.0 adds to the C core for chips: budgets (`bud`), approval of one action (`apr`, `ext.apr`), withdrawing a right (`axl.revoke`) and signed receipts (`meta.rcpt`); SPEC §5.9 to §5.12 as a device with a few kilobytes of memory carries them out |
 | Baseline | The working tree before the first commit of this work, on top of `99a7fd1` (v0.7.0). It was not committed separately, so there is no baseline hash; every confirmed finding is kept as a regression test instead |
-| Fixes | The commit that adds this report; tag `audit-2026-12-20-c-guard` (see [TAGS](TAGS)) |
+| Fixes | `7b3c345`, the commit that adds this report; tag `audit-2026-12-20-c-guard` |
 | Auditor | Claude Fable 5.2 (AI), for Stijn Mollemans |
 | Result | 7 findings: 0 critical, 1 high, 1 medium, 5 low. 5 fixed in code, each with a regression test; 1 fixed in part, the rest stated as a requirement; 1 is a limit of small tables, now written down, with the example corrected |
 
