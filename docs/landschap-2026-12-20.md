@@ -1,9 +1,5 @@
 # Wat er al bestaat, wat daar ontbreekt, en wat AXL daarom gebouwd heeft
 
-20 december 2026. Bedacht door **Stijn Mollemans**. Geschreven door Claude (Fable 5.2) op vraag
-van Stijn: opnieuw zoeken naar projecten zoals AXL, hun functies vergelijken, nagaan wat anders
-is en wat ze missen, en werken aan de praktische toepassingen die ze missen.
-
 English: [landscape-2026-12-20.md](landscape-2026-12-20.md). De eerste vergelijking staat in
 [re-evaluation-2026-12-19.md](re-evaluation-2026-12-19.md); dit document voegt toe wat sindsdien
 gevonden is. Alles hieronder is online gelezen op 19 en 20 december 2026; de links staan

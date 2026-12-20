@@ -1,9 +1,5 @@
 # What else exists, what it lacks, and what AXL built because of it
 
-20 December 2026. Originated by **Stijn Mollemans**. Written by Claude (Fable 5.2) at Stijn's
-request: search again for projects like AXL, compare their functions, find what is different
-and what they miss, and work on the practical use cases they miss.
-
 Nederlands: [landschap-2026-12-20.md](landschap-2026-12-20.md). The first comparison is in
 [re-evaluation-2026-12-19.md](re-evaluation-2026-12-19.md); this one adds what was found since.
 Everything below was read online on 19 and 20 December 2026; the links are at the end. Several
