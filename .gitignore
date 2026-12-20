@@ -3,3 +3,5 @@ __pycache__/
 .pytest_cache/
 c/build*/
 c/fuzz/corpus/
+*.egg-info/
+python/build/

@@ -3,7 +3,7 @@
 [![Security checks](https://github.com/stijnmollemans/axl/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/security.yml)
 [![CodeQL](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stijnmollemans/axl/badge)](https://scorecard.dev/viewer/?uri=github.com/stijnmollemans/axl)
-[![Audit: internal, AI-assisted, 5 reports, 2026-12-20](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%205%20reports%2C%202026--12--20-blue)](docs/audits/2026-12-20-certainty-audit.md)
+[![Audit: internal, AI-assisted, 6 reports, 2026-12-20](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%206%20reports%2C%202026--12--20-blue)](docs/audits/2026-12-20-c-guard-audit.md)
 
 **Originated by Stijn Mollemans.** A compact, always-encrypted language that lets AI agents (Claude, Grok,
 local and spawned agents) talk to computers, servers, websites, IoT devices and each other —
@@ -12,6 +12,26 @@ without loss and without man-in-the-middle attacks.
 > Status: v0.8, experimental. Internal AI-assisted audits done ([core, round 1](docs/audits/2026-12-19-internal-audit.md), [core, round 2](docs/audits/2026-12-19-internal-audit-round-2.md), [post-quantum](docs/audits/2026-12-19-post-quantum-audit.md), [hybrid in C, pre-shared key and reopening](docs/audits/2026-12-19-compaction-audit.md), [budgets, approvals, withdrawals and receipts](docs/audits/2026-12-20-certainty-audit.md), [the same on a chip](docs/audits/2026-12-20-c-guard-audit.md)); no independent external audit yet. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **For AIs:** [llms.txt](site/llms.txt) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
+
+## Start here
+
+| You are | Start with | Then |
+| --- | --- | --- |
+| Someone who uses an assistant at work or at home | [First steps](docs/first-steps.md) ([Nederlands](docs/eerste-stappen.md), [français](docs/premiers-pas.md)): what AXL does for you, without jargon, and what it cannot do yet | The [website](https://stijnmollemans.github.io/axl/), with the questions people ask |
+| A developer | [Quickstart](docs/quickstart.md): a device, a signed right and an agent in ten minutes | [SPEC.md](SPEC.md), the [MCP bridge](docs/mcp-bridge.md), the [C core](c/README.md) |
+| A language model, or someone who gives AXL to one | [PRIMER.md](PRIMER.md) (about 1,000 tokens) and [llms.txt](site/llms.txt) | [axl.schema.json](site/axl.schema.json) (a message), [errors.json](site/errors.json) (what to do after each error) |
+
+Two lines show it working on your own machine (Python 3.10 or newer):
+
+```sh
+pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+python -m axl demo          # --lang nl or --lang fr
+```
+
+An owner gives an assistant a right on a lamp, up to 60 %. The lamp carries out 40 %, refuses 90 %,
+checks a trial run without running it, signs a receipt, refuses a stranger who copied the right,
+and refuses everything once the right is withdrawn. The lamp is a stand-in; the keys, the
+encrypted channel and the checks are real.
 
 ## Choose your security mode: post-quantum or hybrid
 
@@ -76,6 +96,8 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 | --- | --- |
 | [SPEC.md](SPEC.md) | Specification v0.8 |
 | [PRIMER.md](PRIMER.md) | Paste-into-the-prompt text that teaches any LLM to speak AXL |
+| `python/axl/__main__.py`, `check.py`, `demo.py` | The command `axl` (or `python -m axl`): `demo` plays a first story in English, Dutch or French; `check` says what is wrong with a message and prints the repair, also for a JSON-RPC tool call from another protocol; `explain`, `encode`, `decode`, `primer`, `schema`, `errors`; `bridge` and `security` as before |
+| [`docs/quickstart.md`](docs/quickstart.md), [`docs/first-steps.md`](docs/first-steps.md) | Two ways in: for developers and people who build with AI, and for people who use an assistant ([Nederlands](docs/eerste-stappen.md), [français](docs/premiers-pas.md)) |
 | `python/axl/` | Reference implementation: deterministic CBOR, message codec, Noise (NN, KK, IK, XX, N, K), capability tokens, channel-bound sessions |
 | `python/axl/noise.py`, `token.py`, `security.py` | The three security modes (SPEC §5.5, §5.6): hybrid `*hfs` patterns (X25519 + ML-KEM-768), post-quantum `pq*` patterns (ML-KEM-1024), ML-DSA-87 signatures on `hello` and tokens; `python -m axl.security` compares them and advises (English, Dutch, French); pre-shared key patterns (§5.5.3); `link.Tickets` reopens a channel in 128 bytes (§5.8); `bridge.Door` is the classic door of a gateway (§5.5.4) |
 | [`interop/clatter/`](interop/clatter/src/main.rs) | A small Rust peer on the independent `clatter` library; CI checks that Python and Rust agree byte for byte on the post-quantum patterns |
@@ -99,15 +121,22 @@ Why these changes: [docs/re-evaluation-2026-12-19.md](docs/re-evaluation-2026-12
 ## Try it
 
 ```sh
-cd python
-pip install cryptography pytest noiseprotocol==0.3.1
-PYTHONPATH=. python -m pytest -q
-PYTHONPATH=. python examples/lamp_demo.py
-PYTHONPATH=. python examples/mcp_bridge_demo.py
-PYTHONPATH=. python examples/plan_demo.py
+git clone https://github.com/stijnmollemans/axl && cd axl/python
+pip install -e ".[test]"            # Python 3.10 or newer; adds the command `axl`
+axl demo                            # a lamp, an assistant and a right, in plain words
+axl check '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}'   # names what is wrong and repairs it
+python -m pytest -q
+python examples/quickstart.py       # a device, a right and an agent in forty lines
+python examples/lamp_demo.py        # the same over UDP, at the level of packets
+python examples/mcp_bridge_demo.py
+python examples/plan_demo.py
 ```
 
-Demo output:
+Without installing: `pip install cryptography pytest noiseprotocol==0.3.1`, then put `PYTHONPATH=.`
+in front of each command (PowerShell: `$env:PYTHONPATH="."`) and write `python -m axl` for `axl`.
+
+Output of `lamp_demo.py`:
+
 
 ```
 agent -> lamp {"on":true,"pct":40}     308 bytes on the wire | lamp says: {"on":true,"pct":40}

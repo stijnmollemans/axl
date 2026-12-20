@@ -13,7 +13,9 @@ agent booking 50 invoices, thanks to plans ([why AXL](https://github.com/stijnmo
 
 ## Start here
 
-- [[Getting started]]: run the reference implementation and the demo in 2 minutes
+- New here and not a programmer: [first steps](../first-steps.md) ([Nederlands](../eerste-stappen.md), [français](../premiers-pas.md))
+- [[Getting started]]: see the demo in two lines, then run the reference implementation
+- Developers: the [quickstart](../quickstart.md), with a device, a signed right and an agent
 - [[How AXL works]]: the five layers in one page
 - [[Use cases]]: robotics, admin, finance, legal, IoT
 - [[Security model]]: what AXL protects against, and how

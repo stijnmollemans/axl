@@ -4,6 +4,49 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
+A second look at the project from two sides: someone who builds with AXL (a developer, or a
+language model) and someone who only uses an assistant. No change to the wire format, the
+handshakes, the rights or the C core.
+
+### Added
+- **One command, `axl`** (`python -m axl`, or `axl` after `pip install`): `demo`, `check`,
+  `explain`, `encode`, `decode`, `primer`, `schema`, `errors`, and `bridge` and `security` as before.
+- **`axl demo`** (`python/axl/demo.py`): a first story in English, Dutch or French over a real
+  encrypted channel on one machine: a right with a limit and a budget, an allowed call, a refusal
+  by the device, a trial run, a signed receipt that is verified, a stranger with a copied right,
+  and a withdrawal. Tested: every step must end the way the text says.
+- **`axl check`** (`python/axl/check.py`): says what is wrong with a message and prints the repair.
+  It rewrites an MCP-style JSON-RPC `tools/call` or `tools/list` as the AXL message that means the
+  same, renames fields other formats use (`tool`, `arguments`, `params`, `result`), and fixes a
+  number sent as text. It repairs the shape only and never guesses a tool or a verb. `--json` for
+  a model.
+- **For language models**: `site/axl.schema.json` (JSON Schema 2020-12 of a message, built from
+  the tables in `message.py` and tested against `validate`), `site/errors.json` (every error code:
+  what it means, what to do next, whether a retry is safe), and rule 11 in the primer on what to
+  do after `invalid_args`, `not_found`, `denied`, `unavailable` and `conflict`. `axl.primer()`
+  returns the primer from the installed package.
+- **Guides**: `docs/quickstart.md` for developers (install, first message, a device with a signed
+  right in forty lines, a loop for a language model, what the first errors mean) with
+  `python/examples/quickstart.py`; and for people who use an assistant `docs/first-steps.md`,
+  `docs/eerste-stappen.md` and `docs/premiers-pas.md` (what AXL does, what it cannot do yet, the
+  demo in two lines, the four steps to use it with an assistant, what each refusal means, the
+  words explained).
+- **Website**: an entrance for each reader at the top, a section in plain words with what is and
+  is not there today, nine questions people ask, a menu on phones and tablets, a language that
+  can be put in the link (`?lang=nl`), and links to the schema and the error codes for models.
+
+### Fixed
+- `pip install -e .` in `python/` failed since the first release: the package pointed at a README
+  outside its folder. The package has its own README now, and CI installs it. The package asks for
+  Python 3.10 or newer, which is what CI tests (it said 3.9).
+- The test suite stopped at collection when `noiseprotocol` was not installed; that one interop
+  test is now skipped with the reason.
+- Website: the French page said v0.7; the language buttons were cut off on a phone and the
+  navigation was missing there. README: the audit badge said five reports where there are six.
+  Wiki: the FAQ still spoke of v0.1 and the primer page of 400 tokens. `CITATION.cff` said 0.1.1.
+
 ## [0.8.0] - 2026-12-20
 
 The four certainties of v0.7 now run on the chip itself: the C core counts budgets, asks for a

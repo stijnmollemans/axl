@@ -1,5 +1,7 @@
 import pytest
-from noise.connection import NoiseConnection, Keypair
+
+pytest.importorskip("noise", reason="pip install noiseprotocol==0.3.1 for the interop tests with that library")
+from noise.connection import NoiseConnection, Keypair  # noqa: E402
 from axl.noise import Handshake, KeyPair, NoiseError, PATTERNS
 
 def run(pattern, si=None, sr=None):

@@ -1,5 +1,13 @@
 # Teach an AI AXL
 
 Paste the primer from [PRIMER.md](https://github.com/stijnmollemans/axl/blob/main/PRIMER.md) into the
-system prompt of any model. It is about 400 tokens. The model writes JSON; the runtime converts it to
-binary, signs and encrypts it, so the model never handles keys.
+system prompt of any model (`axl primer` prints it). It is about 1,000 tokens. The model writes
+JSON; the runtime converts it to binary, signs and encrypts it, so the model never handles keys.
+
+Three more files help a model, or the code around it, to get a message right:
+
+- [axl.schema.json](https://stijnmollemans.github.io/axl/axl.schema.json): JSON Schema of one message, for structured output or a validator
+- [errors.json](https://stijnmollemans.github.io/axl/errors.json): every error code, what it means, what to do next and whether a retry is safe
+- `axl check '<message>'`: names what is wrong with a message and prints the repair, also for a tool call written in the format of another protocol
+
+How to wire this into a loop: section 4 of the [quickstart](../quickstart.md).

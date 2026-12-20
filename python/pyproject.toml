@@ -1,15 +1,22 @@
 [project]
 name = "axl-proto"
-version = "0.8.0"
+version = "0.8.1"
 description = "AXL (Agent eXchange Language) reference implementation — originated by Stijn Mollemans"
-readme = "../README.md"
+readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["cryptography>=42"]
 
 [project.optional-dependencies]
 test = ["pytest", "noiseprotocol==0.3.1", "mcp"]
 pq = ["cryptography>=48"]  # hybrid and post-quantum modes: ML-KEM, ML-DSA (SPEC 5.5, 5.6)
+
+[project.scripts]
+axl = "axl.__main__:main"
+
+[project.urls]
+Homepage = "https://stijnmollemans.github.io/axl/"
+Repository = "https://github.com/stijnmollemans/axl"
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -17,3 +24,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["axl"]
+
+[tool.setuptools.package-data]
+axl = ["primer.txt"]

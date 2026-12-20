@@ -1,0 +1,192 @@
+"""Check one AXL message in text form and say how to repair it.
+
+Written for the two readers who get a message wrong most often: a developer on the first day,
+and a language model that was trained on other tool-call formats. check() never guesses about
+content: it only repairs the shape (a field under another name, a number sent as text, a
+JSON-RPC envelope around the call) and it always says what it changed.
+
+    >>> r = check('{"jsonrpc":"2.0","id":3,"method":"tools/call",'
+    ...           '"params":{"name":"lamp.set","arguments":{"pct":40}}}')
+    >>> r["ok"], r["fixed"]
+    (False, {'v': 1, 'op': 'call', 'id': 3, 'to': 'lamp.set', 'args': {'pct': 40}})
+
+Command line: python -m axl check '<json message>'   (or the message on stdin; --json for a model)
+
+AXL was conceived by Stijn Mollemans. See NOTICE.
+"""
+import json
+
+from . import message as m
+from .explain import explain
+
+# Names other formats use for the same field. Only names that cannot mean anything else.
+ALIASES = {
+    "to": ("tool", "name", "target", "tool_name", "function"),
+    "args": ("arguments", "params", "parameters", "input"),
+    "res": ("result", "output"),
+    "err": ("error",),
+    "op": ("verb", "action", "type"),
+    "v": ("version",),
+}
+_JSONRPC = {"tools/call": "call", "tools/list": "discover"}
+# Words other formats use for a verb.
+_OPS = {"invoke": "call", "run": "call", "execute": "call", "tool_call": "call", "tool_use": "call",
+        "function_call": "call", "list": "discover", "list_tools": "discover", "response": "result"}
+
+
+def _problem(what, fix):
+    return {"what": what, "fix": fix}
+
+
+def _from_jsonrpc(obj, problems):
+    """An MCP-style JSON-RPC request, rewritten as the AXL message that means the same."""
+    method, params = obj.get("method"), obj.get("params")
+    params = params if isinstance(params, dict) else {}
+    op = _JSONRPC.get(method)
+    if op is None:
+        problems.append(_problem(f"this is a JSON-RPC request ({method!r}), not an AXL message",
+                                 "AXL has no such method; use op call, discover or describe"))
+        return None
+    out = {"v": 1, "op": op, "id": obj.get("id", 1)}
+    if type(out["id"]) is not int:
+        problems.append(_problem(f"the JSON-RPC id is {out['id']!r}", "an AXL id is a number you choose"))
+        out["id"] = int(out["id"]) if isinstance(out["id"], str) and out["id"].isdigit() else 1
+    if op == "call":
+        out["to"] = params.get("name")
+        out["args"] = params.get("arguments", {})
+    problems.append(_problem(f"this is a JSON-RPC request ({method}), not an AXL message",
+                             "write op, to and args at the top level; no jsonrpc, method or params"))
+    return out
+
+
+def _repair(obj, problems):
+    out = dict(obj)
+    for field, names in ALIASES.items():
+        for alias in names:
+            if alias in out and field not in out:
+                out[field] = out.pop(alias)
+                problems.append(_problem(f"field {alias!r} is not an AXL field", f"name it {field!r}"))
+    if "v" not in out:
+        out = {"v": m.VERSION, **out}
+        problems.append(_problem("field 'v' is missing", "add \"v\": 1"))
+    elif out["v"] != m.VERSION or type(out["v"]) is not int:
+        problems.append(_problem(f"'v' is {out['v']!r}", "write the number 1 (not text, not 1.0)"))
+        out["v"] = m.VERSION
+    op = out.get("op")
+    if isinstance(op, str) and op not in m.OP_CODE:
+        # a known synonym or another spelling of the same word; never a guess at a different verb
+        near = _OPS.get(op.lower()) or (op.strip().lower() if op.strip().lower() in m.OP_CODE else None)
+        if near:
+            problems.append(_problem(f"op {op!r} does not exist", f"write {near!r}"))
+            out["op"] = near
+    elif op is None and "to" in out:
+        out["op"] = "call"
+        problems.append(_problem("field 'op' is missing", "add \"op\": \"call\" to run a tool"))
+    if isinstance(out.get("id"), str) and out["id"].isdigit():
+        problems.append(_problem(f"'id' is text ({out['id']!r})", "write it as a number"))
+        out["id"] = int(out["id"])
+    elif "id" not in out:
+        out["id"] = 1
+        problems.append(_problem("field 'id' is missing",
+                                 "add a number you choose; the answer carries the same id"))
+    if isinstance(out.get("args"), str):
+        try:
+            parsed = json.loads(out["args"])
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            problems.append(_problem("'args' is a JSON string", "write the object itself, without quotes"))
+            out["args"] = parsed
+    unknown = [k for k in out if k not in m.KEY]
+    if unknown:
+        problems.append(_problem(f"unknown field(s) {unknown}", "leave them out, or put them inside 'ext'"))
+        ext = dict(out.get("ext") or {}) if isinstance(out.get("ext", {}), dict) else {}
+        for k in unknown:
+            ext[k] = out.pop(k)
+        out["ext"] = ext
+    return {k: out[k] for k in m.FIELDS if k in out}
+
+
+def check(source, lang="en"):
+    """Check a message given as JSON text or as a dict.
+
+    Returns a dict: ok (the message is valid AXL as it stands), problems (a list of
+    {"what", "fix"}), and for a valid or repairable message: message (as given, if valid),
+    fixed (the repaired message, if it needed repair), sentence (what it means, in lang) and
+    bytes (its size in binary form, before encryption)."""
+    problems = []
+    if isinstance(source, (str, bytes)):
+        try:
+            obj = json.loads(source)
+        except ValueError as e:
+            return {"ok": False, "problems": [_problem(f"not valid JSON: {e}",
+                                                       "send one JSON object: double quotes, no trailing comma")]}
+    else:
+        obj = source
+    if not isinstance(obj, dict):
+        return {"ok": False, "problems": [_problem("a message is one JSON object",
+                                                   "wrap it in { } with the fields v, op and id")]}
+    try:
+        if isinstance(source, (str, bytes)):
+            m.parse_text(source)  # also refuses a field that is written twice
+        wire = m.to_binary(obj)
+        return {"ok": True, "problems": [], "message": obj, "sentence": explain(obj, lang), "bytes": len(wire)}
+    except m.AXLError as e:
+        first = str(e)
+    candidate = _from_jsonrpc(obj, problems) if "jsonrpc" in obj or "method" in obj else _repair(obj, problems)
+    out = {"ok": False, "problems": problems}
+    if candidate is not None:
+        try:
+            wire = m.to_binary(candidate)
+            out.update(fixed=candidate, sentence=explain(candidate, lang), bytes=len(wire))
+        except m.AXLError as e:
+            problems.append(_problem(str(e), "see SPEC.md section 3 for the fields of a message"))
+    if not problems:
+        problems.append(_problem(first, "see SPEC.md section 3 for the fields of a message"))
+    return out
+
+
+def render(report):
+    """The report of check() as a few lines of text."""
+    if report["ok"]:
+        return f"valid AXL, {report['bytes']} bytes in binary form\nmeans: {report['sentence']}"
+    lines = ["not valid AXL:"]
+    lines += [f"  - {p['what']}: {p['fix']}" for p in report["problems"]]
+    if "fixed" in report:
+        lines += ["repaired:", "  " + m.dump_text(report["fixed"]),
+                  f"means: {report['sentence']}", f"       ({report['bytes']} bytes in binary form)"]
+    return "\n".join(lines)
+
+
+def json_schema():
+    """A JSON Schema (2020-12) for one message in text form, built from the tables in
+    message.py, for tools and models that check their output against a schema. It describes the
+    shape; the values inside args, res and meta follow the text conventions of SPEC §3."""
+    cap = {"oneOf": [
+        {"type": "object", "additionalProperties": False, "required": ["chain"], "properties": {
+            "chain": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^b64:"}}}},
+        {"type": "object", "additionalProperties": False, "required": ["h"], "properties": {
+            "h": {"type": "string", "pattern": "^b64:"}}}]}
+    props = {
+        "v": {"const": m.VERSION, "description": "always 1"},
+        "op": {"enum": list(m.OPS)},
+        "id": {"type": "integer", "minimum": 0, "maximum": 2 ** 64 - 1,
+               "description": "a number the sender chooses; the answer carries the same id"},
+        "to": {"type": ["string", "integer"], "minimum": 0, "description": "tool, resource or topic"},
+        "cap": dict(cap, description="the capability: the whole chain the first time, its hash after that"),
+        "args": {"type": "object", "description": "arguments of a call"},
+        "res": {"description": "the result (in result and event)"},
+        "err": {"type": "object", "required": ["code", "msg"], "properties": {
+            "code": {"type": "string"}, "msg": {"type": ["string", "object"]}}},
+        "meta": {"type": "object", "description": "dry, idem, pick, rcpt (SPEC §15, §5.12)"},
+        "ext": {"type": "object", "description": "extensions, for example apr (SPEC §5.10)"},
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://stijnmollemans.github.io/axl/axl.schema.json",
+        "title": "AXL message, text form, version 1",
+        "type": "object", "additionalProperties": False, "required": ["v", "op", "id"],
+        "properties": {k: props[k] for k in m.FIELDS},
+        "allOf": [{"if": {"properties": {"op": {"const": op}}, "required": ["op"]}, "then": {"required": list(need)}}
+                  for op, need in m.REQUIRED.items()],
+    }

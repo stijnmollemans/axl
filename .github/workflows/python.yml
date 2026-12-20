@@ -50,6 +50,17 @@ jobs:
           python examples/lamp_demo.py
           python examples/mcp_bridge_demo.py
           python examples/gibberlink_demo.py
+          python examples/quickstart.py
+      - name: The package installs and the command works
+        # outside the source folder, so that only what was installed is found
+        shell: bash
+        run: |
+          pip install ./python
+          cd "$RUNNER_TEMP"
+          axl version
+          axl demo --lang nl
+          axl check '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'
+          axl primer | head -n 1
 
   legacy-interop:
     # The adapters for cars and old equipment against emulators written by other people:

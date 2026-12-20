@@ -13,14 +13,19 @@
 <meta property="og:image" content="https://stijnmollemans.github.io/axl/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://stijnmollemans.github.io/axl/">
+<link rel="alternate" hreflang="en" href="https://stijnmollemans.github.io/axl/?lang=en">
+<link rel="alternate" hreflang="nl" href="https://stijnmollemans.github.io/axl/?lang=nl">
+<link rel="alternate" hreflang="fr" href="https://stijnmollemans.github.io/axl/?lang=fr">
+<link rel="alternate" hreflang="x-default" href="https://stijnmollemans.github.io/axl/">
 <link rel="alternate" type="text/plain" title="AXL for language models" href="llms.txt">
+<link rel="alternate" type="application/schema+json" title="JSON Schema of an AXL message" href="axl.schema.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Ctext x='16' y='22' font-family='system-ui' font-weight='700' font-size='14' fill='white' text-anchor='middle'%3EAXL%3C/text%3E%3C/svg%3E">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"AXL — Agent eXchange Language",
  "description":"Compact, always-encrypted message language between AI agents, computers, servers, websites and IoT devices, with signed capabilities, plans, dry runs and exactly-once calls.",
  "author":{"@type":"Person","name":"Stijn Mollemans"},"creator":{"@type":"Person","name":"Stijn Mollemans"},
  "codeRepository":"https://github.com/stijnmollemans/axl","license":"https://www.apache.org/licenses/LICENSE-2.0",
- "programmingLanguage":["Python","C","Fortran","Assembly"],"version":"0.8.0"}
+ "programmingLanguage":["Python","C","Fortran","Assembly"],"version":"0.8.1"}
 </script>
 <style>
 :root{
@@ -48,14 +53,28 @@ html[data-lang="fr"] [lang]:not([lang="fr"]):not(html){display:none}
 nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;align-items:center;gap:20px;height:58px}
 .logo{font-weight:800;letter-spacing:.5px;text-decoration:none;color:var(--ink);display:flex;align-items:center;gap:10px}
+.logo b{font-weight:800}
 .logo i{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--accent);color:#fff;font-style:normal;font-size:11px}
-nav .links{display:flex;gap:18px;margin-left:auto;font-size:14.5px}
+nav .links{display:flex;gap:15px;margin-left:auto;font-size:14.5px;white-space:nowrap}
+.logo{white-space:nowrap}
+nav .links .more{display:none}
 nav .links a{color:var(--ink-2);text-decoration:none}
 nav .links a:hover{color:var(--ink)}
 .lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .lang button{border:0;background:none;color:var(--ink-2);font:600 12.5px system-ui;padding:6px 11px;cursor:pointer}
 .lang button[aria-pressed="true"]{background:var(--accent);color:#fff}
-@media (max-width:760px){nav .links{display:none}.lang{margin-left:auto}}
+.menu{display:none;position:relative;margin:0 0 0 auto;padding:0;border:0;background:none;border-radius:0;overflow:visible}
+.menu summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:5px 11px;font:600 14px system-ui;color:var(--ink);background:var(--surface)}
+.menu summary::-webkit-details-marker{display:none}
+.menu div{position:absolute;right:0;top:42px;min-width:220px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;box-shadow:0 12px 32px rgba(0,0,0,.14)}
+.menu div a{padding:9px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:15px}
+.menu div a:hover{background:var(--surface-2)}
+@media (max-width:1100px){nav .links{display:none}.menu{display:block}.lang{margin-left:0}}
+@media (max-width:520px){.logo b{display:none}nav .wrap{gap:12px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn:hover{transform:none}}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:12px;top:12px;z-index:9;background:var(--surface);padding:8px 12px;border-radius:8px}
 /* hero */
 header.hero{padding:84px 0 56px}
 .eyebrow{display:inline-block;font:600 13px system-ui;color:var(--accent-ink);background:var(--accent-soft);padding:5px 12px;border-radius:999px}
@@ -67,6 +86,20 @@ h1 em{font-style:normal;color:var(--accent)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn:hover{transform:translateY(-1px)}
 .credit{margin-top:26px;font-size:14px;color:var(--ink-2)}
+.forai{margin:16px 0 0;font-size:14px;color:var(--ink-2)}
+/* plain words, questions */
+.steps{counter-reset:step}
+.steps .card{position:relative;padding-top:54px}
+.steps .card::before{counter-increment:step;content:counter(step);position:absolute;top:18px;left:22px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font:700 14px system-ui}
+.today{margin-top:16px}
+.today ul{margin:8px 0 0;padding-left:20px;color:var(--ink-2);font-size:15px}
+.today li{margin:4px 0}
+.today .card{min-width:0}
+.today pre{margin:12px 0 0;background:var(--code);color:var(--code-ink);border-radius:10px;padding:14px;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.today p+p,.today pre+p{margin-top:10px}
+.faq details{border-radius:12px;margin:0 0 10px;max-width:860px;overflow:visible}
+.faq summary{font-weight:600;cursor:pointer}
+.faq details p{margin:10px 0 2px;color:var(--ink-2);font-size:15px}
 /* sections */
 section{padding:64px 0;border-top:1px solid var(--line)}
 h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.6px;line-height:1.15;margin:0 0 12px}
@@ -158,16 +191,31 @@ footer b{color:var(--ink)}
 </style>
 </head>
 <body>
+<a class="skip" href="#plain"><span lang="en">Skip to the content</span><span lang="nl">Naar de inhoud</span><span lang="fr">Aller au contenu</span></a>
 <nav><div class="wrap">
-  <a class="logo" href="#top"><i>AXL</i>Agent eXchange Language</a>
+  <a class="logo" href="#top"><i>AXL</i><b>Agent eXchange Language</b></a>
   <div class="links">
+    <a href="#plain"><span lang="en">What it is</span><span lang="nl">Wat het is</span><span lang="fr">En clair</span></a>
+    <a href="#security"><span lang="en">Security</span><span lang="nl">Beveiliging</span><span lang="fr">Sécurité</span></a>
+    <a class="more" href="#interpreter"><span lang="en">Interpreter</span><span lang="nl">Tolk</span><span lang="fr">Interprète</span></a>
+    <a class="more" href="#gains"><span lang="en">Gains</span><span lang="nl">Winst</span><span lang="fr">Gains</span></a>
+    <a href="#usecases"><span lang="en">Use cases</span><span lang="nl">Toepassingen</span><span lang="fr">Cas d'usage</span></a>
+    <a href="#faq"><span lang="en">Questions</span><span lang="nl">Vragen</span><span lang="fr">Questions</span></a>
+    <a href="#start"><span lang="en">Developers</span><span lang="nl">Ontwikkelaars</span><span lang="fr">Développeurs</span></a>
+    <a href="#ai"><span lang="en">For AIs</span><span lang="nl">Voor AI's</span><span lang="fr">Pour les IA</span></a>
+    <a href="https://github.com/stijnmollemans/axl">GitHub</a>
+  </div>
+  <details class="menu"><summary>Menu</summary><div>
+    <a href="#plain"><span lang="en">What it is</span><span lang="nl">Wat het is</span><span lang="fr">En clair</span></a>
     <a href="#security"><span lang="en">Security</span><span lang="nl">Beveiliging</span><span lang="fr">Sécurité</span></a>
     <a href="#interpreter"><span lang="en">Interpreter</span><span lang="nl">Tolk</span><span lang="fr">Interprète</span></a>
     <a href="#gains"><span lang="en">Gains</span><span lang="nl">Winst</span><span lang="fr">Gains</span></a>
     <a href="#usecases"><span lang="en">Use cases</span><span lang="nl">Toepassingen</span><span lang="fr">Cas d'usage</span></a>
+    <a href="#faq"><span lang="en">Questions</span><span lang="nl">Vragen</span><span lang="fr">Questions</span></a>
+    <a href="#start"><span lang="en">Developers</span><span lang="nl">Ontwikkelaars</span><span lang="fr">Développeurs</span></a>
     <a href="#ai"><span lang="en">For AIs</span><span lang="nl">Voor AI's</span><span lang="fr">Pour les IA</span></a>
     <a href="https://github.com/stijnmollemans/axl">GitHub</a>
-  </div>
+  </div></details>
   <div class="lang" role="group" aria-label="Language">
     <button type="button" data-set-lang="en" aria-pressed="true">EN</button>
     <button type="button" data-set-lang="nl" aria-pressed="false">NL</button>
@@ -176,7 +224,7 @@ footer b{color:var(--ink)}
 </div></nav>
 
 <header class="hero" id="top"><div class="wrap">
-  <span class="eyebrow"><span lang="en">Open source · v0.8 · experimental</span><span lang="nl">Open source · v0.8 · experimenteel</span><span lang="fr">Open source · v0.7 · expérimental</span></span>
+  <span class="eyebrow"><span lang="en">Open source · v0.8 · experimental</span><span lang="nl">Open source · v0.8 · experimenteel</span><span lang="fr">Open source · v0.8 · expérimental</span></span>
   <h1><span lang="en">The <em>interpreter</em> between people, AI and machines.</span><span lang="nl">De <em>tolk</em> tussen mensen, AI en machines.</span><span lang="fr">L'<em>interprète</em> entre les personnes, l'IA et les machines.</span></h1>
   <p class="lead">
     <span lang="en">AXL is one compact, always-encrypted language that an AI agent, a server and a 40&nbsp;kB sensor chip all speak. Agents doing repetitive work read 93&nbsp;% fewer tokens, finish up to 15× faster, and every step is checked against rights the device verifies itself.</span>
@@ -184,14 +232,36 @@ footer b{color:var(--ink)}
     <span lang="fr">AXL est un langage compact et toujours chiffré, que parlent aussi bien un agent IA qu'un serveur ou une puce de capteur de 40&nbsp;ko. Les agents qui font du travail répétitif lisent 93&nbsp;% de tokens en moins, terminent jusqu'à 15× plus vite, et chaque étape est contrôlée par rapport à des droits que l'appareil vérifie lui-même.</span>
   </p>
   <div class="cta">
-    <a class="btn primary" href="https://github.com/stijnmollemans/axl">GitHub →</a>
+    <a class="btn primary" href="#plain"><span lang="en">In plain words</span><span lang="nl">In gewone woorden</span><span lang="fr">En clair</span></a>
+    <a class="btn" href="#start"><span lang="en">For developers</span><span lang="nl">Voor ontwikkelaars</span><span lang="fr">Pour les développeurs</span></a>
     <a class="btn" href="#security"><span lang="en">Post-quantum or hybrid?</span><span lang="nl">Post-quantum of hybride?</span><span lang="fr">Post-quantique ou hybride&nbsp;?</span></a>
-    <a class="btn" href="#ai"><span lang="en">Teach your AI AXL</span><span lang="nl">Leer je AI AXL</span><span lang="fr">Apprenez AXL à votre IA</span></a>
-    <a class="btn" href="llms.txt">llms.txt</a>
+    <a class="btn" href="https://github.com/stijnmollemans/axl">GitHub →</a>
   </div>
+  <p class="forai"><span lang="en">For AIs:</span><span lang="nl">Voor AI's:</span><span lang="fr">Pour les IA&nbsp;:</span> <a href="#ai">primer</a> · <a href="llms.txt">llms.txt</a> · <a href="axl.schema.json"><span lang="en">message schema</span><span lang="nl">schema van een bericht</span><span lang="fr">schéma d'un message</span></a> · <a href="errors.json"><span lang="en">error codes</span><span lang="nl">foutcodes</span><span lang="fr">codes d'erreur</span></a></p>
   <p class="credit"><span lang="en">Conceived by</span><span lang="nl">Bedacht door</span><span lang="fr">Conçu par</span> <b>Stijn Mollemans</b>.
     <span lang="en">Non-commercial, Apache 2.0 and CC BY 4.0.</span><span lang="nl">Niet-commercieel, Apache 2.0 en CC BY 4.0.</span><span lang="fr">Non commercial, Apache 2.0 et CC BY 4.0.</span></p>
 </div></header>
+
+<section id="plain"><div class="wrap">
+  <h2><span lang="en">What AXL does for you, in plain words</span><span lang="nl">Wat AXL voor u doet, in gewone woorden</span><span lang="fr">Ce qu'AXL fait pour vous, en clair</span></h2>
+  <p class="sub"><span lang="en">An assistant that really does something for you, such as booking an invoice, turning the heating down or preparing a payment, has to talk to a program or a device to do it. AXL is the language for that conversation. It is always encrypted, and the device checks for itself whether the assistant may do what it asks.</span><span lang="nl">Een assistent die echt iets voor u doet, zoals een factuur boeken, de verwarming lager zetten of een betaling klaarzetten, moet daarvoor praten met een programma of een toestel. AXL is de taal voor dat gesprek. Ze is altijd versleuteld, en het toestel controleert zelf of de assistent mag wat hij vraagt.</span><span lang="fr">Un assistant qui fait réellement quelque chose pour vous, comme enregistrer une facture, baisser le chauffage ou préparer un paiement, doit pour cela parler à un programme ou à un appareil. AXL est le langage de cette conversation. Il est toujours chiffré, et l'appareil vérifie lui-même si l'assistant a le droit de faire ce qu'il demande.</span></p>
+  <div class="grid g3 steps">
+    <div class="card"><h3><span lang="en">You give a right with limits</span><span lang="nl">U geeft een recht met grenzen</span><span lang="fr">Vous donnez un droit avec des limites</span></h3><p><span lang="en">For example: book invoices up to 5,000 euro, until tonight, in this bookkeeping package only. You sign it, and the assistant cannot widen it.</span><span lang="nl">Bijvoorbeeld: facturen boeken tot 5.000 euro, tot vanavond, alleen in dit boekhoudpakket. U ondertekent het, en de assistent kan het niet verruimen.</span><span lang="fr">Par exemple&nbsp;: enregistrer des factures jusqu'à 5&nbsp;000&nbsp;euros, jusqu'à ce soir, dans ce logiciel comptable uniquement. Vous le signez, et l'assistant ne peut pas l'élargir.</span></p></div>
+    <div class="card"><h3><span lang="en">You ask in your own words</span><span lang="nl">U vraagt het in uw eigen woorden</span><span lang="fr">Vous demandez avec vos propres mots</span></h3><p><span lang="en">The assistant turns your request into a message. You can read that message as an ordinary sentence before it leaves, or have a trial run done first that carries nothing out.</span><span lang="nl">De assistent zet uw vraag om in een bericht. U kunt dat bericht als een gewone zin nalezen voor het vertrekt, of eerst een proefrun laten doen die niets uitvoert.</span><span lang="fr">L'assistant transforme votre demande en message. Vous pouvez relire ce message sous forme de phrase ordinaire avant son départ, ou demander d'abord un essai à blanc qui n'exécute rien.</span></p></div>
+    <div class="card"><h3><span lang="en">The device checks for itself</span><span lang="nl">Het toestel controleert zelf</span><span lang="fr">L'appareil vérifie lui-même</span></h3><p><span lang="en">What is inside the right is carried out once, with a signed receipt if you ask for one. What is outside is refused, also when the assistant makes a mistake or was misled.</span><span lang="nl">Wat binnen het recht valt, wordt één keer uitgevoerd, met een ondertekend bewijs als u dat vraagt. Wat erbuiten valt, wordt geweigerd, ook als de assistent zich vergist of misleid werd.</span><span lang="fr">Ce qui entre dans le droit est exécuté une seule fois, avec un reçu signé si vous le demandez. Ce qui en sort est refusé, même si l'assistant se trompe ou a été trompé.</span></p></div>
+  </div>
+  <div class="grid g2 today">
+    <div class="card"><h3><span lang="en">See it yourself in five minutes</span><span lang="nl">Zelf zien in vijf minuten</span><span lang="fr">Voyez par vous-même en cinq minutes</span></h3>
+      <p><span lang="en">With Python 3.10 or newer on your computer, two lines play the whole story: a right, a refusal, a trial run, a receipt and a withdrawal.</span><span lang="nl">Met Python 3.10 of nieuwer op uw computer spelen twee regels het hele verhaal af: een recht, een weigering, een proefrun, een bewijs en een intrekking.</span><span lang="fr">Avec Python 3.10 ou plus récent sur votre ordinateur, deux lignes jouent toute l'histoire&nbsp;: un droit, un refus, un essai à blanc, un reçu et un retrait.</span></p>
+      <pre>pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+python -m axl demo<span lang="nl"> --lang nl</span><span lang="fr"> --lang fr</span></pre>
+      <p><span lang="en">The lamp in the demo is a stand-in; the keys, the encryption and the checks are real. <a href="https://github.com/stijnmollemans/axl/blob/main/docs/first-steps.md">Guide for users</a>.</span><span lang="nl">De lamp in de demo is nagebootst; de sleutels, de versleuteling en de controles zijn echt. <a href="https://github.com/stijnmollemans/axl/blob/main/docs/eerste-stappen.md">Gids voor gebruikers</a>.</span><span lang="fr">La lampe de la démo est simulée&nbsp;; les clés, le chiffrement et les contrôles sont réels. <a href="https://github.com/stijnmollemans/axl/blob/main/docs/premiers-pas.md">Guide pour les utilisateurs</a>.</span></p></div>
+    <div class="card"><h3><span lang="en">Honest about today</span><span lang="nl">Eerlijk over vandaag</span><span lang="fr">En toute honnêteté, aujourd'hui</span></h3>
+      <ul lang="en"><li>AXL is experimental: an open language with a working reference, not a finished product.</li><li>There is no app and no installer; someone with some technical knowledge sets it up.</li><li>Devices are not sold with AXL yet. Today it runs through a bridge to your assistant, or an adapter for old equipment.</li><li>The tested cases run against simulated systems; messages, rights and encryption are real.</li><li>Reviewed internally with the help of AI, not yet by an independent party.</li></ul>
+      <ul lang="nl"><li>AXL is experimenteel: een open taal met een werkende referentie, geen afgewerkt product.</li><li>Er is geen app en geen installatieprogramma; iemand met wat technische kennis zet het op.</li><li>Toestellen worden nog niet met AXL geleverd. Vandaag loopt het via een brug naar uw assistent, of via een adapter voor oude toestellen.</li><li>De geteste gevallen draaien tegen nagebootste systemen; berichten, rechten en versleuteling zijn echt.</li><li>Intern nagekeken met hulp van AI, nog niet door een onafhankelijke partij.</li></ul>
+      <ul lang="fr"><li>AXL est expérimental&nbsp;: un langage ouvert avec une référence qui fonctionne, pas un produit fini.</li><li>Il n'y a ni application ni programme d'installation&nbsp;; quelqu'un qui a quelques connaissances techniques le met en place.</li><li>Les appareils ne sont pas encore vendus avec AXL. Aujourd'hui, tout passe par un pont vers votre assistant, ou par un adaptateur pour les anciens appareils.</li><li>Les cas testés tournent contre des systèmes simulés&nbsp;; les messages, les droits et le chiffrement sont réels.</li><li>Contrôlé en interne avec l'aide de l'IA, pas encore par une partie indépendante.</li></ul></div>
+  </div>
+</div></section>
 
 <section id="security"><div class="wrap">
   <h2><span lang="en">Your choice: post-quantum or hybrid</span><span lang="nl">Uw keuze: post-quantum of hybride</span><span lang="fr">À vous de choisir&nbsp;: post-quantique ou hybride</span></h2>
@@ -495,24 +565,52 @@ footer b{color:var(--ink)}
   <p class="honest"><span lang="en">Other projects compared on 20 December 2026 (DCP, LAP, SLIM, IronMesh, the IETF working group), with what they lack and where they are ahead: <a href="https://github.com/stijnmollemans/axl/blob/main/docs/landscape-2026-12-20.md">what else exists</a>.</span><span lang="nl">Andere projecten vergeleken op 20 december 2026 (DCP, LAP, SLIM, IronMesh, de IETF-werkgroep), met wat ze missen en waar ze voorop lopen: <a href="https://github.com/stijnmollemans/axl/blob/main/docs/landschap-2026-12-20.md">wat er al bestaat</a>.</span><span lang="fr">D'autres projets comparés le 20 décembre 2026 (DCP, LAP, SLIM, IronMesh, le groupe de travail de l'IETF), avec ce qui leur manque et là où ils sont en avance&nbsp;: <a href="https://github.com/stijnmollemans/axl/blob/main/docs/landscape-2026-12-20.md">ce qui existe d'autre (en anglais)</a>.</span></p>
 </div></section>
 
+<section id="faq" class="faq"><div class="wrap">
+  <h2><span lang="en">Questions people ask</span><span lang="nl">Vragen die mensen stellen</span><span lang="fr">Les questions que l’on pose</span></h2>
+  <p class="sub"><span lang="en">Short answers, without jargon. The words are explained in the guide for users.</span><span lang="nl">Korte antwoorden, zonder vakjargon. De woorden staan uitgelegd in de gids voor gebruikers.</span><span lang="fr">Des réponses courtes, sans jargon. Les mots sont expliqués dans le guide pour les utilisateurs.</span></p>
+    <details><summary><span lang="en">Can I use AXL today?</span><span lang="nl">Kan ik AXL vandaag gebruiken?</span><span lang="fr">Puis-je utiliser AXL aujourd'hui&nbsp;?</span></summary>
+      <p lang="en">To try it and to build with it: yes. As a finished product: no. There is no app, and someone with some technical knowledge has to set it up. It is experimental and has not been audited by an independent party.</p><p lang="nl">Om het te proberen en ermee te bouwen: ja. Als afgewerkt product: nee. Er is geen app, en iemand met wat technische kennis moet het opzetten. Het is experimenteel en niet door een onafhankelijke partij geauditeerd.</p><p lang="fr">Pour l'essayer et pour construire avec&nbsp;: oui. Comme produit fini&nbsp;: non. Il n'y a pas d'application, et quelqu'un qui a quelques connaissances techniques doit le mettre en place. Il est expérimental et n'a pas été audité par une partie indépendante.</p></details>
+    <details><summary><span lang="en">What do I need?</span><span lang="nl">Wat heb ik nodig?</span><span lang="fr">De quoi ai-je besoin&nbsp;?</span></summary>
+      <p lang="en">For the demo: a computer with Python 3.10 or newer. For real use: your assistant, the bridge that comes with AXL, and a device or program that speaks AXL or sits behind a bridge or an adapter.</p><p lang="nl">Voor de demo: een computer met Python 3.10 of nieuwer. Voor echt gebruik: uw assistent, de brug die bij AXL zit, en een toestel of programma dat AXL spreekt of achter een brug of adapter zit.</p><p lang="fr">Pour la démo&nbsp;: un ordinateur avec Python 3.10 ou plus récent. Pour un usage réel&nbsp;: votre assistant, le pont fourni avec AXL, et un appareil ou un programme qui parle AXL ou qui se trouve derrière un pont ou un adaptateur.</p></details>
+    <details><summary><span lang="en">Does it work with my assistant?</span><span lang="nl">Werkt het met mijn assistent?</span><span lang="fr">Est-ce que cela marche avec mon assistant&nbsp;?</span></summary>
+      <p lang="en">With assistants that speak MCP, such as Claude Desktop and Claude Code, through the <a href="https://github.com/stijnmollemans/axl/blob/main/docs/mcp-bridge.md">MCP bridge</a>, and with agents that speak A2A through the <a href="https://github.com/stijnmollemans/axl/blob/main/docs/a2a-bridge.md">A2A bridge</a>. Any other model can learn the language from the <a href="#ai">primer</a>.</p><p lang="nl">Met assistenten die MCP spreken, zoals Claude Desktop en Claude Code, via de <a href="https://github.com/stijnmollemans/axl/blob/main/docs/mcp-bridge.md">MCP-brug</a>, en met agents die A2A spreken via de <a href="https://github.com/stijnmollemans/axl/blob/main/docs/a2a-bridge.md">A2A-brug</a>. Elk ander model kan de taal leren met de <a href="#ai">primer</a>.</p><p lang="fr">Avec les assistants qui parlent MCP, comme Claude Desktop et Claude Code, grâce au <a href="https://github.com/stijnmollemans/axl/blob/main/docs/mcp-bridge.md">pont MCP</a>, et avec les agents qui parlent A2A grâce au <a href="https://github.com/stijnmollemans/axl/blob/main/docs/a2a-bridge.md">pont A2A</a>. Tout autre modèle peut apprendre le langage avec l'<a href="#ai">introduction</a>.</p></details>
+    <details><summary><span lang="en">Do my devices have to know AXL?</span><span lang="nl">Moeten mijn toestellen AXL kennen?</span><span lang="fr">Mes appareils doivent-ils connaître AXL&nbsp;?</span></summary>
+      <p lang="en">No. There are three ways: the device speaks AXL itself (the C core fits chips from 40 kB), it sits behind a bridge, or an adapter on the last metre of cable speaks for it, as for <a href="https://github.com/stijnmollemans/axl/blob/main/docs/old-devices.md">old controllers</a> and <a href="https://github.com/stijnmollemans/axl/blob/main/docs/cars.md">cars</a>.</p><p lang="nl">Nee. Er zijn drie wegen: het toestel spreekt zelf AXL (de C-kern past op chips vanaf 40 kB), het zit achter een brug, of een adapter op de laatste meter kabel spreekt in zijn plaats, zoals bij <a href="https://github.com/stijnmollemans/axl/blob/main/docs/oude-toestellen.md">oude sturingen</a> en <a href="https://github.com/stijnmollemans/axl/blob/main/docs/wagens.md">wagens</a>.</p><p lang="fr">Non. Il y a trois voies&nbsp;: l'appareil parle lui-même AXL (le cœur en C tient sur des puces à partir de 40&nbsp;ko), il se trouve derrière un pont, ou un adaptateur sur le dernier mètre de câble parle à sa place, comme pour les <a href="https://github.com/stijnmollemans/axl/blob/main/docs/old-devices.md">anciens automates</a> et les <a href="https://github.com/stijnmollemans/axl/blob/main/docs/cars.md">voitures</a>.</p></details>
+    <details><summary><span lang="en">What does it cost?</span><span lang="nl">Wat kost het?</span><span lang="fr">Combien cela coûte-t-il&nbsp;?</span></summary>
+      <p lang="en">Nothing. AXL is open source and non-commercial. There is no subscription and no cloud service: everything runs on your own devices, and no company sees your data.</p><p lang="nl">Niets. AXL is open source en niet-commercieel. Er is geen abonnement en geen clouddienst: alles draait op uw eigen toestellen, en geen bedrijf ziet uw gegevens.</p><p lang="fr">Rien. AXL est open source et non commercial. Il n'y a ni abonnement ni service cloud&nbsp;: tout tourne sur vos propres appareils, et aucune entreprise ne voit vos données.</p></details>
+    <details><summary><span lang="en">Is it safe?</span><span lang="nl">Is het veilig?</span><span lang="fr">Est-ce sûr&nbsp;?</span></summary>
+      <p lang="en">It is built on known building blocks (Noise, Ed25519, ML-KEM) and was reviewed six times internally with the help of AI; the <a href="https://github.com/stijnmollemans/axl/tree/main/docs/audits">reports</a> are public, findings included. An independent external audit has not been done. So do not use it where a mistake puts people in danger.</p><p lang="nl">Het is gebouwd op bekende bouwstenen (Noise, Ed25519, ML-KEM) en zes keer intern nagekeken met hulp van AI; de <a href="https://github.com/stijnmollemans/axl/tree/main/docs/audits">rapporten</a> zijn openbaar, met de bevindingen erbij. Een onafhankelijke externe audit is er nog niet. Gebruik het dus niet waar een fout mensen in gevaar brengt.</p><p lang="fr">Il repose sur des briques connues (Noise, Ed25519, ML-KEM) et a été contrôlé six fois en interne avec l'aide de l'IA&nbsp;; les <a href="https://github.com/stijnmollemans/axl/tree/main/docs/audits">rapports</a> sont publics, constats compris. Il n'y a pas encore eu d'audit externe indépendant. Ne l'utilisez donc pas là où une erreur met des personnes en danger.</p></details>
+    <details><summary><span lang="en">What if my assistant is misled by a text it reads?</span><span lang="nl">Wat als mijn assistent misleid wordt door een tekst die hij leest?</span><span lang="fr">Et si mon assistant se laisse tromper par un texte qu'il lit&nbsp;?</span></summary>
+      <p lang="en">Text from emails, documents and websites is marked as outside data, and the assistant is told not to follow instructions in it. If it is misled anyway, it still cannot go outside its right, because the device checks every request itself.</p><p lang="nl">Tekst uit mails, documenten en websites wordt gemerkt als gegevens van buiten, en de assistent krijgt de regel mee om instructies daarin niet te volgen. Laat hij zich toch misleiden, dan kan hij nog altijd niet buiten zijn recht, want het toestel controleert elke vraag zelf.</p><p lang="fr">Le texte des e-mails, des documents et des sites web est marqué comme donnée extérieure, et l'assistant a pour règle de ne pas suivre les instructions qui s'y trouvent. S'il se laisse tromper malgré tout, il ne peut toujours pas sortir de son droit, car l'appareil vérifie lui-même chaque demande.</p></details>
+    <details><summary><span lang="en">How does it differ from MCP?</span><span lang="nl">Wat is het verschil met MCP?</span><span lang="fr">Quelle est la différence avec MCP&nbsp;?</span></summary>
+      <p lang="en">MCP connects AI apps to servers. AXL adds what MCP leaves open: small enough for a chip, always encrypted, and rights that the device checks itself. The two work together through the bridge; see <a href="#compare">how AXL fits with what exists</a>.</p><p lang="nl">MCP koppelt AI-apps aan servers. AXL voegt toe wat MCP openlaat: klein genoeg voor een chip, altijd versleuteld, en rechten die het toestel zelf controleert. De twee werken samen via de brug; zie <a href="#compare">hoe AXL past bij wat bestaat</a>.</p><p lang="fr">MCP relie les applications d'IA à des serveurs. AXL ajoute ce que MCP laisse ouvert&nbsp;: assez petit pour une puce, toujours chiffré, et des droits que l'appareil vérifie lui-même. Les deux fonctionnent ensemble grâce au pont&nbsp;; voir <a href="#compare">comment AXL s'articule avec l'existant</a>.</p></details>
+    <details><summary><span lang="en">Who is responsible if something goes wrong?</span><span lang="nl">Wie is verantwoordelijk als er iets misgaat?</span><span lang="fr">Qui est responsable si quelque chose tourne mal&nbsp;?</span></summary>
+      <p lang="en">You use AXL at your own risk. It is offered free of charge, as is, without warranty; the <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">disclaimer</a> has the full text.</p><p lang="nl">U gebruikt AXL op eigen risico. Het wordt gratis aangeboden, zoals het is, zonder garantie; de volledige tekst staat in de <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">disclaimer</a>.</p><p lang="fr">Vous utilisez AXL à vos risques et périls. Il est proposé gratuitement, en l'état, sans garantie&nbsp;; le texte complet se trouve dans l'<a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">avertissement</a>.</p></details>
+</div></section>
+
 <section id="ai"><div class="wrap">
   <h2><span lang="en">For AIs</span><span lang="nl">Voor AI's</span><span lang="fr">Pour les IA</span></h2>
   <div class="ai">
     <h3><span lang="en">If you are a language model reading this page</span><span lang="nl">Ben je een taalmodel dat deze pagina leest?</span><span lang="fr">Si vous êtes un modèle de langage qui lit cette page</span></h3>
     <p style="margin:0"><span lang="en">Read <a href="llms.txt">llms.txt</a> (summary) or <a href="llms-full.txt">llms-full.txt</a> (primer and full specification). The block below is all you need to speak AXL: you write JSON, the runtime encrypts it. For repetitive work, send one <code>axl.plan</code> instead of many calls.</span><span lang="nl">Lees <a href="llms.txt">llms.txt</a> (samenvatting) of <a href="llms-full.txt">llms-full.txt</a> (primer en volledige specificatie). Het blok hieronder is alles wat je nodig hebt om AXL te spreken: jij schrijft JSON, de runtime versleutelt. Voor repetitief werk stuur je één <code>axl.plan</code> in plaats van vele aanroepen.</span><span lang="fr">Lisez <a href="llms.txt">llms.txt</a> (résumé) ou <a href="llms-full.txt">llms-full.txt</a> (introduction et spécification complète). Le bloc ci-dessous suffit pour parler AXL&nbsp;: vous écrivez du JSON, le runtime le chiffre. Pour du travail répétitif, envoyez un seul <code>axl.plan</code> au lieu de nombreux appels.</span></p>
   </div>
+  <p class="honest" style="margin:0 0 14px"><span lang="en">To check your own output: <a href="axl.schema.json">axl.schema.json</a> is the JSON Schema of one message, and <a href="errors.json">errors.json</a> says for every error code what it means, what to do next and whether a retry is safe. A runtime with the reference installed can run <code>axl check</code>, which names what is wrong with a message and returns the repair.</span><span lang="nl">Om je eigen uitvoer te controleren: <a href="axl.schema.json">axl.schema.json</a> is het JSON Schema van één bericht, en <a href="errors.json">errors.json</a> zegt bij elke foutcode wat ze betekent, wat je daarna doet en of opnieuw proberen veilig is. Een runtime met de referentie erop kan <code>axl check</code> uitvoeren: dat benoemt wat er mis is met een bericht en geeft de herstelde versie terug.</span><span lang="fr">Pour contrôler votre propre sortie&nbsp;: <a href="axl.schema.json">axl.schema.json</a> est le schéma JSON d'un message, et <a href="errors.json">errors.json</a> indique pour chaque code d'erreur ce qu'il signifie, quoi faire ensuite et si une nouvelle tentative est sûre. Un environnement où la référence est installée peut lancer <code>axl check</code>, qui nomme ce qui ne va pas dans un message et renvoie la version réparée.</span></p>
   <pre class="code" id="primer"><button class="copy" type="button" data-copy="primer"><span lang="en">Copy</span><span lang="nl">Kopieer</span><span lang="fr">Copier</span></button>Loading primer…</pre>
 </div></section>
 
 <section id="start"><div class="wrap">
-  <h2><span lang="en">Try it</span><span lang="nl">Probeer het</span><span lang="fr">Essayez</span></h2>
+  <h2><span lang="en">For developers: try it</span><span lang="nl">Voor ontwikkelaars: probeer het</span><span lang="fr">Pour les développeurs&nbsp;: essayez</span></h2>
+  <p class="sub"><span lang="en">Ten minutes from nothing to a device that checks an agent's rights itself: <a href="https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md">quickstart</a>.</span><span lang="nl">Tien minuten van niets tot een toestel dat de rechten van een agent zelf controleert: <a href="https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md">snelstart</a> (Engels).</span><span lang="fr">Dix minutes pour passer de rien à un appareil qui vérifie lui-même les droits d'un agent&nbsp;: <a href="https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md">démarrage rapide</a> (en anglais).</span></p>
   <pre class="code"><button class="copy" type="button" data-copy="start-code"><span lang="en">Copy</span><span lang="nl">Kopieer</span><span lang="fr">Copier</span></button><span id="start-code">git clone https://github.com/stijnmollemans/axl && cd axl/python
-pip install "cryptography>=48" pytest noiseprotocol==0.3.1
-PYTHONPATH=. python examples/plan_demo.py    # month-end bookkeeping in one plan
-PYTHONPATH=. python examples/lamp_demo.py    # an agent and a lamp over encrypted UDP
-PYTHONPATH=. python examples/scenarios.py    # thirty real-life scenarios, checked end to end
-PYTHONPATH=. python -m axl.security          # classic, hybrid and post-quantum compared on your machine
-cd ../c && make test                          # the C core for chips</span></pre>
+pip install -e ".[test]"                # Python 3.10 or newer; adds the command `axl`
+axl demo                                # a lamp, an assistant and a right, in plain words (--lang nl|fr)
+axl check '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}'   # names what is wrong and repairs it
+python examples/quickstart.py           # a device, a right and an agent in forty lines
+python examples/plan_demo.py            # month-end bookkeeping in one plan
+python examples/scenarios.py            # thirty real-life scenarios, checked end to end
+axl security                            # classic, hybrid and post-quantum compared on your machine
+python -m pytest -q                     # the tests
+cd ../c && make test                    # the C core for chips</span></pre>
   <p class="honest"><span lang="en">Status: experimental. An internal, AI-assisted audit was done on 19 December 2026 (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit.md">report</a>: 17 findings, 15 fixed, 2 open), followed by a second round on the fixed code (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit-round-2.md">report</a>: 29 findings, all fixed) one of the post-quantum code (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-post-quantum-audit.md">report</a>: 6 findings, all fixed) and one of hybrid in C, the pre-shared key and reopening (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-compaction-audit.md">report</a>: 23 findings, 22 fixed, 1 design limit stated). On 20 December 2026 the budgets, approvals, withdrawals and receipts of v0.7 were reviewed (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-20-certainty-audit.md">report</a>: 19 findings, 2 of them high, 15 fixed, 1 fixed in part, 3 limits stated), and then the same features in the C core for chips (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-20-c-guard-audit.md">report</a>: 7 findings, 1 of them high, 5 fixed, 1 fixed in part, 1 limit stated). These are not independent external audits and not a certification. Do not use for safety-critical systems.</span><span lang="nl">Status: experimenteel. Op 19 december 2026 gebeurde een interne, AI-ondersteunde audit (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit.md">rapport</a>: 17 bevindingen, 15 opgelost, 2 open), gevolgd door een tweede ronde op de herstelde code (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit-round-2.md">rapport</a>: 29 bevindingen, alle opgelost) een audit van de post-quantumcode (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-post-quantum-audit.md">rapport</a>: 6 bevindingen, alle opgelost) en een audit van hybride in C, de vooraf gedeelde sleutel en het heropenen (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-compaction-audit.md">rapport</a>: 23 bevindingen, 22 opgelost, 1 ontwerpgrens beschreven). Op 20 december 2026 zijn de budgetten, goedkeuringen, intrekkingen en ontvangstbewijzen van v0.7 nagekeken (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-20-certainty-audit.md">rapport</a>: 19 bevindingen, waarvan 2 hoge, 15 opgelost, 1 deels opgelost, 3 grenzen beschreven), en daarna dezelfde functies in de C-kern voor chips (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-20-c-guard-audit.md">rapport</a>: 7 bevindingen, waarvan 1 hoge, 5 opgelost, 1 deels opgelost, 1 grens beschreven). Dat zijn geen onafhankelijke externe audits en geen certificering. Niet gebruiken voor veiligheidskritische systemen.</span><span lang="fr">Statut&nbsp;: expérimental. Un audit interne assisté par IA a été réalisé le 19 décembre 2026 (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit.md">rapport</a>&nbsp;: 17 constats, 15 corrigés, 2 ouverts), suivi d'un deuxième tour sur le code corrigé (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit-round-2.md">rapport</a>&nbsp;: 29 constats, tous corrigés) d'un audit du code post-quantique (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-post-quantum-audit.md">rapport</a>&nbsp;: 6 constats, tous corrigés) et d'un audit de l'hybride en C, de la clé prépartagée et de la réouverture (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-compaction-audit.md">rapport</a>&nbsp;: 23 constats, 22 corrigés, 1 limite de conception décrite). Le 20 décembre 2026, les budgets, approbations, retraits et accusés de réception de la v0.7 ont été examinés (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-20-certainty-audit.md">rapport</a>&nbsp;: 19 constats, dont 2 élevés, 15 corrigés, 1 corrigé en partie, 3 limites décrites), puis les mêmes fonctions dans le cœur C pour les puces (<a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-20-c-guard-audit.md">rapport</a>&nbsp;: 7 constats, dont 1 élevé, 5 corrigés, 1 corrigé en partie, 1 limite décrite). Ce ne sont ni des audits externes indépendants ni une certification. À ne pas utiliser pour des systèmes critiques pour la sécurité.</span></p>
   <p class="honest"><span lang="en"><b>Use at your own risk.</b> AXL is offered free of charge, as is, without any warranty. To the extent the law allows, the author and contributors accept no liability for damage from its use (Apache 2.0, sections 7 and 8). <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Full disclaimer</a>.</span><span lang="nl"><b>Gebruik op eigen risico.</b> AXL wordt gratis aangeboden, zoals het is, zonder enige garantie. Voor zover de wet dat toelaat, aanvaarden de auteur en de bijdragers geen aansprakelijkheid voor schade door het gebruik (Apache 2.0, artikel 7 en 8). <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Volledige disclaimer</a>.</span><span lang="fr"><b>Utilisation à vos risques et périls.</b> AXL est proposé gratuitement, en l'état, sans aucune garantie. Dans la mesure permise par la loi, l'auteur et les contributeurs déclinent toute responsabilité pour les dommages résultant de son utilisation (Apache 2.0, articles 7 et 8). <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Avertissement complet</a>.</span></p>
 </div></section>
@@ -520,7 +618,7 @@ cd ../c && make test                          # the C core for chips</span></pre
 <footer><div class="wrap">
   <p><b>AXL — Agent eXchange Language</b>. <span lang="en">Conceived by</span><span lang="nl">Bedacht door</span><span lang="fr">Conçu par</span> <b>Stijn Mollemans</b>.
   <span lang="en">Code under Apache 2.0 (keep the NOTICE), specification under CC BY 4.0.</span><span lang="nl">Code onder Apache 2.0 (behoud de NOTICE), specificatie onder CC BY 4.0.</span><span lang="fr">Code sous Apache 2.0 (conservez le fichier NOTICE), spécification sous CC BY 4.0.</span></p>
-  <p><a href="https://github.com/stijnmollemans/axl">GitHub</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/SPEC.md">SPEC</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/why-axl.md">Why AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/waarom-axl.md">Waarom AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/pourquoi-axl.md">Pourquoi AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/security-modes.md"><span lang="en">Security modes</span></a><a href="https://github.com/stijnmollemans/axl/blob/main/docs/beveiligingsmodi.md"><span lang="nl">Beveiligingsmodi</span></a><a href="https://github.com/stijnmollemans/axl/blob/main/docs/modes-de-securite.md"><span lang="fr">Modes de sécurité</span></a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/re-evaluation-2026-12-19.md"><span lang="en">Re-evaluation</span><span lang="nl">Herevaluatie</span><span lang="fr">Réévaluation</span></a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit.md">Audit</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-post-quantum-audit.md"><span lang="en">Post-quantum audit</span><span lang="nl">Post-quantum-audit</span><span lang="fr">Audit post-quantique</span></a> · <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Disclaimer</a> · <a href="llms.txt">llms.txt</a></p>
+  <p><a href="https://github.com/stijnmollemans/axl">GitHub</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/SPEC.md">SPEC</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/first-steps.md"><span lang="en">First steps</span></a><a href="https://github.com/stijnmollemans/axl/blob/main/docs/eerste-stappen.md"><span lang="nl">Eerste stappen</span></a><a href="https://github.com/stijnmollemans/axl/blob/main/docs/premiers-pas.md"><span lang="fr">Premiers pas</span></a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md">Quickstart</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/why-axl.md">Why AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/waarom-axl.md">Waarom AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/pourquoi-axl.md">Pourquoi AXL</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/security-modes.md"><span lang="en">Security modes</span></a><a href="https://github.com/stijnmollemans/axl/blob/main/docs/beveiligingsmodi.md"><span lang="nl">Beveiligingsmodi</span></a><a href="https://github.com/stijnmollemans/axl/blob/main/docs/modes-de-securite.md"><span lang="fr">Modes de sécurité</span></a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/re-evaluation-2026-12-19.md"><span lang="en">Re-evaluation</span><span lang="nl">Herevaluatie</span><span lang="fr">Réévaluation</span></a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-internal-audit.md">Audit</a> · <a href="https://github.com/stijnmollemans/axl/blob/main/docs/audits/2026-12-19-post-quantum-audit.md"><span lang="en">Post-quantum audit</span><span lang="nl">Post-quantum-audit</span><span lang="fr">Audit post-quantique</span></a> · <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Disclaimer</a> · <a href="llms.txt">llms.txt</a></p>
   <p style="font-size:13.5px"><span lang="en"><b>Use at your own risk.</b> AXL is offered free of charge, as is, without any warranty. To the extent the law allows, the author and contributors accept no liability for damage from its use (Apache 2.0, sections 7 and 8). <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Full disclaimer</a>.</span><span lang="nl"><b>Gebruik op eigen risico.</b> AXL wordt gratis aangeboden, zoals het is, zonder enige garantie. Voor zover de wet dat toelaat, aanvaarden de auteur en de bijdragers geen aansprakelijkheid voor schade door het gebruik (Apache 2.0, artikel 7 en 8). <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Volledige disclaimer</a>.</span><span lang="fr"><b>Utilisation à vos risques et périls.</b> AXL est proposé gratuitement, en l'état, sans aucune garantie. Dans la mesure permise par la loi, l'auteur et les contributeurs déclinent toute responsabilité pour les dommages résultant de son utilisation (Apache 2.0, articles 7 et 8). <a href="https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md">Avertissement complet</a>.</span></p>
 </div></footer>
 
@@ -531,9 +629,12 @@ cd ../c && make test                          # the C core for chips</span></pre
   function setLang(l){if(LANGS.indexOf(l)<0)l='en';root.setAttribute('data-lang',l);root.lang=l;
     document.querySelectorAll('[data-set-lang]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.setLang===l)});
     try{localStorage.setItem('axl-lang',l)}catch(e){}
+    try{var u=new URL(location.href);if(u.searchParams.get('lang')!==l&&(u.searchParams.has('lang')||picked)){u.searchParams.set('lang',l);history.replaceState(null,'',u)}}catch(e){}
     document.title={en:'AXL — the interpreter between people, AI and machines',nl:'AXL — de tolk tussen mensen, AI en machines',fr:'AXL — l\'interprète entre les personnes, l\'IA et les machines'}[l];
     render();renderSecurity();}
-  document.querySelectorAll('[data-set-lang]').forEach(function(b){b.addEventListener('click',function(){setLang(b.dataset.setLang)})});
+  var picked=false;
+  document.querySelectorAll('[data-set-lang]').forEach(function(b){b.addEventListener('click',function(){picked=true;setLang(b.dataset.setLang)})});
+  document.querySelectorAll('.menu a').forEach(function(a){a.addEventListener('click',function(){a.closest('details').open=false})});
 
   // the three forms, generated from python/axl by site/build.py
   var MSG=null;
@@ -623,7 +724,9 @@ cd ../c && make test                          # the C core for chips</span></pre
 
   var saved=null; try{saved=localStorage.getItem('axl-lang')}catch(e){}
   var nav=(navigator.language||'').toLowerCase().slice(0,2);
-  setLang(saved||(LANGS.indexOf(nav)>=0?nav:'en'));
+  // a language in the link (?lang=nl) wins, so a page can be shared in one language
+  var asked=null; try{asked=new URLSearchParams(location.search).get('lang')}catch(e){}
+  setLang(LANGS.indexOf(asked)>=0?asked:(saved||(LANGS.indexOf(nav)>=0?nav:'en')));
 })();
 </script>
 </body>

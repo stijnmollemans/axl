@@ -10,7 +10,11 @@ Security modes: the user chooses classic (X25519), hybrid (X25519 + ML-KEM-768; 
 
 - [Security modes: post-quantum or hybrid](https://github.com/stijnmollemans/axl/blob/main/docs/security-modes.md): how to choose, costs, what authorities recommend (also in Dutch and French)
 
-- [Primer](https://stijnmollemans.github.io/axl/primer.txt): the ~900-token block that teaches any model to speak AXL
+- [Message schema](https://stijnmollemans.github.io/axl/axl.schema.json): JSON Schema (2020-12) of one message in text form; check your output against it
+- [Error codes](https://stijnmollemans.github.io/axl/errors.json): for every err.code what it means, what to do next, and whether sending the same call again is safe
+- [Quickstart](https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md): install, `axl demo`, `axl check` (names what is wrong with a message and returns the repair, also for a JSON-RPC tool call), a device with a signed right in forty lines, and a loop for a language model
+- [First steps for users](https://github.com/stijnmollemans/axl/blob/main/docs/first-steps.md): what AXL does for a person who uses an assistant, without jargon, what it cannot do yet, what each refusal means and what the person does next (also in Dutch and French)
+- [Primer](https://stijnmollemans.github.io/axl/primer.txt): the ~1,000-token block that teaches any model to speak AXL
 - [Full text for models](https://stijnmollemans.github.io/axl/llms-full.txt): primer plus the full specification
 - [Specification](https://github.com/stijnmollemans/axl/blob/main/SPEC.md): message format, verbs, security, transports, plans (§15)
 - [Why AXL](https://github.com/stijnmollemans/axl/blob/main/docs/why-axl.md): use cases in finance, retail IoT, robotics and legal, with measured gains

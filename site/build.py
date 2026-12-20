@@ -3,7 +3,8 @@
     python site/build.py
 
 Writes site/forms.json (example messages in their three forms, made by python/axl),
-site/primer.txt, site/llms-full.txt, site/results.json, site/security.json (the three security
+site/primer.txt (and the same text as python/axl/primer.txt), site/axl.schema.json (JSON Schema of
+a message), site/errors.json (every error code and what to do after it), site/llms-full.txt, site/results.json, site/security.json (the three security
 modes: measured numbers from bench/results.json, the words and the advice of python/axl/security.py)
 and site/scenarios.json (the scenarios of python/examples/scenarios.py, run here). Run bench/run.py and bench/charts.py
 first when the numbers change.
@@ -21,6 +22,8 @@ sys.path.insert(0, os.path.join(ROOT, "python"))
 
 from axl import message as m  # noqa: E402
 from axl import security  # noqa: E402
+from axl.__main__ import ERRORS  # noqa: E402
+from axl.check import json_schema  # noqa: E402
 from axl.explain import explain  # noqa: E402
 
 # The examples at the top of the page, in tab order. "ask" is how a person would put it to their
@@ -87,8 +90,18 @@ def main():
         json.dump(forms, f, ensure_ascii=False, indent=1)
     primer = open(os.path.join(ROOT, "PRIMER.md"), encoding="utf-8").read()
     block = primer.split("```text", 1)[1].split("```", 1)[0].strip() + "\n"
-    with open(os.path.join(HERE, "primer.txt"), "w", encoding="utf-8") as f:
-        f.write(block)
+    # the same block next to the page and inside the package (`axl primer` prints it offline)
+    for where in (os.path.join(HERE, "primer.txt"), os.path.join(ROOT, "python", "axl", "primer.txt")):
+        with open(where, "w", encoding="utf-8", newline="\n") as f:
+            f.write(block)
+    # what a tool or a model can check its own output against: the shape of a message, and what
+    # to do after each error code
+    with open(os.path.join(HERE, "axl.schema.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(json_schema(), f, indent=1)
+        f.write("\n")
+    with open(os.path.join(HERE, "errors.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(ERRORS, f, indent=1)
+        f.write("\n")
     spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
     with open(os.path.join(HERE, "llms-full.txt"), "w", encoding="utf-8") as f:
         f.write("# AXL — full text for language models\n\nConceived by Stijn Mollemans. "

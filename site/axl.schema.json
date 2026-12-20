@@ -1,0 +1,235 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://stijnmollemans.github.io/axl/axl.schema.json",
+ "title": "AXL message, text form, version 1",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "v",
+  "op",
+  "id"
+ ],
+ "properties": {
+  "v": {
+   "const": 1,
+   "description": "always 1"
+  },
+  "op": {
+   "enum": [
+    "hello",
+    "discover",
+    "describe",
+    "call",
+    "result",
+    "error",
+    "sub",
+    "event",
+    "cancel",
+    "delegate"
+   ]
+  },
+  "id": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 18446744073709551615,
+   "description": "a number the sender chooses; the answer carries the same id"
+  },
+  "to": {
+   "type": [
+    "string",
+    "integer"
+   ],
+   "minimum": 0,
+   "description": "tool, resource or topic"
+  },
+  "cap": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "chain"
+     ],
+     "properties": {
+      "chain": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "string",
+        "pattern": "^b64:"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "h"
+     ],
+     "properties": {
+      "h": {
+       "type": "string",
+       "pattern": "^b64:"
+      }
+     }
+    }
+   ],
+   "description": "the capability: the whole chain the first time, its hash after that"
+  },
+  "args": {
+   "type": "object",
+   "description": "arguments of a call"
+  },
+  "res": {
+   "description": "the result (in result and event)"
+  },
+  "err": {
+   "type": "object",
+   "required": [
+    "code",
+    "msg"
+   ],
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "msg": {
+     "type": [
+      "string",
+      "object"
+     ]
+    }
+   }
+  },
+  "meta": {
+   "type": "object",
+   "description": "dry, idem, pick, rcpt (SPEC \u00a715, \u00a75.12)"
+  },
+  "ext": {
+   "type": "object",
+   "description": "extensions, for example apr (SPEC \u00a75.10)"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "call"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "then": {
+    "required": [
+     "to"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "sub"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "then": {
+    "required": [
+     "to"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "result"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "then": {
+    "required": [
+     "res"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "event"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "then": {
+    "required": [
+     "res"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "error"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "then": {
+    "required": [
+     "err"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "describe"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "then": {
+    "required": [
+     "to"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "delegate"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "then": {
+    "required": [
+     "cap"
+    ]
+   }
+  }
+ ]
+}
