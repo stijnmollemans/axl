@@ -2,7 +2,8 @@
 
 Nederlands: [kantoor.md](kantoor.md). Français : [bureau.md](bureau.md). Specification:
 [SPEC §7.1](../SPEC.md). Why and how it was built:
-[intents/0005-office-work](intents/0005-office-work/intent.md). AXL is experimental; the audits
+[intents/0005-office-work](intents/0005-office-work/intent.md) and
+[0006-paid-by-the-bank](intents/0006-paid-by-the-bank/intent.md). AXL is experimental; the audits
 are internal and AI-assisted. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 An assistant does repetitive office work the slow way today: it reads every document in full,
@@ -13,6 +14,7 @@ forgotten. Three small sets of tools on an AXL door make that shorter and more c
 | --- | --- | --- |
 | "Is this invoice right?" | the door reads the e-invoice and recomputes everything | `axl.invoice` |
 | "What was already done yesterday?" | a follow-up list that every session can read | `axl.followup` |
+| "Is this invoice really paid?" | the door reads the bank statement; nobody can claim it | `axl.bank` |
 | "Can this be done without twenty clicks?" | one message from the browser to a door on your own computer | `axl.desk` |
 
 ## Try it in two lines
@@ -23,7 +25,7 @@ python -m axl desk --demo
 ```
 
 The command prints one address. Open it in the browser on the same computer. You see a door with
-four example invoices, a follow-up list and a stand-in ledger. Nothing leaves your computer.
+four example invoices, one example bank statement, a follow-up list and a stand-in ledger. Nothing leaves your computer.
 
 ![The AXL desk in the browser, in Dutch](img/desk-nl.png)
 
@@ -42,7 +44,7 @@ The door reads the XML and gives the assistant a small record. What the door che
 | the invoice lines add up to the net amount | a line that was not counted |
 | Belgian VAT number, IBAN, structured communication, RF reference: the check digits | one wrong digit in an account number |
 | dates exist, and the due date is not before the invoice date | 30 February |
-| the same invoice number with another account or another amount | a forged copy of a real invoice |
+| the same invoice number with another account or another amount | a forged copy of a real invoice. When both documents wait in the inbox together, both are held back |
 
 A difference of at most 5 cents between the VAT and base times rate is a note, not a problem.
 A VAT number from another country is not verified, and the record says so.
@@ -81,7 +83,51 @@ Every change is one line in a hash-chained file, written before the answer leave
 chain does not hold is refused at start. Two sessions cannot do the same step: a caller that
 gives `from` is refused when the item has already moved on.
 
-## 3. Working through Chrome or the browser inside Claude
+Every answer of `todo.open` carries a `mark`: the place where the list stood. A session hands it
+to the next one. Given back as `since`, it makes the door refuse when the file no longer holds
+that place, because lines were cut off or an older file was put back.
+
+## 3. Paid means the bank says so
+
+An assistant that prepared a payment has paid nothing: a person signs at the bank, and only the
+statement shows what left the account. The door reads the statement and moves an invoice to
+`paid` from that evidence alone. The format is CODA, the Belgian coded statement of account
+(standard: [Febelfin](https://febelfin.be/nl/publicaties/2021/gecodeerde-berichtgeving-coda)).
+
+| Tool | What it does |
+| --- | --- |
+| `bank.list` | the statements waiting in the bank's folder, recomputed |
+| `bank.settle` | matches each payment to the follow-up list; a paid invoice moves from `booked` to `paid`, with the line of the statement as proof |
+| `bank.read` | reads a statement that the caller sends. It never settles anything: a caller's bytes are not the bank's word |
+
+What the door recomputes on a statement: the closing balance from the opening balance and the
+movements, the totals and the number of lines that the file states about itself, the order of
+the movements, and the check digits of every structured communication. A statement that does not
+add up is not used.
+
+A payment settles an invoice when its structured communication (or RF reference) belongs to one
+booked invoice, the amount is the invoice's, and the money went to the account on the checked
+invoice. Everything else is reported for a person:
+
+| Reported as | What the statement shows |
+| --- | --- |
+| `twice` | a second payment of an invoice that is already paid |
+| `account` | the money went to another account than the one on the checked invoice |
+| `amount` | another amount than the invoice asks |
+| `state` | the invoice was not booked, or is disputed |
+| `returned` | money came back under the reference of an invoice |
+
+A payment without a reference is counted and never matched on a name or on words.
+
+**Nobody can claim "paid".** With `Worklist(..., proven=("paid",))` the door refuses that state
+to every caller of `todo.step` and sets it itself. The history of the item then shows the proof:
+account, statement, line, date and amount. The same statement a second time changes nothing.
+
+A CODA file carries no signature. Whoever can put a file in the statements folder can make an
+invoice look paid, so give that folder to the link with your bank only, and name your own
+accounts (`accounts=`): a statement of another account is refused.
+
+## 4. Working through Chrome or the browser inside Claude
 
 A browser cannot open an AXL channel, and a page should not hold a key or a right. The **desk**
 (`axl desk`) runs on your own computer, keeps the usual encrypted channel to the door, and
@@ -115,27 +161,32 @@ Without a browser: the same door appears in Claude as ordinary tools through the
 
 ## Measured
 
-Every number comes from the test suite (`python/tests/test_office.py` and scenario 31 in
+Every number comes from the test suite (`python/tests/test_office.py`, `test_bank.py` and scenarios 31 and 32 in
 [scenarios.md](scenarios.md)). The services behind it are stand-ins.
 
 | What | Measured |
 | --- | --- |
 | An e-invoice of 5,624 bytes of XML, as a record for the model | 690 bytes |
 | Reading and recomputing that invoice | well under a hundredth of a second |
-| 42 e-invoices (146,398 bytes of XML): read, recomputed, 40 booked, 2 held back | 2 messages; 2,875 bytes to and from the assistant, one retry included |
-| The handover to the next day's session (first 5 of 40 items, with the count per state) | 870 bytes |
+| 42 e-invoices (146,398 bytes of XML): read, recomputed, 40 booked, 2 held back | 2 messages; 2,307 bytes to and from the assistant, one retry included |
+| The handover to the next day's session (first 5 of 40 items, with the count per state) | 900 bytes |
+| A statement of 1,000 payments (260,520 bytes): read and recomputed | under half a second |
+| Settling those 1,000 payments against the list | 1 message; 393 bytes to and from the assistant |
+| A statement of 44 movements (11,830 bytes): 37 invoices settled, 4 payments held for a person | 1 message; 1,059 bytes |
 
 ## On your own door
 
 ```python
 from axl.bridge import ToolHost
+from axl.bank import add_bank_tools
 from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
 from axl.invoice import add_invoice_tools
 
 door = ToolHost(door_key, owner_public_key, state="state")
-work = Worklist("followup.jsonl", flow=INVOICE_FLOW)        # or an order of your own
+work = Worklist("followup.jsonl", flow=INVOICE_FLOW, proven=("paid",))   # or an order of your own
 add_invoice_tools(door, inbox="peppol-in", work=work)       # inv.read, inv.check, inv.list
 add_followup_tools(door, work)                              # todo.add, todo.step, todo.open, todo.get
+add_bank_tools(door, "coda-in", work, accounts=("BE35310123456737",))   # bank.read, bank.list, bank.settle
 ```
 
 The desk for the browser, to a door on the network:
@@ -151,12 +202,15 @@ them (scenario 31 does it this way).
 ## What this is not
 
 - No optical character recognition, no Peppol access point, no bookkeeping package.
+- The door does not pay and writes no payment file. It reads CODA; the XML statement (CAMT.053)
+  is not read yet. The reader follows the published layout and was tried on example files only,
+  not on files of a real bank.
 - No tax or legal advice. The checks are arithmetic; whether an invoice is accepted or deducted
   is your decision.
 - The desk works on the same computer only. An encrypted HTTP and WebSocket binding to a
   website, and AXL inside the page itself, are on the [roadmap](wiki/Roadmap.md) (step 4).
 - Existing websites without an AXL door still need clicks.
-- The head of the follow-up file is not signed or anchored elsewhere: whoever can write the file
-  can cut off its last lines unnoticed.
+- The follow-up file is not signed. A session that hands back its mark notices a list that was
+  cut back; a session without a mark does not.
 - Tested in Chromium driven by a script. Not yet tried with an assistant in Chrome or in
   Claude's browser on a real door.

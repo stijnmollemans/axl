@@ -282,3 +282,27 @@ def test_the_inbox_knows_what_was_seen_before(tmp_path):
     assert flagged["z-peeters-again.xml"] == ["copy: this invoice number is on the follow-up list with other amounts, "
                                               "dates or account"]
     assert c.res("inv.list", {"only": "clean"})["count"] == 0
+
+
+@pytest.mark.parametrize("forged_first", [True, False])
+def test_two_documents_with_one_number_in_the_inbox_are_both_held_back(tmp_path, forged_first):
+    """Before the first of them is on the list, nothing says which one is real: whichever sorted
+    first would be booked. Neither is offered as clean, in either order and on either page."""
+    host, owner = door()
+    folder = tmp_path / "inbox"
+    folder.mkdir()
+    real, forged = example_ubl(), example_ubl(iban="BE43068999999501")
+    (folder / "a.xml").write_bytes(forged if forged_first else real)
+    (folder / "b.xml").write_bytes(example_ubl(nr="F2026-0500", ref=500))
+    (folder / "c.xml").write_bytes(real if forged_first else forged)
+    (folder / "d.xml").write_bytes(real if forged_first else forged)          # the same bytes twice is not a copy
+    add_invoice_tools(host, str(folder))
+    c = Caller(host, owner)
+    assert [i["file"] for i in c.res("inv.list", {"only": "clean"})["items"]] == ["b.xml"]
+    flagged = c.res("inv.list", {"only": "flagged"})["items"]
+    assert [i["file"] for i in flagged] == ["a.xml", "c.xml", "d.xml"] and all(i["problems"] == [
+        "copy: another document in the inbox carries this invoice number with other amounts, dates or account"]
+        for i in flagged)
+    assert c.res("inv.list", {"after": "b.xml"})["items"][0]["ok"] is False      # the pair is split over two pages
+    (folder / "a.xml").unlink()
+    assert [i["file"] for i in c.res("inv.list", {"only": "clean"})["items"]] == ["b.xml", "c.xml", "d.xml"]

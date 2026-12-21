@@ -43,3 +43,4 @@ What nobody has decided yet.
 | 0003 | [Measure the primer on other models than Claude](0003-other-models/intent.md) | built |
 | 0004 | [Ten complex cases, and a longer primer that was tried](0004-complex-cases-and-primer/intent.md) | built |
 | 0005 | [Office work: invoices, follow-up over sessions, a door for the browser](0005-office-work/intent.md) | built |
+| 0006 | [Paid means the bank says so](0006-paid-by-the-bank/intent.md) | built |

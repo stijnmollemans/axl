@@ -522,7 +522,9 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
     work: a followup.Worklist that holds invoices under their key, with the record as data. The
     list then knows what was seen before: an invoice that is on it comes back with "known" (its
     state there), and a document with the number of a known invoice but other amounts, dates or
-    account comes back with a problem, because that is how a forged copy looks.
+    account comes back with a problem, because that is how a forged copy looks. Two such
+    documents in the inbox at the same time both come back with a problem: which one is the
+    real invoice is for a person to say.
 
     A file name is never a path: only regular .xml files directly in the inbox, with names of
     letters, digits, dot, dash and underscore, are read. Nothing is moved or deleted."""
@@ -549,14 +551,23 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
         return rec
 
     def listed(a):
-        names = _inbox_names(inbox)
-        if a.get("after"):
-            names = [n for n in names if n > a["after"]]
+        every = _inbox_names(inbox)[:MAX_SCAN]
+        docs, versions = {}, {}
+        for name in every:                  # all of them first: two documents may carry one number
+            docs[name] = _read_file(inbox, name, a.get("items", False))
+            if docs[name].get("key"):
+                versions.setdefault(docs[name]["key"], set()).add(docs[name].get("digest"))
+        names = [n for n in every if n > a["after"]] if a.get("after") else every
         limit, out, last = a.get("limit", 20), [], None
-        for name in names[:MAX_SCAN]:
+        for name in names:
             if len(out) >= limit:
                 break
-            rec, last = seen(_read_file(inbox, name, a.get("items", False))), name
+            rec, last = seen(docs[name]), name
+            on_list = work is not None and rec.get("key") in work.items     # then the list says which one is known
+            if len(versions.get(rec.get("key"), ())) > 1 and not on_list:
+                rec["ok"] = False
+                rec["problems"] = rec["problems"] + ["copy: another document in the inbox carries this invoice number "
+                                                     "with other amounts, dates or account"]
             group = "flagged" if not rec["ok"] else "known" if "known" in rec else "clean"
             if a.get("only") in (None, group):
                 out.append(rec)

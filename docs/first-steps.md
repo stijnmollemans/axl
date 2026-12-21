@@ -35,7 +35,7 @@ product.
 - Devices are not sold with AXL today. In practice it runs through a bridge: your assistant talks
   to the bridge as to any other connector, and the bridge speaks AXL to the device or program.
   For old equipment and cars there is an adapter.
-- The thirty-one tested cases from practice run against simulated systems (bank, ledger, lamp, pump).
+- The thirty-two tested cases from practice run against simulated systems (bank, ledger, lamp, pump).
   The messages, the rights, the encryption and the logs are real.
 - The security reviews were done internally, with the help of AI. There is no independent
   external audit yet. So do not use AXL where a mistake puts people in danger, and read the
@@ -111,5 +111,5 @@ These are the four steps. The technical detail, with the exact commands, is in t
 
 - [Why AXL](why-axl.md): use cases in bookkeeping, retail, robotics and legal work, with measurements
 - [Certainty around one action](certainty.md): budget, second signature, withdrawal, receipt
-- [Thirty-one tested cases from practice](scenarios.md)
+- [Thirty-two tested cases from practice](scenarios.md)
 - [The website](https://stijnmollemans.github.io/axl/?lang=en)
