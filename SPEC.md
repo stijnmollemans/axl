@@ -796,6 +796,12 @@ deterministic CBOR map signed by the device.
   plan and its returned value. An `error` gets no receipt, and neither does a dry run.
 - `log` ties the receipt to the device's hash-chained log: a log that was rewritten afterwards
   no longer contains that entry.
+- A verifier who must know which tool gave an answer checks the receipt against the call as
+  well as the result. Checked against the result alone, a receipt shows that the device gave
+  this answer to some call, and a plan (§15.1) returns what its sender wrote.
+- A device MAY keep the receipt of a run together with what the run did, so that it can hand
+  out the same proof later (a till and its tickets: `python/axl/till.py`). Such a receipt is
+  signed before the call is logged and carries no `log`. It is still the one receipt of that run.
 - A receipt proves what the holder of the device's key signed. It is not a qualified electronic
   signature or time stamp in the sense of Regulation (EU) No 910/2014 (eIDAS); what it is worth
   as evidence depends on the law that applies and on who controls that key.

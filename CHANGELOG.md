@@ -5,6 +5,25 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A till ticket that proves itself** ([docs/till.md](docs/till.md), Dutch
+  [kassa.md](docs/kassa.md), French [caisse.md](docs/caisse.md); intent 0007). No byte on the wire,
+  no verb, no token and nothing in the C core changes.
+  - `axl.till`: a shop's till signs every sale, refund and daily report with the receipt of SPEC
+    §5.12 and keeps them in a book in which each registration names the one before it. The signed
+    form of a ticket (361 bytes for one line, 403 for three) is checked offline with the till's
+    public key: the signer, every byte, the sums, the VAT number, and that the receipt is the one
+    of the sale the ticket describes. Tools `till.sell`, `till.refund`, `till.close` register and
+    `book.report`, `book.day`, `book.ticket` read, so a right covers one without the others.
+    `verify_day` checks a day against its report; `exp.claim` takes a ticket in once. Text on a
+    ticket is marked `$untrusted` inside the signed bytes. Not a registered cash system.
+  - The command `axl ticket`: `demo` (English, Dutch, French) and `check <signed form> --key <key>`.
+  - `ToolHost.add_tool(..., seal=True)` hands a tool the receipt of its own run, so it can write
+    what it did and the proof of it in one step. One run still has one receipt.
+  - SPEC §5.12 says two things it left unsaid: a verifier who must know which tool answered
+    checks the receipt against the call too, because a plan returns what its sender wrote; and
+    a device may keep the receipts it gave.
+  - Scenario 33 (11 checks): a day of 41 registrations reaches the bookkeeper's assistant in one
+    message of 15,679 bytes; a made-up, an altered and a twice-claimed ticket are refused.
 - **Paid means the bank says so** ([docs/office.md](docs/office.md) §3, intent 0006). No byte on the
   wire, no verb, no token and nothing in the C core changes.
   - `axl.bank`: the door reads a Belgian coded statement of account (CODA, version 2) and

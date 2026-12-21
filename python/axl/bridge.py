@@ -289,9 +289,10 @@ def _audit_write(audit, **entry):
 
 
 class _Tool:
-    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None, public=False, caller=False):
+    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None, public=False, caller=False,
+                 seal=False):
         self.name, self.doc, self.json_schema, self.handler = name, doc, json_schema, handler
-        self.untrusted_doc, self.public, self.caller = untrusted_doc, public, caller
+        self.untrusted_doc, self.public, self.caller, self.seal = untrusted_doc, public, caller, seal
         self.mini, self.exact = to_mini(json_schema)
         self.hash = describe_hash(name, doc, json_schema)
         self.blocked = blocked
@@ -350,12 +351,19 @@ class ToolHost:
         self.approvals = UsedApprovals(path=where("approvals.json"))
         self._guard = threading.Lock()  # budgets and approvals are counted together, all or nothing
 
-    def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False, caller=False):
+    def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False, caller=False, seal=False):
         """caller=True: the handler is called as handler(args, key) with the Ed25519 key of the peer
-        that sent the call (None when the peer has none), so a tool can record who did what."""
+        that sent the call (None when the peer has none), so a tool can record who did what.
+
+        seal=True: the handler is called as handler(args, key, seal). seal(result) signs the receipt
+        of this run for that result (SPEC §5.12) and returns it, so the tool can write what it did
+        and the proof of it in one step, before anything is answered. The sealed result is the one
+        that is sent, with that receipt and no other: one run, one receipt. seal works once, and
+        only for a caller with a key (ToolFailure otherwise). The receipt has no log field, because
+        the log entry of this call does not exist yet."""
         js = parse(schema) if isinstance(schema, str) else schema
         with self._lock:
-            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public, caller=caller)
+            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public, caller=caller, seal=seal)
 
     SEE_OPS = ("call", "discover", "describe")
 
@@ -542,7 +550,8 @@ class ToolHost:
                 return _error(mid, "invalid_args", str(e))
         if idem is None or dry:
             reply = self._run(conn, msg, dry, {"ran": False})
-            return self._picked(self._receipt(conn, msg, reply) if rcpt and not dry else reply, paths)
+            return self._picked(self._shown(self._receipt(conn, msg, reply) if rcpt and not dry else reply, rcpt),
+                                paths)
         # A replayed result is still a call: the capability must be valid now (audit P2c).
         code, denied, principal = self._may_call(conn, msg)
         if denied:
@@ -610,6 +619,8 @@ class ToolHost:
         """Add a signed receipt to a result (SPEC §5.12). An error gets none. The receipt covers
         the whole result, also when meta.pick returns only part of it."""
         if reply is None or reply["op"] != "result" or not conn.peer_key:
+            return reply
+        if "rcpt" in reply.get("meta", {}):  # the tool sealed this run itself (add_tool, seal=True)
             return reply
         try:
             raw = make_receipt(self.signer, conn.peer_key, msg.get("to"), msg.get("args", {}), reply["res"],
@@ -811,9 +822,21 @@ class ToolHost:
             log["approved_by"] = [_b64(k) for k, _ in wanted]
         if state is not None:
             state["ran"] = True  # from here on the outcome belongs to the call's meta.idem key
+        sealed = {}
+
+        def seal(result):
+            if sealed:
+                raise RuntimeError("one run, one receipt")
+            if not peer:
+                raise ToolFailure("this tool signs its answer for a caller with a key")
+            result = result if _is_axl_value(result) else json_to_axl(result)
+            raw = make_receipt(self.signer, peer, name, args, result)
+            sealed["res"], sealed["raw"] = result, raw
+            return raw
+
         try:
-            out = t.handler(plain, peer) if t.caller else t.handler(plain)
-            res = out if _is_axl_value(out) else json_to_axl(out)
+            out = t.handler(plain, peer, seal) if t.seal else t.handler(plain, peer) if t.caller else t.handler(plain)
+            res = sealed["res"] if sealed else out if _is_axl_value(out) else json_to_axl(out)
         except ToolFailure as e:
             return deny("tool_error", {"$untrusted": str(e)} if e.untrusted else str(e))
         except McpError as e:  # the server's own words are outside text (R-P7)
@@ -821,6 +844,8 @@ class ToolHost:
         except Exception as e:  # a broken backend must not take the host down
             return deny("tool_error", f"{type(e).__name__}")
         self._record(**log, outcome="ok", result=res)
+        if sealed:
+            return {"v": 1, "op": "result", "id": mid, "res": res, "meta": {"rcpt": _b64(sealed["raw"])}}
         return {"v": 1, "op": "result", "id": mid, "res": res}
 
     def _chain(self, conn, cap):

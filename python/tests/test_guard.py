@@ -617,6 +617,64 @@ def test_receipt_without_a_log(bank):
             verify_receipt(junk, bank.device.public)
 
 
+def test_a_tool_can_keep_the_receipt_of_its_own_run(bank):
+    """add_tool(seal=True): the receipt the tool stored is the one the caller gets, and the only one."""
+    kept = []
+
+    def register(a, caller, seal):
+        res = {"nr": len(kept) + 1, "sum": a["sum"]}
+        kept.append((caller, seal(res)))
+        return {"ignored": "the sealed result is what is sent"}
+
+    bank.host.add_tool("pay.note", "Note a sum.", "{sum: int<0..>}", register, seal=True)
+    tok = bank.token()
+    r = bank.ask(tok, "pay.note", {"sum": 5}, meta={"rcpt": True})
+    raw = m.b64d(r["meta"]["rcpt"][4:])
+    assert r["res"] == {"nr": 1, "sum": 5} and kept == [(bank.agent.public, raw)]
+    got = verify_receipt(raw, bank.device.public, "pay.note", {"sum": 5}, r["res"], bank.agent.public)
+    assert "log" not in got and abs(got["t"] - time.time()) < 5      # this call's log entry does not exist yet
+    # the same statement as an ordinary receipt: same fields, same length without the log
+    plain = m.b64d(bank.ask(tok, "pay.send", PAY, meta={"rcpt": True})["meta"]["rcpt"][4:])
+    assert set(decode(raw)) == set(decode(plain)) - {"log"}
+    # not asked for: signed and kept all the same, and not sent
+    quiet = bank.ask(tok, "pay.note", {"sum": 6})
+    assert "meta" not in quiet and len(kept) == 2 and verify_receipt(kept[1][1], bank.device.public, res=quiet["res"])
+    # with an exactly-once key a retry brings the kept receipt and runs nothing
+    first = bank.ask(tok, "pay.note", {"sum": 7}, meta={"rcpt": True, "idem": "n7"})
+    again = bank.ask(tok, "pay.note", {"sum": 7}, meta={"rcpt": True, "idem": "n7"})
+    assert m.b64d(first["meta"]["rcpt"][4:]) == kept[2][1] and again["meta"]["rcpt"] == first["meta"]["rcpt"]
+    assert len(kept) == 3 and "rcpt" not in bank.ask(tok, "pay.note", {"sum": 7}, meta={"idem": "n7"})["meta"]
+    # a dry run reaches no handler; a plan step is sealed for the step's own call
+    assert bank.ask(tok, "pay.note", {"sum": 8}, meta={"dry": True, "rcpt": True})["res"]["dry"] and len(kept) == 3
+    plan = {"steps": [{"to": "pay.note", "args": {"sum": 9}, "as": "n"}], "return": {"nr": "@n.nr"}}
+    whole = bank.ask(tok, "axl.plan", plan, meta={"rcpt": True})
+    verify_receipt(kept[3][1], bank.device.public, "pay.note", {"sum": 9}, {"nr": 4, "sum": 9})
+    verify_receipt(m.b64d(whole["meta"]["rcpt"][4:]), bank.device.public, "axl.plan", plan, {"nr": 4})
+
+
+def test_a_sealed_tool_signs_once_and_only_for_a_caller_with_a_key(bank):
+    seen = []
+
+    def twice(a, caller, seal):
+        seal({"n": 1})
+        try:
+            seal({"n": 2})
+        except RuntimeError as e:
+            seen.append(str(e))
+        return None
+
+    bank.host.add_tool("pay.twice", "Seal twice.", "{}", twice, seal=True)
+    bank.host.add_tool("pay.none", "Seal nothing.", "{}", lambda a, caller, seal: {"plain": True}, seal=True)
+    tok = bank.token()
+    assert bank.ask(tok, "pay.twice", {}, meta={"rcpt": True})["res"] == {"n": 1} and seen == ["one run, one receipt"]
+    # a handler that seals nothing answers like any tool, with the host's own receipt when asked
+    r = bank.ask(tok, "pay.none", {}, meta={"rcpt": True})
+    assert "log" in verify_receipt(m.b64d(r["meta"]["rcpt"][4:]), bank.device.public, "pay.none", {}, {"plain": True})
+    # no key, no signature: the tool is told, the caller gets tool_error
+    nobody = bank.host.handle(FakeConn(None), call("pay.twice", {}, chain(tok)))
+    assert nobody["op"] == "error"
+
+
 # ---- command line ---------------------------------------------------------------------------
 
 def test_command_line_issue_revoke_and_receipt(tmp_path, capsys, bank):

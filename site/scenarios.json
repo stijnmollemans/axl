@@ -1511,8 +1511,67 @@
      true
     ]
    ]
+  },
+  {
+   "id": "ticket",
+   "numbers": {
+    "ticket_bytes": 403,
+    "accounts_needed": 0,
+    "registrations": 41,
+    "bookkeeper_messages": 1,
+    "day_bytes": 15679,
+    "report_bytes": 420,
+    "claims_refused": 3,
+    "net_takings_eur": 452.95
+   },
+   "checks": [
+    [
+     "a ticket of three lines is 403 bytes with its signature, and anyone checks it with the shop's key alone: no network, no account, no address",
+     true
+    ],
+    [
+     "a sale sent again after a lost answer registers nothing and brings the same ticket",
+     true
+    ],
+    [
+     "one changed amount is refused, and so is a ticket a model made up and signed with a key of its own",
+     true
+    ],
+    [
+     "the real ticket is taken in once: a colleague who hands it in again is told who was first, also after the office restarts",
+     true
+    ],
+    [
+     "a line on a ticket that tries to instruct the assistant comes back as outside data",
+     true
+    ],
+    [
+     "a refund needs the manager's signature on exactly that refund",
+     true
+    ],
+    [
+     "the bookkeeper's assistant fetches the report and all 41 registrations in one message of 15679 bytes and checks them alone: none is missing and the sums agree",
+     true
+    ],
+    [
+     "a registration left out of the day, or swapped for another, is noticed",
+     true
+    ],
+    [
+     "the report holds what the decree lists: till, time, an unbroken number, the period, the sum of the lines, discounts and refunds, net takings, the split per VAT rate, eight characters of a signature",
+     true
+    ],
+    [
+     "the bookkeeper's right reads, and cannot sell or close the day",
+     true
+    ],
+    [
+     "the till starts again on its own book; with one line taken out it does not start",
+     true
+    ]
+   ]
   }
  ],
- "checks": 280,
- "passed": 280
+ "checks": 291,
+ "passed": 291
 }
