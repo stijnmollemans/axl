@@ -2,7 +2,8 @@
 
 English: [office.md](office.md). Français : [bureau.md](bureau.md). Specificatie:
 [SPEC §7.1](../SPEC.md). Waarom en hoe het gebouwd is:
-[intents/0005-office-work](intents/0005-office-work/intent.md). AXL is experimenteel; de audits
+[intents/0005-office-work](intents/0005-office-work/intent.md) en
+[0006-paid-by-the-bank](intents/0006-paid-by-the-bank/intent.md). AXL is experimenteel; de audits
 zijn intern en door AI ondersteund. Gebruik op eigen risico: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Een assistent doet repetitief kantoorwerk vandaag op de trage manier: elk document volledig
@@ -23,7 +24,7 @@ python -m axl desk --demo --lang nl
 ```
 
 Het commando toont één adres. Open het in de browser op dezelfde computer. U ziet een deur met
-vier voorbeeldfacturen, een opvolglijst en een nagebootst grootboek. Niets verlaat uw computer.
+vier voorbeeldfacturen, één voorbeelduittreksel van de bank, een opvolglijst en een nagebootst grootboek. Niets verlaat uw computer.
 
 ![Het AXL-bureau in de browser](img/desk-nl.png)
 
@@ -42,7 +43,7 @@ De deur leest de XML en geeft de assistent een klein record terug. Wat de deur z
 | de factuurlijnen tellen op tot het nettobedrag | een lijn die niet meegeteld is |
 | Belgisch btw-nummer, IBAN, gestructureerde mededeling, RF-referentie: de controlecijfers | één verkeerd cijfer in een rekeningnummer |
 | datums bestaan, en de vervaldag ligt niet voor de factuurdatum | 30 februari |
-| hetzelfde factuurnummer met een andere rekening of een ander bedrag | een vervalste kopie van een echte factuur |
+| hetzelfde factuurnummer met een andere rekening of een ander bedrag | een vervalste kopie van een echte factuur. Wachten beide documenten samen in het postvak, dan worden ze allebei tegengehouden |
 
 Een verschil van hoogstens 5 cent tussen de btw en basis maal tarief is een opmerking, geen
 probleem. Een btw-nummer uit een ander land wordt niet nagerekend en dat staat erbij.
@@ -82,7 +83,53 @@ Elke wijziging is één regel in een bestand met een hashketen, geschreven voor 
 vertrekt. Een bestand waarvan de keten niet klopt, wordt bij het starten geweigerd. Twee sessies
 kunnen niet dezelfde stap doen: wie `from` meegeeft, wordt geweigerd als het stuk al verder is.
 
-## 3. Werken via Chrome of de browser in Claude
+Elk antwoord van `todo.open` draagt een `mark`: de plaats waar de lijst stond. Een sessie geeft
+die door aan de volgende. Wie ze teruggeeft als `since`, wordt door de deur geweigerd wanneer het
+bestand die plaats niet meer bevat, omdat er regels zijn weggeknipt of een ouder bestand is
+teruggezet.
+
+## 3. Betaald is pas betaald als de bank het zegt
+
+Een assistent die een betaling heeft klaargezet, heeft niets betaald: een mens tekent bij de
+bank, en alleen het uittreksel toont wat de rekening verliet. De deur leest het uittreksel en zet
+een factuur enkel op dat bewijs op `paid`. Het formaat is CODA, het Belgische gecodeerde
+rekeninguittreksel (standaard: [Febelfin](https://febelfin.be/nl/publicaties/2021/gecodeerde-berichtgeving-coda)).
+
+| Werktuig | Wat het doet |
+| --- | --- |
+| `bank.list` | de uittreksels die in de map van de bank wachten, nagerekend |
+| `bank.settle` | koppelt elke betaling aan de opvolglijst; een betaalde factuur gaat van `booked` naar `paid`, met de regel van het uittreksel als bewijs |
+| `bank.read` | leest een uittreksel dat de oproeper zelf meestuurt. Het vereffent nooit iets: bytes van een oproeper zijn niet het woord van de bank |
+
+Wat de deur op een uittreksel narekent: het eindsaldo uit het beginsaldo en de verrichtingen, de
+totalen en het aantal regels die het bestand over zichzelf vermeldt, de volgorde van de
+verrichtingen, en de controlecijfers van elke gestructureerde mededeling. Een uittreksel dat niet
+klopt, wordt niet gebruikt.
+
+Een betaling vereffent een factuur wanneer de gestructureerde mededeling (of RF-referentie) bij
+één geboekte factuur hoort, het bedrag dat van de factuur is, en het geld naar de rekening op de
+gecontroleerde factuur ging. Al het andere wordt gemeld voor een mens:
+
+| Gemeld als | Wat het uittreksel toont |
+| --- | --- |
+| `twice` | een tweede betaling van een factuur die al betaald is |
+| `account` | het geld ging naar een andere rekening dan die op de gecontroleerde factuur |
+| `amount` | een ander bedrag dan de factuur vraagt |
+| `state` | de factuur was niet geboekt, of is betwist |
+| `returned` | er kwam geld terug onder de referentie van een factuur |
+
+Een betaling zonder referentie wordt geteld en nooit gekoppeld op een naam of op woorden.
+
+**Niemand kan "betaald" beweren.** Met `Worklist(..., proven=("paid",))` weigert de deur die
+toestand aan elke oproeper van `todo.step` en zet ze die zelf. De geschiedenis van het stuk toont
+dan het bewijs: rekening, uittreksel, regel, datum en bedrag. Hetzelfde uittreksel een tweede
+keer verandert niets.
+
+Een CODA-bestand draagt geen handtekening. Wie een bestand in de map met uittreksels kan zetten,
+kan een factuur betaald doen lijken. Geef die map dus alleen aan de koppeling met uw bank, en
+noem uw eigen rekeningen (`accounts=`): een uittreksel van een andere rekening wordt geweigerd.
+
+## 4. Werken via Chrome of de browser in Claude
 
 Een browser kan geen AXL-kanaal openen, en een pagina hoort geen sleutel of recht in handen te
 hebben. Het **bureau** (`axl desk`) draait op uw eigen computer, houdt het gewone versleutelde
@@ -117,27 +164,32 @@ Zonder browser kan ook: dezelfde deur verschijnt in Claude als gewone hulpmiddel
 
 ## Gemeten
 
-Alle cijfers komen uit de testreeks (`python/tests/test_office.py` en scenario 31 in
+Alle cijfers komen uit de testreeks (`python/tests/test_office.py`, `test_bank.py` en scenario's 31 en 32 in
 [scenarios.md](scenarios.md)). De achterliggende diensten zijn nagebootst.
 
 | Wat | Gemeten |
 | --- | --- |
 | Een e-factuur van 5.624 bytes XML, als record voor het model | 690 bytes |
 | Lezen en narekenen van die factuur | ruim onder een honderdste van een seconde |
-| 42 e-facturen (146.398 bytes XML): lezen, narekenen, 40 boeken, 2 tegenhouden | 2 berichten; 2.875 bytes van en naar de assistent, met één herhaling inbegrepen |
-| De overdracht aan de sessie van de volgende dag (eerste 5 van 40 stukken, met de stand per toestand) | 870 bytes |
+| 42 e-facturen (146.398 bytes XML): lezen, narekenen, 40 boeken, 2 tegenhouden | 2 berichten; 2.307 bytes van en naar de assistent, met één herhaling inbegrepen |
+| De overdracht aan de sessie van de volgende dag (eerste 5 van 40 stukken, met de stand per toestand) | 900 bytes |
+| Een uittreksel met 1.000 betalingen (260.520 bytes): lezen en narekenen | minder dan een halve seconde |
+| Die 1.000 betalingen vereffenen tegen de lijst | 1 bericht; 393 bytes van en naar de assistent |
+| Een uittreksel met 44 verrichtingen (11.830 bytes): 37 facturen vereffend, 4 betalingen tegengehouden voor een mens | 1 bericht; 1.059 bytes |
 
 ## Op uw eigen deur
 
 ```python
+from axl.bank import add_bank_tools
 from axl.bridge import ToolHost
 from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
 from axl.invoice import add_invoice_tools
 
 deur = ToolHost(sleutel_van_de_deur, sleutel_van_de_eigenaar, state="staat")
-lijst = Worklist("opvolging.jsonl", flow=INVOICE_FLOW)      # of uw eigen volgorde
+lijst = Worklist("opvolging.jsonl", flow=INVOICE_FLOW, proven=("paid",))   # of uw eigen volgorde
 add_invoice_tools(deur, inbox="peppol-in", work=lijst)      # inv.read, inv.check, inv.list
 add_followup_tools(deur, lijst)                             # todo.add, todo.step, todo.open, todo.get
+add_bank_tools(deur, "coda-in", lijst, accounts=("BE35310123456737",))   # bank.read, bank.list, bank.settle
 ```
 
 Het bureau voor de browser, naar een deur op het netwerk:
@@ -153,12 +205,15 @@ dan kan een assistent die niet wijzigen (scenario 31 doet het zo).
 ## Wat dit niet is
 
 - Geen tekstherkenning, geen Peppol-toegangspunt, geen boekhoudpakket.
+- De deur betaalt niet en schrijft geen betaalbestand. Ze leest CODA; het XML-uittreksel
+  (CAMT.053) wordt nog niet gelezen. De lezer volgt de gepubliceerde indeling en is alleen op
+  voorbeeldbestanden geprobeerd, niet op bestanden van een echte bank.
 - Geen fiscaal of juridisch advies. De controles zijn rekenkunde; of een factuur aanvaard of
   afgetrokken mag worden, beslist u.
 - Het bureau werkt alleen op dezelfde computer. Een versleutelde HTTP- en WebSocket-binding naar
   een website, en AXL in de pagina zelf, staan op de [roadmap](wiki/Roadmap.md) (stap 4).
 - Bestaande websites zonder AXL-deur vragen nog altijd klikken.
-- Het hoofd van het opvolgbestand is niet ondertekend of elders verankerd: wie het bestand kan
-  schrijven, kan de laatste regels wegknippen zonder dat het opvalt.
+- Het opvolgbestand is niet ondertekend. Een sessie die haar `mark` teruggeeft, merkt een lijst
+  die werd ingekort; een sessie zonder `mark` merkt dat niet.
 - Getest in Chromium, bestuurd door een script. Nog niet geprobeerd met een assistent in Chrome
   of in de browser van Claude op een echte deur.

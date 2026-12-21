@@ -269,3 +269,71 @@ def test_a_dry_run_and_a_retry_do_not_move_an_item():
     again = c.call("todo.step", {"key": "inv-1", "state": "checked"}, {"idem": "inv-1-checked"})
     assert first["op"] == "result" and again["meta"]["replayed"] is True and again["res"] == first["res"]
     assert len(c.res("todo.get", {"key": "inv-1"})["history"]) == 2
+
+
+# ---- a mark: the next session notices a list that was cut back -------------------------------------
+
+def test_a_mark_names_the_place_where_the_list_stands(tmp_path):
+    w = Worklist(str(tmp_path / "f.jsonl"), INVOICE_FLOW)
+    assert w.mark() == "0-0000000000000000" and w.open(since=w.mark())["mark"] == w.mark()
+    w.add("inv-1", "F1")
+    first = w.mark()
+    w.step("inv-1", "checked")
+    second = w.open()["mark"]
+    assert first.startswith("1-") and second.startswith("2-") and first != second
+    again = Worklist(str(tmp_path / "f.jsonl"), INVOICE_FLOW)          # the door restarts: the marks still hold
+    assert again.mark() == second and again.open(since=first)["count"] == 1
+    assert verify_followup(str(tmp_path / "f.jsonl"), INVOICE_FLOW, since=second) == (True, 2)
+
+
+@pytest.mark.parametrize("change", ["cut", "older-file", "other-file"])
+def test_a_list_that_was_cut_back_is_refused_for_a_caller_with_a_mark(tmp_path, change):
+    """What the chain alone cannot show: the last lines removed, or an older file put back."""
+    path = _made(tmp_path)
+    mark = Worklist(path, INVOICE_FLOW).mark()
+    lines = _lines(path)
+    if change == "cut":                                         # the booking disappears; the chain still holds
+        kept = lines[:2]
+    elif change == "older-file":
+        kept = lines[:1]
+    else:                                                       # a valid list of the same length, made elsewhere
+        other = Worklist(str(tmp_path / "other.jsonl"), INVOICE_FLOW)
+        other.add("inv-1", "F1", {"total": 900})
+        other.step("inv-1", "checked")
+        other.step("inv-1", "disputed")
+        kept = _lines(str(tmp_path / "other.jsonl"))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(kept) + "\n")
+    w = Worklist(path, INVOICE_FLOW)                            # nothing wrong with the file by itself
+    assert verify_followup(path, INVOICE_FLOW)[0] is True
+    with pytest.raises(FollowupError, match="does not hold the place of your mark"):
+        w.open(since=mark)
+    assert verify_followup(path, INVOICE_FLOW, since=mark) == (False, 0)
+
+
+@pytest.mark.parametrize("mark", ["", "3", "3-xyz", "03-0000000000000000", "3-00000000000000000", 3, "-1-0000000000000000"])
+def test_a_mark_has_one_shape(mark):
+    w = Worklist(flow=INVOICE_FLOW)
+    with pytest.raises(FollowupError, match="a mark is what an earlier answer gave"):
+        w.open(since=mark)
+
+
+def test_the_mark_through_a_door(tmp_path):
+    path = str(tmp_path / "f.jsonl")
+    host, owner = door()
+    add_followup_tools(host, Worklist(path, INVOICE_FLOW))
+    monday = Caller(host, owner)
+    monday.res("todo.add", {"key": "inv-1", "what": "F1"})
+    monday.res("todo.step", {"key": "inv-1", "state": "checked"})
+    mark = monday.res("todo.open")["mark"]
+    first = _lines(path)[0]
+    with open(path, "w", encoding="utf-8") as f:                # overnight the last step is cut off
+        f.write(first + "\n")
+    host, owner2 = door()
+    add_followup_tools(host, Worklist(path, INVOICE_FLOW))
+    tuesday = Caller(host, owner2)
+    assert tuesday.res("todo.open")["items"][0]["state"] == "new"       # without the mark nothing shows
+    assert tuesday.err("todo.open", {"since": mark}) == {"code": "tool_error", "msg": (
+        "the list does not hold the place of your mark: lines were cut off or an older file was put back. "
+        "A person must look at it")}
+    assert tuesday.err("todo.open", {"since": "x"})["code"] == "invalid_args"

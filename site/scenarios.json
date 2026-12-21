@@ -457,9 +457,9 @@
      "pq": 9520
     },
     "handshake_ms": {
-     "classic": 0.34,
-     "hybrid": 0.55,
-     "pq": 0.66
+     "classic": 0.36,
+     "hybrid": 0.56,
+     "pq": 0.7
     },
     "right_bytes": {
      "classic": 195,
@@ -1373,13 +1373,13 @@
     "messages_monday": 3,
     "booked": 40,
     "xml_bytes_read_by_the_door": 146398,
-    "bytes_to_and_from_the_agent": 2875,
-    "handover_bytes_tuesday": 870,
+    "bytes_to_and_from_the_agent": 2307,
+    "handover_bytes_tuesday": 900,
     "held_back": 2
    },
    "checks": [
     [
-     "42 e-invoices are read and checked by the door; the assistant gets back a count and the two that need a person",
+     "41 e-invoices are read and checked by the door; the assistant gets back a count and the one that needs a person",
      true
     ],
     [
@@ -1387,7 +1387,7 @@
      true
     ],
     [
-     "a copy of invoice F2026-1000 with another account has correct sums and is held back all the same",
+     "a copy of invoice F2026-1000 with another account comes in on Tuesday: its sums are correct and it is held back all the same",
      true
     ],
     [
@@ -1399,7 +1399,7 @@
      true
     ],
     [
-     "the door read 146398 bytes of XML; 2875 bytes travelled to and from the assistant",
+     "the door read 146398 bytes of XML; 2307 bytes travelled to and from the assistant",
      true
     ],
     [
@@ -1407,7 +1407,7 @@
      true
     ],
     [
-     "on Tuesday a new session asks, through a browser on the same computer, what is waiting: the answer is 870 bytes and 40 items stand at 'booked'",
+     "on Tuesday a new session asks, through a browser on the same computer, what is waiting: the answer is 900 bytes and 40 items stand at 'booked'",
      true
     ],
     [
@@ -1439,8 +1439,80 @@
      true
     ]
    ]
+  },
+  {
+   "id": "statement",
+   "numbers": {
+    "movements_on_the_statement": 44,
+    "statement_bytes": 11830,
+    "paid": 37,
+    "for_a_person": 4,
+    "bytes_to_and_from_the_assistant": 1059
+   },
+   "checks": [
+    [
+     "a statement of 44 movements (11830 bytes) is read and recomputed by the door; one message of 1059 bytes there and back settles 37 invoices",
+     true
+    ],
+    [
+     "a paid invoice carries the line of the statement as proof: account, statement, line, date, amount",
+     true
+    ],
+    [
+     "the assistant cannot make an invoice paid on its own word, or on a supplier's",
+     true
+    ],
+    [
+     "a statement that the assistant sends itself settles nothing: only the bank's folder counts",
+     true
+    ],
+    [
+     "money that went to another account than the one on the checked invoice is held for a person",
+     true
+    ],
+    [
+     "a payment that is ten euro short does not settle its invoice",
+     true
+    ],
+    [
+     "an invoice that the bank shows twice is settled once and the second payment is reported",
+     true
+    ],
+    [
+     "a disputed invoice that was paid all the same stays disputed and is reported",
+     true
+    ],
+    [
+     "the same statement a second time changes nothing",
+     true
+    ],
+    [
+     "a payment that names no reference settles nothing, and its words stay outside data",
+     true
+    ],
+    [
+     "a statement with a payment taken out does not add up, and nothing is taken from it",
+     true
+    ],
+    [
+     "a right to read statements does not settle them",
+     true
+    ],
+    [
+     "a later session that hands back its mark continues where the list stood: 3 invoices wait",
+     true
+    ],
+    [
+     "when the payments are cut off the file, the file alone looks fine and 39 invoices seem unpaid",
+     true
+    ],
+    [
+     "the session with the mark is refused on that file, so nothing is paid a second time",
+     true
+    ]
+   ]
   }
  ],
- "checks": 265,
- "passed": 265
+ "checks": 280,
+ "passed": 280
 }

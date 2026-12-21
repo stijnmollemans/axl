@@ -5,6 +5,20 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Paid means the bank says so** ([docs/office.md](docs/office.md) §3, intent 0006). No byte on the
+  wire, no verb, no token and nothing in the C core changes.
+  - `axl.bank`: the door reads a Belgian coded statement of account (CODA, version 2) and
+    recomputes it: closing balance, totals, number of lines, order, check digits. `bank.settle`
+    matches each payment to the follow-up list on its structured communication or RF reference;
+    an invoice moves to `paid` only when reference, amount and account fit, with the line of the
+    statement as proof. Paid twice, another account, another amount, not booked and money that
+    came back are reported for a person. The same statement twice changes nothing. A statement
+    sent by a caller is read and never settles anything.
+  - `axl.followup`: `Worklist(proven=("paid",))` reserves a state for the door, so no caller of
+    `todo.step` can claim it. `todo.open` answers with a `mark`; given back as `since`, a list
+    that was cut back or replaced is refused.
+  - Scenario 32, a bank statement (15 checks): 44 movements of 11,830 bytes are read by the door,
+    37 invoices are settled and 4 payments held for a person in one message of 1,059 bytes.
 - **Office work: invoices, follow-up over sessions, and a door for the browser**
   ([docs/office.md](docs/office.md), Dutch [kantoor.md](docs/kantoor.md), French
   [bureau.md](docs/bureau.md); intent 0005). No byte on the wire, no verb, no token and nothing in
@@ -26,7 +40,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
     starts a door with example invoices on the same computer.
   - `ToolHost.add_tool(..., caller=True)` hands a tool the key of the peer that called it.
   - Scenario 31, a month of purchase invoices over two sessions (15 checks): 42 e-invoices of
-    146,398 bytes are read by the door and 2,875 bytes travel to and from the assistant.
+    146,398 bytes are read by the door and 2,307 bytes travel to and from the assistant.
 - **An app and installers** ([app/README.md](app/README.md), intent 0002). `axl app` opens a window
   (tkinter, standard library) with the demo, a message checker, the primer, the refusals and an
   About page, in English, Dutch and French. Installers hold that window and the command `axl`,
@@ -84,6 +98,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   second signature, withdrawals and receipts run in Python and in the C core.
 
 ### Security
+- Two documents with one invoice number and different contents in the inbox at the same time
+  were both offered as clean by `inv.list`, so whichever sorted first could be booked. Both are
+  now held back until the number is on the follow-up list (intent 0006).
+- A follow-up file whose last lines were cut off, or that was replaced by an older copy, loaded
+  without a sign. A session that hands back its `mark` is now refused on such a file.
 - The workflows install their Python packages from pinned files with hashes
   (`.github/requirements/*.txt`, `pip install --require-hashes`; rebuilt with
   `.github/requirements/compile.sh`). Before, they took the newest

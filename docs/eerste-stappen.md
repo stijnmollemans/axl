@@ -35,7 +35,7 @@ product.
 - Toestellen worden vandaag niet met AXL geleverd. In de praktijk loopt het via een brug: uw
   assistent praat met de brug zoals met elke andere koppeling, en de brug praat AXL met het
   toestel of programma. Voor oude toestellen en wagens bestaat er een adapter.
-- De eenendertig geteste praktijkgevallen draaien tegen nagebootste systemen (bank, boekhouding, lamp,
+- De tweeëndertig geteste praktijkgevallen draaien tegen nagebootste systemen (bank, boekhouding, lamp,
   pomp). De berichten, de rechten, de versleuteling en de logboeken zijn echt.
 - De controles op de veiligheid zijn intern gebeurd, met hulp van AI. Er is nog geen onafhankelijke
   externe audit. Gebruik AXL dus niet waar een fout mensen in gevaar brengt, en lees de
@@ -114,5 +114,5 @@ de [MCP-brug](mcp-bridge.md); geef die aan wie het voor u opzet.
 
 - [Waarom AXL](waarom-axl.md): toepassingen in boekhouding, winkel, robotica en recht, met metingen
 - [Zekerheid rond één handeling](zekerheid.md): budget, tweede handtekening, intrekken, ontvangstbewijs
-- [Eenendertig geteste praktijkgevallen](scenarios.md) (Engels)
+- [Tweeëndertig geteste praktijkgevallen](scenarios.md) (Engels)
 - [De website](https://stijnmollemans.github.io/axl/?lang=nl)

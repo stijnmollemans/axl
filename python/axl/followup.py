@@ -17,8 +17,13 @@ the door. Everything a caller wrote (the description, a note, text inside data) 
 marked as outside data (SPEC §5.4), so a line that an invoice or an earlier session left behind
 cannot steer the next one.
 
-The file's head is not signed or anchored elsewhere: cutting off its last lines is not
-detected. Standard library only. AXL was conceived by Stijn Mollemans. See NOTICE.
+A state can be reserved for the door (proven=): a caller cannot set it, the door sets it with
+its proof, such as the line of a bank statement (bank.py).
+
+Every answer of todo.open carries a mark, the place in the file where the list stood. A later
+session that hands the mark back (since) is refused when the file no longer holds that place:
+someone cut lines off or put an older file back. The mark travels with the caller; the file
+itself is not signed. Standard library only. AXL was conceived by Stijn Mollemans. See NOTICE.
 """
 import base64
 import datetime
@@ -38,6 +43,8 @@ _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}")
 _STATE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 _FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}")
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_PROOF = re.compile(r"[A-Za-z0-9][A-Za-z0-9./:_+-]{0,63}")
+_MARK = re.compile(r"(0|[1-9][0-9]{0,11})-[0-9a-f]{16}")
 
 DEFAULT_FLOW = {"open": ("done",), "done": ()}
 # A purchase invoice. "disputed" can be reached from every open state and leads back to "checked".
@@ -104,21 +111,27 @@ class Worklist:
     flow: {state: (states that may follow)}. The first state is where a new item starts; a
           state that nothing follows closes the item.
     path: the file. Without one the list lives in memory, which is fine for a test only.
+    proven: states that only the door sets, with proof (step(..., proof=...)). A step to such
+          a state without proof is refused, so a caller of todo.step cannot reach it.
 
     A file whose chain does not hold raises FollowupError here: the door does not start on it.
     When a line cannot be written, the change is not made and every later call is refused."""
 
-    def __init__(self, path=None, flow=None, max_items=MAX_ITEMS, clock=time.time):
+    def __init__(self, path=None, flow=None, max_items=MAX_ITEMS, clock=time.time, proven=()):
         flow = dict(flow or DEFAULT_FLOW)
         for state, after in flow.items():
             if not _STATE.fullmatch(state) or any(a not in flow for a in after):
                 raise FollowupError("a flow maps each state to states of the same flow, in lowercase")
         self.flow = {s: tuple(a) for s, a in flow.items()}
         self.first = next(iter(self.flow))
+        self.proven = frozenset(proven)
+        if not self.proven <= set(self.flow) or self.first in self.proven:
+            raise FollowupError("a proven state is a state of the flow, and not the first one")
         self.path, self.max_items, self.clock = path, max_items, clock
         self.items, self.broken = {}, False
         self._lock = threading.Lock()
         self._n, self._prev, self._size = 0, "0" * 64, 0
+        self._heads = bytearray()       # eight bytes of every line's hash, to recognise a mark
         if path and os.path.exists(path):
             self._load()
 
@@ -139,6 +152,7 @@ class Worklist:
                 if entry["op"] == "step" and entry["state"] not in self.flow[self.items[entry["key"]]["state"]]:
                     raise ValueError
                 self._apply(entry)
+                self._heads += bytes.fromhex(h[:16])
             except (ValueError, KeyError, TypeError, AttributeError):
                 raise FollowupError(f"the follow-up file {self.path} does not hold at line {number}") from None
             self._n, self._prev = entry["n"], h
@@ -164,6 +178,7 @@ class Worklist:
                 self.broken = True
                 raise FollowupError("the follow-up file could not be written; nothing was changed") from None
         self._apply(entry)
+        self._heads += bytes.fromhex(h[:16])
         self._n, self._prev = entry["n"], h
 
     def _apply(self, e):
@@ -176,7 +191,9 @@ class Worklist:
             item["state"] = e["state"]
             if e.get("due"):
                 item["due"] = e["due"]
-            item["steps"].append({k: e[k] for k in ("t", "state", "who", "note") if e.get(k) is not None})
+            item["steps"].append({k: e[k] for k in ("t", "state", "who", "note", "proof") if e.get(k) is not None})
+            if e.get("proof") is not None:
+                item["proof"] = e["proof"]
 
     # ---- changes ----------------------------------------------------------------------------
 
@@ -211,8 +228,14 @@ class Worklist:
                          "who": _b64(who) if who else None})
             return {**self._view(self.items[key]), "new": True, "differs": []}
 
-    def step(self, key, state, note=None, due=None, expect=None, who=None):
-        """Move an item to a state the flow allows from where it is."""
+    def step(self, key, state, note=None, due=None, expect=None, who=None, proof=None):
+        """Move an item to a state the flow allows from where it is. proof: for a proven state,
+        what the door saw, as a flat object of numbers and short codes."""
+        if proof is not None and (not isinstance(proof, dict) or not 1 <= len(proof) <= 8 or any(
+                not isinstance(k, str) or not _FIELD.fullmatch(k) or isinstance(v, bool)
+                or not (isinstance(v, (int, float)) or (isinstance(v, str) and _PROOF.fullmatch(v)))
+                for k, v in proof.items())):
+            raise FollowupError("a proof is a flat object of at most eight numbers and short codes")
         if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
             raise FollowupError(f"a note is a text of at most {MAX_NOTE} characters")
         _check_date(due, "due")
@@ -228,18 +251,53 @@ class Worklist:
                 raise FollowupError(f"the item is closed in state '{now}'")
             if state not in allowed:
                 raise FollowupError(f"from '{now}' the next state is one of: {', '.join(allowed)}")
+            if (state in self.proven) != (proof is not None):
+                raise FollowupError(f"the state '{state}' is set by the door when it has the proof, not by a caller"
+                                    if proof is None else f"the state '{state}' takes no proof")
             if len(item["steps"]) >= MAX_STEPS:
                 raise FollowupError(f"this item has had {MAX_STEPS} steps; a person must look at it")
             self._write({"op": "step", "key": key, "state": state, "note": note or None, "due": due,
-                         "who": _b64(who) if who else None})
+                         "who": _b64(who) if who else None, **({"proof": proof} if proof is not None else {})})
             return {**self._view(item), "open": self._is_open(item)}
 
     # ---- reading ----------------------------------------------------------------------------
 
-    def open(self, before=None, state=None, limit=50, skip=0, data=False):
-        """Open items, oldest due date first (items without one last)."""
+    def mark(self):
+        """Where the list stands: the number of its last line and the start of that line's hash."""
+        with self._lock:
+            return self._mark()
+
+    def _mark(self):
+        return f"{self._n}-{self._heads[-8:].hex() if self._n else '0' * 16}"
+
+    def _holds(self, mark):
+        if not isinstance(mark, str) or not _MARK.fullmatch(mark):
+            raise FollowupError("a mark is what an earlier answer gave as mark")
+        n, _, head = mark.partition("-")
+        n = int(n)
+        if n == 0:
+            return head == "0" * 16
+        return n <= self._n and self._heads[8 * n - 8:8 * n].hex() == head
+
+    def index(self, field):
+        """{value: [items]} over the items whose data holds a plain text under `field`. The
+        items are copies: key, state, data and, when it has one, proof."""
+        with self._lock:
+            out = {}
+            for i in self.items.values():
+                v = (i["data"] or {}).get(field)
+                if isinstance(v, str):
+                    out.setdefault(v, []).append({k: i[k] for k in ("key", "state", "data", "proof") if k in i})
+            return out
+
+    def open(self, before=None, state=None, limit=50, skip=0, data=False, since=None):
+        """Open items, oldest due date first (items without one last). since: a mark from an
+        earlier answer; refused when the file no longer holds that place."""
         _check_date(before, "before")
         with self._lock:
+            if since is not None and not self._holds(since):
+                raise FollowupError("the list does not hold the place of your mark: lines were cut off or an older "
+                                    "file was put back. A person must look at it")
             waiting = [i for i in self.items.values() if self._is_open(i)]
             states = {}
             for i in waiting:
@@ -256,7 +314,8 @@ class Worklist:
                 if data and i["data"] is not None:
                     row["data"] = _marked(i["data"])
                 out.append(row)
-            return {"items": out, "count": len(found), "more": skip + len(page) < len(found), "states": states}
+            return {"items": out, "count": len(found), "more": skip + len(page) < len(found), "states": states,
+                    "mark": self._mark()}
 
     def get(self, key):
         """One item with its history: who did what, and when."""
@@ -271,6 +330,8 @@ class Worklist:
                     row["who"] = "b64:" + s["who"]
                 if s.get("note"):
                     row["note"] = {"$untrusted": s["note"]}
+                if s.get("proof"):
+                    row["proof"] = s["proof"]
                 history.append(row)
             out = {**self._view(item), "open": self._is_open(item), "what": {"$untrusted": item["what"]},
                    "history": history}
@@ -281,10 +342,14 @@ class Worklist:
             return out
 
 
-def verify_followup(path, flow=None):
-    """(True, lines) when the file's chain holds and every step fits the flow, else (False, 0)."""
+def verify_followup(path, flow=None, since=None):
+    """(True, lines) when the file's chain holds and every step fits the flow, else (False, 0).
+    since: a mark from an earlier answer; the file must still hold that place."""
     try:
-        return True, Worklist(path, flow)._n
+        work = Worklist(path, flow)
+        if since is not None and not work._holds(since):
+            return False, 0
+        return True, work._n
     except (FollowupError, OSError):
         return False, 0
 
@@ -311,9 +376,11 @@ def add_followup_tools(host, work, prefix="todo."):
                   tool(lambda a, who: work.step(a["key"], a["state"], a.get("note"), a.get("due"), a.get("from"), who)),
                   caller=True)
     host.add_tool(prefix + "open", "What is waiting, oldest due date first. before: only items due on or before "
-                  "that day (YYYY-MM-DD).",
-                  "{before?: text<10..10>, state?: text<1..32>, limit?: int<1..100>, skip?: int<0..100000>, data?: bool}",
+                  "that day (YYYY-MM-DD). mark: where the list stands; hand it to the next session, which gives "
+                  "it back as since and is refused when the list was cut back.",
+                  "{before?: text<10..10>, state?: text<1..32>, limit?: int<1..100>, skip?: int<0..100000>, data?: bool, "
+                  "since?: text<18..29>}",
                   tool(lambda a, _: work.open(a.get("before"), a.get("state"), a.get("limit", 50), a.get("skip", 0),
-                                              a.get("data", False))), caller=True)
+                                              a.get("data", False), a.get("since"))), caller=True)
     host.add_tool(prefix + "get", "One item with its data and its history.", "{key: text<1..64>}",
                   tool(lambda a, _: work.get(a["key"])), caller=True)
