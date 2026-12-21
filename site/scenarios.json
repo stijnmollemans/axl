@@ -457,9 +457,9 @@
      "pq": 9520
     },
     "handshake_ms": {
-     "classic": 0.36,
+     "classic": 0.34,
      "hybrid": 0.55,
-     "pq": 0.67
+     "pq": 0.66
     },
     "right_bytes": {
      "classic": 195,
@@ -1365,8 +1365,82 @@
      true
     ]
    ]
+  },
+  {
+   "id": "invoices",
+   "numbers": {
+    "invoices": 42,
+    "messages_monday": 3,
+    "booked": 40,
+    "xml_bytes_read_by_the_door": 146398,
+    "bytes_to_and_from_the_agent": 2875,
+    "handover_bytes_tuesday": 870,
+    "held_back": 2
+   },
+   "checks": [
+    [
+     "42 e-invoices are read and checked by the door; the assistant gets back a count and the two that need a person",
+     true
+    ],
+    [
+     "a total that is 100 euro off is found by recomputing, and its note stays outside data",
+     true
+    ],
+    [
+     "a copy of invoice F2026-1000 with another account has correct sums and is held back all the same",
+     true
+    ],
+    [
+     "40 invoices are booked in the second message: each one checked, booked and moved on by the door",
+     true
+    ],
+    [
+     "the retry of that message books nothing again",
+     true
+    ],
+    [
+     "the door read 146398 bytes of XML; 2875 bytes travelled to and from the assistant",
+     true
+    ],
+    [
+     "an invoice that was held back cannot be paid, and no state can be skipped or turned back",
+     true
+    ],
+    [
+     "on Tuesday a new session asks, through a browser on the same computer, what is waiting: the answer is 870 bytes and 40 items stand at 'booked'",
+     true
+    ],
+    [
+     "reading the inbox again on Tuesday offers nothing twice",
+     true
+    ],
+    [
+     "the payment takes amount, account and reference from the checked invoice: the assistant gives a key only",
+     true
+    ],
+    [
+     "the same invoice cannot be put in the payment batch twice",
+     true
+    ],
+    [
+     "the file shows which session did which step, and its chain holds",
+     true
+    ],
+    [
+     "what Monday's session wrote comes back to Tuesday's as outside data",
+     true
+    ],
+    [
+     "a page of another site that tries the same address is refused, and its message is not looked at",
+     true
+    ],
+    [
+     "a page cannot bring a right of its own: the desk replaces it",
+     true
+    ]
+   ]
   }
  ],
- "checks": 250,
- "passed": 250
+ "checks": 265,
+ "passed": 265
 }

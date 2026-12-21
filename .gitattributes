@@ -1,0 +1,2 @@
+# Test documents are measured byte for byte: no line-ending conversion on any system.
+python/tests/data/*.xml -text

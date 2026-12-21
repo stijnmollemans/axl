@@ -289,9 +289,9 @@ def _audit_write(audit, **entry):
 
 
 class _Tool:
-    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None, public=False):
+    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None, public=False, caller=False):
         self.name, self.doc, self.json_schema, self.handler = name, doc, json_schema, handler
-        self.untrusted_doc, self.public = untrusted_doc, public
+        self.untrusted_doc, self.public, self.caller = untrusted_doc, public, caller
         self.mini, self.exact = to_mini(json_schema)
         self.hash = describe_hash(name, doc, json_schema)
         self.blocked = blocked
@@ -350,10 +350,12 @@ class ToolHost:
         self.approvals = UsedApprovals(path=where("approvals.json"))
         self._guard = threading.Lock()  # budgets and approvals are counted together, all or nothing
 
-    def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False):
+    def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False, caller=False):
+        """caller=True: the handler is called as handler(args, key) with the Ed25519 key of the peer
+        that sent the call (None when the peer has none), so a tool can record who did what."""
         js = parse(schema) if isinstance(schema, str) else schema
         with self._lock:
-            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public)
+            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public, caller=caller)
 
     SEE_OPS = ("call", "discover", "describe")
 
@@ -810,7 +812,7 @@ class ToolHost:
         if state is not None:
             state["ran"] = True  # from here on the outcome belongs to the call's meta.idem key
         try:
-            out = t.handler(plain)
+            out = t.handler(plain, peer) if t.caller else t.handler(plain)
             res = out if _is_axl_value(out) else json_to_axl(out)
         except ToolFailure as e:
             return deny("tool_error", {"$untrusted": str(e)} if e.untrusted else str(e))

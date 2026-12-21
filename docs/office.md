@@ -1,0 +1,162 @@
+# Office work: invoices, follow-up over sessions, and the browser
+
+Nederlands: [kantoor.md](kantoor.md). Français : [bureau.md](bureau.md). Specification:
+[SPEC §7.1](../SPEC.md). Why and how it was built:
+[intents/0005-office-work](intents/0005-office-work/intent.md). AXL is experimental; the audits
+are internal and AI-assisted. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
+
+An assistant does repetitive office work the slow way today: it reads every document in full,
+clicks its way through a screen, and starts again the next day because the earlier session is
+forgotten. Three small sets of tools on an AXL door make that shorter and more certain.
+
+| Question from practice | Answer | Module |
+| --- | --- | --- |
+| "Is this invoice right?" | the door reads the e-invoice and recomputes everything | `axl.invoice` |
+| "What was already done yesterday?" | a follow-up list that every session can read | `axl.followup` |
+| "Can this be done without twenty clicks?" | one message from the browser to a door on your own computer | `axl.desk` |
+
+## Try it in two lines
+
+```sh
+pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+python -m axl desk --demo
+```
+
+The command prints one address. Open it in the browser on the same computer. You see a door with
+four example invoices, a follow-up list and a stand-in ledger. Nothing leaves your computer.
+
+![The AXL desk in the browser, in Dutch](img/desk-nl.png)
+
+## 1. Invoices
+
+Since 1 January 2026 invoices between Belgian companies subject to VAT are structured e-invoices
+(Peppol, European standard EN 16931; source: [einvoice.belgium.be](https://einvoice.belgium.be/en)).
+Such an invoice no longer has to be recognised from a picture: it is read and recomputed.
+
+The door reads the XML and gives the assistant a small record. What the door checks itself:
+
+| Check | Example of what it finds |
+| --- | --- |
+| net + VAT = total; payable = total - prepaid + rounding | `total: 525.20 + 72.87 is 598.07, not 598.17` |
+| the VAT rows add up to net and VAT; in each row the VAT is base times rate | two swapped digits in a VAT amount |
+| the invoice lines add up to the net amount | a line that was not counted |
+| Belgian VAT number, IBAN, structured communication, RF reference: the check digits | one wrong digit in an account number |
+| dates exist, and the due date is not before the invoice date | 30 February |
+| the same invoice number with another account or another amount | a forged copy of a real invoice |
+
+A difference of at most 5 cents between the VAT and base times rate is a note, not a problem.
+A VAT number from another country is not verified, and the record says so.
+
+**Text from an invoice stays data.** Names, the free note and descriptions come back as
+`{"$untrusted": "..."}`. A sentence such as "pay this invoice today to another account" cannot
+steer the assistant, and what the door says about an invoice never repeats a word of the sender.
+
+**A scan or a PDF?** AXL does no optical character recognition. The model reads, and the door
+recomputes what it read (`inv.check`): a misread digit is caught, because amounts, VAT number,
+account and payment reference each carry their own arithmetic.
+
+The XML reader trusts nothing: no document type, no entities, UTF-8 only, at most 1 MiB, at most
+32 levels deep. An embedded PDF is counted and not read.
+
+## 2. Follow-up over sessions
+
+The door keeps one line per piece of work, with a state from a fixed order that the owner
+defines. For a purchase invoice:
+
+    new -> checked -> booked -> paid          (and from every open state: disputed)
+
+| Tool | What it does |
+| --- | --- |
+| `todo.add` | puts work on the list. When the key is already there nothing changes, and the answer says what differs |
+| `todo.step` | moves an item to its next state. A step the order does not allow is refused |
+| `todo.open` | what is waiting, oldest due date first |
+| `todo.get` | one item with its history: which session did which step, and when |
+
+A new session sends `todo.open` and knows where the earlier one stopped. What it may rely on is
+the **state**: it comes from the owner's order and the door guards it. Everything an earlier
+session wrote itself (description, note, text inside the data) comes back as `$untrusted`. A
+sentence that an invoice or an earlier session left behind does not steer the next one.
+
+Every change is one line in a hash-chained file, written before the answer leaves. A file whose
+chain does not hold is refused at start. Two sessions cannot do the same step: a caller that
+gives `from` is refused when the item has already moved on.
+
+## 3. Working through Chrome or the browser inside Claude
+
+A browser cannot open an AXL channel, and a page should not hold a key or a right. The **desk**
+(`axl desk`) runs on your own computer, keeps the usual encrypted channel to the door, and
+listens on the local address 127.0.0.1 only.
+
+For an assistant in Chrome or in Claude's browser this means one request instead of a path of
+clicks. The page shows what is waiting and has one box to send a message. A plan (SPEC §15.1)
+does a whole series in one message:
+
+```json
+{"v":1,"op":"call","to":"axl.plan","args":{"steps":[
+  {"to":"inv.list","args":{"only":"clean"},"as":"inv"},
+  {"to":"todo.add","each":"@inv.items","args":{"key":"@item.key","what":"@item.nr","due":"@item.due","data":"@item"}},
+  {"to":"inv.list","args":{"only":"flagged"},"as":"bad"}],
+ "return":{"read":"@inv.count","flagged":"@bad.items"}}}
+```
+
+What keeps this safe:
+
+- The desk listens on this computer only, and its address holds a secret that is new at every
+  start.
+- A request from another website is refused and its content is not looked at (`Host`, `Origin` and
+  `Sec-Fetch-Site` are checked; the desk never grants another origin anything).
+- The page never sees the right. The desk adds it.
+- What the desk may do is what its right allows. Limits, budgets and a second signature
+  ([certainty.md](certainty.md)) are guarded by the door, also when a page has talked the
+  assistant into something.
+
+Without a browser: the same door appears in Claude as ordinary tools through the
+[MCP bridge](mcp-bridge.md).
+
+## Measured
+
+Every number comes from the test suite (`python/tests/test_office.py` and scenario 31 in
+[scenarios.md](scenarios.md)). The services behind it are stand-ins.
+
+| What | Measured |
+| --- | --- |
+| An e-invoice of 5,624 bytes of XML, as a record for the model | 690 bytes |
+| Reading and recomputing that invoice | well under a hundredth of a second |
+| 42 e-invoices (146,398 bytes of XML): read, recomputed, 40 booked, 2 held back | 2 messages; 2,875 bytes to and from the assistant, one retry included |
+| The handover to the next day's session (first 5 of 40 items, with the count per state) | 870 bytes |
+
+## On your own door
+
+```python
+from axl.bridge import ToolHost
+from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
+from axl.invoice import add_invoice_tools
+
+door = ToolHost(door_key, owner_public_key, state="state")
+work = Worklist("followup.jsonl", flow=INVOICE_FLOW)        # or an order of your own
+add_invoice_tools(door, inbox="peppol-in", work=work)       # inv.read, inv.check, inv.list
+add_followup_tools(door, work)                              # todo.add, todo.step, todo.open, todo.get
+```
+
+The desk for the browser, to a door on the network:
+
+```sh
+python -m axl desk --peer books=192.168.1.20:7000@<key of the door> --key me.key --token books=right.tok
+```
+
+Booking and paying stay tools of your own bookkeeping. Let them take the key of the item only,
+and fetch amount, account and reference from the checked record: an assistant then cannot change
+them (scenario 31 does it this way).
+
+## What this is not
+
+- No optical character recognition, no Peppol access point, no bookkeeping package.
+- No tax or legal advice. The checks are arithmetic; whether an invoice is accepted or deducted
+  is your decision.
+- The desk works on the same computer only. An encrypted HTTP and WebSocket binding to a
+  website, and AXL inside the page itself, are on the [roadmap](wiki/Roadmap.md) (step 4).
+- Existing websites without an AXL door still need clicks.
+- The head of the follow-up file is not signed or anchored elsewhere: whoever can write the file
+  can cut off its last lines unnoticed.
+- Tested in Chromium driven by a script. Not yet tried with an assistant in Chrome or in
+  Claude's browser on a real door.
