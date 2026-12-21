@@ -5,6 +5,28 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Office work: invoices, follow-up over sessions, and a door for the browser**
+  ([docs/office.md](docs/office.md), Dutch [kantoor.md](docs/kantoor.md), French
+  [bureau.md](docs/bureau.md); intent 0005). No byte on the wire, no verb, no token and nothing in
+  the C core changes.
+  - `axl.invoice`: a structured e-invoice (UBL 2.1, the syntax of Peppol BIS Billing 3) becomes a
+    small record, and the door recomputes it: sums, VAT rows, lines, the check digits of a
+    Belgian VAT number, an IBAN, a structured communication and an RF reference, the dates. The
+    same check works on a record that a model read from a scan (`inv.check`). Free text from an
+    invoice is marked `$untrusted`. The XML reader (standard library) refuses document types,
+    entities, anything but UTF-8, and input beyond its limits. No optical character recognition.
+  - `axl.followup`: a list of work by key, moved through states the owner defines, in a
+    hash-chained file. A later session asks what is waiting; a key that exists is not added
+    twice; a step the flow does not allow is refused; what an earlier session wrote comes back
+    as `$untrusted`. With it, the inbox flags a document that carries the number of a known
+    invoice and another account or amount.
+  - `axl.desk` and the command `axl desk` (SPEC §7.1, new): the text form over HTTP on the
+    loopback address, for a browser or an assistant that works in one. The desk holds the key
+    and the right, never the page; a request from another site is refused. `axl desk --demo`
+    starts a door with example invoices on the same computer.
+  - `ToolHost.add_tool(..., caller=True)` hands a tool the key of the peer that called it.
+  - Scenario 31, a month of purchase invoices over two sessions (15 checks): 42 e-invoices of
+    146,398 bytes are read by the door and 2,875 bytes travel to and from the assistant.
 - **An app and installers** ([app/README.md](app/README.md), intent 0002). `axl app` opens a window
   (tkinter, standard library) with the demo, a message checker, the primer, the refusals and an
   About page, in English, Dutch and French. Installers hold that window and the command `axl`,

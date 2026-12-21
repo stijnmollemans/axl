@@ -886,9 +886,45 @@ still refuses a token with `bud` or `apr`.
 | WebSocket | one binary frame per message | browsers |
 | HTTP | `POST /.well-known/axl`, `application/axl+cbor` | behind web servers |
 | stdio | length prefix (binary) or one JSON line (text, local only) | local agents and tools |
+| HTTP on loopback | one text-form message per `POST`, answered with the reply (local only, §7.1) | a browser, or an assistant working in one, on the same computer |
 | Serial (UART, BLE, LoRa) | COBS + CRC-16 | microcontrollers |
 | Sound (ggwave) | datagram mode; one tagged packet of at most 140 bytes per transmission, longer messages in pieces (§8.1) | AI-to-AI over speaker and microphone |
 | MQTT / CoAP bridge | AXL message as payload | existing IoT networks |
+
+### 7.1 Text form over HTTP on the same computer
+
+A browser cannot open a TCP channel, and a page should not hold a key or a capability. A **desk**
+is a small program on the user's computer that holds both, keeps an ordinary encrypted channel to
+one device (§5), and listens for the text form on the loopback address. To the device the desk is
+the peer; nothing in this section changes what a device sends or accepts.
+
+    POST /<secret>/axl HTTP/1.1
+    Host: 127.0.0.1:8765
+    Content-Type: application/json
+
+    {"v":1,"op":"call","to":"todo.open","args":{"limit":20}}
+
+    HTTP/1.1 200 OK
+    Content-Type: application/json
+
+    {"v":1,"op":"result","id":7,"res":{"items":[],"count":0,"more":false}}
+
+- A desk MUST listen on a loopback address only, and MUST make a new secret of at least 128
+  random bits at every start. The secret is part of the path and is compared in constant time.
+- A desk MUST refuse a request whose `Host` header is not its own loopback address and port
+  (a name that an attacker points at 127.0.0.1 is not), whose `Origin` header names another
+  origin, whose `Sec-Fetch-Site` header is `cross-site` or `same-site`, or whose content type is
+  not `application/json`. It MUST NOT send `Access-Control-Allow-*` headers and MUST refuse
+  `OPTIONS`. A refusal carries a status code and no reason.
+- The body is one message in text form of at most 65519 bytes. A desk passes on `call`,
+  `discover` and `describe` only. It sets `id` and `cap` itself and drops what the page sent
+  for them; `ext.apr` (§5.10) is passed on, because an approval is bound to one call, one caller
+  and one device. The reply keeps every `$untrusted` mark.
+- The rights of a desk are the rights of its capability. A page, or an assistant that a page
+  has talked into something, reaches no further than that: limits, budgets, second signatures
+  and withdrawals are checked by the device as for any peer.
+- This binding is not for a network. Between computers the encrypted bindings of the table
+  above apply. Reference: `python/axl/desk.py`.
 
 ### Profiles
 

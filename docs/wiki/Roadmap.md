@@ -26,7 +26,7 @@ The external audit comes last, so that it looks at the finished design.
 | 1 | Sound: real hardware | Planned | Yes. The sound binding has only been tested with audio passed in memory. | Test through real loudspeakers and microphones, test against a running Gibberlink agent, a C example for ESP32 and RP2040. Needs hardware from the owner. |
 | 2 | Hybrid protection in the C core | Done (v0.6.0) | Built. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
 | 3 | Certainty in the C core | Done (v0.8.0) | Built. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Later: budgets per period, approval by k of n people. |
-| 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented; WebSocket, HTTP, serial and Bluetooth are in the spec only. | WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
+| 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented, and the text form over HTTP for a browser on the same computer (SPEC §7.1, docs/office.md); the encrypted WebSocket and HTTP bindings, serial and Bluetooth are in the spec only. | Encrypted WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
 | 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first costs 128 bytes. The first contact keeps its size: almost all of it is keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
 | 6 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
 
@@ -43,7 +43,7 @@ hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
 
 | Port | Android phone or tablet | iPhone or iPad | Mac | AXL binding | State |
 | --- | --- | --- | --- | --- | --- |
-| Wi-Fi and mobile data | yes | yes | yes | TCP, WebSocket, HTTP | TCP done; WebSocket and HTTP planned (4a) |
+| Wi-Fi and mobile data | yes | yes | yes | TCP, WebSocket, HTTP | TCP done; a local desk for the browser done (§7.1); encrypted WebSocket and HTTP planned (4a) |
 | Speaker and microphone | yes | yes | yes | Sound (ggwave) | Done in Python; real hardware is step 1 |
 | Bluetooth LE | yes | apps only | yes | Serial framing over a GATT service | Planned (4d); needs spec text for service and packet size |
 | USB-C | yes | limited | yes | Serial (COBS + CRC-16) | Planned (4c) |

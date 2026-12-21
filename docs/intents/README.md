@@ -42,3 +42,4 @@ What nobody has decided yet.
 | 0002 | [An app and an installer](0002-app-and-installer/intent.md) | built |
 | 0003 | [Measure the primer on other models than Claude](0003-other-models/intent.md) | built |
 | 0004 | [Ten complex cases, and a longer primer that was tried](0004-complex-cases-and-primer/intent.md) | built |
+| 0005 | [Office work: invoices, follow-up over sessions, a door for the browser](0005-office-work/intent.md) | built |
