@@ -73,7 +73,7 @@ Chaque outil est un droit à part (SPEC §5.2), signé par le gérant et vérifi
 | Outil | Fait | Un droit raisonnable |
 | --- | --- | --- |
 | `till.sell` | enregistre une vente | l'écran de la caisse, une caisse automatique, un assistant de commande |
-| `till.refund` | reprend des lignes d'une vente antérieure, jamais plus qu'il n'en reste | le même, avec la signature du responsable sur chaque remboursement (§5.10) |
+| `till.refund` | reprend des lignes d'une vente antérieure, jamais plus qu'il n'en reste ni que ce qui a été payé à ce taux de TVA | le même, avec la signature du responsable sur chaque remboursement (§5.10) |
 | `till.close` | établit le rapport journalier | l'écran de la caisse |
 | `book.report`, `book.day`, `book.ticket` | lisent le rapport, les tickets du jour, un ticket et ce qui a été remboursé dessus | le comptable : `book.*` lit et ne peut rien enregistrer |
 
@@ -110,7 +110,8 @@ et la conformité d'une caisse donnée est l'affaire de son fabricant et de l'ad
 
 Un seul message apporte la journée. Dans le cas testé : un rapport et 41 enregistrements en
 15 679 octets. `verify_day` vérifie ensuite, sans la caisse : chaque signature, les numéros dans
-l'ordre et sans trou, que chaque ticket nomme le précédent, et les sommes par rapport au rapport.
+l'ordre et sans trou, que chaque ticket nomme le précédent et se situe dans la période du rapport, et
+les sommes par rapport au rapport.
 Il rend une ligne d'écriture par taux de TVA (montant TVA comprise, base, TVA ; arrondi une fois
 par taux, le demi-centime vers le haut).
 
@@ -170,6 +171,11 @@ lire, vendre et rembourser.
   pas changer sans que cela se voie.
 - Le livre ne remarque pas lui-même que ses dernières lignes ont été coupées ; un ticket chez un
   client ou un rapport chez le comptable le remarque.
+- La caisse prend l'heure de l'appareil. Une horloge reculée de plus de cinq minutes arrête la caisse
+  jusqu'à ce qu'elle soit de nouveau juste. L'horloge était-elle en avance ? Clôturez le livre et
+  commencez-en un sous un autre nom de caisse. Une horloge fausse toute la journée n'est pas remarquée.
+- Deux programmes peuvent tenir un même livre, et chaque numéro n'est donné qu'une fois. Un livre
+  raccourci ou remplacé pendant l'usage ne reçoit plus d'écriture.
 - Le code à l'écran est dessiné par le logiciel de la caisse ; ce module produit les octets. Pas
   essayé sur une vraie caisse, un vrai écran ou un téléphone, et pas encore dans le noyau C.
 - Le reçu nomme la clé qui a demandé la vente. Au comptoir, c'est l'écran de la caisse ; un

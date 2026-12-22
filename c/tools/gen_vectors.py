@@ -588,12 +588,13 @@ assert g_call([g_two_of], A, "pay.send", large, [g_sig["boss"]], note="two of th
 assert g_call([g_two_of], A, "pay.send", large, [g_sig["boss"], g_apr("pay.send", large)], note="one person twice") != 0
 assert g_call([g_two_of], A, "pay.send", large, [g_sig["sub"], g_sig["boss"], g_sig["owner"]], note="two signed") == 0
 assert g_call([g_two_of], A, "pay.send", large, [g_sig["sub"], g_sig["owner"]], note="one of them was used") != 0
-# a budget that starts again: 500 a day from nbf on, and once per calendar month
+# a budget that starts again: 500 a day from nbf on, and once per calendar month. Days later than all of
+# the above: a chip whose list gave a place away refuses everything on a clock that is set back to before that
 for step, a, ok in ((0, 400, 1), (0, 200, 0), (86399, 100, 1), (86399, 0, 0), (86400, 500, 1), (86400, 1, 0),
-                    (0, 1, 0), (10 * 86400, 500, 1)):  # the eighth step: the clock was set back
-    g_now[0] = NOW + step
+                    (0, 1, 0), (10 * 86400, 500, 1)):  # the seventh step: the clock was set back
+    g_now[0] = NOW + 86400 + step
     assert (g_call([g_day], A, "shop.buy", {"amt": a}, watch=g_day, note=f"day {step // 86400}") == 0) == bool(ok)
-g_first, g_next = guard.period("month", 0, g_now[0])
+g_first, g_next = guard.period("month", 0, guard.period("month", 0, g_now[0])[1])
 for g_now[0], ok in ((g_first + 5 * 86400, 1), (g_next - 1, 0), (g_next, 1), (g_next + 27 * 86400, 0)):
     assert (g_call([g_month], A, "rent.pay", {}, watch=g_month, note="once a month") == 0) == bool(ok)
 

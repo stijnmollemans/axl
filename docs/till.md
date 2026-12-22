@@ -70,7 +70,7 @@ Each tool is a right of its own (SPEC §5.2), signed by the shop's owner and che
 | Tool | Does | A sensible right |
 | --- | --- | --- |
 | `till.sell` | registers a sale | the till's screen, a self-checkout, an ordering assistant |
-| `till.refund` | takes back lines of an earlier sale, never more than it still holds | the same, with the manager's signature on each refund (§5.10) |
+| `till.refund` | takes back lines of an earlier sale, never more than it still holds or than was paid at that VAT rate | the same, with the manager's signature on each refund (§5.10) |
 | `till.close` | makes the daily report | the till's screen |
 | `book.report`, `book.day`, `book.ticket` | read the report, the day's tickets, one ticket and what was refunded on it | the bookkeeper: `book.*` reads and cannot register anything |
 
@@ -107,7 +107,8 @@ till meets the law is for its maker and the tax administration.
 
 One message brings the day. In the tested case that is a report and 41 registrations in
 15,679 bytes. `verify_day` then checks, without the till: every signature, the numbers in order
-and without a gap, each ticket naming the one before it, and the sums against the report. It
+and without a gap, each ticket naming the one before it and lying in the report's period, and the
+sums against the report. It
 returns one booking row per VAT rate (amount with VAT, base, VAT, rounded half up per rate).
 
 ## For whoever repays or books a ticket
@@ -164,6 +165,11 @@ selling and refunding apart.
 - The shop can still not ring up a sale at all. What is registered cannot be changed unseen.
 - The book does not notice that its last lines were cut off; a ticket a customer holds or a
   report the bookkeeper holds does.
+- The till takes its time from the device. A clock that was set back more than five minutes stops the
+  till until it is right again. Was the clock ahead before? Then close the book and start one under
+  another till name. A clock that runs wrong all day is not noticed.
+- Two programs may keep one book, and each number is given once. A book that was cut back or replaced
+  while it was in use is not written to again.
 - The code on the screen is drawn by the till's own software; this module makes the bytes. Not
   tried on a real till, screen or phone, and not in the C core yet.
 - The receipt names the key that asked for the sale. At a counter that is the till's own screen;

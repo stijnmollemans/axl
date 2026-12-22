@@ -25,6 +25,7 @@ device is not encrypted: keep it short and inside the cabinet.
 Only the standard library is needed. AXL was conceived by Stijn Mollemans. See NOTICE.
 """
 import re
+import threading
 import time
 
 __all__ = ["LegacyError", "LineDevice", "ModbusRtu", "add_line_tool", "add_modbus_tools", "crc16"]
@@ -59,6 +60,7 @@ class ModbusRtu:
             raise ValueError("a Modbus station number is 1..247")
         self.port, self.unit, self.timeout = port, unit, timeout
         self.frames = 0           # frames put on the wire, for the numbers of a test
+        self._lock = threading.Lock()  # one question on the cable at a time: an answer does not say to which
 
     def _read(self, n):
         buf, deadline = bytearray(), time.monotonic() + self.timeout
@@ -71,6 +73,10 @@ class ModbusRtu:
         return bytes(buf)
 
     def _ask(self, function, body, reply_len):
+        with self._lock:
+            return self._exchange(function, body, reply_len)
+
+    def _exchange(self, function, body, reply_len):
         frame = bytes([self.unit, function]) + body
         getattr(self.port, "reset_input_buffer", lambda: None)()      # drop chatter left on the line
         self.port.write(frame + crc16(frame).to_bytes(2, "little"))
@@ -113,7 +119,13 @@ def _from_register(raw, point):
 
 
 def _to_register(value, point):
-    raw = round(value / point.get("scale", 1))
+    scale = point.get("scale", 1)
+    exact = value / scale
+    raw = round(exact)
+    # a rounded value is not the one that was asked for and approved; what a reading shows (rounded to
+    # six decimals) names one register value, so that can be written back
+    if abs(exact - raw) > 1e-6 and _from_register(raw & 0xFFFF, point) != value:
+        raise LegacyError(f"the value must be a multiple of {scale}")
     low, high = (-0x8000, 0x7FFF) if point.get("signed") else (0, 0xFFFF)
     if not low <= raw <= high:
         raise LegacyError("the value does not fit the device's register")
@@ -171,10 +183,15 @@ class LineDevice:
     def __init__(self, port, end=b"\r\n", timeout=2.0, max_line=256):
         self.port, self.end, self.timeout, self.max_line = port, end, timeout, max_line
         self.lines = 0
+        self._lock = threading.Lock()  # one command at a time: an answer does not say to which
 
     def ask(self, command):
         if any(ord(c) < 0x20 or ord(c) > 0x7E for c in command):
             raise ValueError("a command is one line of plain ASCII")
+        with self._lock:
+            return self._exchange(command)
+
+    def _exchange(self, command):
         getattr(self.port, "reset_input_buffer", lambda: None)()
         self.port.write(command.encode("ascii") + self.end)
         self.lines += 1

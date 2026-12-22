@@ -42,13 +42,24 @@ La porte lit le XML et rend à l'assistant un petit enregistrement. Ce que la po
 | --- | --- |
 | net + TVA = total ; à payer = total - acompte + arrondi | `total: 525.20 + 72.87 is 598.07, not 598.17` |
 | les lignes de TVA donnent le net et la TVA ; dans chaque ligne, la TVA vaut base fois taux | deux chiffres inversés dans un montant de TVA |
-| les lignes de la facture donnent le montant net | une ligne non comptée |
+| les lignes de la facture, les remises et les frais s'additionnent, au total et par taux de TVA | une ligne non comptée, ou inscrite à 6 % et taxée à 21 % |
+| chaque ligne vaut quantité fois prix | un prix unitaire modifié |
+| rien ne manque ni ne figure deux fois, et chaque montant est dans la monnaie de la facture | une TVA sans taux, une TVA malgré l'autoliquidation |
 | numéro de TVA belge, IBAN, communication structurée, référence RF : les chiffres de contrôle | un chiffre faux dans un numéro de compte |
 | les dates existent, et l'échéance ne précède pas la date de facture | le 30 février |
 | le même numéro de facture avec un autre compte ou un autre montant | une copie falsifiée d'une vraie facture. Si les deux documents attendent ensemble dans la boîte, les deux sont retenus |
+| le compte est un de ceux que ce fournisseur a déjà utilisés sur la liste de suivi | une facture avec un nouveau numéro et le compte de quelqu'un d'autre |
 
 Un écart de 5 centimes au plus entre la TVA et base fois taux est une remarque, pas un problème.
 Un numéro de TVA d'un autre pays n'est pas vérifié, et l'enregistrement le dit.
+
+Les lignes, les prix et la monnaie de chaque montant sont vérifiés sur la facture électronique
+elle-même. L'enregistrement d'un scan (`inv.check`) ne contient que les totaux et les lignes de
+TVA : le reste du tableau y est vérifié.
+
+Une facture avec un compte nouveau pour son fournisseur est retenue jusqu'à ce qu'une personne en ait
+vérifié une avec ce compte. Appelez le fournisseur à un numéro que vous aviez déjà, jamais à celui de
+la facture.
 
 **Le texte d'une facture reste une donnée.** Les noms, la mention libre et les descriptions
 reviennent sous la forme `{"$untrusted": "..."}`. Une phrase comme « payez cette facture
@@ -61,14 +72,16 @@ montants, le numéro de TVA, le compte et la référence de paiement portent cha
 arithmétique.
 
 Le lecteur XML ne fait confiance à rien : pas de type de document, pas d'entités, UTF-8
-uniquement, 1 Mio au plus, 32 niveaux au plus. Un PDF incorporé est compté et n'est pas lu.
+uniquement, 8 Mio au plus, 32 niveaux au plus. Un PDF incorporé est compté et n'est pas lu. Un
+fichier illisible est signalé et n'arrête pas les autres. Quand une réponse dit `more`, il reste des
+fichiers qu'elle n'a pas atteints : redemandez avec son `last` comme `after`.
 
 ## 2. Suivi d'une session à l'autre
 
 La porte tient une ligne par travail, avec un état pris dans un ordre fixe que le propriétaire
 définit. Pour une facture d'achat :
 
-    new -> checked -> booked -> paid          (et depuis chaque état ouvert : disputed)
+    new -> checked -> booked -> paid          (et depuis chacun de ceux-ci : disputed)
 
 | Outil | Ce qu'il fait |
 | --- | --- |
@@ -86,6 +99,8 @@ dirige donc pas la suivante.
 Chaque modification est une ligne dans un fichier à chaîne de hachage, écrite avant le départ de
 la réponse. Un fichier dont la chaîne ne tient pas est refusé au démarrage. Deux sessions ne
 peuvent pas faire la même étape : un appelant qui donne `from` est refusé si l'élément a déjà avancé.
+Deux programmes peuvent utiliser un même fichier : chacun lit d'abord ce que l'autre a écrit. Un
+fichier raccourci, remplacé ou effacé pendant l'usage ne reçoit plus d'écriture.
 
 Chaque réponse de `todo.open` porte une `mark` : l'endroit où la liste en était. Une session la
 transmet à la suivante. Rendue comme `since`, elle fait refuser la porte quand le fichier ne
@@ -112,15 +127,22 @@ tombe pas juste n'est pas utilisé.
 
 Un paiement solde une facture quand sa communication structurée (ou référence RF) appartient à
 une seule facture comptabilisée, que le montant est celui de la facture, et que l'argent est
-parti vers le compte de la facture vérifiée. Tout le reste est signalé pour une personne :
+parti vers le compte de la facture vérifiée. Sans deux comptes valables à comparer, rien n'est mis
+sur payé. Tout le reste est signalé pour une personne :
 
 | Signalé comme | Ce que l'extrait montre |
 | --- | --- |
 | `twice` | un deuxième paiement d'une facture déjà payée |
-| `account` | l'argent est parti vers un autre compte que celui de la facture vérifiée |
-| `amount` | un autre montant que celui de la facture |
+| `account` | l'argent est parti vers un autre compte que celui de la facture vérifiée, ou l'un des deux comptes manque ou n'est pas valable |
+| `amount`, `currency` | un autre montant que celui de la facture, ou un compte dans une autre monnaie |
+| `kind` | une note de crédit a été payée |
+| `parts` | les parties d'un ordre collectif ne donnent pas son total |
 | `state` | la facture n'était pas comptabilisée, ou est contestée |
-| `returned` | de l'argent est revenu sous la référence d'une facture |
+| `returned` | de l'argent est revenu : sous la référence d'une facture, marqué comme retour par la banque, ou avec le montant et le compte d'une facture payée |
+
+Si un paiement est revenu, faites passer la facture de `paid` à `disputed`. De là, elle peut être
+vérifiée, comptabilisée et payée à nouveau. La ligne qui l'a payée la première fois ne la paie
+jamais une seconde fois.
 
 Un paiement sans référence est compté et n'est jamais relié sur un nom ou sur des mots.
 

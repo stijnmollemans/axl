@@ -33,3 +33,6 @@ ML-KEM-768 is checked byte for byte: key generation against OpenSSL and encapsul
 independent `kyber-py`, through fixed hybrid handshakes (`tests/vectors.h`), and live against OpenSSL
 in the differential tests.
 To update, replace the files and run `make test` and the differential tests.
+
+Build `../vendor/axl_monocypher.c` in place of `monocypher/monocypher.c`: it includes that file unchanged
+and adds a signature check that gives the same answer as the Python reference.

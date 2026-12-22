@@ -371,7 +371,7 @@ class Handshake:
         try:
             return self._write(payload)
         except Exception:
-            self.failed = True
+            self._fail()
             raise
 
     def _write_pq(self, payload):
@@ -483,10 +483,10 @@ class Handshake:
         try:
             return self._read(bytes(message))
         except NoiseError:
-            self.failed = True
+            self._fail()
             raise
         except Exception as e:
-            self.failed = True
+            self._fail()
             raise NoiseError(f"malformed handshake message: {e}") from e
 
     def _read(self, message):
@@ -536,6 +536,17 @@ class Handshake:
         self._advance()
         return payload
 
+    def _fail(self):
+        self.failed = True
+        self._forget()
+
+    def _forget(self):
+        """Nothing that could open this handshake later stays here once it is over, done or failed: our
+        ephemeral keys, the pre-shared key and the chaining and handshake keys. Python cannot overwrite
+        the memory they were in; it can stop holding on to them."""
+        self.e = self.e1 = self._psk = self._fixed_e = None
+        self.ss.ck = self.ss.cs = None
+
     def _mix_psk(self):
         psk = self._psk
         if callable(psk):
@@ -569,7 +580,7 @@ class Handshake:
                                         self.pattern == RESUME_PATTERN or
                                         (self.pq and "skem" in self.msgs[-1] and len(self.msgs) % 2 == 0)),
                                     ticket=ticket)
-            self.e = self.e1 = None  # ephemeral private keys are not kept
+            self._forget()
 
 
 class Transport:

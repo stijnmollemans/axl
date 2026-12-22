@@ -9,6 +9,7 @@
 #endif
 
 int axl_is_finite(double x);
+int axl_i_overlaps(const uint8_t *a, size_t an, const uint8_t *b, size_t bn);
 int axl_cbor_check_depth(const uint8_t *buf, size_t n, int mode, int depth);
 
 /* UTF-8 validation: returns 1 if valid. axl_utf8_valid may use an assembly
@@ -80,6 +81,9 @@ int axl_i_issue(const uint8_t issuer_sk[64], const uint8_t aud[32],
 /* BLAKE2s over several parts, so a call can be hashed without copying its arguments */
 void axl_blake2s_parts(uint8_t out[32], const axl_slice *parts, size_t n);
 
+/* vendor/axl_monocypher.c, which is built in place of Monocypher's own monocypher.c: when the linker
+ * misses this function, the build still lists third_party/monocypher/monocypher.c */
+int axl_eddsa_check_equation(const uint8_t sig[64], const uint8_t pk[32], const uint8_t h[32]);
 int axl_ed25519_verify3(const uint8_t sig[64], const uint8_t pk[32],
                         const uint8_t *a, size_t an, const uint8_t *b, size_t bn,
                         const uint8_t *c, size_t cn);

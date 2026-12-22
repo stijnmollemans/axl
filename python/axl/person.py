@@ -41,8 +41,9 @@ from . import message as m
 from .bridge import AuditLog, OutcomeUnknown, ToolFailure, ToolHost, _AxlValue
 from .cbor import Tag
 from .desk import LocalPage, _html
+from .explain import INVISIBLE
 from .guard import GuardError, act_hash, approve, revoke, revoke_args, verify_receipt
-from .token import Signer, decode, issue, token_hash
+from .token import Signer, TokenError, decode, issue, token_hash
 
 ASK, ANSWER = "person.ask", "person.answer"
 APPROVE_FOR = 600      # seconds an approval stays usable after the person said yes
@@ -56,6 +57,7 @@ MAX_KNOWN = 20000      # approved values remembered
 MAX_JOURNAL = 4000     # entries kept in memory for the report of the day
 TRIES = 3              # wrong retypes before only "no" is left
 RETYPE = ("iban", "account")
+NUMBER = frozenset(("id", "number", "nr", "no", "value"))  # account.number, creditor_account.id
 
 
 class PersonError(ValueError):
@@ -68,15 +70,21 @@ class PersonError(ValueError):
 
 # ---- what a person reads ------------------------------------------------------------------------
 
-_BLANK = "\u115f\u1160\u2800\u3164\uffa0"  # printable for the tables, empty on the screen
+def _code(c):
+    return f"\\u{ord(c):04x}" if ord(c) < 0x10000 else f"\\U{ord(c):08x}"
 
 
 def shown(s):
     """Text as it can be shown safely: every character that hides, reorders, strikes through or
-    fakes a space is written out as its code."""
-    return "".join(c if (c.isprintable() and c not in _BLANK and unicodedata.combining(c) != 1
-                         and unicodedata.category(c) != "Me") else
-                   (f"\\u{ord(c):04x}" if ord(c) < 0x10000 else f"\\U{ord(c):08x}") for c in s)
+    fakes a space is written out as its code, and so is every accent after the second on one letter:
+    a pile of them is drawn over the lines above and below."""
+    out, pile = [], 0
+    for c in s:
+        kind = unicodedata.category(c)
+        pile = pile + 1 if kind == "Mn" else 0
+        fine = c.isprintable() and not INVISIBLE.match(c) and unicodedata.combining(c) != 1 and kind != "Me" and pile <= 2
+        out.append(c if fine else _code(c))
+    return "".join(out)
 
 
 def _compact(s):
@@ -92,6 +100,17 @@ def _mixed(s):
     return False
 
 
+def _front(text):
+    """The part of a new account number that is shown: all but the last four letters or digits."""
+    if _is_iban(text):
+        return _compact(text)[:-4]
+    n, at = 0, len(text)
+    while at and n < 4:
+        at -= 1
+        n += text[at].isalnum()
+    return text[:at]
+
+
 def _is_iban(s):
     c = _compact(s)
     return bool(re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}", c, re.ASCII)) and \
@@ -99,8 +118,9 @@ def _is_iban(s):
 
 
 def _words(name):
-    """The words of an argument name: creditorIban and creditor_iban both hold "iban"."""
-    return {w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", str(name))}
+    """The words of an argument name: creditorIban, creditor_iban and ibans all hold "iban"."""
+    words = {w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", str(name))}
+    return words | {w[:-1] for w in words if w.endswith("s")}
 
 
 def _path(path):
@@ -136,8 +156,10 @@ def _say(v):
     kind = _kind(v)
     if kind == "text":
         return shown(v.value if isinstance(v, Tag) else v)
-    if kind in ("time", "bytes"):
+    if kind == "time":
         return m._to_text(v).split(":", 1)[1]
+    if kind == "bytes":  # with its prefix: bytes can spell an account number and are not one
+        return m._to_text(v)
     return json.dumps(v)
 
 
@@ -162,13 +184,27 @@ class Question:
         self.rows = [(path, v) for path, v in _leaves(wire) if path or v != {}]
         self.wire, self.until, self.asked = wire, until, now
         self.state, self.reply, self.done_at = "open", None, None
-        self.seen_at = None          # when it was first on the screen
+        self.seen_at = None          # since when it is on the screen, whole and in this place
+        self.first_seen = None       # when it was first on the screen, for the report
+        self.collected = False       # did the asker get the answer?
         self.retype = {}             # row number -> the characters that must be typed
+        self.typed = set()           # rows the person typed: what they typed may be shown to them
         self.tries = 0
 
     @property
     def locked(self):
         return self.tries >= TRIES
+
+
+class _Host(ToolHost):
+    """The host of the two tools. A right to ask is personal: passed on to another key it would make a
+    new assistant that a no, the number of open questions and Stop do not know."""
+
+    def _verify(self, conn, chain, op, name, args=None):
+        leaf = super()._verify(conn, chain, op, name, args)
+        if len(chain) > 1:
+            raise TokenError("a right to ask this person cannot be passed on: ask them for one of your own")
+        return leaf
 
 
 class Screen:
@@ -195,14 +231,18 @@ class Screen:
         self._cond = threading.Condition(threading.RLock())
         self._journal, self._log = [], None
         if folder:
-            os.makedirs(folder, exist_ok=True)
+            os.makedirs(folder, mode=0o700, exist_ok=True)
             path = os.path.join(folder, "decisions.jsonl")
             self._log = AuditLog(path)  # raises when the file was tampered with
             if os.path.exists(path):
+                try:
+                    os.chmod(path, 0o600)  # names, accounts and amounts are for this person only
+                except OSError:
+                    pass
                 with open(path, encoding="utf-8") as f:
                     for line in f:
                         self._learn(json.loads(line))
-        self.host = ToolHost(signer, signer.public, name="person", state=folder)
+        self.host = _Host(signer, signer.public, name="person", state=folder)
         self.host.add_tool(ASK, "Ask this person to approve one exact call on a device. Answers at once with an id; "
                                 "collect the decision with person.answer. Ask once: a repeated question is the same one.",
                            "{to: text<1..128>, args: {...}, rsc: bytes, why?: text<0..500>, open?: int<30..86400>}",
@@ -239,11 +279,9 @@ class Screen:
             self._said[(e["device"], e["act"])] = e["t"]
             for path, v in _leaves(m._to_wire(e["args"])):
                 name = place + (tuple("*" if isinstance(p, int) else p for p in path),)
-                if self._careful(path, v):
-                    self._known[name + (_compact(_say(v)),)] = True
-                elif _kind(v) == "text":
-                    self._known[name + (_say(v),)] = True
-                elif _kind(v) == "num":
+                if _kind(v) != "num" or self._careful(path, v):
+                    self._known[name + self._known_as(v)] = True
+                else:
                     self._top[name] = max(v, self._top.get(name, v))
             for table in (self._known, self._top, self._said):
                 while len(table) > MAX_KNOWN:
@@ -251,19 +289,32 @@ class Screen:
 
     def _careful(self, path, v):
         """Is this an account number: by the name of the argument, or because it is an IBAN?"""
-        if _kind(v) not in ("text", "num") or not _compact(_say(v)):
+        kind, text = _kind(v), _say(v)
+        if kind not in ("text", "num", "bytes") or not _compact(text):
             return False
-        name = next((p for p in reversed(path) if isinstance(p, str)), "")
-        return bool(_words(name) & self.retype) or _is_iban(_say(v))
+        *above, name = [_words(p) for p in path if isinstance(p, str)] or [set()]
+        if name & self.retype or _is_iban(text.removeprefix("b64:") if kind == "bytes" else text):
+            return True
+        # account.number and creditor_account.id, but not account.holder or account.balance
+        if kind == "text" and any(w & {"iban", "ibans"} for w in above) and any(c.isdigit() for c in text):
+            return True
+        return any(w & self.retype for w in above) and (
+            bool(name & NUMBER) or kind != "num" and re.fullmatch(r"[\d\W_]*", text) is not None
+            and sum(c.isdigit() for c in text) >= 6)
+
+    @staticmethod
+    def _known_as(v):
+        """How an approved value is remembered. Only an IBAN is the same with other spaces or case."""
+        return _kind(v), _compact(_say(v)) if _is_iban(_say(v)) else _say(v)
 
     def _new(self, device, to, path, v):
         name = (device, to, tuple("*" if isinstance(p, int) else p for p in path))
-        return name + ((_compact(_say(v)) if self._careful(path, v) else _say(v)),) not in self._known
+        return name + self._known_as(v) not in self._known
 
     def _marks(self, q, path, v):
         name = (m.b64e(q.rsc), q.to, tuple("*" if isinstance(p, int) else p for p in path))
         kind, marks = _kind(v), []
-        if (kind == "text" or self._careful(path, v)) and self._new(name[0], q.to, path, v):
+        if (kind != "num" or self._careful(path, v)) and self._new(name[0], q.to, path, v):
             marks.append("new")
         if kind == "text":
             raw = v.value if isinstance(v, Tag) else v
@@ -349,6 +400,7 @@ class Screen:
                 if q.state != "open" or left <= 0:
                     break
                 self._cond.wait(min(left, 1.0))
+            q.collected = q.collected or q.state != "open"
             head = {"id": q.id, "act": "b64:" + m.b64e(q.act), "rsc": "b64:" + m.b64e(q.rsc), "state": q.state}
             return _AxlValue({**head, **(q.reply or {})})
 
@@ -360,19 +412,27 @@ class Screen:
             elif q.state != "open" and now - q.done_at > KEEP:
                 del self.questions[q.id]
 
-    def _close(self, q, state, reply, **more):
+    def _close(self, q, state, reply, force=False, **more):
         """Write the decision down, then make it known. Without the log there is no decision."""
         entry = {"event": state, "id": q.id, "who": m.b64e(q.asker), "device": m.b64e(q.rsc), "to": q.to,
                  "args": q.args, "act": q.act.hex(), **more}
-        if q.seen_at is not None:
-            entry["secs"] = round(self.clock() - q.seen_at, 1)
+        if q.first_seen is not None:
+            entry["secs"] = round(self.clock() - q.first_seen, 1)
         try:
             self._record(**entry)
         except PersonError:
-            if state != "expired":  # a question that ran out is closed anyway: that runs nothing
+            if state != "expired" and not force:  # what runs nothing is closed anyway
                 raise
         q.state, q.reply, q.done_at = state, reply, self.clock()
+        self._look_again(q)
         self._cond.notify_all()
+
+    def _look_again(self, but):
+        """The page moved or shows more than before: a click that was meant for one question can now
+        land on another, so every other question has to be on the screen for a moment first."""
+        for q in self.questions.values():
+            if q is not but:
+                q.seen_at = None
 
     # ---- what the person does ---------------------------------------------------------------
 
@@ -396,7 +456,9 @@ class Screen:
                 q.tries += 1
                 raise PersonError("locked" if q.locked else "differs")
             del q.retype[row]
+            q.typed.add(row)
             q.seen_at = self.clock()  # now all of it can be read for the first time
+            self._look_again(q)
             return True
 
     def yes(self, qid, edits=None):
@@ -405,15 +467,17 @@ class Screen:
             q = self._open(qid)
             if q.locked:
                 raise PersonError("locked")
+            if q.retype or self.view(q)["veiled"]:  # nothing is signed while a part of it is hidden
+                raise PersonError("retype")
             if q.seen_at is None or self.clock() - q.seen_at < self.min_look:
                 raise PersonError("too_quick")
-            if q.retype:  # nothing is signed while a part of it is still hidden
-                raise PersonError("retype")
             wire = q.wire
             for row, text in (edits or {}).items():
                 if type(row) is not int or not 0 <= row < len(q.rows) or not isinstance(text, str):
                     raise PersonError("bad_edit")
                 path, old = q.rows[row]
+                if text == _say(old):  # opened and left as it was: also text from outside stays that
+                    continue
                 wire = _with(wire, path, _typed(old, text))
             args = m._to_text(wire)
             act = act_hash(q.to, args)
@@ -435,16 +499,31 @@ class Screen:
 
     def stop(self, who):
         """Refuse every open and later question of this assistant and withdraw the rights this
-        person gave it. A withdrawal cannot be taken back; it is delivered until every device has it."""
+        person gave it. A withdrawal cannot be taken back; it is delivered until every device has it.
+        A yes that was given before is not handed out any more. This works without the log too: then
+        PersonError("stop_log") says afterwards that a restart will forget it."""
         with self._cond:
             if who not in self._who():
                 raise PersonError("gone")
+            entry = {"event": "stop", "who": who, "rights": [token_hash(c[-1]).hex() for a, _, c, _ in self.rights
+                                                             if m.b64e(a) == who]}
+            logged = True
+            try:
+                self._record(**entry)
+            except PersonError:
+                logged = False
+                self._learn(dict(entry, t=int(self.clock())))
             for q in list(self.questions.values()):
-                if q.state == "open" and m.b64e(q.asker) == who:
-                    self._close(q, "no", {})
-            self._record(event="stop", who=who, rights=[token_hash(c[-1]).hex() for a, _, c, _ in self.rights
-                                                        if m.b64e(a) == who])
-        return self.deliver()
+                if m.b64e(q.asker) != who or q.state not in ("open", "yes", "changed"):
+                    continue
+                if q.collected:  # the approval is out: only the withdrawal on the device stops it
+                    q.state, q.reply = "no", {}
+                else:
+                    self._close(q, "no", {}, force=True)
+        missing = self.deliver()
+        if not logged:
+            raise PersonError("stop_log")
+        return missing
 
     def resume(self, who):
         """Take questions of this assistant again. Rights that were withdrawn stay withdrawn."""
@@ -482,33 +561,45 @@ class Screen:
             out.setdefault(w, None)
         return out
 
+    def _tails(self, q=None):
+        """The characters that stay hidden: all of q's own, and those of every other open question that
+        are long enough to say something. One digit would hide half of every card."""
+        return {t for x in self.questions.values() if x.state == "open" for t in x.retype.values() if x is q or len(t) >= 4}
+
     def view(self, q):
         """One question as the page shows it: only text, nothing left out without saying so."""
-        rows, veiled = [], list(q.retype.values())
+        rows, own = [], list(q.retype.values())
+        # hidden in any open question: one question must not show what another asks the person to look up
+        tails, gone = self._tails(q), []
 
         def veil(s):
-            return None if any(t in _compact(s) for t in veiled) else s
+            if any(t in _compact(s) for t in tails):
+                gone.append(s)
+                return None
+            return s
 
         for i, (path, v) in enumerate(q.rows):
             kind, text = _kind(v), _say(v)
             row = {"row": i, "name": _path(path), "kind": kind, "marks": self._marks(q, path, v),
-                   "edit": kind in ("text", "num", "bool") and not veiled}
+                   "edit": kind in ("text", "num", "bool") and not own}
             if i in q.retype:
                 row["retype"] = len(q.retype[i])
-                keep = _compact(text)[:-len(q.retype[i])]
-                row["text"] = keep if not any(t in keep for t in veiled) else ""
+                row["text"] = veil(_front(text)) or ""
+            elif i in q.typed:
+                row["text"], row["name"] = text, veil(row["name"]) or f"#{i + 1}"
             else:
                 row["text"], row["name"] = veil(text), veil(row["name"]) or f"#{i + 1}"
             rows.append(row)
-        by_name = {r["name"]: r["text"] + "·" * r.get("retype", 0) if r["text"] is not None else "…" for r in rows}
+        by_name = {r["name"]: r["text"].replace("«", _code("«")).replace("»", _code("»")) + "·" * r.get("retype", 0)
+                   if r["text"] is not None else "…" for r in rows}
         # the sentence in pieces, every second one a value: a value can then not run into its neighbours
         phrase = re.split(r"\{([^{}]+)\}", self.phrases.get(q.to, ""))
         phrase = [by_name.get(p, "?") if i % 2 else p for i, p in enumerate(phrase)] if q.to in self.phrases else None
-        who = m.b64e(q.asker)
+        who, why, to = m.b64e(q.asker), veil(shown(q.why)), veil(q.to)
         before = self._said.get((m.b64e(q.rsc), q.act.hex()))
         return {"id": q.id, "who": self._who().get(who) or who[:8] + "…", "known": self._who().get(who) is not None,
-                "device": self.devices[q.rsc], "to": q.to, "phrase": phrase, "rows": rows,
-                "why": None if veiled else shown(q.why), "has_why": bool(q.why), "locked": q.locked,
+                "device": self.devices[q.rsc], "to": to, "phrase": phrase, "rows": rows, "veiled": bool(own or gone),
+                "why": None if own else why, "has_why": bool(q.why), "locked": q.locked,
                 "left": max(0, int(q.until - self.clock())), "before": before}
 
     def state(self):
@@ -520,6 +611,7 @@ class Screen:
                 if q.state == "open":
                     if q.seen_at is None:
                         q.seen_at = now
+                    q.first_seen = q.first_seen or now
                     out.append(self.view(q))
             rights = {}
             for asker, rsc, chain, _ in self.rights:
@@ -540,9 +632,11 @@ class Screen:
         count = {k: sum(e.get("event") == k for e in day) for k in ("asked", "yes", "changed", "no", "expired")}
         secs = [e["secs"] for e in day if e.get("event") == "yes" and "secs" in e]
         names = self._who()
+        tails = self._tails()
+        veil = lambda s: "\u2026" if s and any(t in _compact(s) for t in tails) else s  # noqa: E731
         lines = [{"t": e["t"], "event": e["event"], "who": names.get(e["who"]) or e["who"][:8] + "…",
-                  "device": self.devices.get(m.b64d(e["device"]), "?") if "device" in e else None, "to": e.get("to"),
-                  "args": ", ".join(f"{_path(path)} = {self._told(e, path, v)}"
+                  "device": self.devices.get(m.b64d(e["device"]), "?") if "device" in e else None, "to": veil(e.get("to")),
+                  "args": ", ".join(veil(f"{_path(path)} = {self._told(e, path, v)}")
                                     for path, v in _leaves(m._to_wire(e.get("args", {}))) if path)}
                  for e in day if e.get("event") not in ("asked", None)][-100:]
         return {**count, "median": statistics.median(secs) if secs else None, "lines": lines[::-1]}
@@ -551,7 +645,7 @@ class Screen:
         """A value in the report. An account number that was never approved keeps its end hidden:
         otherwise this list would be the place to copy it from."""
         if self._careful(path, v) and self._new(e["device"], e["to"], path, v):
-            return _compact(_say(v))[:-4] + "\u00b7\u00b7\u00b7\u00b7"
+            return _front(_say(v)) + "\u00b7\u00b7\u00b7\u00b7"
         return _say(v)
 
 
@@ -674,7 +768,8 @@ T = {
            "outside": "not checked", "yes": "Yes, do this", "yes2": "Yes, with my change", "no": "No", "change": "Change",
            "note": "Reason for no (optional)", "left": "Nothing happens unless you say yes. Closes in {n} min.",
            "retype": "Type the last {n} characters from your own source (file, contract), not from this message.",
-           "check": "Compare", "veiled": "(shown after you have typed the number)", "today": "Today", "assistants": "Assistants",
+           "check": "Compare", "veiled": "(shown after you have typed the number)",
+           "other": "A part of this question is hidden, because another question on this page asks you to type it. Finish that one first.", "today": "Today", "assistants": "Assistants",
            "stop": "Stop this assistant", "stop2": "Press again to stop: rights are withdrawn for good", "resume": "Take questions again",
            "stopped": "stopped", "withdrawn": "withdrawn", "pending": "not reached yet, tried again", "gave": "right given",
            "before": "You already said yes to exactly this on {t}.", "unknown": "unknown assistant",
@@ -687,12 +782,14 @@ T = {
            "err": {"gone": "This question is no longer open.", "too_quick": "Take a moment to read it first.", "retype": "Type the hidden characters first.",
                    "differs": "That is not the number in this question. Look again. If it still differs, do not approve: call the other party on a number you already had.",
                    "locked": "Three times different. Only \"no\" is left for this question.", "bad_number": "Write the number without a thousands separator, for example 1000 or 12,50.",
-                   "bad_edit": "This value cannot be used.", "log": "The log of decisions cannot be written. Nothing was signed."}},
+                   "bad_edit": "This value cannot be used.", "log": "The log of decisions cannot be written. Nothing was signed.",
+                   "stop_log": "The assistant is stopped and its rights are being withdrawn. But the log of decisions cannot be written: after a restart this screen has forgotten the stop."}},
     "nl": {"title": "Te beslissen", "none": "Er wacht niets op u.", "asks": "{who} vraagt aan {device}:", "why": "Reden volgens de assistent",
            "outside": "niet gecontroleerd", "yes": "Ja, doe dit", "yes2": "Ja, met mijn wijziging", "no": "Nee", "change": "Wijzig",
            "note": "Reden van nee (hoeft niet)", "left": "Er gebeurt niets zolang u geen ja zegt. Vervalt over {n} min.",
            "retype": "Typ de laatste {n} tekens over uit uw eigen bron (dossier, contract), niet uit dit bericht.",
-           "check": "Vergelijk", "veiled": "(zichtbaar nadat u het nummer hebt getypt)", "today": "Vandaag", "assistants": "Assistenten",
+           "check": "Vergelijk", "veiled": "(zichtbaar nadat u het nummer hebt getypt)",
+           "other": "Een deel van deze vraag is verborgen, omdat een andere vraag op deze pagina vraagt om het te typen. Werk eerst die af.", "today": "Vandaag", "assistants": "Assistenten",
            "stop": "Stop deze assistent", "stop2": "Druk nogmaals om te stoppen: de rechten worden voorgoed ingetrokken", "resume": "Neem weer vragen aan",
            "stopped": "gestopt", "withdrawn": "ingetrokken", "pending": "nog niet bereikt, wordt opnieuw geprobeerd", "gave": "recht gegeven",
            "before": "U zei al ja op exact dit op {t}.", "unknown": "onbekende assistent",
@@ -705,12 +802,14 @@ T = {
            "err": {"gone": "Deze vraag staat niet meer open.", "too_quick": "Neem eerst even de tijd om te lezen.", "retype": "Typ eerst de verborgen tekens.",
                    "differs": "Dat is niet het nummer in deze vraag. Kijk het na. Blijft het verschillen, keur dan niet goed: bel de andere partij op een nummer dat u al had.",
                    "locked": "Drie keer verschillend. Voor deze vraag blijft alleen \"nee\" over.", "bad_number": "Schrijf het getal zonder duizendtalteken, bijvoorbeeld 1000 of 12,50.",
-                   "bad_edit": "Deze waarde kan niet.", "log": "Het logboek van beslissingen kan niet worden geschreven. Er is niets ondertekend."}},
+                   "bad_edit": "Deze waarde kan niet.", "log": "Het logboek van beslissingen kan niet worden geschreven. Er is niets ondertekend.",
+                   "stop_log": "De assistent is gestopt en zijn rechten worden ingetrokken. Maar het logboek van beslissingen kan niet worden geschreven: na een herstart is dit scherm de stop vergeten."}},
     "fr": {"title": "À décider", "none": "Rien ne vous attend.", "asks": "{who} demande à {device} :", "why": "Raison donnée par l'assistant",
            "outside": "non vérifié", "yes": "Oui, faites-le", "yes2": "Oui, avec ma modification", "no": "Non", "change": "Modifier",
            "note": "Raison du non (facultatif)", "left": "Rien ne se passe sans votre oui. Expire dans {n} min.",
            "retype": "Tapez les {n} derniers caractères depuis votre propre source (dossier, contrat), pas depuis ce message.",
-           "check": "Comparer", "veiled": "(visible après la saisie du numéro)", "today": "Aujourd'hui", "assistants": "Assistants",
+           "check": "Comparer", "veiled": "(visible après la saisie du numéro)",
+           "other": "Une partie de cette question est cachée, car une autre question de cette page vous demande de la taper. Terminez d'abord celle-là.", "today": "Aujourd'hui", "assistants": "Assistants",
            "stop": "Arrêter cet assistant", "stop2": "Appuyez encore pour arrêter : les droits sont retirés définitivement", "resume": "Accepter à nouveau ses questions",
            "stopped": "arrêté", "withdrawn": "retiré", "pending": "pas encore atteint, nouvel essai prévu", "gave": "droit accordé",
            "before": "Vous avez déjà dit oui à exactement ceci le {t}.", "unknown": "assistant inconnu",
@@ -723,28 +822,36 @@ T = {
            "err": {"gone": "Cette question n'est plus ouverte.", "too_quick": "Prenez d'abord le temps de lire.", "retype": "Tapez d'abord les caractères cachés.",
                    "differs": "Ce n'est pas le numéro de cette question. Vérifiez. S'il diffère encore, n'approuvez pas : appelez l'autre partie à un numéro que vous aviez déjà.",
                    "locked": "Trois fois différent. Pour cette question, il ne reste que « non ».", "bad_number": "Écrivez le nombre sans séparateur de milliers, par exemple 1000 ou 12,50.",
-                   "bad_edit": "Cette valeur n'est pas possible.", "log": "Le journal des décisions ne peut pas être écrit. Rien n'a été signé."}},
+                   "bad_edit": "Cette valeur n'est pas possible.", "log": "Le journal des décisions ne peut pas être écrit. Rien n'a été signé.",
+                   "stop_log": "L'assistant est arrêté et ses droits sont en cours de retrait. Mais le journal des décisions ne peut pas être écrit : après un redémarrage, cet écran aura oublié l'arrêt."}},
 }
 
 # The script of the questions, on its own: the window of the app (app.html) shows the same cards.
 _CARDS = """const cards = new Map();
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function fill(s, o) { return s.replace(/\\{(\\w+)\\}/g, (_, k) => o[k]); }
+function shape_of(q) { return JSON.stringify([q.to, q.rows, q.why, q.locked, q.before]); }
 async function post(path, body) {
   const r = await fetch((T.path || "") + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
   return r.json();
 }
 function button(text, cls, act) { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", act); return b; }
+function pause() {  // the cards moved: a click on its way must not land on another question
+  for (const c of cards.values()) for (const b of c.box.querySelectorAll("button.act")) b.disabled = true;
+  clearTimeout(pause.timer);
+  pause.timer = setTimeout(() => { for (const c of cards.values()) for (const b of c.box.querySelectorAll("button.act"))
+    b.disabled = c.locked && b.classList.contains("yes"); }, 1100);
+}
 function card(q) {
-  const box = el("section", "q"), edits = new Map(), err = el("p", "err"), shape = JSON.stringify([q.rows, q.why, q.locked, q.before]);
+  const box = el("section", "q"), edits = new Map(), err = el("p", "err"), shape = shape_of(q);
   err.setAttribute("role", "alert");
   box.append(el("h3", "", fill(T.asks, {who: q.who + (q.known ? "" : " (" + T.unknown + ")"), device: q.device})));
-  const says = el("p", "phrase", q.phrase ? undefined : q.to);
+  const name = q.to === null ? T.veiled : q.to, says = el("p", "phrase", q.phrase ? undefined : name);
   (q.phrase || []).forEach((p, i) => says.append(i % 2 ? el("bdi", "", "\\u00ab" + p + "\\u00bb") : p));
   box.append(says);
-  if (q.phrase) box.append(el("p", "small", q.to));
+  if (q.phrase) box.append(el("p", "small", name));
   if (q.before) box.append(el("p", "mark", fill(T.before, {t: new Date(q.before * 1000).toLocaleString(T.lang)})));
-  const yes = button(T.yes, "yes", async () => {
+  const yes = button(T.yes, "yes act", async () => {
     const r = await post("yes", {id: q.id, edits: Object.fromEntries([...edits].map(([k, i]) => [k, i.value]))});
     if (r.error) err.textContent = T.err[r.error] || r.error;
     refresh();
@@ -777,25 +884,28 @@ function card(q) {
   if (q.has_why) {
     const w = el("div", "why"); w.append(el("div", "small", T.why + " (" + T.outside + ")"), q.why === null ? T.veiled : q.why); box.append(w);
   }
+  if (q.veiled && !q.rows.some(r => r.retype)) box.append(el("p", "small", T.other));
   box.append(err);
   const note = el("input"); note.placeholder = T.note; note.setAttribute("aria-label", T.note); note.maxLength = 500;
   const bar = el("div");
-  yes.disabled = true;
-  setTimeout(() => { yes.disabled = q.locked; }, 1100);
-  bar.append(yes, button(T.no, "", async () => { await post("no", {id: q.id, note: note.value}); refresh(); }), note);
+  bar.append(yes, button(T.no, "act", async () => {
+    const r = await post("no", {id: q.id, note: note.value}); if (r.error) err.textContent = T.err[r.error] || r.error; refresh();
+  }), note);
   const left = el("p", "small"); box.append(bar, left);
   if (q.locked) err.textContent = T.err.locked;
-  return {box, left, shape};
+  return {box, left, shape, locked: q.locked};
 }
 async function refresh() {
   let s; try { s = await post("state"); } catch (e) { return; }
+  let moved = false;
   const open = document.getElementById("open"), ids = new Set(s.questions.map(q => q.id));
-  for (const [id, c] of cards) if (!ids.has(id)) { c.box.remove(); cards.delete(id); }
+  for (const [id, c] of cards) if (!ids.has(id)) { c.box.remove(); cards.delete(id); moved = true; }
   for (const q of s.questions) {
     let c = cards.get(q.id);
-    if (!c || c.shape !== JSON.stringify([q.rows, q.why, q.locked, q.before])) { const n = card(q); if (c) c.box.replaceWith(n.box); else open.append(n.box); cards.set(q.id, c = n); }
+    if (!c || c.shape !== shape_of(q)) { const n = card(q); if (c) c.box.replaceWith(n.box); else open.append(n.box); cards.set(q.id, c = n); moved = true; }
     c.left.textContent = fill(T.left, {n: Math.ceil(q.left / 60)});
   }
+  if (moved) pause();
   document.getElementById("none").hidden = ids.size > 0;
   document.title = (ids.size ? "(" + ids.size + ") " : "") + T.title;
   const r = s.report;
@@ -809,8 +919,10 @@ async function refresh() {
     who.replaceChildren(...s.assistants.map(a => {
       const p = el("p", "", a.name + (a.stopped ? " (" + T.stopped + ") " : " "));
       const b = button(a.stopped ? T.resume : T.stop, "link", async () => {
-        if (!a.stopped && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = T.stop2; return; }
-        await post(a.stopped ? "resume" : "stop", {who: a.key}); refresh();
+        if (!a.stopped && !b.dataset.sure) { b.dataset.sure = Date.now(); b.textContent = T.stop2; return; }
+        if (!a.stopped && Date.now() - b.dataset.sure < 1000) return;  // the second click of a double click
+        const r = await post(a.stopped ? "resume" : "stop", {who: a.key});
+        document.getElementById("whoerr").textContent = r.error ? T.err[r.error] || r.error : ""; refresh();
       });
       p.append(b);
       for (const x of a.rights) p.append(el("div", "small", x.device + ": " + T[x.state]));
@@ -830,8 +942,10 @@ h1{font-size:1.4rem} h2{font-size:1.1rem;margin-top:2rem} .small{color:#57606a;f
 .q h3{margin:0 0 .3rem;font-size:1.1rem} .phrase{font-size:1.15rem;margin:.2rem 0 .8rem}
 table{border-collapse:collapse;width:100%} td{padding:.35rem .5rem .35rem 0;vertical-align:top;border-top:1px solid #e6e9ec}
 td:first-child{color:#57606a;width:9rem;overflow-wrap:anywhere} .v{unicode-bidi:isolate;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+td .v{display:inline-block;max-width:100%;overflow:hidden;vertical-align:top} .phrase{overflow:hidden}
+.phrase bdi{font-weight:600;background:#eef1f4;border-radius:4px;padding:0 .2rem;overflow-wrap:anywhere}
 .mark{display:inline-block;background:#fff1c9;color:#5c4300;border-radius:4px;padding:0 .4rem;margin:0 .3rem 0 0;font-size:.82rem}
-.why{background:#f4f6f8;border-left:3px solid #9aa4ae;padding:.5rem .7rem;margin:.8rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.why{background:#f4f6f8;border-left:3px solid #9aa4ae;padding:.5rem .7rem;margin:.8rem 0;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
 .err{color:#a40e26;font-weight:600} .retype{background:#eef4ff;padding:.6rem .7rem;border-radius:6px;margin:.3rem 0}
 button{font:inherit;padding:.5rem 1.1rem;border-radius:8px;border:1px solid #b6bec7;background:#f6f8fa;color:inherit;cursor:pointer;margin:.2rem .4rem .2rem 0}
 button.yes{background:#1f6f43;border-color:#1f6f43;color:#fff} button:disabled{opacity:.45;cursor:default} button.link{padding:.1rem .5rem;font-size:.85rem}
@@ -839,16 +953,16 @@ button:focus-visible,input:focus-visible{outline:3px solid #2f6feb;outline-offse
 input{font:inherit;padding:.35rem .5rem;border:1px solid #b6bec7;border-radius:6px;background:inherit;color:inherit;max-width:100%;box-sizing:border-box}
 li{overflow-wrap:anywhere}
 @media (prefers-color-scheme:dark){body{background:#14171a;color:#e6e9ec} .q{border-color:#30363d} td{border-color:#262b31} .small,td:first-child{color:#9aa4ae}
-.why{background:#1f2428} .mark{background:#3a3000;color:#f2d98a} .retype{background:#1a2436} button{background:#22272d;border-color:#444c56} .err{color:#ff8f98}}
+.why{background:#1f2428} .phrase bdi{background:#262c32} .mark{background:#3a3000;color:#f2d98a} .retype{background:#1a2436} button{background:#22272d;border-color:#444c56} .err{color:#ff8f98}}
 </style></head><body>
 <h1 id="title">@TITLE@</h1><p class="small">@LOCAL@</p>
 <p id="none" hidden>@NONE@</p><div id="open" aria-live="polite"></div>
 <h2>@TODAY@</h2><p id="count"></p><p id="speed" class="small"></p><ul id="lines"></ul>
-<h2>@ASSISTANTS@</h2><div id="who"></div>
+<h2>@ASSISTANTS@</h2><p id="whoerr" class="err" role="alert"></p><div id="who"></div>
 <script nonce="@NONCE@">
 "use strict";
 const T = @TEXTS@;
-@CARDS@refresh(); setInterval(refresh, 1500);
+""" + _CARDS + """refresh(); setInterval(refresh, 1500);
 </script></body></html>
 """
 
@@ -892,7 +1006,7 @@ class PersonPage(LocalPage):
 
     def page(self):
         nonce, t = secrets.token_urlsafe(16), dict(T[self.lang], lang=self.lang)
-        out = _PAGE.replace("@CARDS@", _CARDS).replace("@NONCE@", nonce).replace("@LANG@", self.lang)
+        out = _PAGE.replace("@NONCE@", nonce).replace("@LANG@", self.lang)
         for k in ("title", "local", "none", "today", "assistants"):
             out = out.replace(f"@{k.upper()}@", _html(t[k]))
         return out.replace("@TEXTS@", json.dumps(t).replace("<", "\\u003c")), nonce
@@ -1072,8 +1186,7 @@ def main(argv=None):
             print(f"Open this address in the browser on this computer. Assistants connect to {host}:{server.address[1]}. "
                   "Stop with Ctrl+C.", file=sys.stderr)
             while True:
-                if screen.stopped:
-                    screen.deliver()
+                screen.deliver()  # also after "take questions again": what was withdrawn stays withdrawn
                 time.sleep(30)
         while True:
             time.sleep(1)

@@ -150,7 +150,7 @@ jobs:
       - name: Cortex-M4 (Thumb-2 assembly) and Cortex-M0 (C), full test-suite under QEMU
         run: |
           sudo sysctl -w vm.mmap_min_addr=0   # semihosting images are linked at address 0
-          LIB="src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c third_party/mlkem-native/axl_mlkem.c"
+          LIB="src/*.c vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c third_party/blake2/axl_blake2s.c third_party/mlkem-native/axl_mlkem.c"
           INC="-Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native"
           # with the hybrid handshakes (X25519 + ML-KEM-768)
           arm-none-eabi-gcc -Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG -DAXL_HYBRID -DAXL_ASM -DAXL_ASM_NAME='"armv7m"' $INC tests/test_axl.c $LIB asm/armv7m/axl_hot.S --specs=rdimon.specs -o m4.elf
@@ -162,7 +162,7 @@ jobs:
           qemu-arm -cpu cortex-m0 m0-classic.elf
       - name: Stack and state of the handshakes (classic and hybrid) and of the guard, measured under QEMU
         run: |
-          LIB="src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c third_party/mlkem-native/axl_mlkem.c"
+          LIB="src/*.c vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c third_party/blake2/axl_blake2s.c third_party/mlkem-native/axl_mlkem.c"
           INC="-Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native"
           for cpu in cortex-m4 cortex-m0; do
             arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -DAXL_HYBRID $INC bench/stack.c $LIB -Wl,--gc-sections --specs=rdimon.specs -o stack-$cpu.elf
@@ -172,14 +172,14 @@ jobs:
         run: |
           printf '#define AXL_NANO_FIRMWARE\n#include "examples/nano_lamp.c"\nstatic nano_device d; static uint8_t b[600];\nint main(void){size_t x,y; nano_device_accept(&d,b,48,b,600,&x,b,600,&y); for(;;) nano_device_handle(&d,b,100,0,b,600,&x);}\n' > fw.c
           for cpu in cortex-m4 cortex-m0; do
-            arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native -I. fw.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fw-$cpu.elf
+            arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native -I. fw.c src/*.c vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fw-$cpu.elf
             arm-none-eabi-size fw-$cpu.elf
           done
       - name: Firmware size with the guard (lamp and dosing pump; budgets, withdrawals, receipts)
         run: |
           printf '#define AXL_NANO_FIRMWARE\n#include "examples/nano_lamp.c"\n#include "examples/nano_pump.c"\nstatic nano_device d; static pump_device p; static uint8_t b[600];\nstatic int sv(int k, const void *r, size_t n, const uint8_t *g){(void)k;(void)r;(void)n;(void)g;return 0;}\nstatic int ld(int k, void *r, size_t n, uint8_t *g){(void)k;(void)r;(void)n;(void)g;return 0;}\nint main(void){size_t x,y; p.save=sv; p.load=ld; pump_boot(&p,0); nano_device_accept(&d,b,48,b,600,&x,b,600,&y); for(;;){ nano_device_handle(&d,b,100,0,b,600,&x); pump_handle(&p,d.peer_ed,b,100,0,b,600,&x);} }\n' > fwp.c
           for cpu in cortex-m4 cortex-m0; do
-            arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native -I. fwp.c src/*.c third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fwp-$cpu.elf
+            arm-none-eabi-gcc -Os -mcpu=$cpu -mthumb -ffunction-sections -fdata-sections -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -Iinclude -Isrc -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native -I. fwp.c src/*.c vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c third_party/blake2/axl_blake2s.c -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -o fwp-$cpu.elf
             arm-none-eabi-size fwp-$cpu.elf
           done
 

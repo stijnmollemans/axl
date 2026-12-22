@@ -66,7 +66,7 @@ CI):
 | --- | --- | --- |
 | X25519, one key agreement | 4.5 s | 0.8 kB |
 | Ed25519, sign | 1.9 s | 1.2 kB |
-| Ed25519, verify one signature | 6.5 s | 1.7 kB |
+| Ed25519, verify one signature | 6.1 s | 1.9 kB |
 | ChaCha20-Poly1305, encrypt 64 bytes | 12 ms | 0.5 kB |
 | BLAKE2s, 64 bytes | 3 ms | 0.6 kB |
 
@@ -74,7 +74,7 @@ What that means:
 
 - **Setting up one session takes about 40 seconds.** A KK handshake is five X25519 operations
   per side (23 s), proving identity is one signature and one verification (8 s), and checking a
-  right is 6.5 s per token in the chain.
+  right is 6.1 s per token in the chain.
 - **After that it is fast**: 15 ms per message.
 - **It does not fit the small ones.** The two libraries alone take 94 kB of flash and 4.3 kB of
   RAM. The AXL core adds 28 kB without its CBOR codec, which the common AVR compiler (avr-gcc 7)

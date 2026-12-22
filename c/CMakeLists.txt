@@ -16,7 +16,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_library(axl STATIC
   src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c
   src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c src/axl_guard.c
-  third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
+  vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c
   third_party/blake2/axl_blake2s.c)
 target_include_directories(axl PUBLIC include
   PRIVATE src third_party/monocypher third_party/blake2 third_party/mlkem-native)

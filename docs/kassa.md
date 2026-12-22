@@ -72,7 +72,7 @@ Elk hulpmiddel is een recht apart (SPEC §5.2), getekend door de zaakvoerder en 
 | Hulpmiddel | Doet | Een verstandig recht |
 | --- | --- | --- |
 | `till.sell` | registreert een verkoop | het scherm van de kassa, een zelfscankassa, een bestelassistent |
-| `till.refund` | neemt lijnen van een eerdere verkoop terug, nooit meer dan er nog staat | hetzelfde, met de handtekening van de verantwoordelijke op elke terugbetaling (§5.10) |
+| `till.refund` | neemt lijnen van een eerdere verkoop terug, nooit meer dan er nog staat of dan er aan dat btw-tarief betaald is | hetzelfde, met de handtekening van de verantwoordelijke op elke terugbetaling (§5.10) |
 | `till.close` | maakt het dagrapport | het scherm van de kassa |
 | `book.report`, `book.day`, `book.ticket` | lezen het rapport, de tickets van de dag, één ticket en wat erop werd terugbetaald | de boekhouder: `book.*` leest en kan niets registreren |
 
@@ -110,7 +110,8 @@ de btw-administratie.
 
 Eén bericht brengt de dag. In het geteste geval is dat een rapport en 41 registraties in
 15.679 bytes. `verify_day` kijkt daarna na, zonder de kassa: elke handtekening, de nummers in
-volgorde en zonder gat, dat elk ticket het vorige noemt, en de sommen tegen het rapport. Het
+volgorde en zonder gat, dat elk ticket het vorige noemt en binnen de periode van het rapport ligt, en
+de sommen tegen het rapport. Het
 geeft één boekingslijn per btw-tarief (bedrag inclusief btw, maatstaf, btw; per tarief één keer
 afgerond, vanaf een halve cent naar boven).
 
@@ -170,6 +171,11 @@ verkopen en terugbetalen uit elkaar houden.
   ongezien veranderen.
 - Het boek merkt zelf niet dat zijn laatste regels werden weggeknipt; een ticket bij een klant
   of een rapport bij de boekhouder merkt het wel.
+- De kassa neemt de tijd van het toestel. Een klok die meer dan vijf minuten werd teruggezet, legt de
+  kassa stil tot ze weer juist staat. Liep de klok eerst voor? Sluit dan het boek af en begin er een
+  onder een andere kassanaam. Een klok die de hele dag verkeerd loopt, wordt niet opgemerkt.
+- Twee programma's mogen één boek bijhouden, en elk nummer wordt één keer gegeven. In een boek dat
+  tijdens het gebruik werd ingekort of vervangen, wordt niet meer geschreven.
 - De code op het scherm wordt getekend door de software van de kassa zelf; deze module maakt de
   bytes. Niet geprobeerd op een echte kassa, een echt scherm of een telefoon, en nog niet in de
   C-kern.
