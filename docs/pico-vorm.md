@@ -8,7 +8,7 @@ alleen binnen het project nagekeken.*
 Een 8-bitchip, het soort dat in een Arduino Uno of in een goedkope sensor zit, kan niet wat
 elk ander AXL-toestel doet bij het begin van een verbinding: met publieke-sleutelrekenwerk verse
 sleutels afspreken. We hebben het gemeten. Eén stap duurt 4,5 seconden, één handtekening
-controleren 6,5 seconden, en de code alleen al is drie keer zo groot als het geheugen van de
+controleren 6,1 seconden, en de code alleen al is drie keer zo groot als het geheugen van de
 chip. Tot nu toe had zo'n chip een adapter naast zich nodig.
 
 Dezelfde chip verzegelt een kort bericht in 15 milliseconden. Pico gebruikt alleen dat. Eén keer,
@@ -81,7 +81,7 @@ programmageheugen, 2 kB RAM, 16 MHz. `make -C c avr-pico` herhaalt het (vraagt `
 | | Pico op de 8-bitchip | De Noise-handshake op hetzelfde soort chip |
 | --- | --- | --- |
 | Programmageheugen | 24,8 kB van 32 kB, de hele firmware | 94 kB voor de cryptografie alleen: past niet |
-| RAM | 0,6 kB vast + ten hoogste 0,8 kB stack, van 2 kB | 1,7 kB stack voor één handtekeningcontrole |
+| RAM | 0,6 kB vast + ten hoogste 0,8 kB stack, van 2 kB | 1,9 kB stack voor één handtekeningcontrole |
 | Een sessie openen | 9 ms | ongeveer 40 s |
 | Vraag, uitvoeren, antwoord | 30 ms | ongeveer hetzelfde, zodra er een sessie is |
 | Bytes om een sessie te openen | 52 | 96 en meer |

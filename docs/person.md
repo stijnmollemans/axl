@@ -35,9 +35,12 @@ stand-ins; the keys, the channel and your signature are real.
 - **A new account number you compare yourself.** Its last four characters are hidden. You type them
   from your own file or contract, not from the message. In the scenario the forged invoice fails
   there.
-- **You set the number of questions.** The right to ask is a budget: 40 questions, then it ends.
-- **Stop** refuses every question of an assistant and withdraws the rights you gave it, on the
-  devices themselves.
+- **You set the number of questions.** The right to ask is a budget: 40 questions, then it ends. An
+  assistant cannot pass it on to another one.
+- **Stop** refuses every question of an assistant, holds back a yes it had not collected yet, and
+  withdraws the rights you gave it, on the devices themselves.
+- **One click answers one question.** When a question closes and the next one moves up, its buttons
+  wait a second.
 - **The day in one look**: what was asked, what you answered, and how fast your yes came.
 
 ## Your own screen
@@ -73,6 +76,7 @@ In Python: `axl.person.signed_call` does the same for your own agent.
 - **It does not protect a computer that someone else controls.** Whoever can read `me.key` can sign.
   Run the screen on a computer or an account that the assistant cannot reach.
 - It cannot see where you looked up the number. If you copy it from the same false mail, it matches.
+  An assistant can also put a hint in a value that you do see ("ends in 67, then 69").
 - A no from you does not bind your deputy. Both answers are in the logs.
 - One question is one call. No telephone app and no notification outside the page yet.
 - The log on your computer holds what you approved, with names and amounts. Treat it as such.

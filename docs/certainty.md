@@ -159,9 +159,10 @@ millilitres, asks for the second signature, obeys a withdrawal and signs its own
 - **A chip refuses more, never less.** It takes chains of at most 4 rights, it counts whole
   numbers only (millilitres, cents; a fraction is refused), and it sums at most 4 arguments
   per right.
-- **The clock must not go backward.** Keep the highest time you have seen. A clock that runs
-  ahead for a moment loses nothing, but a budget per period that was used at that moment stays in that
-  later period.
+- **The clock must not go backward.** Keep the highest time you have seen. If a clock
+  ran ahead and a withdrawal was lost through it, the device refuses rights it cannot be sure of
+  until that time has passed. It does not remember this after a restart. A budget per period that
+  was used at that moment stays in that later period.
 - **Room is small.** With 8 rows, the fourth withdrawal beneath one right withdraws that right
   itself, and the answer says so. Give rights that end soon, or make the tables larger.
 - A message of 512 bytes holds one right with a budget, not a chain of two.

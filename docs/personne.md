@@ -37,8 +37,11 @@ rayon sont simulés ; les clés, le canal et votre signature sont réels.
   cachés. Vous les tapez depuis votre dossier ou contrat, pas depuis le message. Dans le scénario, la
   fausse facture échoue à cet endroit.
 - **Vous fixez le nombre de questions.** Le droit de demander est un budget : 40 questions, puis fin.
-- **Arrêter** refuse toute question d'un assistant et retire les droits que vous lui avez donnés, sur
-  les appareils mêmes.
+  Un assistant ne peut pas le transmettre à un autre.
+- **Arrêter** refuse toute question d'un assistant, retient un oui qu'il n'avait pas encore reçu et
+  retire les droits que vous lui avez donnés, sur les appareils mêmes.
+- **Un clic répond à une seule question.** Quand une question se ferme et que la suivante remonte, ses
+  boutons attendent une seconde.
 - **La journée d'un coup d'œil** : ce qui a été demandé, vos réponses et la rapidité de vos oui.
 
 ## Votre propre écran
@@ -76,6 +79,7 @@ En Python, `axl.person.signed_call` fait la même chose pour votre propre agent.
 - **Il ne protège pas un ordinateur contrôlé par quelqu'un d'autre.** Qui peut lire `moi.key` peut
   signer. Placez l'écran sur un ordinateur ou un compte hors de portée de l'assistant.
 - Il ne voit pas où vous avez cherché le numéro. Recopié du même faux courriel, il correspondra.
+  Un assistant peut aussi glisser un indice dans une valeur visible (« finit par 67, puis 69 »).
 - Votre non ne lie pas votre suppléant. Les deux réponses figurent dans les journaux.
 - Une question, une action. Pas encore d'application pour téléphone ni d'avis hors de la page.
 - Le journal sur votre ordinateur contient ce que vous avez approuvé, noms et montants compris.

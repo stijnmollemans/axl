@@ -90,9 +90,9 @@ int main(void)
     crypto_x25519(s2, b, pa);
     MEASURE("Ed25519 key pair", crypto_ed25519_key_pair(sk, pk, seed));
     MEASURE("Ed25519 sign", crypto_ed25519_sign(sig, sk, msg, sizeof msg));
-    MEASURE("Ed25519 verify", good = crypto_ed25519_check(sig, pk, msg, sizeof msg));
+    MEASURE("Ed25519 verify", good = axl_ed25519_verify(sig, pk, msg, sizeof msg));
     sig[3] ^= 1;
-    forged = crypto_ed25519_check(sig, pk, msg, sizeof msg);
+    forged = axl_ed25519_verify(sig, pk, msg, sizeof msg);
     MEASURE("ChaCha20-Poly1305, 64 B", crypto_aead_lock(msg, mac, s1, nonce, NULL, 0, msg, sizeof msg));
     MEASURE("BLAKE2s, 64 B", axl_blake2s(digest, msg, sizeof msg));
 

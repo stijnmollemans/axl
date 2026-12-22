@@ -7,7 +7,7 @@ inside the project only.*
 
 An 8-bit chip, the kind in an Arduino Uno or in a cheap sensor, cannot do what every other AXL
 device does when a connection starts: agree on fresh keys with public-key arithmetic. We
-measured it. One step takes 4.5 seconds, checking one signature 6.5 seconds, and the code alone
+measured it. One step takes 4.5 seconds, checking one signature 6.1 seconds, and the code alone
 is three times the chip's memory. Until now such a chip needed an adapter next to it.
 
 The same chip seals a short message in 15 milliseconds. Pico uses only that. A key is written
@@ -79,7 +79,7 @@ memory, 2 kB of RAM, 16 MHz. `make -C c avr-pico` repeats it (needs `gcc-avr`, `
 | | Pico on the 8-bit chip | The Noise handshake on the same kind of chip |
 | --- | --- | --- |
 | Program memory | 24.8 kB of 32 kB, the whole firmware | 94 kB for the cryptography alone: does not fit |
-| RAM | 0.6 kB fixed + at most 0.8 kB of stack, of 2 kB | 1.7 kB of stack for one signature check |
+| RAM | 0.6 kB fixed + at most 0.8 kB of stack, of 2 kB | 1.9 kB of stack for one signature check |
 | Open a session | 9 ms | about 40 s |
 | Request, act, answer | 30 ms | about the same, once a session exists |
 | Bytes to open a session | 52 | 96 and more |

@@ -3,7 +3,7 @@
  * Build for the target you care about, for example:
  *   arm-none-eabi-gcc -Os -mcpu=cortex-m4 -mthumb -DAXL_NO_OS_RNG -DAXL_HYBRID -Iinclude -Isrc \
  *     -Ithird_party/monocypher -Ithird_party/blake2 -Ithird_party/mlkem-native bench/stack.c src/*.c \
- *     third_party/monocypher/monocypher*.c third_party/blake2/axl_blake2s.c \
+ *     vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c third_party/blake2/axl_blake2s.c \
  *     third_party/mlkem-native/axl_mlkem.c --specs=rdimon.specs -o stack.elf && qemu-arm -cpu cortex-m4 stack.elf
  * or on the host: make stack. Originated by Stijn Mollemans. Apache-2.0. */
 #include "axl.h"

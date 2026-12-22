@@ -42,6 +42,7 @@ MAX_APPROVALS = 8           # approvals in one message
 MAX_RECORD = 512            # bytes of an approval, a receipt or a withdrawal
 SHARES = (256, 64, 16, 4)   # rows a table keeps beneath one token: a token issued by the owner,
 #                             one delegated from it, one below that, and any deeper one
+KEEP_ENDED = 3600           # seconds a table still holds a row after its token or approval ended
 
 
 class GuardError(ValueError):
@@ -227,7 +228,7 @@ class _Table:
     def __init__(self, size, shares, path, clock):
         self.size, self.shares, self.reserve = size, tuple(shares), size // 4
         self.path, self.clock = path, clock
-        self._d = {}
+        self._d, self._ended, self._now = {}, {}, 0
         self._lock = threading.RLock()
         if path and os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -242,16 +243,41 @@ class _Table:
         return dict(r, path=[h.hex() for h in r["path"]])
 
     def _purge(self):
-        now = self.clock()
-        for k in [k for k, r in self._d.items() if r["exp"] <= now]:
-            del self._d[k]
+        """Look at the clock, and forget rows that ended long enough ago. Returns the time that was
+        read: whoever decides whether something is still valid MUST use that same reading.
+
+        A row that has ended stops counting toward room but stays for KEEP_ENDED seconds of a clock
+        that nobody sets (monotonic): when the device's clock ran ahead for a moment and is set
+        right again, no count, used approval or withdrawal is lost with it."""
+        now, tick = self.clock(), time.monotonic()
+        self._now = now
+        ended = {k: self._ended.get(k, tick) for k, r in self._d.items() if r["exp"] <= now}
+        drop, under = [k for k, since in ended.items() if tick - since >= KEEP_ENDED], {}
+        gone = set(drop)
+        kept = sorted((k for k in ended if k not in gone), key=lambda k: self._d[k]["exp"], reverse=True)
+        for n, k in enumerate(kept):    # the newest stay, as many as could have been there at once
+            row = self._d[k]
+            path = row["path"] if self._counts(row) else ()
+            if n >= self.size or any(under.get(h, 0) >= self._share(i) for i, h in enumerate(path)):
+                drop.append(k)
+                continue
+            for h in path:
+                under[h] = under.get(h, 0) + 1
+        for k in drop:
+            del self._d[k], ended[k]
+        self._ended = ended
+        return now
+
+    def _live(self, skip=lambda r: False):
+        """How many rows take up room."""
+        return sum(1 for r in self._d.values() if r["exp"] > self._now and not skip(r))
 
     def _counts(self, r):
         return True
 
     def _under(self, h, extra=()):
         """Rows beneath the token with hash h (and paths in `extra`, about to be added)."""
-        return sum(1 for r in self._d.values() if self._counts(r) and h in r["path"]) + sum(1 for p in extra if h in p)
+        return self._live(lambda r: not self._counts(r) or h not in r["path"]) + sum(1 for p in extra if h in p)
 
     def _share(self, depth):
         return self.shares[min(depth, len(self.shares) - 1)]
@@ -312,7 +338,7 @@ class Revocations(_Table):
     chain (the root included) or by the holder of the withdrawn token itself. Nobody can
     withdraw a stranger's right.
 
-    The list never drops a record before its token has ended. Room is bounded per token (see
+    The list never drops a record before its token has ended (see _Table._purge). Room is bounded per token (see
     _Table): when there is no room left beneath a token for one more record, the device does
     not refuse the withdrawal. It replaces the records beneath that token by ONE record that
     withdraws that token itself. That covers everything the dropped records covered, so nothing
@@ -330,14 +356,13 @@ class Revocations(_Table):
     def __len__(self):
         with self._lock:
             self._purge()
-            return len(self._d)
+            return self._live()
 
     def hit(self, chain):
         """The hash of the first withdrawn token in `chain` (a list of token bytes), or None."""
         with self._lock:
             if not self._d:
                 return None
-            self._purge()
             for raw in chain:
                 h = token_hash(raw)
                 if h in self._d:
@@ -385,8 +410,8 @@ class Revocations(_Table):
             if full is not None:
                 for h in [h for h, r in self._d.items() if target in r["path"]]:
                     del self._d[h]
-            others = sum(1 for r in self._d.values() if not r["owner"])
-            if len(self._d) >= self.size or (not free and others >= self.size - self.reserve):
+            others = self._live(lambda r: r["owner"])
+            if self._live() >= self.size or (not free and others >= self.size - self.reserve):
                 self._d = before
                 raise GuardError("unavailable", "withdrawal: the list of withdrawn rights is full; "
                                                 "the right is NOT withdrawn on this device")
@@ -503,12 +528,14 @@ class Budgets(_Table):
         GuardError("over_budget") if not. With commit=True the call is counted, all or nothing.
         scratch: a dict that carries the counts of a dry run from step to step of a plan."""
         with self._lock:
-            self._purge()
-            now, todo = self.clock(), []
+            now = self._purge()
+            todo = []
             for t in terms:
                 bud = t["bud"]
                 if not bud:
                     continue
+                if t["exp"] <= now:  # it ended while the call waited
+                    raise GuardError("denied", "token not valid at this time")
                 r, w, _ = self._so_far(t, now, scratch)
                 if "n" in bud and r["n"] + 1 > bud["n"]:
                     later = self._again(terms, args, now, scratch)
@@ -532,8 +559,8 @@ class Budgets(_Table):
             # room for the rows that do not exist yet, beneath every token above them
             fresh = [row["path"] for h, row in todo if h not in self._d]
             for n, path in enumerate(fresh):
-                delegated = sum(1 for r in self._d.values() if r["path"]) + sum(1 for p in fresh[:n] if p)
-                if self._full(path, fresh[:n]) is not None or len(self._d) + n >= self.size \
+                delegated = self._live(lambda r: not r["path"]) + sum(1 for p in fresh[:n] if p)
+                if self._full(path, fresh[:n]) is not None or self._live() + n >= self.size \
                         or (path and delegated >= self.size - self.reserve):
                     raise GuardError("unavailable", "no room to count another budget beneath this right; "
                                                     "nothing was run")
@@ -561,10 +588,9 @@ class UsedApprovals(_Table):
         valid for this call now; an approval that was found counts for every rule that names its
         signer. Returns [(approval, path, signer)] to use up; raises
         GuardError("approval_required") naming the keys that can still sign."""
-        now = self.clock()
         chosen, missing, why = [], [], {}
         with self._lock:
-            self._purge()
+            now = self._purge()
             for keys, need, path in wanted:
                 have = {signer for _, _, signer in chosen if signer in keys}
                 for raw in offered:
@@ -593,7 +619,7 @@ class UsedApprovals(_Table):
             if not missing:
                 paths = [p for _, p, _ in chosen]
                 for n, path in enumerate(paths):
-                    if self._full(path, paths[:n]) is not None or len(self._d) + n >= self.size:
+                    if self._full(path, paths[:n]) is not None or self._live() + n >= self.size:
                         raise GuardError("unavailable", "no room to remember another approval beneath this "
                                                         "right; nothing was run")
         if missing:

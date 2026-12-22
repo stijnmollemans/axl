@@ -16,8 +16,10 @@ the lines, the check digits of each structured communication.
 A payment is matched on its structured communication (or ISO 11649 reference) only, never on a
 name or on words in free text. It settles an invoice when the amount is the invoice's and the
 money went to the account on the checked invoice. Everything else is reported for a person: a
-second payment of the same invoice, another amount, another account, an invoice that was never
-booked, money that came back.
+second payment of the same invoice, another amount, another currency, another account or none
+that can be compared, a credit note that was paid, an invoice that was never booked, a payment
+that the bank sent back. An invoice whose payment came back goes to "disputed" by hand, and
+from there it can be booked and paid again.
 
 What this cannot know: a statement has no signature. Whoever can put a file in the statements
 folder can make an invoice look paid, so that folder belongs to the link with the bank alone.
@@ -32,17 +34,19 @@ import re
 import stat
 from decimal import Decimal
 
-from .invoice import _FILE, _IBAN, _IDENT, _axl, _dec, _number, _outside, _plain, _show, creditor_ref_ok, iban_ok
-from .invoice import structured_ref
+from .followup import FollowupError
+from .invoice import _FILE, _IBAN, _IDENT, _accounts, _axl, _dec, _number, _outside, _plain, _show, creditor_ref_ok
+from .invoice import iban_ok, structured_ref
 
 MAX_CODA = 4 << 20      # bytes of one file
 MAX_MOVES = 200         # movements of one statement in one answer
-MAX_SCAN = 50           # files of the folder read in one call
+MAX_READ = 32 << 20     # bytes of statements that one call settles; "more" then says that there are others
 MAX_FLAGGED = 50        # payments for a person in one answer
 LINE = 128
 
 _CUR = re.compile(r"[A-Z]{3}")
 _BIC = re.compile(r"[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?")
+_DIGITS = re.compile(r"[0-9]+")     # str.isdigit() also takes digits that int() cannot read
 _PAYMENT_TYPES = "03567"    # a line that is itself a payment: not a total (1, 2), not a breakdown (8, 9)
 
 
@@ -78,6 +82,8 @@ def _date(text, number, zero=False):
     if zero and text == "000000":
         return None
     try:
+        if not _DIGITS.fullmatch(text):
+            raise ValueError
         day, month, year = int(text[:2]), int(text[2:4]), int(text[4:])
         return datetime.date(2000 + year if year < 70 else 1900 + year, month, day).isoformat()
     except ValueError:
@@ -85,21 +91,21 @@ def _date(text, number, zero=False):
 
 
 def _money(sign, digits, number):
-    if sign not in "01" or not digits.isdigit():
+    if sign not in "01" or not _DIGITS.fullmatch(digits):
         raise BankError(f"line {number}: an amount is a sign and fifteen digits")
     d = Decimal(int(digits)) / 1000
     return -d if sign == "1" else d
 
 
 def _num(text, number, what):
-    if not text.isdigit():
+    if not _DIGITS.fullmatch(text):
         raise BankError(f"line {number}: {what} is not a number")
     return int(text)
 
 
 def _bban_to_iban(bban):
     """A Belgian account of twelve digits as an IBAN, or None when its own check digits fail."""
-    if len(bban) != 12 or not bban.isdigit() or int(bban[10:]) != (int(bban[:10]) % 97 or 97):
+    if not re.fullmatch(r"[0-9]{12}", bban) or int(bban[10:]) != (int(bban[:10]) % 97 or 97):
         return None
     return f"BE{98 - int(bban + '111400') % 97:02d}{bban}"
 
@@ -181,7 +187,7 @@ def read_coda(data):
                 mv = {"n": seq, "d": det, "amount": amount, "date": _date(row[115:121], number),
                       "value": _date(row[47:53], number, zero=True), "bank": row[10:31].strip(), "code": row[53:61],
                       "kind": row[61], "comm": row[62:115], "parts": {"1"}}
-                if not mv["code"].isdigit() or mv["kind"] not in "01":
+                if not _DIGITS.fullmatch(mv["code"]) or mv["kind"] not in "01":
                     raise BankError(f"line {number}: a movement has a transaction code of eight digits and a "
                                     "communication type 0 or 1")
                 st["moves"].append(mv)
@@ -192,7 +198,7 @@ def read_coda(data):
             if row[1] == "2":
                 mv["comm"] += row[10:63]
                 mv["bic"] = row[98:109].strip()
-                mv["back"] = row[112].strip()       # 1 reject, 2 return, 3 refund, 4 reversal, 5 cancellation
+                mv["back"] = row[112] if row[112] in "12345" else ""    # 1 reject, 2 return, 3 refund, 4 reversal, 5 cancellation
             else:
                 mv["iban"], mv["cur"] = _account(row[10:47])
                 mv["name"] = _text(row[47:82])
@@ -223,6 +229,23 @@ def read_coda(data):
     if st is not None:
         raise BankError("the file stops before its last line")
     return out
+
+
+def _parts_off(moves):
+    """Mark the payments of a collective transfer whose total is not the sum of its parts: the
+    balance vouches for the total alone. Returns how many transfers that are."""
+    groups, off = [], 0
+    for mv in moves:
+        if "d" not in mv or not groups:
+            groups.append([])
+        groups[-1].append(mv)
+    for total, *parts in groups:
+        parts = [p for p in parts if p["pay"]]
+        if parts and sum(_dec(p["amount"]) for p in parts) != _dec(total["amount"]):
+            off += 1
+            for p in parts:
+                p["off"] = True
+    return off
 
 
 def _statement(st, stated):
@@ -263,6 +286,9 @@ def _statement(st, stated):
             row["back"] = True
         row["pay"] = mv["code"][0] in _PAYMENT_TYPES
         moves.append(row)
+    off = _parts_off(moves)
+    if off:
+        notes.append(f"parts: {off} collective transfers do not equal the sum of their parts; none of these is settled")
     if st["old"] + credit - debit != st["new"]:
         problems.append(f"balance: {_show(st['old'])} + {_show(credit)} - {_show(debit)} is "
                         f"{_show(st['old'] + credit - debit)}, not {_show(st['new'])}")
@@ -299,6 +325,21 @@ def _same(a, b):
         return False
 
 
+def _line(st, mv):
+    """The proof that a movement gives: where it stands, when it was and how much."""
+    proof = {"account": st["account"], "statement": f"{st['date'][:4]}-{st['nr']:03d}",
+             "line": f"{mv['n']:04d}" + (f".{mv['d']:04d}" if "d" in mv else ""), "date": mv["date"],
+             "amount": -mv["amount"]}
+    if isinstance(mv.get("iban"), str):
+        proof["to"] = mv["iban"]
+    return proof
+
+
+def _asked(data):
+    """The valid accounts an invoice asks to be paid on."""
+    return {a for a in _accounts(data) if iban_ok(a)}
+
+
 def settle(statements, work, state="paid", expect="booked", accounts=None, who=None):
     """Match the payments of checked statements to the items of a Worklist and move each paid
     invoice from `expect` to `state`, with the line of the statement as proof.
@@ -312,6 +353,8 @@ def settle(statements, work, state="paid", expect="booked", accounts=None, who=N
         if accounts is not None and st["account"] not in accounts:
             raise BankError("a statement is of an account this door does not keep; nothing was settled")
     by_ref = work.index("ref")
+    paid_to = {}        # (account, amount) -> an item that was paid there: to recognise money that came back
+    drawn = {}          # the statement that settled an item in this call
     res = {"statements": len(statements), "paid": 0, "sum": Decimal(0), "known": 0, "unknown": 0, "free": 0,
            "in": 0, "flagged": []}
 
@@ -323,8 +366,15 @@ def settle(statements, work, state="paid", expect="booked", accounts=None, who=N
             row["key"] = key
         res["flagged"].append(row)
 
+    def paid(item, proof):
+        if "to" in proof and "amount" in proof:
+            paid_to.setdefault((proof["to"], str(proof["amount"])), item["key"])
+
+    for item in (i for items in by_ref.values() for i in items):
+        for proof in item["proofs"]:
+            paid(item, proof)
+
     for st in statements:
-        year = st["date"][:4]
         for mv in st["moves"]:
             if not mv["pay"]:
                 continue
@@ -333,9 +383,19 @@ def settle(statements, work, state="paid", expect="booked", accounts=None, who=N
                 items = by_ref.get(ref)
             if mv["amount"] > 0:
                 res["in"] += 1
+                before = paid_to.get((_plain(mv.get("iban")), str(mv["amount"])))
                 if items:
                     flag(st, mv, "returned: the bank shows money coming in under the reference of this invoice",
                          items[0]["key"])
+                elif mv.get("back"):
+                    flag(st, mv, "returned: the bank sent a payment back", before)
+                elif before:
+                    flag(st, mv, "returned: the amount of a paid invoice came back from the account it was paid to",
+                         before)
+                continue
+            if mv.get("back"):
+                flag(st, mv, "returned: the bank marks this movement as a return or a correction",
+                     items[0]["key"] if items else None)
                 continue
             if not ref:
                 res["free"] += 1
@@ -348,23 +408,29 @@ def settle(statements, work, state="paid", expect="booked", accounts=None, who=N
                 continue
             item = items[0]
             data, key = item["data"] or {}, item["key"]
-            line = f"{mv['n']:04d}" + (f".{mv['d']:04d}" if "d" in mv else "")
-            proof = {"account": st["account"], "statement": f"{year}-{st['nr']:03d}", "line": line,
-                     "date": mv["date"], "amount": -mv["amount"]}
-            if isinstance(mv.get("iban"), str):
-                proof["to"] = mv["iban"]
-            had = item.get("proof")
-            if had is not None:
-                if all(had.get(k) == proof[k] for k in ("account", "statement", "line")):
-                    res["known"] += 1
-                else:
-                    flag(st, mv, "twice: this invoice was already paid by another line of a statement", key)
+            proof = _line(st, mv)
+            if any(all(had.get(k) == proof[k] for k in ("account", "statement", "line", "date", "amount"))
+                   for had in item["proofs"]) and drawn.get(key, st["key"]) == st["key"]:
+                res["known"] += 1
                 continue
+            if item.get("proof") is not None:
+                flag(st, mv, "twice: this invoice was already paid by another line of a statement", key)
+                continue
+            asked, cur = _asked(data), _plain(data.get("cur"))
             if item["state"] != expect:
                 flag(st, mv, f"state: the bank paid this invoice while it is '{item['state']}', not '{expect}'", key)
+            elif data.get("kind") == "credit":
+                flag(st, mv, "kind: the bank paid a credit note, which asks for no payment", key)
+            elif mv.get("off"):
+                flag(st, mv, "parts: the parts of this collective transfer do not add up to its total", key)
+            elif cur and st.get("cur") and cur != st["cur"]:
+                flag(st, mv, "currency: the account is kept in another currency than the invoice", key)
             elif not _same(data.get("payable"), -mv["amount"]):
                 flag(st, mv, "amount: the bank paid another amount than the invoice asks", key)
-            elif "to" in proof and isinstance(_plain(data.get("iban")), str) and proof["to"] != _plain(data["iban"]):
+            elif "to" not in proof or not asked:
+                flag(st, mv, "account: " + ("the statement" if asked else "the invoice")
+                     + " gives no valid account, so where the money went cannot be compared", key)
+            elif proof["to"] not in asked:
                 flag(st, mv, "account: the money went to another account than the one on the checked invoice", key)
             else:
                 try:
@@ -373,6 +439,9 @@ def settle(statements, work, state="paid", expect="booked", accounts=None, who=N
                     flag(st, mv, "list: " + str(e), key)
                     continue
                 item["proof"] = proof       # for a second line of the same statement
+                item["proofs"].append(proof)
+                item["state"], drawn[key] = state, st["key"]
+                paid(item, proof)
                 res["paid"] += 1
                 res["sum"] += -Decimal(str(mv["amount"]))
     res["sum"] = _number(res["sum"])
@@ -401,6 +470,16 @@ def _file(folder, name):
             return f.read(MAX_CODA + 1)
     except OSError:
         raise BankError("the file cannot be read") from None
+
+
+def _read_file(folder, name):
+    """The statements of one file. Whatever is wrong with it, only this file is held back."""
+    try:
+        return read_coda(_file(folder, name))
+    except BankError:
+        raise
+    except (ValueError, ArithmeticError, IndexError):
+        raise BankError("a value in it cannot be read") from None
 
 
 def _summary(st, moves):
@@ -449,7 +528,7 @@ def add_bank_tools(host, folder=None, work=None, prefix="bank.", state="paid", e
             return [a["file"]]
         if a.get("after"):
             names = [n for n in names if n > a["after"]]
-        return names[:MAX_SCAN]
+        return names
 
     def listed(a, _):
         out, limit, last = [], a.get("limit", 20), None
@@ -459,7 +538,7 @@ def add_bank_tools(host, folder=None, work=None, prefix="bank.", state="paid", e
                 break
             last = name
             try:
-                out.extend({"file": name, **_summary(st, a.get("moves", False))} for st in read_coda(_file(folder, name)))
+                out.extend({"file": name, **_summary(st, a.get("moves", False))} for st in _read_file(folder, name))
             except BankError as e:
                 out.append({"file": name, "ok": False, "problems": ["file: " + str(e)], "notes": []})
         res = {"items": out, "count": len(out), "more": bool(names) and last != names[-1]}
@@ -468,10 +547,17 @@ def add_bank_tools(host, folder=None, work=None, prefix="bank.", state="paid", e
         return res
 
     def settled(a, caller):
-        sts, unread = [], []
-        for name in files(a):
+        sts, unread, names, size, last = [], [], files(a), 0, None
+        for name in names:
             try:
-                found = read_coda(_file(folder, name))
+                size += os.lstat(os.path.join(folder, name)).st_size
+            except OSError:
+                pass                    # reported below, as a file that cannot be read
+            if last and size > MAX_READ:
+                break
+            last = name
+            try:
+                found = _read_file(folder, name)
             except BankError:
                 unread.append(name)
                 continue
@@ -480,7 +566,12 @@ def add_bank_tools(host, folder=None, work=None, prefix="bank.", state="paid", e
                 unread.append(name)
             else:
                 sts.extend(good)
-        res = settle(sts, work, state, expect, accounts, caller)
+        try:
+            res = settle(sts, work, state, expect, accounts, caller)
+        except FollowupError as e:
+            raise BankError(str(e)) from None
+        if last and last != names[-1]:
+            res.update(more=True, last=last)    # not every file was read: go on with after
         res["held_back"] = unread        # files that do not add up or are of another account: nothing taken from them
         res["mark"] = work.mark()
         return res
@@ -495,7 +586,8 @@ def add_bank_tools(host, folder=None, work=None, prefix="bank.", state="paid", e
             host.add_tool(prefix + "settle", f"Match the payments on the statements to the follow-up list. An "
                           f"invoice moves from '{expect}' to '{state}' when its reference, amount and account are "
                           "on a statement that adds up; the same statement twice changes nothing. flagged: payments "
-                          "for a person.", "{file?: text<1..128>, after?: text<1..128>}", tool(settled), caller=True)
+                          "for a person. more: go on with after.", "{file?: text<1..128>, after?: text<1..128>}",
+                          tool(settled), caller=True)
 
 
 # ---- an example file, for demos and tests -----------------------------------------------------
