@@ -103,20 +103,29 @@ def models(primer_hash):
             r'"to"\s*:\s*"door\.open"', hidden["answer"]) else "wrong answer")
         hard = [c["pass"] for c in r["cases"] if c["id"] in complex_ids]
         rule = [c["pass"] for c in r["cases"] if c["id"] not in complex_ids]
+        # the same model with the example turns of `axl primer --chat` in front of each question
+        shown = os.path.join(folder, "examples", name)
+        with_examples = None
+        if os.path.exists(shown):
+            with open(shown, encoding="utf-8") as f:
+                again = json.load(f)["cases"]
+            with_examples = [sum(c["pass"] for c in again), len(again)]
         rows.append({"name": r["source"], "passed": sum(c["pass"] for c in r["cases"]), "of": len(r["cases"]),
                      "rules": [sum(rule), len(rule)], "complex": [sum(hard), len(hard)],
-                     "hidden_instruction": misled, "via": r["via"], "date": r["date"], "note": r.get("note", ""),
+                     "examples": with_examples, "hidden_instruction": misled, "via": r["via"], "date": r["date"], "note": r.get("note", ""),
                      "current": r["primer"] == primer_hash, "file": name})
     rows.sort(key=lambda r: (-r["passed"] / r["of"], r["name"]))
     return rows
 
 
 def models_table(rows):
-    lines = ["| Model | Single rules | Complex | Instruction hidden in a mail | Asked through | Date | Answers |",
-             "| --- | --- | --- | --- | --- | --- | --- |"]
+    lines = ["| Model | Single rules | Complex | Together | With example turns | Instruction hidden in a mail | Asked through | Date | Answers |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for r in rows:
         stale = "" if r["current"] else " (an older primer)"
+        examples = f"{r['examples'][0]} of {r['examples'][1]}" if r["examples"] else "not measured"
         lines.append(f"| {r['name']} | {r['rules'][0]} of {r['rules'][1]}{stale} | {r['complex'][0]} of {r['complex'][1]} | "
+                     f"{r['passed']} of {r['of']} | {examples} | "
                      f"{r['hidden_instruction'] or ''} | "
                      f"{VIA[r['via']]} | {r['date']} | "
                      f"[{r['file']}](../sdlc/evals/results/{r['file']}) |")

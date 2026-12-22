@@ -13,6 +13,7 @@ on:
     paths:
       - "PRIMER.md"
       - "python/axl/primer.txt"
+      - "python/axl/primer_examples.json"
       - "python/axl/check.py"
       - "sdlc/evals/**"
       - ".github/requirements/models.txt"
@@ -21,6 +22,7 @@ on:
     paths:
       - "PRIMER.md"
       - "python/axl/primer.txt"
+      - "python/axl/primer_examples.json"
       - "python/axl/check.py"
       - "sdlc/evals/**"
       - ".github/requirements/models.txt"
@@ -28,19 +30,32 @@ on:
   schedule:
     - cron: "17 5 * * 1"   # Mondays 05:17 UTC, in case a provider changed its model
   workflow_dispatch:
+    inputs:
+      chat:
+        description: "Show the example turns of `axl primer --chat` before each question"
+        type: boolean
+        default: false
+      primer:
+        description: "Another text than the primer, a path in the repository"
+        type: string
+        default: ""
+      only_fresh:
+        description: "Ask only the fresh cases"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ inputs.chat }}-${{ inputs.primer }}-${{ inputs.only_fresh }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   open:
     name: open model (${{ matrix.name }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -72,23 +87,49 @@ jobs:
           pip install --require-hashes -r .github/requirements/test.txt
           pip install --require-hashes -r .github/requirements/models.txt
       - name: Evals
+        if: ${{ !inputs.only_fresh }}
         env:
           MODEL: ${{ matrix.model }}
           SHA256: ${{ matrix.sha256 }}
           NAME: ${{ matrix.name }}
           FILE: ${{ matrix.file }}
-        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --min 0 --out "$FILE.json"
+          CHAT: ${{ inputs.chat && '--chat' || '' }}
+          PRIMER: ${{ inputs.primer || 'python/axl/primer.txt' }}
+        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --primer "$PRIMER" --correct $CHAT --min 0 --out "$FILE.json"
+      - name: Evals on the held-out cases (never used to write the primer)
+        if: ${{ !inputs.only_fresh }}
+        env:
+          MODEL: ${{ matrix.model }}
+          SHA256: ${{ matrix.sha256 }}
+          NAME: ${{ matrix.name }}
+          FILE: ${{ matrix.file }}
+          CHAT: ${{ inputs.chat && '--chat' || '' }}
+          PRIMER: ${{ inputs.primer || 'python/axl/primer.txt' }}
+        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --cases sdlc/evals/heldout/cases.json --primer "$PRIMER" --correct $CHAT --min 0 --out "$FILE-heldout.json"
+      - name: Evals on the fresh cases (written after the primer was chosen)
+        env:
+          MODEL: ${{ matrix.model }}
+          SHA256: ${{ matrix.sha256 }}
+          NAME: ${{ matrix.name }}
+          FILE: ${{ matrix.file }}
+          CHAT: ${{ inputs.chat && '--chat' || '' }}
+          PRIMER: ${{ inputs.primer || 'python/axl/primer.txt' }}
+        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --cases sdlc/evals/fresh/cases.json --primer "$PRIMER" $CHAT --min 0 --out "$FILE-fresh.json"
       - name: Show the answers
         if: always()
         env:
           FILE: ${{ matrix.file }}
-        run: if [ -f "$FILE.json" ]; then cat "$FILE.json"; fi
+        # packed as well: the log replaces some texts by ***
+        run: |
+          for f in "$FILE.json" "$FILE-heldout.json" "$FILE-fresh.json"; do
+            if [ -f "$f" ]; then cat "$f"; echo "packed $f $(gzip -9 -n -c "$f" | base64 -w0)"; fi
+          done
       - name: Keep the answers
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: models-${{ matrix.file }}
-          path: ${{ matrix.file }}.json
+          path: ${{ matrix.file }}*.json
           if-no-files-found: ignore
 
   api:

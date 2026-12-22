@@ -66,6 +66,9 @@ Rules:
 | literal map key starting with `$` or `~` | text key | same key prefixed with `~` |
 
 - Time is whole epoch seconds (1970 to 9999). Sub-second values are sent as plain numbers.
+- Text is Unicode text. JSON can write half a character (a lone surrogate, `"\ud800"`); the text form
+  refuses it, because the binary form cannot carry it. A device whose tool answers with one puts
+  U+FFFD in its place, so that the answer to a call that ran still arrives.
 - Map keys inside values MUST be text. Floats MUST be finite (no NaN or Infinity).
 - The fields that steer a message have one type each. `to` is text or an index, never bytes or a
   time; `args`, `meta`, `ext`, `err` and `cap` are maps, never untrusted text; the items of
@@ -1011,7 +1014,8 @@ that receives the same handshake message again repeats its own answer unchanged.
 waits for the `hello` of the responder sends its own `hello` again in a new packet, and the
 responder answers a `hello` that equals the one it accepted with its own `hello` again; any other
 `hello` on a ready channel is dropped. A repeat SHOULD start a few milliseconds off the frame grid
-of the first attempt. After the handshake, repeating a request is the application's task
+of the first attempt, at a slightly different volume: about one packet in 1,900
+is never heard at one exact volume, however often it is played, and is heard at others. After the handshake, repeating a request is the application's task
 (`meta.idem` keeps a repeated call from being carried out twice).
 
 Not measured yet: real loudspeakers, microphones and rooms (the tests pass audio in memory, with

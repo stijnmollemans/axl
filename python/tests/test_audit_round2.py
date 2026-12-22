@@ -466,7 +466,11 @@ def test_rp11_refusal_text_is_hashed_when_arguments_are(tmp_path):
     h.handle(conn, call("bank.pay", {"iban": "BE71096123456769", "amount": 5}, cap))
     h.handle(conn, call("bank.pay", {"iban": "BE7", "amount": 4321}, cap))
     text = (tmp_path / "audit.jsonl").read_text()
-    assert "4321" not in text and "BE71096123456769" not in text and '"msg_h"' in text
+    assert "BE71096123456769" not in text and '"msg_h"' in text
+    # a hash or the clock may hold these four digits by chance, so look at everything else
+    chance = {"t", "h", "prev", "peer", "args_h", "msg_h"}
+    rest = [{k: v for k, v in json.loads(line).items() if k not in chance} for line in text.splitlines()]
+    assert len(rest) == 2 and "4321" not in json.dumps(rest)
     assert verify_audit(str(tmp_path / "audit.jsonl"))[:2] == (True, 2)
 
 
@@ -585,3 +589,56 @@ def test_rc7_accept_seq_refuses_replays_and_reports_without_a_counter():
     for bad in (report(5), report(0), {"v": 1, "op": "event", "id": 0, "res": {}}, report(True), report(-1)):
         with pytest.raises(m.AXLError):
             accept_seq(nxt, bad)
+
+# ---- found by a random search on 2026-12-22 (1.0 rc1) ---------------------------------------
+
+def test_half_a_character_is_not_text():
+    """JSON can write a lone surrogate, UTF-8 cannot: the text form refuses it like the binary form."""
+    for bad in ('{"v":1,"op":"call","id":1,"to":"x","args":{"a":"\\ud800"}}', '{"v":1,"op":"call","id":1,"to":"x\\udc00"}',
+                '{"v":1,"op":"call","id":1,"to":"x","args":{"\\ud800":1}}',
+                '{"v":1,"op":"result","id":1,"res":{"$untrusted":"\\ud800"}}'):
+        with pytest.raises(m.AXLError, match="surrogate"):
+            m.parse_text(bad)
+        with pytest.raises(m.AXLError, match="surrogate"):
+            m.to_binary(json.loads(bad))
+    good = '{"v":1,"op":"call","id":1,"to":"x","args":{"a":"\\ud83d\\ude00"}}'      # a pair is one character
+    assert m.from_binary(m.to_binary(m.parse_text(good)))["args"] == {"a": "\U0001f600"}
+
+
+def test_a_tool_that_answers_half_a_character_does_not_cost_the_channel_or_the_outcome():
+    """The payment ran. Its answer could not be encoded, so the channel closed and nobody knew."""
+    owner, me, agent = Signer(), Signer(), Signer()
+    cap = {"chain": [b64(issue(owner, agent.public, "*", ["call", "discover"], time.time() + 600, rsc=me.public))]}
+    fake = FakeMcp({"content": [{"type": "text", "text": "paid \ud800 euro"}]})
+    fake.list_tools = lambda: [{"name": "wx", "description": "we\udc00ather", "inputSchema": {"type": "object"}}]
+    gw = McpGateway(fake, me, owner.public, pins=Pins(tofu=True))
+    with Server("127.0.0.1", 0, me, KeyPair(), gw.handle) as server:
+        conn = connect("127.0.0.1", server.address[1], agent)
+        try:
+            r = conn.request(call("wx", {}, cap, 1, {"rcpt": True}))
+            assert r["op"] == "result" and r["res"]["text"] == {"$untrusted": "paid \ufffd euro"}
+            assert r["meta"]["rcpt"]
+            items = conn.request({"v": 1, "op": "discover", "id": 2, "cap": cap})["res"]["items"]
+            assert items[0]["doc"] == {"$untrusted": "we\ufffdather"}
+            fake.reply = McpError(-1, "no \ud800")
+            assert conn.request(call("wx", {}, cap, 3))["err"]["msg"] == {"$untrusted": "MCP server: no \ufffd"}
+        finally:
+            conn.close()
+    assert fake.calls == 2
+
+
+def test_a_call_that_cannot_be_written_is_refused_and_the_channel_stays():
+    owner, me, agent = Signer(), Signer(), Signer()
+    h = ToolHost(me, owner.public)
+    h.add_tool("note.add", "Add.", "{text: text}", lambda a: {"text": a["text"]})
+    tok, opened = issue(owner, agent.public, "*", ["call", "discover", "describe"], time.time() + 600, rsc=me.public), []
+    with Server("127.0.0.1", 0, me, KeyPair(), h.handle) as server:
+        peer = Peer("d", lambda: opened.append(1) or connect("127.0.0.1", server.address[1], agent), [[tok]])
+        bridge = DeviceBridge([peer], pins=Pins(tofu=True))
+        name = next(t["name"] for t in bridge.list_tools() if t["name"].endswith("note_add"))
+        bad = bridge.call_tool(name, {"text": "half \ud800"})
+        assert bad["isError"] and "cannot be sent" in bad["content"][0]["text"]
+        with pytest.raises(m.AXLError):
+            peer.request(call("note.add", {"text": "\ud800"}, {"chain": [b64(tok)]}))
+        assert bridge.call_tool(name, {"text": "whole"})["structuredContent"] == {"text": "whole"} and opened == [1]
+        peer.close() if hasattr(peer, "close") else None
