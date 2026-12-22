@@ -77,7 +77,7 @@ def _from_jsonrpc(obj, problems):
     """An MCP-style JSON-RPC request, rewritten as the AXL message that means the same."""
     method, params = obj.get("method"), obj.get("params")
     params = params if isinstance(params, dict) else {}
-    op = _JSONRPC.get(method)
+    op = _JSONRPC.get(method) if isinstance(method, str) else None
     if op is None:
         problems.append(_problem(f"this is a JSON-RPC request ({method!r}), not an AXL message",
                                  "AXL has no such method; use op call, discover or describe"))
