@@ -227,8 +227,8 @@ them (scenario 31 does it this way).
   not on files of a real bank.
 - No tax or legal advice. The checks are arithmetic; whether an invoice is accepted or deducted
   is your decision.
-- The desk works on the same computer only. An encrypted HTTP and WebSocket binding to a
-  website, and AXL inside the page itself, are on the [roadmap](wiki/Roadmap.md) (step 4).
+- The desk works on the same computer only. AXL inside the page itself is on the
+  [roadmap](wiki/Roadmap.md) (step 4). Programs reach a server through a [WebSocket](websocket.md).
 - Existing websites without an AXL door still need clicks.
 - The follow-up file is not signed. A session that hands back its mark notices a list that was
   cut back; a session without a mark does not.

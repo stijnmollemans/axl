@@ -103,8 +103,9 @@ Method and limits: [bench/README.md](bench/README.md). More: [docs/why-axl.md](d
 | `python/axl/__main__.py` | The command `axl`: `demo`, `person`, `desk`, `ticket`, `check`, `explain`, `encode`, `decode`, `primer`, `schema`, `errors`, `bridge`, `security` |
 | `python/axl/noise.py`, `token.py`, `security.py` | The three security modes, the pre-shared key, reopening in 128 bytes, the classic door (SPEC §5.5 to §5.8) |
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls (SPEC §15); the sentence form in English, Dutch and French |
-| `python/axl/guard.py`, `c/src/axl_guard.c` | Budget, second signature, withdrawing a right, signed receipt (SPEC §5.9 to §5.12, [guide](docs/certainty.md)) |
+| `python/axl/guard.py`, `c/src/axl_guard.c` | Budget (in all or per day, week or month), signature of one or more others, withdrawing a right, signed receipt (SPEC §5.9 to §5.12, [guide](docs/certainty.md)) |
 | `python/axl/person.py` | [The person decides](docs/person.md): the screen on which someone reads a question and signs yes, no or another value (SPEC §7.2) |
+| `python/axl/ws.py` | [The channel over a WebSocket](docs/websocket.md), directly or behind a web server (SPEC §7.3) |
 | `python/axl/bridge.py`, `mcp.py`, `a2a.py` | [MCP bridge](docs/mcp-bridge.md) and [A2A bridge](docs/a2a-bridge.md), tested against the official SDKs |
 | `python/axl/invoice.py`, `bank.py`, `followup.py`, `desk.py` | [Office work](docs/office.md): e-invoices read and recomputed, bank statements (CODA) that prove a payment, a follow-up list that a later session picks up, a local door for a browser (SPEC §7.1) |
 | `python/axl/till.py` | [A till ticket that proves itself](docs/till.md): the till signs every sale, refund and daily report; a customer, an employer and a bookkeeper each check them alone |
@@ -125,7 +126,7 @@ pip install -e ".[test]"            # Python 3.10 or newer; adds the command `ax
 axl demo                            # a lamp, an assistant and a right, in plain words
 axl check '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}'   # names what is wrong and repairs it
 python examples/quickstart.py       # a device, a right and an agent in forty lines
-python examples/scenarios.py        # thirty-six cases from daily practice
+python examples/scenarios.py        # thirty-eight cases from daily practice
 python -m pytest -q
 cd ../c && make test                # the C core; cross builds and Windows: c/README.md
 ```
@@ -135,10 +136,11 @@ in front of each command (PowerShell: `$env:PYTHONPATH="."`) and write `python -
 
 ## Tested scenarios
 
-Thirty-six cases run end to end in the test suite, from bank reconciliation and a payment run with a
+Thirty-eight cases run end to end in the test suite, from bank reconciliation and a payment run with a
 poisoned invoice to a Home Assistant routine, field sensors over LoRa, a care home, a stolen
 laptop, car dashboards, a hotel room, a month of purchase invoices, the bank statement that proves they
-were paid and a shop's till, an invoice with a false account number and a manager on leave: [description](docs/scenarios.md),
+were paid and a shop's till, an invoice with a false account number and a manager on leave,
+a budget per day and two of three partners who sign: [description](docs/scenarios.md),
 [code](python/examples/scenarios.py). The backends are simulated; the messages, rights,
 encryption and logs are real.
 

@@ -1,6 +1,7 @@
 """AXL over TCP (and any other reliable byte stream): handshake, hello, request/reply.
 
-Framing: 2-byte big-endian length before every Noise message (SPEC §7).
+Framing: 2-byte big-endian length before every Noise message (SPEC §7). A transport that keeps
+messages apart by itself (axl.ws) takes the place of the socket: see send_frames and recv_frame.
 
     conn = connect("127.0.0.1", 7400, signer, KeyPair(), pattern="XX")
     reply = conn.request({"v": 1, "op": "discover", "id": conn.next_id()})
@@ -49,6 +50,8 @@ PATTERNS = ("XX", "IK", "KK", "NN",                 # classic: X25519
 MAX_FRAME = 0xFFFF
 MAX_CONNECTIONS = 256   # Server default: concurrent connections (each has one thread)
 MAX_PER_ADDRESS = 32    # Server default: concurrent connections from one IP address
+HANDSHAKE_TIMEOUT = 10  # seconds a client has to finish the handshake and its hello
+ACCEPT_PAUSE = 0.05     # seconds between attempts while the system cannot give a new connection
 IDLE_TIMEOUT = 300      # Server default: seconds without a message before a connection is closed
 RESUME_LIFETIME = 12 * 3600  # Tickets default: seconds after a full handshake in which a channel may be reopened
 MAX_RESUME_LIFETIME = 7 * 24 * 3600
@@ -75,7 +78,19 @@ def _recv_exact(sock, n, deadline=None):
     return buf
 
 
+def send_frames(sock, *messages):
+    """Send Noise messages, together. A WebSocket sends them as they are, a byte stream with a length."""
+    whole = getattr(sock, "send_message", None)
+    if whole is not None:
+        whole(*messages)
+    else:
+        sock.sendall(b"".join(frame(x) for x in messages))
+
+
 def recv_frame(sock, deadline=None):
+    whole = getattr(sock, "recv_message", None)
+    if whole is not None:
+        return whole(deadline)
     n = int.from_bytes(_recv_exact(sock, 2, deadline), "big")
     return _recv_exact(sock, n, deadline)
 
@@ -258,7 +273,7 @@ class Connection:
 
     def send(self, msg):
         with self._send_lock:
-            self.sock.sendall(frame(self.session.seal(msg)))
+            send_frames(self.sock, self.session.seal(msg))
 
     def recv(self, deadline=None):
         with self._recv_lock:
@@ -297,7 +312,7 @@ def _handshake(sock, hs, deadline=None, first=None):
     """Run a handshake over the socket. first: a message that was already read from it."""
     while not hs.complete:
         if (hs.step % 2 == 0) == hs.initiator:
-            sock.sendall(frame(hs.write(b"")))
+            send_frames(sock, hs.write(b""))
         else:
             hs.read(recv_frame(sock, deadline) if first is None else first)
             first = None
@@ -349,7 +364,7 @@ def _resume(sock, ticket, signer, pq_signer, deadline):
     longer has the ticket and waits for the full handshake on this connection."""
     hs = Handshake(RESUME_PATTERN, True, psk=ticket.key, resume=True)
     # an empty frame says "a reopening follows"; no first message of a full handshake is empty
-    sock.sendall(frame(b"") + frame(hs.write(ticket.id)))
+    send_frames(sock, b"", hs.write(ticket.id))
     reply = recv_frame(sock, deadline)
     if not reply:
         return None
@@ -358,7 +373,7 @@ def _resume(sock, ticket, signer, pq_signer, deadline):
     conn, nxt = _reopened(sock, hs.result, ticket, signer, pq_signer)
     # an empty message under the new keys shows the responder that we hold the ticket key; it
     # travels with our first request, so it costs 18 bytes and no waiting
-    sock.sendall(frame(conn.session.t.encrypt(b"")))
+    send_frames(sock, conn.session.t.encrypt(b""))
     return conn, nxt
 
 
@@ -381,7 +396,7 @@ def _resume_accept(sock, message, tickets, deadline, **ours):
     if ticket is None or not ticket.fits(**ours):
         return None
     chosen["key"] = ticket.key
-    sock.sendall(frame(hs.write(b"")))
+    send_frames(sock, hs.write(b""))
     conn, nxt = _reopened(sock, hs.result, ticket, ours["signer"], ours["pq_signer"])
     if conn.session.t.decrypt(recv_frame(sock, deadline)):  # NoiseError without the key
         raise LinkError("the reopening must be confirmed with an empty message")
@@ -410,8 +425,11 @@ def resolve_pattern(pattern="XX", security=None, psk=None):
 
 def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
             expect_peer=None, profile="full", timeout=10, security=None, pq_signer=None,
-            expect_peer_pq=None, require_pq=None, psk=None, tickets=None):
+            expect_peer_pq=None, require_pq=None, psk=None, tickets=None, dial=None):
     """Open an AXL channel as initiator.
+
+    dial: a function of the timeout that opens the connection in place of TCP (axl.ws uses it);
+    host and port are then only the name under which a ticket is kept.
 
     tickets: a Tickets store. With it, a channel to the same host and port is reopened with two
     small messages when the peer kept its ticket too (conn.resumed is then True); otherwise the
@@ -440,12 +458,13 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     name = (host, port)
     # `timeout` covers everything below: a peer that sends one byte now and then cannot hold us
     deadline = None if timeout is None else time.monotonic() + timeout
+    dial = dial or (lambda seconds: socket.create_connection((host, port), timeout=seconds))
 
-    def dial():
-        left = None if deadline is None else deadline - time.monotonic()
-        if left is not None and left <= 0:
+    def left():
+        seconds = None if deadline is None else deadline - time.monotonic()
+        if seconds is not None and seconds <= 0:
             raise LinkError("timed out")
-        return socket.create_connection((host, port), timeout=left)
+        return seconds
 
     def usable(t):  # anything else on our side than when the ticket was made: the full handshake decides
         return (t.fits(signer, pq_signer, pattern, profile, psk, remote_static, require_pq, static)
@@ -453,7 +472,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
 
     ticket = tickets._take(tickets._by_name, name, usable) if tickets is not None else None
     try:
-        sock = dial()
+        sock = dial(left())
     except BaseException:
         if ticket is not None:  # nothing was sent: the ticket is still good
             tickets._put(tickets._by_name, name, ticket)
@@ -466,7 +485,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
                 # a peer that does not know reopening closes the connection; a wrong answer is
                 # treated the same way: start again with the full handshake, which proves everything anew
                 sock.close()
-                sock, done = dial(), None
+                sock, done = dial(left()), None
             if done is not None:
                 tickets._put(tickets._by_name, name, done[1])
                 sock.settimeout(timeout)
@@ -534,7 +553,7 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
         if conn is not None:
             sock.settimeout(None)
             return conn
-        sock.sendall(frame(b""))
+        send_frames(sock, b"")
         first = recv_frame(sock, deadline)
     hs = Handshake(pattern, False, s=None if base == "NN" else static,
                    rs=remote_static if base != "NN" else None, psk=psk, resume=tickets is not None)
@@ -558,12 +577,18 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
 
 def serve_connection(sock, signer, static, handler, pattern="XX", profile="full", on_error=None,
                      idle_timeout=IDLE_TIMEOUT, pq_signer=None, require_pq=None, psk=None, tickets=None,
-                     door=None, remote_static=None):
+                     door=None, upgrade=None, remote_static=None):
     """Handle one client until it disconnects. handler(conn, msg) returns a reply or None.
 
-    idle_timeout: seconds without a message before the connection is closed (None = never)."""
+    idle_timeout: seconds without a message before the connection is closed (None = never).
+    upgrade: a function (sock, deadline) that first makes another transport of the connection
+    (axl.ws); its time counts toward the time the peer has to say who it is."""
     try:
+        end = time.monotonic() + HANDSHAKE_TIMEOUT
+        if upgrade is not None:
+            sock = upgrade(sock, end)
         conn = accept(sock, signer, static, pattern, remote_static, profile, pq_signer=pq_signer,
+                      timeout=max(0.001, end - time.monotonic()),
                       require_pq=require_pq, psk=psk, tickets=tickets, door=door)
     except Exception as e:  # whatever went wrong before the peer was known: close, never leave it open
         sock.close()
@@ -577,7 +602,11 @@ def serve_connection(sock, signer, static, handler, pattern="XX", profile="full"
     try:
         while True:
             try:
-                msg = conn.recv()
+                try:
+                    # a deadline and not a wait per read: pings and dripped bytes are not messages
+                    msg = conn.recv(None if idle_timeout is None else time.monotonic() + idle_timeout)
+                finally:
+                    sock.settimeout(idle_timeout)  # the answer gets the full time again
             except m.AXLError as e:  # authenticated but malformed: answer, keep going
                 # it can quote the message, which may be as long as the largest one
                 conn.send({"v": 1, "op": "error", "id": 0, "err": {"code": "bad_message", "msg": str(e)[:200]}})
@@ -616,7 +645,7 @@ class Server:
 
     def __init__(self, host, port, signer, static, handler, pattern="XX", profile="full",
                  max_connections=MAX_CONNECTIONS, idle_timeout=IDLE_TIMEOUT, security=None, pq_signer=None,
-                 require_pq=None, max_per_address=None, psk=None, tickets=None, remote_static=None):
+                 require_pq=None, max_per_address=None, psk=None, tickets=None, upgrade=None, remote_static=None):
         _check_psk(psk)
         pattern = resolve_pattern(pattern, security, psk)
         if tickets is not None and not isinstance(tickets, Tickets):
@@ -633,7 +662,7 @@ class Server:
         # door: tickets made at this listener reopen at this listener only, also when another
         # server (another mode, other rules) shares the store
         self._pq = {"pq_signer": pq_signer, "require_pq": require_pq, "psk": psk, "tickets": tickets,
-                    "door": os.urandom(8), "remote_static": remote_static}
+                    "door": os.urandom(8), "upgrade": upgrade, "remote_static": remote_static}
         self.tickets = tickets
         self._slots = threading.BoundedSemaphore(max_connections)
         self.idle_timeout = idle_timeout
@@ -654,9 +683,10 @@ class Server:
             try:
                 client, addr = self.sock.accept()
             except OSError:
-                if self._closed or self.sock.fileno() < 0:
+                if self._closed:
                     return
-                time.sleep(0.1)  # e.g. no file descriptors left: that passes, so keep listening
+                # out of file descriptors, or a client that was gone already: the next one may succeed
+                time.sleep(ACCEPT_PAUSE)
                 continue
             if self._closed:  # close() does not wake a thread that waits in accept() on every system
                 client.close()

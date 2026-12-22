@@ -14,11 +14,12 @@ A token is a deterministic CBOR map:
     nce  bytes  optional random nonce, makes every token unique
     bud  map    optional budget over the token's whole life, counted by the device (SPEC §5.9):
                 {"n": 10} at most 10 calls; {"sum": {"amount": 2000}} the amounts of all calls
-                together stay at or below 2000
+                together stay at or below 2000; with "per": 86400 (seconds) or "per": "month" the
+                count starts again in every period
     apr  map    optional approval rule (SPEC §5.10): {"k": key} every call needs a signed approval
                 of that exact call by the holder of key; with "or": [keys] a signature by any one of
-                them will do instead; with "free": {"amount": [0, 500]} only the calls outside those
-                bounds need one
+                them will do instead; with "n": 2 two different people of k and "or" must sign; with
+                "free": {"amount": [0, 500]} only the calls outside those bounds need one
     sig  bytes  Ed25519 signature by iss over the map without sig
 
 bud and apr are not narrowed by delegation: a verifier applies the budget and the approval rule of
@@ -136,9 +137,11 @@ def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, 
     """Issue a token. pq (a PQSigner) and aud_pq (pq_id of the holder's ML-DSA key) add the
     post-quantum signature; give both or neither.
 
-    bud: a budget, {"n": calls} and/or {"sum": {argument: maximum}}.
+    bud: a budget, {"n": calls} and/or {"sum": {argument: maximum}}, with optional "per": seconds or
+    "month" when the budget is for every period and not for the whole life of the token.
     apr: an approval rule, {"k": approver's Ed25519 key} with optional "or": [keys of deputies, any
-    one signature is enough] and "free": {argument: [lo, hi]}."""
+    one signature is enough], "n": how many different people of k and "or" must sign, and
+    "free": {argument: [lo, hi]}."""
     if (pq is None) != (aud_pq is None):
         raise TokenError("a post-quantum token needs both pq (our PQSigner) and aud_pq (the holder's pq id)")
     body = {"iss": signer.public, "aud": aud, "to": to, "ops": sorted(ops), "exp": int(exp)}
@@ -173,6 +176,7 @@ _FIELDS = {"iss", "aud", "to", "ops", "lim", "nbf", "exp", "prf", "rsc", "nce", 
 BUDGET_MAX_ARGS = 8       # arguments one budget can add up
 MAX_DEPUTIES = 3          # keys in the "or" of one approval rule
 BUDGET_MAX_CALLS = 2 ** 32
+MAX_PERIOD = 366 * 86400  # longest period of a budget, in seconds
 
 
 def _num(x):
@@ -228,8 +232,14 @@ def _check_terms(tok):
     """The shape of a budget (bud) and an approval rule (apr)."""
     if "bud" in tok:
         bud = tok["bud"]
-        if not (isinstance(bud, dict) and bud and set(bud) <= {"n", "sum"}):
-            raise TokenError("bud must be a map with n and/or sum")
+        if not (isinstance(bud, dict) and set(bud) & {"n", "sum"} and set(bud) <= {"n", "sum", "per"}):
+            raise TokenError("bud must be a map with n and/or sum, and optionally per")
+        if "per" in bud:
+            per = bud["per"]
+            if not (type(per) is int and 1 <= per <= MAX_PERIOD or isinstance(per, str) and per == "month"):
+                raise TokenError(f"bud per must be 1 to {MAX_PERIOD} seconds or 'month'")
+            if tok.get("nbf", 0) < 0:  # periods are counted from nbf
+                raise TokenError("a budget per period needs an nbf of 0 or later")
         if "n" in bud and not (type(bud["n"]) is int and 1 <= bud["n"] <= BUDGET_MAX_CALLS):
             raise TokenError(f"bud n must be a whole number from 1 to {BUDGET_MAX_CALLS}")
         if "sum" in bud:
@@ -241,14 +251,17 @@ def _check_terms(tok):
                     raise TokenError(f"bud sum '{k}' must be a number from 0 to below 2^64")
     if "apr" in tok:
         apr = tok["apr"]
-        if not (isinstance(apr, dict) and set(apr) <= {"k", "or", "free"}
+        if not (isinstance(apr, dict) and set(apr) <= {"k", "or", "n", "free"}
                 and isinstance(apr.get("k"), bytes) and len(apr["k"]) == 32):
-            raise TokenError("apr must be a map with k (a 32-byte key) and optionally or and free")
+            raise TokenError("apr must be a map with k (a 32-byte key) and optionally or, n and free")
         if "or" in apr and not (isinstance(apr["or"], list) and 1 <= len(apr["or"]) <= MAX_DEPUTIES
                                 and all(isinstance(k, bytes) and len(k) == 32 for k in apr["or"])):
             raise TokenError(f"apr or must be a list of 1 to {MAX_DEPUTIES} 32-byte keys")
         if len({apr["k"], *apr.get("or", ())}) != 1 + len(apr.get("or", ())):
             raise TokenError("no key may appear twice in apr")
+        # one signature is the rule without n; more than there are people can never be met
+        if "n" in apr and not (type(apr["n"]) is int and 2 <= apr["n"] <= 1 + len(apr.get("or", ()))):
+            raise TokenError("apr n must be a whole number from 2 to the number of keys in k and or")
         if "free" in apr:
             _bounds(apr["free"], "apr free")
             if not apr["free"]:
@@ -257,15 +270,15 @@ def _check_terms(tok):
 
 def chain_terms(chain):
     """The budgets and approval rules of a chain that verify_chain accepted, root first:
-    [{"h": token hash, "path": hashes of the tokens above it (root first), "exp": ...,
+    [{"h": token hash, "path": hashes of the tokens above it (root first), "exp": ..., "nbf": ...,
     "bud": ... or None, "apr": ... or None}], only the tokens that carry one. Each applies to
     every call made with the chain (SPEC §5.9, §5.10)."""
     out, path = [], []
     for raw in chain:
         tok, h = decode(raw), token_hash(raw)
         if isinstance(tok, dict) and ("bud" in tok or "apr" in tok):
-            out.append({"h": h, "path": tuple(path), "exp": tok["exp"], "bud": tok.get("bud"),
-                        "apr": tok.get("apr")})
+            out.append({"h": h, "path": tuple(path), "exp": tok["exp"], "nbf": tok.get("nbf", 0),
+                        "bud": tok.get("bud"), "apr": tok.get("apr")})
         path.append(h)
     return out
 

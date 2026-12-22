@@ -1418,6 +1418,14 @@ static void test_guard_review(void)
         static const uint16_t zero_share[4] = {2, 0, 1, 1};
         CHECK(axl_table_init(&again, AXL_TABLE_REVOKED, rev_copy, 4, NULL, 1) == AXL_OK);
         CHECK(axl_table_digest(&again, d2) == AXL_OK && memcmp(d1, d2, 32) == 0);
+        {   /* rows of withdrawals did not change since 0.8, so a table that was stored then still fits */
+            uint8_t was[8 + sizeof rev_copy];
+            memcpy(was, "AXL\001", 4);
+            was[4] = AXL_TABLE_REVOKED; was[5] = AXL_GUARD_CHAIN; was[6] = AXL_GUARD_SUMS; was[7] = (uint8_t)sizeof(axl_row);
+            memcpy(was + 8, rev_copy, sizeof rev_copy);
+            axl_blake2s(d2, was, sizeof was);
+            CHECK(memcmp(d1, d2, 32) == 0);
+        }
         CHECK(axl_revoke_hit(&again, &t[1], 1, now, NULL) == AXL_E_REVOKED);
         rev_copy[3].key[5] ^= 1;                                    /* a byte that load = 1 cannot judge */
         CHECK(axl_table_digest(&again, d2) == AXL_OK && memcmp(d1, d2, 32) != 0);

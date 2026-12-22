@@ -447,6 +447,10 @@ g_wide = token.issue(owner, A, "x", ["call"], NOW + 3600, rsc=D,
 g_huge = token.issue(owner, A, "x", ["call"], NOW + 3600, rsc=D, bud={"sum": {"a": 2.0 ** 60}})
 g_deputy = token.issue(owner, A, "pay.send", ["call"], NOW + 9000, rsc=D, apr={"k": B, "or": [S, O]})
 g_deputy2 = token.issue(agent, S, "pay.send", ["call"], NOW + 9000, parent=g_deputy, rsc=D, apr={"k": O})
+g_two_of = token.issue(owner, A, "pay.send", ["call"], NOW + 9000, rsc=D, apr={"k": B, "or": [S, O], "n": 2})
+g_day = token.issue(owner, A, "shop.*", ["call"], NOW + 400 * 86400, nbf=NOW, rsc=D,
+                    bud={"n": 2, "sum": {"amt": 500}, "per": 86400})
+g_month = token.issue(owner, A, "rent.*", ["call"], NOW + 400 * 86400, rsc=D, bud={"n": 1, "per": "month"})
 token.os.urandom = orig_urandom
 g_steps, g_nce = [], [0]
 
@@ -577,6 +581,22 @@ assert g_call([g_deputy], A, "pay.send", large, [g_apr("pay.send", large, signer
 g_two = [g_apr("pay.send", large, aud=S, signer=boss), g_apr("pay.send", large, aud=S, signer=owner)]
 assert g_call([g_deputy, g_deputy2], S, "pay.send", large, g_two[:1], note="the second rule still waits") != 0
 assert g_call([g_deputy, g_deputy2], S, "pay.send", large, g_two[1:], note="one signature that meets both rules") == 0
+# two of three must sign: one person twice is one person
+g_now[0] += 400   # the approvals used above have ended: room for two more
+g_sig = {k: g_apr("pay.send", large, signer=s) for k, s in (("boss", boss), ("sub", sub), ("owner", owner))}
+assert g_call([g_two_of], A, "pay.send", large, [g_sig["boss"]], note="two of three: one signed") != 0
+assert g_call([g_two_of], A, "pay.send", large, [g_sig["boss"], g_apr("pay.send", large)], note="one person twice") != 0
+assert g_call([g_two_of], A, "pay.send", large, [g_sig["sub"], g_sig["boss"], g_sig["owner"]], note="two signed") == 0
+assert g_call([g_two_of], A, "pay.send", large, [g_sig["sub"], g_sig["owner"]], note="one of them was used") != 0
+# a budget that starts again: 500 a day from nbf on, and once per calendar month. Days later than all of
+# the above: a chip whose list gave a place away refuses everything on a clock that is set back to before that
+for step, a, ok in ((0, 400, 1), (0, 200, 0), (86399, 100, 1), (86399, 0, 0), (86400, 500, 1), (86400, 1, 0),
+                    (0, 1, 0), (10 * 86400, 500, 1)):  # the seventh step: the clock was set back
+    g_now[0] = NOW + 86400 + step
+    assert (g_call([g_day], A, "shop.buy", {"amt": a}, watch=g_day, note=f"day {step // 86400}") == 0) == bool(ok)
+g_first, g_next = guard.period("month", 0, guard.period("month", 0, g_now[0])[1])
+for g_now[0], ok in ((g_first + 5 * 86400, 1), (g_next - 1, 0), (g_next, 1), (g_next + 27 * 86400, 0)):
+    assert (g_call([g_month], A, "rent.pay", {}, watch=g_month, note="once a month") == 0) == bool(ok)
 
 # the three signed statements, and a token with terms, as bytes
 g_nce12 = bytes(range(100, 112))

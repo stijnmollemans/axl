@@ -1,5 +1,7 @@
 """Budgets, approvals, withdrawals and receipts (SPEC §5.9 to §5.12)."""
+import calendar
 import json
+import random
 import time
 
 import pytest
@@ -9,8 +11,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from axl import message as m
 from axl.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
 from axl.cbor import decode, encode
+from axl.explain import explain
 from axl.guard import (APPROVAL_CONTEXT, KEEP_ENDED, Budgets, GuardError, Revocations, UsedApprovals, act_hash, approve,
-                       make_receipt, needs_approval, open_approval, revoke, revoke_args, verify_receipt)
+                       make_receipt, needs_approval, open_approval, period, revoke, revoke_args, verify_receipt)
 from axl.token import Signer, TokenError, issue, token_hash, verify_chain
 
 b64 = lambda b: "b64:" + m.b64e(b)  # noqa: E731
@@ -221,6 +224,179 @@ def test_expired_budget_entries_are_forgotten(monkeypatch):
 
 # ---- approvals ------------------------------------------------------------------------------
 
+# ---- budgets per period ---------------------------------------------------------------------
+
+def utc(*ymdhms):
+    return calendar.timegm((*ymdhms, 0, 0, 0)[:6])
+
+
+
+def test_period_borders():
+    noon = utc(2026, 12, 22, 12)
+    assert period(86400, 0, noon) == (utc(2026, 12, 22), utc(2026, 12, 23))
+    assert period(86400, utc(2026, 12, 1, 23), noon) == (utc(2026, 12, 21, 23), utc(2026, 12, 22, 23))  # local midnight
+    assert period("month", 0, noon) == (utc(2026, 12, 1), utc(2027, 1, 1))
+    assert period("month", utc(2026, 5, 17), noon) == (utc(2026, 12, 1), utc(2027, 1, 1))  # nbf plays no part
+    assert period("month", 0, utc(2028, 2, 29)) == (utc(2028, 2, 1), utc(2028, 3, 1))
+    assert period("month", 0, utc(2027, 1, 1) - 0.001)[1] == utc(2027, 1, 1)
+    assert period("month", 0, utc(2027, 1, 1))[0] == utc(2027, 1, 1)
+    assert period(60, 30, 30) == (30, 90) and period(60, 30, 89.9) == (30, 90) and period(60, 30, 90) == (90, 150)
+
+
+def test_a_budget_per_day_starts_again_every_day(bank):
+    day = int(time.time()) // 86400 * 86400
+    tok = issue(bank.owner, bank.agent.public, "pay.*", ["call"], day + 30 * 86400,
+                nbf=day, bud={"sum": {"amount": 500}, "n": 3, "per": 86400})
+    now = [day + 100]
+    bank.host.budgets.clock = lambda: now[0]
+    assert bank.ask(tok, "pay.send", PAY)["op"] == "result"
+    r = bank.ask(tok, "pay.send", PAY)
+    assert r["err"]["code"] == "over_budget" and r["meta"]["again"] == day + 86400
+    assert time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(day + 86400)) in str(r["err"]["msg"])
+    r = bank.ask(tok, "pay.send", dict(PAY, amount=501))   # fits no day at all: nothing to wait for
+    assert r["err"]["code"] == "over_budget" and "again" not in (r.get("meta") or {})
+    now[0] = day + 86400 - 1
+    assert bank.ask(tok, "pay.send", PAY)["err"]["code"] == "over_budget"
+    now[0] = day + 86400
+    assert bank.ask(tok, "pay.send", PAY)["op"] == "result"
+    assert bank.host.budgets.used(token_hash(tok)) == (1, {"amount": 400})  # nothing is carried over
+    # a dry run and a refused call open no new period
+    now[0] = day + 2 * 86400
+    assert bank.ask(tok, "pay.send", PAY, meta={"dry": True})["op"] == "result"
+    assert bank.host.budgets.used(token_hash(tok)) == (1, {"amount": 400})
+    assert len(bank.paid) == 2
+
+
+def test_a_clock_that_goes_back_gives_no_budget_twice(bank):
+    day = int(time.time()) // 86400 * 86400
+    tok = issue(bank.owner, bank.agent.public, "pay.*", ["call"], day + 30 * 86400, nbf=day - 5 * 86400,
+                bud={"n": 1, "per": 86400})
+    now = [day]
+    bank.host.budgets.clock = lambda: now[0]
+    assert bank.ask(tok, "pay.send", PAY)["op"] == "result"
+    for back in (1, 86400, 3 * 86400):
+        now[0] = day - back
+        r = bank.ask(tok, "pay.send", PAY)
+        assert r["err"]["code"] == "over_budget" and r["meta"]["again"] == day + 86400
+    assert len(bank.paid) == 1
+
+
+def test_a_period_budget_survives_a_restart_and_adds_up_with_the_one_above(tmp_path):
+    now = [utc(2026, 12, 31, 23)]
+    path = str(tmp_path / "b.json")
+    root = {"h": b"r" * 32, "path": (), "exp": utc(2028, 1, 1), "nbf": 0, "bud": {"n": 3}, "apr": None}
+    leaf = {"h": b"l" * 32, "path": (b"r" * 32,), "exp": utc(2028, 1, 1), "nbf": 0, "bud": {"n": 2, "per": "month"},
+            "apr": None}
+    b = Budgets(path=path, clock=lambda: now[0])
+    b.check([root, leaf], {}, commit=True)
+    b.check([root, leaf], {}, commit=True)
+    b = Budgets(path=path, clock=lambda: now[0])
+    with pytest.raises(GuardError) as e:
+        b.check([root, leaf], {}, commit=True)
+    assert e.value.meta == {"again": utc(2027, 1, 1)}
+    now[0] = utc(2027, 1, 1)
+    b.check([root, leaf], {}, commit=True)
+    with pytest.raises(GuardError) as e:   # the owner's three calls are for the whole life of the right
+        b.check([root, leaf], {}, commit=True)
+    assert e.value.meta is None and b.used(b"l" * 32)[0] == 1 and b.used(b"r" * 32)[0] == 3
+
+
+def test_no_promise_of_a_period_after_the_end_of_the_right():
+    b = Budgets(clock=lambda: 100)
+    t = {"h": b"r" * 32, "path": (), "exp": 120, "nbf": 0, "bud": {"n": 1, "per": 60}, "apr": None}
+    b.check([t], {}, commit=True)
+    with pytest.raises(GuardError) as e:
+        b.check([t], {})
+    assert e.value.meta is None
+
+
+def test_a_promise_of_a_period_holds_for_every_right_in_the_chain():
+    """meta.again is only given when the same call really fits then: not when something else stands in
+    the way, and never for a moment at which a right of the chain has ended."""
+    now = [1000]
+
+    def right(h, exp=10 ** 6, **bud):
+        return {"h": h * 32, "path": (), "exp": exp, "nbf": 0, "bud": bud or None, "apr": None}
+
+    def again(terms, args, first=None):
+        b = Budgets(clock=lambda: now[0])
+        b.check(terms, first or args, commit=True)
+        with pytest.raises(GuardError) as e:
+            b.check(terms, args)
+        return (e.value.meta or {}).get("again")
+    day = right(b"d", n=1, sum={"eur": 500}, per=86400)
+    assert again([day], {"eur": 5}) == 86400
+    assert again([day], {"eur": 501}, first={"eur": 5}) is None       # above the maximum of any day
+    assert again([day], {}, first={"eur": 5}) is None                 # the counted argument is missing
+    assert again([day, right(b"x", exp=5000)], {"eur": 5}) is None    # the right below it ends first
+    assert again([day, right(b"x", n=1)], {"eur": 5}) is None         # and that one is used up for good
+    assert again([right(b"x", n=1), day], {"eur": 5}) is None
+    assert again([day, right(b"h", n=1, per=3600)], {"eur": 5}) == 86400   # the later of the two
+    r = random.Random(1)
+    promised = 0
+    for _ in range(400):
+        now[0] = r.randrange(0, 10 ** 6)
+        terms = [right(bytes([i]), exp=now[0] + r.choice([50, 5000, 10 ** 7]), n=r.randint(1, 2), sum={"eur": r.randint(1, 9)},
+                       **({"per": r.choice([7, 60, 3600, "month"])} if r.random() < 0.8 else {})) for i in range(r.randint(1, 3))]
+        b = Budgets(clock=lambda: now[0])
+        for _ in range(6):
+            args = {"eur": r.randint(0, 9)}
+            try:
+                b.check(terms, args, commit=True)
+            except GuardError as e:
+                at = (e.meta or {}).get("again")
+                if at:
+                    promised += 1
+                    now[0] = at - 1
+                    with pytest.raises(GuardError):
+                        b.check(terms, args)
+                    now[0] = at
+                    assert all(at < t["exp"] for t in terms)
+                    b.check(terms, args, commit=True)
+    assert promised > 100
+
+
+def test_malformed_periods_are_refused(bank):
+    for bud in ({"per": 60}, {"n": 1, "per": 0}, {"n": 1, "per": -5}, {"n": 1, "per": True}, {"n": 1, "per": 60.0},
+                {"n": 1, "per": 366 * 86400 + 1}, {"n": 1, "per": "week"}, {"n": 1, "per": ""}, {"n": 1, "per": None}):
+        with pytest.raises(TokenError):
+            bank.token(bud=bud)
+    with pytest.raises(TokenError):
+        bank.token(bud={"n": 1, "per": 60}, nbf=-1)
+    bank.token(bud={"n": 1, "per": 366 * 86400})
+
+
+def test_period_on_the_command_line():
+    import axl.bridge as bridge
+    now = time.mktime((2026, 12, 23, 15, 30, 0, 0, 0, -1))   # a Wednesday
+    per, nbf = bridge._period("day", now)
+    assert per == 86400 and time.localtime(nbf)[:6] == (2026, 12, 23, 0, 0, 0)
+    per, nbf = bridge._period("week", now)
+    assert per == 604800 and time.localtime(nbf)[:7] == (2026, 12, 21, 0, 0, 0, 0)
+    assert bridge._period("month") == ("month", None) and bridge._period("90") == (90, None)
+    for bad in ("year", "-1", "1.5", ""):
+        with pytest.raises(SystemExit):
+            bridge._period(bad)
+
+
+def test_a_senseless_number_of_signatures_is_refused_on_the_command_line(tmp_path, capsys):
+    from axl import bridge
+    main = bridge.main
+    main(["keygen", str(tmp_path / "o.json")])
+    a, b = b64(Signer().public)[4:], b64(Signer().public)[4:]
+    issue_ = ["issue", "--owner", str(tmp_path / "o.json"), "--holder", a, "--target", "t"]
+    for n in ("0", "-2", "3"):
+        with pytest.raises((SystemExit, ValueError)):
+            main([*issue_, "--approver", a, "--deputy", b, "--signatures", n])
+    with pytest.raises(SystemExit):
+        main([*issue_, "--signatures", "0"])
+    capsys.readouterr()
+    main([*issue_, "--approver", a, "--deputy", b, "--signatures", "2"])
+    from axl.token import decode
+    from axl.message import b64d
+    assert decode(b64d(capsys.readouterr().out.strip()))["apr"]["n"] == 2
+
+
 def test_needs_approval():
     k = b"k" * 32
     assert needs_approval({"k": k}, {"amount": 1})
@@ -362,6 +538,82 @@ def test_malformed_deputies_are_refused(bank):
             verify_chain([tok], bank.owner.public, bank.agent.public, "call", "pay.send", PAY, terms=True)
 
 
+def test_two_of_three_must_sign(bank):
+    anna, bram, cis = Signer(), Signer(), Signer()
+    tok = bank.token(apr={"k": anna.public, "or": [bram.public, cis.public], "n": 2, "free": {"amount": [0, 100]}})
+    a, b, c = (approval(bank, PAY, by=who) for who in (anna, bram, cis))
+    assert bank.ask(tok, "pay.send", dict(PAY, amount=100))["op"] == "result"   # below the threshold: nobody
+    act = b64(act_hash("pay.send", PAY))
+    r = bank.ask(tok, "pay.send", PAY)
+    assert r["err"]["code"] == "approval_required"
+    assert r["meta"]["apr"] == [{"k": b64(anna.public), "or": [b64(bram.public), b64(cis.public)], "n": 2, "act": act}]
+    r = bank.ask(tok, "pay.send", PAY, ext={"apr": [b64(b)]})                   # one signed: who is left
+    assert r["meta"]["apr"] == [{"k": b64(anna.public), "or": [b64(cis.public)], "act": act}]
+    # one person twice is one person
+    r = bank.ask(tok, "pay.send", PAY, ext={"apr": [b64(b), b64(approval(bank, PAY, by=bram)), b64(b)]})
+    assert r["err"]["code"] == "approval_required"
+    # a stranger and a signature for another amount do not count
+    r = bank.ask(tok, "pay.send", PAY, ext={"apr": [b64(b), b64(approval(bank, PAY, by=bank.cfo)),
+                                                    b64(approval(bank, dict(PAY, amount=401), by=cis))]})
+    assert r["err"]["code"] == "approval_required" and len(bank.paid) == 1
+    assert bank.host.approvals._d == {}                                         # nothing was used up by the refusals
+    assert bank.ask(tok, "pay.send", PAY, ext={"apr": [b64(c), b64(b), b64(a)]})["op"] == "result"
+    assert len(bank.host.approvals._d) == 2                                     # the third was not needed, so not used
+    r = bank.ask(tok, "pay.send", PAY, ext={"apr": [b64(c), b64(b), b64(a)]})   # and alone it is not enough
+    assert r["err"]["code"] == "approval_required" and r["meta"]["apr"] == [
+        {"k": b64(bram.public), "or": [b64(cis.public)], "act": act}]
+    log = [json.loads(x) for x in open(bank.audit.path, encoding="utf-8")]
+    assert [e["approved_by"] for e in log if e.get("approved_by")] == [[b64(cis.public), b64(bram.public)]]
+
+
+def test_every_one_of_them_must_release(bank):
+    crew = [Signer() for _ in range(4)]
+    tok = bank.token(apr={"k": crew[0].public, "or": [s.public for s in crew[1:]], "n": 4})
+    signed = [b64(approval(bank, PAY, by=s)) for s in crew]
+    for i in range(4):
+        assert bank.ask(tok, "pay.send", PAY, ext={"apr": signed[:i] + signed[i + 1:]})["err"]["code"] == "approval_required"
+    assert bank.ask(tok, "pay.send", PAY, ext={"apr": signed})["op"] == "result"
+
+
+def test_a_rule_for_two_people_and_the_other_rules_of_a_chain(bank):
+    anna, bram, cis = Signer(), Signer(), Signer()
+    two = {"k": anna.public, "or": [bram.public, cis.public], "n": 2}
+    root = bank.token(apr=two)
+    # a holder cannot replace the rule by a lighter one for its helper
+    leaf = issue(bank.agent, bank.helper.public, "pay.*", ["call"], bank.exp, parent=root, apr={"k": anna.public})
+    by = lambda *who: {"apr": [b64(approval(bank, PAY, by=w, aud=bank.helper)) for w in who]}  # noqa: E731
+    ask = lambda ext: bank.ask([root, leaf], "pay.send", PAY, who=bank.helper, ext=ext)  # noqa: E731
+    assert ask(by(anna))["err"]["code"] == "approval_required"
+    r = ask(by(bram, cis))                            # enough for the owner's rule, and the helper's own waits for anna
+    assert [e["k"] for e in r["meta"]["apr"]] == [b64(anna.public)] and "n" not in r["meta"]["apr"][0]
+    assert ask(by(bram, anna))["op"] == "result"      # two signatures meet both rules
+    # one signature above, two people below: the rule above does not cover the one below
+    one = bank.token(apr={"k": anna.public})
+    stricter = issue(bank.agent, bank.helper.public, "pay.*", ["call"], bank.exp, parent=one, apr=two)
+    r = bank.ask([one, stricter], "pay.send", PAY, who=bank.helper, ext=by(anna))
+    assert r["err"]["code"] == "approval_required" and r["meta"]["apr"][0]["k"] == b64(bram.public)
+    assert bank.ask([one, stricter], "pay.send", PAY, who=bank.helper, ext=by(anna, cis))["op"] == "result"
+
+
+def test_malformed_numbers_of_signatures_are_refused(bank):
+    a, b = Signer().public, Signer().public
+    for apr in ({"k": a, "n": 1}, {"k": a, "n": 2}, {"k": a, "or": [b], "n": 0}, {"k": a, "or": [b], "n": 1},
+                {"k": a, "or": [b], "n": 3}, {"k": a, "or": [b], "n": 2.0}, {"k": a, "or": [b], "n": True},
+                {"k": a, "or": [a], "n": 2}, {"k": a, "or": [b, b], "n": 3}, {"k": a, "or": [b], "n": "2"}):
+        with pytest.raises(TokenError):
+            bank.token(apr=apr)
+    bank.token(apr={"k": a, "or": [b], "n": 2})
+
+
+def test_sentence_form_counts_the_people_who_must_sign(bank):
+    a, b, c = (Signer().public for _ in range(3))
+    r = bank.ask(bank.token(apr={"k": a, "or": [b, c], "n": 2}), "pay.send", PAY)
+    assert "still needs the signed approval of 2 person(s)" in explain(r)
+    for junk in (99, "x", None, -1):
+        r["meta"]["apr"][0]["n"] = junk
+        assert "of 1 person(s)" in explain(r)
+
+
 def test_dry_run_says_which_approval_to_ask_for_and_uses_nothing(bank):
     tok = bank.token(apr={"k": bank.cfo.public, "free": {"amount": [0, 500]}})
     big = dict(PAY, amount=900)
@@ -425,7 +677,7 @@ def test_used_approvals_are_forgotten_when_they_expire(monkeypatch):
     now = [1000.0]
     used, cfo = UsedApprovals(clock=lambda: now[0]), Signer()
     ap = approve(cfo, "t", {}, b"a" * 32, b"d" * 32, 1300)
-    want = [((cfo.public,), (b"t" * 32,))]
+    want = [((cfo.public,), 1, (b"t" * 32,))]
     used.use(used.find(want, [ap], act_hash("t", {}), b"a" * 32, b"d" * 32))
     assert len(used._d) == 1
     now[0] = 1300.0

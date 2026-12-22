@@ -235,9 +235,9 @@ l'enregistrement vérifié : un assistant ne peut alors pas les changer (le scé
   des fichiers d'exemple, pas sur des fichiers d'une vraie banque.
 - Pas de conseil fiscal ou juridique. Les contrôles sont de l'arithmétique ; accepter ou déduire
   une facture reste votre décision.
-- Le bureau ne fonctionne que sur le même ordinateur. Une liaison HTTP et WebSocket chiffrée vers
-  un site, et AXL dans la page elle-même, figurent sur la [feuille de route](wiki/Roadmap.md)
-  (étape 4, en anglais).
+- Le bureau ne fonctionne que sur le même ordinateur. AXL dans la page elle-même figure sur
+  la [feuille de route](wiki/Roadmap.md) (étape 4, en anglais). Des programmes atteignent un serveur par
+  un [WebSocket](websocket.md) (en anglais).
 - Les sites existants sans porte AXL demandent toujours des clics.
 - Le fichier de suivi n'est pas signé. Une session qui rend sa `mark` remarque une liste
   raccourcie ; une session sans `mark` ne le remarque pas.

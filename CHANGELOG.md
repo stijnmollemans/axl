@@ -8,6 +8,16 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
 9 of them high; and 16 more in the first version of the repairs). Update from 1.0.0rc1.
 
 ### Added
+- **Budgets per period** (SPEC §5.9, intent 0010; Python and C): `bud.per` is a number of seconds or
+  `"month"`. "500 euro a day" fits in a right that lasts a year. `over_budget` carries `meta.again` when
+  the call fits later. `bridge issue --per day|week|month|SECONDS`. Scenario 37.
+- **Several signatures** (SPEC §5.10; Python and C): `apr.n` asks for 2 to 4 different people out of `k`
+  and `or`: two of three partners, or everybody who hung a lock. `bridge issue --signatures N`;
+  `person.signed_call` asks them in turn. Scenario 38.
+  A verifier without these two fields refuses such a right.
+- **The channel over a WebSocket** ([docs/websocket.md](docs/websocket.md), SPEC §7.3, intent 0011;
+  Python, experimental): `axl.ws.connect` and `axl.ws.serve`, `bridge expose-mcp --ws-listen`, and `ws://`
+  or `wss://` in `--peer`. Pages of other sites are refused.
 - `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
   for a small model (intent 0009).
 - Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.
@@ -54,6 +64,12 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
   check are errors.
 
 ### Changed
+- `axl.h`: `axl_budget_row` has a new field `start` and `axl_guard_report` has `wanted` in place of
+  `others`, and room for more signers. Compile applications again. Budget rows stored by 0.8 must be
+  copied into the new layout with `start` 0; the other tables stay as they are.
+- `link.connect(timeout=)` is one deadline for everything until the channel is open, and
+  `idle_timeout` of a server counts until a whole message has arrived. Dripped bytes no longer stretch
+  either of them.
 - **The primer shows an example at every rule and takes one choice at a time.** The four open models
   pass more cases with it; the numbers, also on cases that it was not written with, are in
   [docs/models.md](docs/models.md). It is about a quarter longer: some 1,300 tokens.
@@ -79,6 +95,10 @@ Found by a random search after the release candidate, each with a test that fail
   repeated it at that same volume, so a handshake could stay stuck. A repeat now also changes the
   volume a little (SPEC §8).
 - A test looked for four digits in a log that also holds the clock, and failed when the time held them.
+- A listener stopped for good when the system had no file descriptor left for a new connection. It now
+  goes on when there is one again.
+- `person.signed_call` called an approval that had run out "used", so an assistant could hear that
+  something was done that was not. It now says `lapsed`.
 
 ## [1.0.0rc1] - 2026-12-22
 

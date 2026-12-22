@@ -5,6 +5,7 @@
  * Input: [shares:1] (0xA5: the default shares) then events, each [kind:1] + its bytes (a missing
  * byte reads as 0):
  *   0 issue   [parent][aud][bud][max ml][apr][exp][rsc]   a new right, from the owner or delegated
+ *                                                         (bud: 3 bits calls, a fraction, and a period)
  *   1 call    [token][holder][flags][ml][napr] + napr x [key][exp][flaw]   flag 8: asked with a clock
  *                                                         that runs years ahead (must change nothing)
  *   2 revoke  [token][signer][flags]
@@ -16,7 +17,8 @@
  *
  * What must hold whatever the script says (the harness keeps its own books to compare):
  *   - a call goes through at most as often, and for at most as much, as the budget of EVERY
- *     token in its chain says, and the device's count equals the harness's count;
+ *     token in its chain says, in all or per period, and the device's count equals the harness's;
+ *   - a rule that asks for two people is met by two different keys and never by one;
  *   - no call goes through on a chain with a withdrawn token in it, from the moment a withdrawal
  *     was stored until that right would have ended anyway;
  *   - a withdrawal is only taken in from an issuer in the chain or the holder of the token;
@@ -40,7 +42,8 @@
 typedef struct {
     uint8_t raw[480], hash[32];
     size_t n;
-    int used, parent, aud, depth, rsc_other, apr, apr_always, deputy;
+    int used, parent, aud, depth, rsc_other, apr, apr_always, deputy, both;
+    int64_t per, start; /* 0 = one budget for the whole life; the period the counts below are for */
     uint64_t max_n, max_ml; /* 0 = not limited */
     uint64_t ran, ml;       /* what went through, by the harness's own count */
     int withdrawn;
@@ -130,7 +133,7 @@ static int pick(void)
 static void ev_issue(void)
 {
     uint8_t bp = take(), ba = take(), bb = take(), bm = take(), bk = take(), be = take(), br = take();
-    uint8_t bud[40], apr[120], nce[12] = {0};
+    uint8_t bud[48], apr[128], nce[12] = {0};
     axl_writer w;
     axl_slice sb = {0, 0}, sa = {0, 0}, none = {0, 0}, par;
     tok_t *t = 0;
@@ -155,10 +158,13 @@ static void ev_issue(void)
     t->apr = (bk & 4) ? 1 + (bk & 3) : -1;
     t->apr_always = t->apr >= 0 && !(bk & 8);
     t->deputy = t->apr >= 0 && (br & 4) ? 1 + (br >> 3 & 3) : -1; /* a second person who may sign instead */
+    t->both = t->deputy >= 0 && t->deputy != t->apr && (br & 0x20); /* both of them must sign */
     if (t->max_n || t->max_ml) {
+        t->per = (bb & 8) ? 1 + (bb >> 4) * 20 : 0;
         axl_w_init(&w, bud, sizeof bud);
-        axl_w_map(&w, (t->max_n != 0) + (t->max_ml != 0));
+        axl_w_map(&w, (size_t)(t->max_n != 0) + (size_t)(t->max_ml != 0) + (size_t)(t->per != 0));
         if (t->max_n) { axl_w_str(&w, "n"); axl_w_uint(&w, t->max_n); }
+        if (t->per) { axl_w_str(&w, "per"); axl_w_uint(&w, (uint64_t)t->per); }
         if (t->max_ml) {
             axl_w_str(&w, "sum"); axl_w_map(&w, 1); axl_w_str(&w, "ml");
             if (bb & 4) axl_w_float(&w, (double)t->max_ml + 0.5); /* 9.5 counts as 9 on a chip */
@@ -168,8 +174,9 @@ static void ev_issue(void)
     }
     if (t->apr >= 0) {
         axl_w_init(&w, apr, sizeof apr);
-        axl_w_map(&w, 1 + (size_t)(t->deputy >= 0) + (size_t)!t->apr_always);
+        axl_w_map(&w, 1 + (size_t)(t->deputy >= 0) + (size_t)t->both + (size_t)!t->apr_always);
         axl_w_str(&w, "k"); axl_w_bytes(&w, PK[t->apr], 32);
+        if (t->both) { axl_w_str(&w, "n"); axl_w_uint(&w, 2); }
         if (t->deputy >= 0) { axl_w_str(&w, "or"); axl_w_array(&w, 1); axl_w_bytes(&w, PK[t->deputy], 32); }
         if (!t->apr_always) {
             axl_w_str(&w, "free"); axl_w_map(&w, 1); axl_w_str(&w, "ml");
@@ -247,16 +254,24 @@ static void ev_call(void)
         tok_t *t = &pool[idx[i]];
         uint64_t calls = 0, sums[AXL_GUARD_SUMS] = {0};
         if (t->apr_always) { /* one of the people this rule names has signed */
-            int by = 0;
-            for (size_t k = 0; k < rep.approvers; k++)
-                if (memcmp(rep.approver[k], PK[t->apr], 32) == 0
-                    || (t->deputy >= 0 && memcmp(rep.approver[k], PK[t->deputy], 32) == 0)) by = 1;
-            assert(by);
+            int first = 0, second = 0;
+            for (size_t k = 0; k < rep.approvers; k++) {
+                if (memcmp(rep.approver[k], PK[t->apr], 32) == 0) first = 1;
+                if (t->deputy >= 0 && memcmp(rep.approver[k], PK[t->deputy], 32) == 0) second = 1;
+            }
+            assert(t->both ? first && second : first || second);
         }
         if (t->deputy >= 0) deputies = 1;
         if (!t->max_n && !t->max_ml) continue;
         assert(whole || !t->max_ml);
-        if (mode == AXL_GUARD_RUN) { t->ran++; t->ml += bv; }
+        if (mode == AXL_GUARD_RUN) {
+            if (t->per && now - now % t->per != t->start) { /* a new period: the clock here only goes forward */
+                t->start = now - now % t->per;
+                t->ran = t->ml = 0;
+            }
+            t->ran++;
+            t->ml += bv;
+        }
         assert(!t->max_n || t->ran <= t->max_n);
         assert(!t->max_ml || t->ml <= t->max_ml);
         if (t->ran) {

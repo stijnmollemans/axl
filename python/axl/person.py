@@ -47,6 +47,7 @@ from .token import Signer, TokenError, decode, issue, token_hash
 
 ASK, ANSWER = "person.ask", "person.answer"
 APPROVE_FOR = 600      # seconds an approval stays usable after the person said yes
+CLOCK_MARGIN = 60      # seconds the clock of a device may run ahead of the one here
 MIN_LOOK = 1.0         # seconds a question must have been on the screen before a yes counts
 MAX_ROWS, MAX_TEXT = 40, 2000          # more than this is not read by anyone, so it cannot be signed
 MAX_OPEN, MAX_OPEN_EACH = 32, 8        # open questions in all, and from one assistant
@@ -724,11 +725,17 @@ def signed_call(request, msg, rsc, askers, wait=50, why=None):
 
     request(msg) sends one message to the device. askers: [Asker], in the order in which they are
     asked when more than one may sign. note is None, or a dict: {"state": "open"|"no"|"expired"|
-    "used"|"changed", "by": key, ...}. "used": this person's yes for this call was spent before. After "changed" the reply is that of the call the person signed.
+    "used"|"lapsed"|"changed", "by": key, ...}. "used": this person's yes for this call was spent before.
+    "lapsed": it ran out before the device could use it, for example while the next person was still
+    deciding. After "changed" the reply is that of the call the person signed.
+
+    When a rule wants the signatures of several people, they are asked one after the other, each for
+    at most `wait` seconds, and the approvals are sent together. A change by one of them is another
+    call, so the others are asked again.
 
     A no ends it: this function does not look for another signer after a refusal."""
-    msg, note, aprs, signed = dict(msg), None, [], set()
-    for _ in range(6):
+    msg, note, aprs, signed = dict(msg), None, [], {}  # signed: key -> end of that approval
+    for _ in range(12):
         reply = request(dict(msg, ext={**msg.get("ext", {}), "apr": aprs}) if aprs else msg)
         if reply["op"] != "error" or reply["err"].get("code") != "approval_required":
             return reply, note
@@ -737,8 +744,9 @@ def signed_call(request, msg, rsc, askers, wait=50, why=None):
         asker = next((a for a in askers if "b64:" + m.b64e(a.key) in keys), None)
         if asker is None:
             return reply, note
-        if asker.key in signed:  # signed for this very call, and refused: the approval was used before
-            return reply, {"state": "used", "by": m.b64e(asker.key)}
+        if asker.key in signed:  # signed for this very call, and refused: it ran out or was used before
+            late = signed[asker.key] <= time.time() + CLOCK_MARGIN  # the clock of the device may run ahead
+            return reply, {"state": "lapsed" if late else "used", "by": m.b64e(asker.key)}
         got = asker.answer(asker.ask(msg["to"], msg.get("args", {}), rsc, why), wait)
         by = m.b64e(asker.key)
         if got["state"] not in ("yes", "changed"):
@@ -746,10 +754,10 @@ def signed_call(request, msg, rsc, askers, wait=50, why=None):
         if got["state"] == "changed":
             if got["to"] != m._to_text(msg["to"]):
                 raise GuardError("denied", "the answer is for another tool")
-            msg, aprs, signed = dict(msg, args=got["args"]), [], set()  # what others signed was another call
+            msg, aprs, signed = dict(msg, args=got["args"]), [], {}  # what others signed was another call
             note = {"state": "changed", "by": by, "args": got["args"], "rcpt": got["rcpt"]}
         aprs.append(got["apr"])
-        signed.add(asker.key)
+        signed[asker.key] = got["exp"] if type(got.get("exp")) is int else 0
     return reply, note
 
 

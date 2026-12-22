@@ -48,7 +48,8 @@ stand-ins; the keys, the channel and your signature are real.
 1. Make a key: `python -m axl.bridge keygen me.key`. Its `ed25519_pub` is the approver.
 2. Give the assistant a right that needs you:
    `python -m axl.bridge issue --owner me.key --holder <assistant> --rsc <device> --target bank.pay --approver <you> --free eur=0:500`.
-   A colleague who may sign when you are away: `--deputy <key>`, at most three.
+   A colleague who may sign when you are away: `--deputy <key>`, at most three. Two of you must sign:
+   `--signatures 2`. The assistant's software then asks one after the other and stops at the first no.
 3. Write `person.json`:
 
 ```json

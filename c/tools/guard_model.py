@@ -53,8 +53,9 @@ class PyDevice:
                 self.budgets.check(terms, args, commit=True)
         except guard.GuardError as e:
             code = _CODES[e.code]
-            if code == E_APPROVAL:  # per rule that still waits: the deputies who may sign instead
-                self.others = [[m.b64d(k[4:]) for k in a.get("or", [])] for a in e.meta["apr"]]
+            if code == E_APPROVAL:  # per rule that still waits: who may still sign, and how many of them must
+                self.wanted = [([m.b64d(k[4:]) for k in [a["k"], *a.get("or", [])]], a.get("n", 1)) for a in e.meta["apr"]]
+            self.again = (e.meta or {}).get("again", 0) if code == E_BUDGET else 0
             return code, [m.b64d(a["k"][4:]) for a in e.meta["apr"]] if code == E_APPROVAL else None
         return 0, [signer for _, _, signer in used]
 

@@ -433,8 +433,8 @@ AXL_API void axl_token_hash(uint8_t out[32], axl_slice token);
 /* ---- certainty around one action (SPEC 5.9 to 5.12) -------------------------
  *
  * Four things a signed right with limits does not give by itself:
- *   a budget      (token field bud): at most so many calls, or so much in total
- *   an approval   (token field apr): a second person signs one exact call (four eyes)
+ *   a budget      (token field bud): at most so many calls, or so much, in total or per period
+ *   an approval   (token field apr): a second person signs one exact call (four eyes), or several do
  *   a withdrawal  : a signed record stops a right and everything delegated from it
  *   a receipt     : the device signs what it ran, for whom, with what result, and when
  *
@@ -468,7 +468,9 @@ AXL_API void axl_token_hash(uint8_t out[32], axl_slice token);
  * run on what was lost: a count or a used approval finds no room to start again (AXL_E_FULL), and
  * the list of withdrawals answers AXL_E_FULL for every right that is not on it, until the lost row's
  * time has passed. The list knows this in memory only (`given`), not after a restart, so do not take
- * a time from the network that jumps further than you can check.
+ * a time from the network that jumps further than you can check. A budget per period that was used
+ * while the clock ran ahead goes on in that later period: until that date the right has the budget
+ * of one period and no more.
  *
  * Room. Every token may have a number of rows beneath it (its share); when that is used up, a
  * new withdrawal beneath it withdraws that token itself in their place (axl_revoke_result:
@@ -518,6 +520,7 @@ typedef struct {
     axl_row row;
     uint64_t n;                         /* calls counted */
     uint64_t sum[AXL_GUARD_SUMS];       /* in the order of the names in the token's bud.sum */
+    int64_t start;                      /* bud.per: first second of the period these counts are for */
 } axl_budget_row;
 
 #define AXL_TABLE_REVOKED 1   /* rows: axl_row */
@@ -553,7 +556,9 @@ AXL_API size_t axl_table_count(const axl_table *t, int64_t now);
 /* 32 bytes (BLAKE2s) over the rows as they are and the build parameters. Store them with the
  * rows; after reading the rows back, attach them (load = 1) and compare. A difference means a
  * write that was cut off, a worn cell, or rows from firmware built with other parameters. It
- * is a check on accidents, not a protection against someone who can write the storage. */
+ * is a check on accidents, not a protection against someone who can write the storage. Rows of
+ * budgets stored by 0.8 do not fit any more: copy each field into the new axl_budget_row and leave
+ * `start` 0. The rows of the other two tables are the same as then. */
 AXL_API int axl_table_digest(const axl_table *t, uint8_t out[32]);
 
 typedef struct {
@@ -564,13 +569,23 @@ typedef struct {
     const uint8_t *device; /* this device's Ed25519 key (what rsc in a token or approval names) */
 } axl_guard;
 
+#define AXL_APR_KEYS 4u /* who may sign for one approval rule: the approver and up to 3 deputies */
+
+typedef struct {
+    const uint8_t *key[AXL_APR_KEYS]; /* 32 bytes each; they lie in the chain */
+    size_t keys;                      /* how many people may sign */
+    size_t need;                      /* how many of them must, each with their own key */
+} axl_signers;
+
 typedef struct {
     uint8_t act[32];       /* the hash that names this exact call (set when an approval rule applies) */
     uint8_t token[32];     /* AXL_E_REVOKED: the hash of the withdrawn token */
-    size_t approvers;      /* AXL_E_APPROVAL: approvals still missing; AXL_OK: approvals used */
-    uint8_t approver[AXL_GUARD_CHAIN][32]; /* the approver each rule names, or who signed */
-    axl_slice others[AXL_GUARD_CHAIN]; /* AXL_E_APPROVAL: the deputies who may sign instead, as the
-                            * raw CBOR list of the rule (it lies in the chain), or empty */
+    size_t approvers;      /* AXL_E_APPROVAL: rules still waiting; AXL_OK: approvals used */
+    uint8_t approver[AXL_APPROVALS_MAX][32]; /* the first person to ask for each rule, or who signed */
+    axl_signers wanted[AXL_GUARD_CHAIN]; /* AXL_E_APPROVAL: per waiting rule everyone who has not signed
+                            * yet, and how many of them still must */
+    int64_t again;         /* AXL_E_BUDGET: when the next period of the budget starts, or 0 if this call
+                            * will never fit this right (the answer carries it as meta.again) */
 } axl_guard_report;
 
 #define AXL_GUARD_DRY 0 /* check everything, change nothing (meta.dry) */
@@ -588,7 +603,8 @@ typedef struct {
  *  5. the approval rule of every token: `ext` is the message's ext field (or empty), whose
  *     "apr" list holds the approvals sent along. AXL_E_MSG if that list is malformed,
  *     AXL_E_APPROVAL if one is missing: rep->act and rep->approver say what to ask for, which the
- *     answer carries as meta.apr = [{"k": key, "act": hash}], with "or": rep->others if any.
+ *     answer carries as meta.apr = [{"k": key, "act": hash}], with "or": [keys] for the rest of
+ *     rep->wanted[i].key and "n": rep->wanted[i].need if that is more than 1.
  * With AXL_GUARD_RUN the call is counted and the approvals are used up, all or nothing, and only
  * when the answer is AXL_OK. Call it once per run: not for an answer repeated for meta.idem.
  * rep may be NULL; target may not, as in axl_token_verify. */
@@ -596,13 +612,13 @@ AXL_API int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n
                             int op, const char *target, size_t target_len, axl_slice args, axl_slice ext,
                             int64_t now, int mode, axl_guard_report *rep);
 
-/* What is used of the budget of the token with this hash: AXL_OK, or AXL_E_ARG if nothing was
- * counted yet. sums (optional) gets AXL_GUARD_SUMS values. */
+/* What is used of the budget of the token with this hash (of a budget per period: in the period it
+ * was used last): AXL_OK, or AXL_E_ARG if nothing was counted yet. sums (optional) gets AXL_GUARD_SUMS values. */
 AXL_API int axl_budget_used(const axl_table *t, const uint8_t token_hash[32], uint64_t *calls, uint64_t *sums);
 
 /* Issue a token with a budget and/or an approval rule, byte-identical to python/axl/token.py.
- * bud: raw CBOR map {"n": calls, "sum": {"name": max}}; apr: raw CBOR map {"k": key, "or": [keys],
- * "free": {"name": [lo, hi]}}; either may be empty. Otherwise as axl_token_issue. */
+ * bud: raw CBOR map {"n": calls, "sum": {"name": max}, "per": seconds or "month"}; apr: raw CBOR map
+ * {"k": key, "or": [keys], "n": signatures, "free": {"name": [lo, hi]}}; either may be empty. Otherwise as axl_token_issue. */
 AXL_API int axl_token_issue_terms(const uint8_t issuer_sk[64], const uint8_t aud[32],
                                   const char *to, uint32_t ops_mask, int64_t exp, int64_t nbf,
                                   const uint8_t *rsc, const uint8_t *nonce12, axl_slice lim,

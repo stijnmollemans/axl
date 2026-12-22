@@ -2922,13 +2922,114 @@ def manager_on_leave():
                  verify_audit(path)[0] and [e["approved_by"] for e in log if "approved_by" in e] == [[b64(ann.public)]]]]}
 
 
+def day_budget():
+    """One right for a year lets the assistant of a shop order for 500 euro a day. The supplier's system
+    counts, starts again each day, and tells the assistant when to come back."""
+    shop, supplier, agent, helper = (Signer() for _ in range(4))
+    midnight = int(time.time()) // 86400 * 86400
+    now, ordered = [midnight + 8 * 3600], []
+    folder = tempfile.mkdtemp(prefix="axl-scn-")
+
+    def host_of():
+        host = ToolHost(supplier, shop.public, name="supplier", state=folder)
+        host.add_tool("order.add", "Order goods.", "{article: text<1..60>, eur: num<0.01..>}",
+                      lambda a: ordered.append(a["eur"]) or {"nr": len(ordered)})
+        host.budgets.clock = lambda: now[0]
+        return host
+    year = midnight + 365 * 86400
+    tok = issue(shop, agent.public, "order.add", ["call"], year, nbf=midnight, rsc=supplier.public,
+                bud={"sum": {"eur": 500}, "n": 20, "per": 86400})
+    host = host_of()
+    w = Wire(host, agent.public)
+    coffee, milk = {"article": "Coffee", "eur": 320}, {"article": "Milk", "eur": 240.5}
+    r_first, r_over = w.call("order.add", coffee, cap_of(tok)), w.call("order.add", milk, cap_of(tok))
+    r_never = w.call("order.add", {"article": "Fridge", "eur": 501}, cap_of(tok))
+    again = (r_over.get("meta") or {}).get("again")
+    # a helper gets a smaller budget of its own, and what it orders counts against the shop's day as well
+    sub = issue(agent, helper.public, "order.add", ["call"], year, nbf=midnight, parent=tok, rsc=supplier.public,
+                bud={"sum": {"eur": 200}, "per": 86400})
+    h = Wire(host, helper.public)
+    r_helper = h.call("order.add", {"article": "Sugar", "eur": 180}, cap_of(tok, sub))
+    r_helper2 = h.call("order.add", {"article": "Tea", "eur": 15}, cap_of(tok, sub))
+    now[0] = again
+    host = host_of()                                                   # the supplier's system started again at night
+    w = Wire(host, agent.public)
+    r_next = w.call("order.add", milk, cap_of(tok))
+    now[0] = again - 3600                                              # its clock is set back to the day before
+    r_back = w.call("order.add", {"article": "Coffee", "eur": 260}, cap_of(tok))
+    now[0], days = again, 0
+    for _ in range(30):
+        now[0] += 86400
+        days += ok(w.call("order.add", {"article": "Coffee", "eur": 500}, cap_of(tok)))
+    return {"id": "daybudget",
+            "numbers": {"a_day_eur": 500, "days_with_the_same_right": days + 2, "right_bytes": len(tok)},
+            "checks": [
+                ["the first order fits; the second would pass 500 euro and is refused", ok(r_first) and code(r_over) == "over_budget"],
+                ["the refusal says when the order fits again: the next midnight, as the right was made to start at one",
+                 again == midnight + 86400],
+                ["an order that fits no day at all gets no such promise", code(r_never) == "over_budget" and not r_never.get("meta")],
+                ["a helper's order counts against its own day and the shop's: 320 and 180 make 500, and 15 more is refused",
+                 ok(r_helper) and code(r_helper2) == "over_budget"],
+                ["the next day the same right works again, also after a restart", ok(r_next)],
+                ["a clock that is set back gives no day twice", code(r_back) == "over_budget"],
+                ["thirty more days run on the one right, each up to 500 euro", days == 30]]}
+
+
+def two_of_three_partners():
+    """In an office with three partners, a payment above 2,500 euro needs two of them. The assistant
+    collects the signatures; the bank checks them and says who can still sign."""
+    office, bank, agent, anna, bram, chris, clerk = (Signer() for _ in range(7))
+    path = os.path.join(tempfile.mkdtemp(prefix="axl-scn-"), "audit.jsonl")
+    host, paid = ToolHost(bank, office.public, audit=AuditLog(path), name="payments"), []
+    host.add_tool("pay.send", "Send one payment.", "{to_name: text<1..70>, eur: num<0.01..>, ref: text<1..35>}",
+                  lambda a: paid.append(a) or {"nr": len(paid)})
+    until = int(time.time()) + 3600
+    tok = issue(office, agent.public, "pay.send", ["call"], until, rsc=bank.public,
+                apr={"k": anna.public, "or": [bram.public, chris.public], "n": 2, "free": {"eur": [0, 2500]}})
+    cap, w = cap_of(tok), Wire(host, agent.public)
+    rent = {"to_name": "Immo Janssens", "eur": 4200, "ref": "2027/01"}
+
+    def by(who, args=rent):
+        return b64(approve(who, "pay.send", args, agent.public, bank.public, int(time.time()) + 300))
+
+    def pay(*signatures, args=rent):
+        return w.call("pay.send", args, cap, ext={"apr": list(signatures)} if signatures else None)
+    r_small, r_none = pay(args=dict(rent, eur=80)), pay()
+    one = by(anna)
+    r_one = pay(one)
+    r_same = pay(one, by(anna))
+    r_clerk = pay(one, by(clerk))
+    r_changed = pay(one, by(bram, dict(rent, eur=42000)))
+    before = len(paid)
+    r_two = pay(one, by(chris))
+    r_reuse = pay(one, by(bram))
+    log = [json.loads(line) for line in open(path, encoding="utf-8")]
+    want, left = r_none["meta"]["apr"][0], r_one["meta"]["apr"][0]
+    return {"id": "partners",
+            "numbers": {"partners": 3, "must_sign": want["n"], "paid_eur": sum(a["eur"] for a in paid)},
+            "checks": [
+                ["80 euro is paid without a signature; 4,200 euro asks for two of the three partners",
+                 ok(r_small) and code(r_none) == "approval_required" and want["n"] == 2 and len(want["or"]) == 2],
+                ["with one signature nothing is paid, and the bank names the two who can still sign",
+                 code(r_one) == "approval_required" and "n" not in left
+                 and {left["k"], *left["or"]} == {b64(bram.public), b64(chris.public)}],
+                ["the same partner twice counts once", code(r_same) == "approval_required"],
+                ["somebody who is no partner does not count", code(r_clerk) == "approval_required"],
+                ["a signature under another amount does not count", code(r_changed) == "approval_required" and before == 1],
+                ["with two partners it is paid once; a signature that was used does not work a second time",
+                 ok(r_two) and code(r_reuse) == "approval_required" and len(paid) == 2],
+                ["the log shows which two signed", verify_audit(path)[0] and
+                 [set(e["approved_by"]) for e in log if e.get("approved_by")] == [{b64(anna.public), b64(chris.public)}]]]}
+
+
 SCENARIOS = [bank_reconciliation, payment_fraud, shelf_labels, ev_charging, robot_cell, gdpr_request,
              smart_home, field_irrigation, care_night_round, maintenance_window, parcel_locker, it_operations,
              long_term_secrecy, old_equipment, car_dashboards, car_cockpit, pico_freezer,
              four_eyes_payments, stolen_laptop, filing_receipt, dosing_pump,
              home_charging, offline_pump_station, water_meter, robot_lift, school_lab, grid_flexibility,
              cold_chain, auditor_access, hotel_room, purchase_invoices, bank_statement, till_ticket,
-             new_account_number, shelf_markdown, manager_on_leave]
+             new_account_number, shelf_markdown, manager_on_leave,
+             day_budget, two_of_three_partners]
 
 
 def run_all():

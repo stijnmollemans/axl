@@ -20,6 +20,7 @@ AXL was conceived by Stijn Mollemans. See NOTICE.
 import argparse
 import collections
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -1069,6 +1070,8 @@ class OutcomeUnknown(Exception):
 
 def _alive(sock):
     """False if the other side has closed the connection (seen without sending anything)."""
+    if hasattr(sock, "alive"):  # a WebSocket says goodbye inside the stream (axl.ws)
+        return sock.alive()
     try:
         readable, _, _ = select.select([sock], [], [], 0)
         if readable and sock.recv(1, socket.MSG_PEEK) == b"":
@@ -1386,6 +1389,8 @@ class DeviceBridge:
         "no": "Not done: the person who decides said no. Do not try again in another form; tell the user.",
         "used": "Not done again: a person approved this call once and it was carried out. Tell the user; the same "
                 "question can be asked again ten minutes after that approval.",
+        "lapsed": "Not done now: the time of an approval ran out before the device could use it. Check whether an "
+                  "earlier attempt did succeed, tell the user, and then make the same call again to ask anew.",
         "expired": "Not done: nobody answered in time. Tell the user."}
 
     @staticmethod
@@ -1561,20 +1566,41 @@ def _cmd_issue(a):
     for spec in a.max_sum or []:
         k, _, top = spec.partition("=")
         bud.setdefault("sum", {})[k] = num(top)
+    nbf = None
+    if a.per:
+        if not bud:
+            sys.exit("--per needs --max-calls or --max-sum")
+        bud["per"], nbf = _period(a.per)
     apr = None
     if a.approver:
         apr = {"k": m.b64d(a.approver)}
         if a.deputy:
             apr["or"] = [m.b64d(k) for k in a.deputy]
+        if a.signatures != 1:
+            apr["n"] = a.signatures  # issue() refuses a number that makes no sense
         for spec in a.free or []:
             k, _, rng = spec.partition("=")
             lo, _, hi = rng.partition(":")
             apr.setdefault("free", {})[k] = [num(lo), num(hi)]
-    elif a.free or a.deputy:
-        sys.exit("--free and --deputy need --approver")
+    elif a.free or a.deputy or a.signatures != 1:
+        sys.exit("--free, --deputy and --signatures need --approver")
     tok = issue(signer, m.b64d(a.holder), a.target, a.ops.split(","), time.time() + a.hours * 3600,
-                lim=lim or None, rsc=m.b64d(a.rsc) if a.rsc else None, bud=bud or None, apr=apr, **pq)
+                lim=lim or None, nbf=nbf, rsc=m.b64d(a.rsc) if a.rsc else None, bud=bud or None, apr=apr, **pq)
     print(m.b64e(tok))
+
+
+def _period(spec, now=None):
+    """--per as (per, nbf) of a token (SPEC §5.9). Days and weeks begin at midnight on this computer."""
+    if spec == "month":
+        return "month", None
+    if spec not in ("day", "week"):
+        if not spec.isdecimal():
+            sys.exit("--per takes day, week, month or a number of seconds")
+        return int(spec), None
+    t = time.localtime(now)
+    back = t.tm_wday if spec == "week" else 0
+    midnight = time.mktime((t.tm_year, t.tm_mon, t.tm_mday - back, 0, 0, 0, 0, 0, -1))
+    return 86400 * (7 if spec == "week" else 1), int(midnight)
 
 
 def _cmd_revoke(a):
@@ -1603,6 +1629,8 @@ def _cmd_expose(a):
     signer, static, pattern, kw = _channel(a, a.pattern)
     if "pq_signer" in kw and not a.owner_pq:
         sys.exit("the post-quantum mode needs --owner-pq (the pq_id of the key that issues capabilities)")
+    if a.ws_origin and not a.ws_listen:
+        sys.exit("--ws-origin needs --ws-listen")
     if a.classic_listen:  # checked before anything is started
         if mode_of(pattern) == "classic":
             sys.exit("--classic-listen adds a classic listener next to hybrid or pq; this gateway is classic already")
@@ -1620,6 +1648,15 @@ def _cmd_expose(a):
     ident = f"pq_id {m.b64e(kw['pq_signer'].id)}" if "pq_signer" in kw else f"static key {m.b64e(static.public)}"
     print(f"AXL gateway for MCP server on {srv.address[0]}:{srv.address[1]} ({pattern}, {srv.mode}); "
           f"{ident}; tools: {', '.join(gw.tools)}", file=sys.stderr)
+    web = None
+    if a.ws_listen:
+        from . import ws
+        from .link import MAX_CONNECTIONS
+        h3, p3 = _hostport(a.ws_listen)
+        # on the loopback address every client is the reverse proxy: one share would lock the others out
+        share = {"max_per_address": MAX_CONNECTIONS} if h3 in ("127.0.0.1", "localhost") else {}
+        web = ws.serve(h3, p3, signer, static, gw.handle, origins=a.ws_origin or (), pattern=pattern, **share, **kw)
+        print(f"also on ws://{web.address[0]}:{web.address[1]}{ws.PATH} ({pattern}, {web.mode})", file=sys.stderr)
     old = None
     if a.classic_listen:  # a second door for small, older or other devices that only speak classic
         _, classic_static = _load_key(a.key)
@@ -1648,13 +1685,14 @@ def _cmd_expose(a):
         client.proc.wait()
     except KeyboardInterrupt:
         pass
-    srv.close()
-    if old is not None:
-        old.close()
+    for listener in (srv, web, old):
+        if listener is not None:
+            listener.close()
 
 
 def _peers_from_args(a):
-    from .link import connect
+    from . import ws
+    from .link import LinkError, connect
     from .link import resolve_pattern
     from .noise import mode_of
     pq_mode = mode_of(resolve_pattern(getattr(a, "pattern", "XX"), getattr(a, "security", None))) == "pq"
@@ -1688,7 +1726,14 @@ def _peers_from_args(a):
     for spec in a.peer:
         alias, _, rest = spec.partition("=")
         addr, _, pin = rest.partition("@")
-        host, port = _hostport(addr)
+        if "://" in addr:  # ws:// or wss://: the same channel over a WebSocket (SPEC §7.3)
+            try:
+                ws.parse_url(addr)
+            except LinkError as e:
+                sys.exit(f"--peer {alias}: {e}")
+            open_it = functools.partial(ws.connect, addr)
+        else:
+            open_it = functools.partial(connect, *_hostport(addr))
         pin, _, pq_pin = pin.partition("+")
         expect = m.b64d(pin) if pin else None
         expect_pq = m.b64d(pq_pin) if pq_pin else None
@@ -1696,8 +1741,8 @@ def _peers_from_args(a):
             sys.exit(f"--peer {alias}: a pin is 32 bytes (ed25519_pub, and pq_id after the +)")
         if expect is None:  # audit P11: without a pin anyone on the path can pose as the device
             print(f"axl-bridge: WARNING: peer {alias} is not pinned; its identity is not checked", file=sys.stderr)
-        peers.append(Peer(alias, lambda h=host, p=port, e=expect, q=expect_pq: connect(
-            h, p, signer, static, pattern=pat, expect_peer=e, expect_peer_pq=q, **kw), tokens.get(alias, []), key=expect))
+        peers.append(Peer(alias, functools.partial(open_it, signer, static, pattern=pat, expect_peer=expect,
+                                                   expect_peer_pq=expect_pq, **kw), tokens.get(alias, []), key=expect))
     return peers
 
 
@@ -1847,9 +1892,14 @@ def main(argv=None):
     s.add_argument("--max-calls", type=int, help="budget: at most this many calls over the token's life")
     s.add_argument("--max-sum", action="append", metavar="ARG=MAX",
                    help="budget: this argument, added up over all calls, stays at or below MAX (repeatable)")
+    s.add_argument("--per", metavar="PERIOD",
+                   help="the budget starts again every day, week (both at midnight here), month (UTC) or this many "
+                        "seconds, instead of once for the token's life")
     s.add_argument("--approver", help="Ed25519 public key of a second person who must sign each call (four eyes)")
     s.add_argument("--deputy", action="append", metavar="KEY",
                    help="with --approver: this person may sign instead (repeatable, at most 3)")
+    s.add_argument("--signatures", type=int, default=1, metavar="N",
+                   help="with --approver and --deputy: N different people of them must sign (default 1)")
     s.add_argument("--free", action="append", metavar="ARG=LO:HI",
                    help="with --approver: calls with this argument inside the bounds need no approval (repeatable)")
     s.set_defaults(fn=_cmd_issue)
@@ -1866,6 +1916,12 @@ def main(argv=None):
     s.add_argument("--key", required=True)
     s.add_argument("--owner-pub", required=True, help="Ed25519 key that issues capabilities")
     s.add_argument("--listen", default="127.0.0.1:7400")
+    s.add_argument("--ws-listen", metavar="HOST:PORT",
+                   help="listen for WebSockets here as well, with the same mode and rights: for a reverse proxy, or "
+                        "a network that only lets web traffic through (path /.well-known/axl)")
+    s.add_argument("--ws-origin", action="append", metavar="SITE",
+                   help="let web pages of this site connect to --ws-listen, e.g. https://office.example "
+                        "(repeatable; default: no page may)")
     s.add_argument("--classic-listen", metavar="HOST:PORT",
                    help="with --security hybrid or pq: a second listener in classic mode, for small, older or "
                         "other devices that cannot do more; needs --classic-allow")
@@ -1892,7 +1948,9 @@ def main(argv=None):
     s.set_defaults(fn=_cmd_expose)
     s = sub.add_parser("serve-mcp", help="MCP stdio server exposing AXL devices (for Claude)")
     s.add_argument("--key", required=True)
-    s.add_argument("--peer", action="append", required=True, help="alias=host:port[@ed25519_pub[+pq_id]]")
+    s.add_argument("--peer", action="append", required=True,
+                   help="alias=host:port[@ed25519_pub[+pq_id]]; ws://host[:port] or wss://host in place of host:port "
+                        "goes over a WebSocket")
     s.add_argument("--insecure-no-pin", action="store_true",
                    help="allow --peer without @ed25519_pub (lab only: no protection against impersonation)")
     s.add_argument("--security", **sec)

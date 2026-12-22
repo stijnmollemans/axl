@@ -7,7 +7,7 @@ AXL is built for repetitive work where speed and certainty matter.
 | Robotics | An AI planner sends pick-and-place jobs to a robot arm controller | Tiny binary messages, datagram mode for real-time links, limits in the token (speed, zone) |
 | Manufacturing / IoT | Agents read sensors and switch actuators on a factory floor | Runs on microcontrollers, no broker or OAuth server needed |
 | Administration | An agent files incoming invoices into the document system | Every action signed and loggable in text form |
-| Finance | An agent prepares payments; a second person signs above a threshold | Limits such as `amount: [0, 1000]`, a signature on one exact payment that works once, a day budget that delegation cannot multiply |
+| Finance | An agent prepares payments; a second person signs above a threshold | Limits such as `amount: [0, 1000]`, a signature on one exact payment that works once, two of three partners when the owner wants that, a budget per day or month that delegation cannot multiply |
 | Office | A laptop with rights on it is stolen | One signed record withdraws the right and everything passed on from it; anyone may deliver it |
 | Legal, tax | An agent files a return and must be able to prove it | A receipt signed by the service, checkable offline by a client or an auditor with one public key |
 | Care, process industry | A dosing pump with a prescription or a recipe | The pump itself counts millilitres and doses; a retry, a second agent or a power cut cannot add a dose. Since v0.8 also on a chip with a few kilobytes of memory, with no computer behind it (example `c/examples/nano_pump.c`; an example, not a medical device) |
@@ -39,7 +39,7 @@ AXL is built for repetitive work where speed and certainty matter.
 | Retail | An assistant proposes a markdown | The manager types 25 instead of 40: the shelf shows 25, the assistant is told |
 | Administration | The manager is on leave | One of two named colleagues signs instead; the log shows who |
 
-Thirty-six scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Thirty-eight scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
 Budgets, second signatures, withdrawals and receipts, also on small chips: [certainty.md](../certainty.md). How AXL compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md). Cases the others do not have: [more-use-cases-2026-12-20.md](../more-use-cases-2026-12-20.md).
 The screen of the person who decides: [person.md](../person.md). Invoices, follow-up and the browser: [office.md](../office.md). A till ticket that proves itself: [till.md](../till.md). Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
 

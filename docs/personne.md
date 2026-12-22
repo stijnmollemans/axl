@@ -49,7 +49,9 @@ rayon sont simulés ; les clés, le canal et votre signature sont réels.
 1. Créez une clé : `python -m axl.bridge keygen moi.key`. Son `ed25519_pub` est la personne qui décide.
 2. Donnez à l'assistant un droit qui demande votre signature :
    `python -m axl.bridge issue --owner moi.key --holder <assistant> --rsc <appareil> --target bank.pay --approver <vous> --free eur=0:500`.
-   Un collègue qui peut signer en votre absence : `--deputy <clé>`, trois au maximum.
+   Un collègue qui peut signer en votre absence : `--deputy <clé>`, trois au maximum. Si deux personnes
+   doivent signer : `--signatures 2`. Le logiciel de l'assistant demande alors à l'une puis à l'autre et
+   s'arrête au premier non.
 3. Écrivez `person.json` :
 
 ```json

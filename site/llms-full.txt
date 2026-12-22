@@ -249,8 +249,8 @@ A token is a deterministic CBOR map signed with Ed25519:
 | `prf` | BLAKE2s hash of the parent token (delegation) |
 | `rsc` | Optional: Ed25519 key of the one device or service the token is for (prevents use at another device of the same owner) |
 | `nce` | Random nonce (12 bytes), makes every token unique |
-| `bud` | Optional budget over the token's whole life, counted by the device (§5.9) |
-| `apr` | Optional approval rule: which calls need the signature of a second person (§5.10) |
+| `bud` | Optional budget over the token's life or per period, counted by the device (§5.9) |
+| `apr` | Optional approval rule: which calls need the signature of one or more other people (§5.10) |
 | `sig` | Signature by `iss` over the map without `sig` |
 
 An Ed25519 signature is checked without the cofactor, on the bytes of R (`[s]B - [h]A = R`), so that
@@ -741,7 +741,25 @@ A limit (`lim`) bounds one call. A budget bounds all calls together: a right to 
 
 `bud` is a map with `n` (a whole number from 1: at most that many calls), `sum` (a map from
 argument name to a maximum: the values of that argument in all calls together stay at or below
-it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
+it), or both, and optionally `per`. Example: `{"n": 6, "sum": {"ml": 200}}`.
+
+**Per period.** With `per` the maxima hold for every period and not for the whole life of the
+token: `{"sum": {"amount": 500}, "per": 86400}` is "500 euro a day" in a right that lasts a year.
+`per` is a number of seconds from 1 to 31,622,400 (366 days), or the text `"month"`.
+
+- Periods of seconds follow each other without a gap from `nbf`, or from 1970-01-01T00:00Z when the
+  token has none. An issuer that wants days that begin at local midnight sets `nbf` to a local
+  midnight; such a day is off by an hour while summer time differs from it. `"month"` is a calendar
+  month in UTC, whatever `nbf` is. `nbf` MUST NOT be negative in a token with `per`.
+- The count starts at zero in each period. What was left over is not carried along. Two periods meet
+  at their border, so a holder can use up one budget just before it and the next just after it.
+- A period that was reached does not come back. A device whose clock is set back goes on counting in
+  the latest period it has seen. After a clock that ran ahead by months, the right therefore has one
+  budget until that date: give a device a clock it can trust, or issue the right again. (When the clock
+  ran past the end of the token, §5.11 says how long a device still keeps the row.)
+- An `over_budget` answer carries `meta.again` when the same call can fit later: the first epoch second
+  at which every budget in the chain has room for it, if every token in the chain is still valid then.
+- `per` came with 1.0 *(after rc1)*. A verifier from before it refuses a token that has it.
 
 - The device that verifies the token counts, per token hash, until the token expires. The count
   therefore holds per device. A budget that must hold overall belongs on a token that is bound
@@ -774,9 +792,12 @@ it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
 
 ### 5.10 Approval of one action (four eyes)
 
-`apr` is a map with `k`, the Ed25519 key of an approver, and optionally `or` and `free`. `or` is a
+`apr` is a map with `k`, the Ed25519 key of an approver, and optionally `or`, `n` and `free`. `or` is a
 list of one to three other keys, the **deputies**: the signature of any one of these people is
-enough. No key may appear twice. `free` is a map of argument bounds like `lim`. Without `free` every call made with the token needs an approval. With `free`
+enough. No key may appear twice. `n` asks for more than one: a whole number from 2 to the number of
+keys in `k` and `or`, and that many **different** people must each sign the call.
+`{"k": A, "or": [B, C], "n": 2}` is "two of these three", and with `n` = 3 all of them must release it
+(lock-out before maintenance). `free` is a map of argument bounds like `lim`. Without `free` every call made with the token needs an approval. With `free`
 a call is free of it only if every argument named there is present, a number, and inside its
 bounds; every other call needs one. Example: `{"k": <key of the manager>, "free": {"amount":
 [0, 500]}}` is "above 500, the manager signs".
@@ -795,8 +816,9 @@ An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
 
 - The caller sends approvals in `ext.apr`, a list of at most 8. A call that needs one and has
   none that fits is answered with error code `approval_required` and
-  `meta.apr = [{"k": key, "act": hash}]`, one entry per approval still missing, with
-  `"or": [keys]` when deputies may sign instead. Nothing runs and
+  `meta.apr = [{"k": key, "act": hash}]`, one entry per rule still waiting, with
+  `"or": [keys]` when others may sign instead and `"n"` when more than one of them still must. The
+  entry names only people whose valid signature did not come with this call. Nothing runs and
   a `meta.idem` key stays free. A dry run is answered with a `result` that lists the same under
   `approval`.
 - An approval works once. The device remembers a used approval until it expires. Hosts for
@@ -807,7 +829,13 @@ An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
 - As with budgets, the rule of **every** token in a chain applies, so a holder can add an
   approver for its helper and cannot remove the owner's or appoint a deputy to it. One approval
   counts for every rule that names its signer. The log of the device names who signed.
-- `or` came with 1.0. A verifier from before it refuses a token that has it.
+- Two approvals by one key count once for `n`. The device sees keys, not people: whoever holds two
+  of the keys can sign twice, so each key belongs to one person and stays with that person.
+- Approvals are not kept by the device while others are missing. The agent collects them and sends
+  them together, so all of them must still be valid at that moment.
+- Together the rules of a chain can use at most 8 approvals, the length of the list. A chain whose rules
+  need more different people can be issued and is never met.
+- `or` came with 1.0 and `n` after its rc1. A verifier from before it refuses a token that has it.
 - An approval is bound to the call, the caller and the device, not to a token. An agent that
   holds two rights naming the same approver can spend an approval on either.
 - An approval and a budget are used up together or not at all.
@@ -924,7 +952,7 @@ still refuses a token with `bud` or `apr`.
 | --- | --- | --- |
 | UDP | datagram mode (§5.1), one message per datagram, ≤ 1232 bytes *(provisional)* | IoT, LAN |
 | TCP / QUIC | 2-byte big-endian length prefix | servers, agents |
-| WebSocket | one binary frame per message | browsers |
+| WebSocket | one binary WebSocket message per handshake or channel message (§7.3) | networks that let only web traffic through; behind a web server |
 | HTTP | `POST /.well-known/axl`, `application/axl+cbor` | behind web servers |
 | stdio | length prefix (binary) or one JSON line (text, local only) | local agents and tools |
 | HTTP on loopback | one text-form message per `POST`, answered with the reply (local only, §7.1) | a browser, or an assistant working in one, on the same computer |
@@ -1026,6 +1054,47 @@ that the agent cannot reach. A `no` of one approver does not bind a deputy who i
 both decisions are in their logs, and an agent that keeps asking around is to be stopped. One
 question is one call; a list of twenty payments is twenty questions or one tool that takes a list.
 Approvals do not exist in the `pq` mode (§5.10).
+
+### 7.3 WebSocket
+
+Many networks let web traffic through and nothing else, and many servers have one open port with a
+web server behind it. There the channel of §5 runs inside a WebSocket (RFC 6455). Everything that
+TCP carries as one frame (a handshake message, the empty frames of §5.8, an encrypted message) is one
+binary WebSocket message, without the 2-byte length. The channel is that of a stream link: implicit
+nonces, the same hello, modes, rights and limits. Reference: `python/axl/ws.py`.
+
+    GET /.well-known/axl HTTP/1.1
+    Host: office.example
+    Upgrade: websocket
+    Connection: Upgrade
+    Sec-WebSocket-Key: <16 random bytes, base64>
+    Sec-WebSocket-Version: 13
+    Sec-WebSocket-Protocol: axl.v1
+
+- **The WebSocket is not trusted.** `ws` and `wss` give the same protection to the content of a
+  message, because the channel inside is always encrypted and authenticated. TLS adds that somebody on
+  the way does not see the path and that this is AXL; it does not replace a pin. A certificate says who
+  runs the web server, not who the device is. Whoever ends the TLS (a proxy, a hosting company) sees
+  the HTTP request, sizes and times, and no message.
+- A client offers the subprotocol `axl.v1` and MUST end the connection when the answer does not name
+  it, or names an extension: compression in front of encryption is of no use, and none is defined.
+  With `wss` a client MUST check the certificate and the name. It does not follow redirects.
+- **Pages.** A browser puts the site of a page in `Origin`. A server MUST refuse a request with an
+  `Origin` that its owner did not list, and lists none by default. Otherwise any page could try the
+  devices in its visitor's network. A program can write any `Origin`, so passing this check gives no
+  rights: those come from the handshake and the capability, as everywhere.
+- A server answers what does not fit with a status code and no reason. Reading the request counts
+  toward the time a client has for its handshake.
+- A receiver accepts a message in pieces, because a proxy may cut it up, and counts all pieces
+  together against 65535 bytes. It ends the connection at a text message, at a frame with the wrong
+  masking, and at more ping, pong and close frames than it can use *(reference: 50 in 10 seconds)*.
+- Behind a reverse proxy every client has the address of the proxy. A limit on connections per
+  address then counts all of them together, and a server MUST NOT take the client's address
+  from a header as proof of anything.
+
+This section is for programs. A page that speaks AXL itself would need the handshake in the browser
+and a place for its key; that is not built, and until then a page uses a desk (§7.1). The `POST`
+binding of the table is not built either.
 
 ### Profiles
 
@@ -1147,14 +1216,14 @@ version:
 | --- | --- | --- |
 | Message format, both forms, verbs `discover`, `describe`, `call`, `result`, `error`, `hello` | §3, §4, §6 | Python, C |
 | Channel in `classic` and `hybrid`, reopening | §5.1, §5.3, §5.5, §5.8 | Python, C |
-| Capability tokens, budgets, approvals with deputies, withdrawals, receipts | §5.2, §5.9 to §5.12 | Python, C |
+| Capability tokens, budgets (also per period), approvals with deputies and with several signatures, withdrawals, receipts | §5.2, §5.9 to §5.12 | Python, C |
 | Error codes; `meta.idem`, `dry`, `pick`, plans | §13, §15 | Python; the C core has the error codes |
 | TCP binding | §7 | Python, C |
 
 **Experimental in 1.0.** These may still change in a minor version: the `pq` mode (§5.5.2, §5.6; Python
 only), Pico (§5.7), the page on the same computer and the person's tools (§7.1, §7.2), sound and the
 translator (§8), the dictionary of §9, the verbs `sub`, `event`, `cancel` and `delegate`, every
-binding of §7 other than TCP, and the numbers marked *(provisional)*.
+binding of §7 other than TCP (WebSocket, §7.3, included), and the numbers marked *(provisional)*.
 
 **New fields.** A minor version may add a field to a token or to a signed statement. A verifier that
 does not know the field refuses the token. So a new field can never make a right wider than an older
@@ -1355,9 +1424,7 @@ characters escaped.
   the application's to prevent. Open for both:
   post-quantum signatures on approvals, withdrawals and receipts; "everything this issuer signed
   before time T is withdrawn" in one record (needs an issue time in tokens); telling every holder
-  along a chain about a withdrawal instead of at its next call; budgets per period (per day)
-  inside one long-lived token; approval by two or more people out of a group (one of several is
-  possible since 1.0).
+  along a chain about a withdrawal instead of at its next call; a budget that spans several devices.
 - The person's screen (§7.2): a refusal that binds every deputy; a list of calls read and signed as
   one; a screen on a telephone; a key that needs a fingerprint or a hardware token for every yes;
   a test with people on whether marks and retyping do stop a hurried yes.
@@ -1366,6 +1433,7 @@ characters escaped.
   through the MCP and A2A bridges; payloads larger than one message (documents, firmware) as a
   resource stream; undoing the finished steps of a plan that fails halfway; units as part of an
   argument's type; real-time audio and video.
+- WebSocket (§7.3): AXL inside a web page, the HTTP `POST` binding, and a WebSocket in the C core.
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
 - Post-quantum protection (§5.5, §5.6). Done since v0.6: `hybrid` in the C core (vendored
   mlkem-native), tested byte for byte against the Python reference with fixed vectors. Open: the

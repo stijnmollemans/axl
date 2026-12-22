@@ -14,7 +14,8 @@
 #define TWO64 18446744073709551616.0
 #define BUDGET_MAX_CALLS 4294967296ull /* 2^32, as the reference */
 #define BUDGET_MAX_ARGS 8u             /* arguments a budget may name at all (SPEC 5.9) */
-#define APR_KEYS 4u                    /* who may sign for one rule: the approver and 3 deputies */
+#define PERIOD_MAX 31622400u           /* longest period of a budget in seconds: 366 days */
+#define PERIOD_MONTH UINT32_MAX        /* bud_t.per: a calendar month in UTC */
 
 /* each kind of signed statement starts its signed bytes with a label of its own */
 #define LABEL(s) {(const uint8_t *)(s), sizeof(s) - 1}
@@ -36,6 +37,7 @@ static int terms_shape(const axl_tok *t)
     axl_reader r;
     axl_item m, k, v;
     if (t->bud.n) {
+        int counts = 0;
         axl_r_init(&r, t->bud.p, t->bud.n);
         if (axl_r_next(&r, &m) || m.type != AXL_T_MAP || m.u == 0) return AXL_E_TOKEN;
         for (uint64_t i = 0; i < m.u; i++) {
@@ -44,6 +46,11 @@ static int terms_shape(const axl_tok *t)
                 if (axl_r_next(&r, &v) || v.type != AXL_T_UINT || v.u < 1 || v.u > BUDGET_MAX_CALLS) {
                     return AXL_E_TOKEN;
                 }
+                counts = 1;
+            } else if (key_is(&k, "per")) { /* a budget per period, counted from nbf */
+                if (axl_r_next(&r, &v)) return AXL_E_TOKEN;
+                if (!key_is(&v, "month") && (v.type != AXL_T_UINT || v.u < 1 || v.u > PERIOD_MAX)) return AXL_E_TOKEN;
+                if (t->has_nbf && t->nbf.kind != 0) return AXL_E_TOKEN;
             } else if (key_is(&k, "sum")) {
                 axl_item s;
                 if (axl_r_next(&r, &s) || s.type != AXL_T_MAP || s.u < 1 || s.u > BUDGET_MAX_ARGS) {
@@ -56,15 +63,17 @@ static int terms_shape(const axl_tok *t)
                     /* a number from 0 to below 2^64; NaN fails both comparisons */
                     if (v.type != AXL_T_FLOAT || !(v.f >= 0 && v.f < TWO64)) return AXL_E_TOKEN;
                 }
+                counts = 1;
             } else {
                 return AXL_E_TOKEN;
             }
         }
+        if (!counts) return AXL_E_TOKEN; /* a period without anything to count */
     }
     if (t->apr.n) {
-        const uint8_t *key[APR_KEYS]; /* no key may appear twice (SPEC 5.10) */
-        size_t nkey = 0;
-        int has_k = 0;
+        const uint8_t *key[AXL_APR_KEYS] = {0}; /* [0] the approver, then the deputies */
+        uint64_t need = 0;
+        size_t keys = 1;
         axl_r_init(&r, t->apr.p, t->apr.n);
         if (axl_r_next(&r, &m) || m.type != AXL_T_MAP) return AXL_E_TOKEN;
         for (uint64_t i = 0; i < m.u; i++) {
@@ -73,26 +82,29 @@ static int terms_shape(const axl_tok *t)
             if (axl_r_skip(&r, &raw) || axl_item_of(raw, &v)) return AXL_E_TOKEN;
             if (key_is(&k, "k")) {
                 if (v.type != AXL_T_BYTES || v.len != 32) return AXL_E_TOKEN;
-                has_k = 1;
-                key[nkey++] = v.s;
+                key[0] = v.s;
             } else if (key_is(&k, "or")) { /* deputies: 1 to 3 keys */
                 axl_reader a;
                 axl_item d;
-                if (v.type != AXL_T_ARRAY || v.u < 1 || v.u > APR_KEYS - 1) return AXL_E_TOKEN;
+                if (v.type != AXL_T_ARRAY || v.u < 1 || v.u > AXL_APR_KEYS - 1) return AXL_E_TOKEN;
                 axl_r_init(&a, raw.p, raw.n);
                 axl_r_next(&a, &d);
                 for (uint64_t j = 0; j < v.u; j++) {
-                    if (axl_r_next(&a, &d) || d.type != AXL_T_BYTES || d.len != 32) return AXL_E_TOKEN;
-                    key[nkey++] = d.s;
+                    if (axl_r_next(&a, &d) || d.type != AXL_T_BYTES || d.len != 32 || keys >= AXL_APR_KEYS)
+                        return AXL_E_TOKEN;
+                    key[keys++] = d.s;
                 }
+            } else if (key_is(&k, "n")) { /* how many people must sign */
+                if (v.type != AXL_T_UINT || v.u < 2) return AXL_E_TOKEN;
+                need = v.u;
             } else if (key_is(&k, "free")) {
                 if (axl_i_bounds(raw) || v.u == 0) return AXL_E_TOKEN; /* at least one argument */
             } else {
                 return AXL_E_TOKEN;
             }
         }
-        if (!has_k) return AXL_E_TOKEN;
-        for (size_t i = 1; i < nkey; i++)
+        if (!key[0] || need > keys) return AXL_E_TOKEN; /* more signatures than that cannot be had */
+        for (size_t i = 1; i < keys; i++) /* no key may appear twice (SPEC 5.10) */
             for (size_t j = 0; j < i; j++)
                 if (axl_ct_equal(key[i], key[j], 32)) return AXL_E_TOKEN;
     }
@@ -103,6 +115,7 @@ static int terms_shape(const axl_tok *t)
 
 typedef struct {
     int has_n;
+    uint32_t per; /* 0: one budget for the token's whole life */
     uint64_t max_n;
     size_t nsum;
     axl_slice key[AXL_GUARD_SUMS];
@@ -127,6 +140,11 @@ static int bud_parse(axl_slice bud, bud_t *b)
             b->max_n = v.u;
             continue;
         }
+        if (key_is(&k, "per")) {
+            if (axl_r_next(&r, &v)) return AXL_E_TOKEN;
+            b->per = v.type == AXL_T_UINT ? (uint32_t)v.u : PERIOD_MONTH;
+            continue;
+        }
         if (axl_r_next(&r, &s) || s.u > AXL_GUARD_SUMS) return AXL_E_TOKEN;
         for (uint64_t j = 0; j < s.u; j++) {
             if (axl_r_next(&r, &k) || axl_r_next(&r, &v)) return AXL_E_TOKEN;
@@ -142,6 +160,30 @@ static int bud_parse(axl_slice bud, bud_t *b)
         b->nsum = (size_t)s.u;
     }
     return AXL_OK;
+}
+
+/* The period of a budget that `now` falls in: its first second, and in *after the first second of
+ * the next one. `now` is not before `nbf`, and neither is negative (the chain was checked).
+ * (python: period) */
+static int64_t period_of(uint32_t per, int64_t nbf, int64_t now, int64_t *after)
+{
+    int64_t start, len;
+    if (per == PERIOD_MONTH) {
+        static const uint8_t DAYS[12] = {31, 30, 31, 30, 31, 31, 30, 31, 30, 31, 31, 28}; /* from March on */
+        /* the calendar in eras of 400 years that begin on 1 March, so a leap day comes last */
+        int64_t day = now / 86400, z = day + 719468, era = z / 146097;
+        int64_t doe = z - era * 146097, yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mon = (5 * doy + 2) / 153, y = yoe + 1;
+        start = (day - (doy - (153 * mon + 2) / 5)) * 86400;
+        len = DAYS[mon];
+        if (mon == 11 && y % 4 == 0 && (y % 100 != 0 || y == 400)) len++; /* that February is in the next year */
+        len *= 86400;
+    } else {
+        start = now - (now - nbf) % (int64_t)per;
+        len = (int64_t)per;
+    }
+    *after = start > INT64_MAX - len ? INT64_MAX : start + len;
+    return start;
 }
 
 /* A counted argument: a whole number of 0 or more, given as an integer or as a float below
@@ -162,32 +204,35 @@ static int whole(const axl_item *v, uint64_t *out)
     return 0;
 }
 
-/* Who may sign for an approval rule: the approver first, then the deputies. The keys and the raw
- * list of deputies point into the token. */
-typedef struct {
-    const uint8_t *key[APR_KEYS];
-    size_t n;
-    axl_slice others;
-} signers_t;
+/* Who may sign for an approval rule: the approver first, then the deputies (the keys point into
+ * the token), and how many of them must. */
+typedef axl_signers signers_t;
 
-static int may_sign(const signers_t *s, const uint8_t *key)
+static int key_in(const uint8_t *const *keys, size_t n, const uint8_t *key)
 {
-    for (size_t i = 0; i < s->n; i++)
-        if (axl_ct_equal(s->key[i], key, 32)) return 1;
+    for (size_t i = 0; i < n; i++)
+        if (axl_ct_equal(keys[i], key, 32)) return 1;
     return 0;
 }
 
-/* Whoever may sign for `a` may sign for `b` too: an approval for `a` covers `b`. */
+static int may_sign(const signers_t *s, const uint8_t *key)
+{
+    return key_in(s->key, s->keys, key);
+}
+
+/* Whoever may sign for `a` may sign for `b` too, and `a` asks for at least as many: what is enough
+ * for `a` is enough for `b`. */
 static int covers(const signers_t *a, const signers_t *b)
 {
-    for (size_t i = 0; i < a->n; i++)
+    if (a->need < b->need) return 0;
+    for (size_t i = 0; i < a->keys; i++)
         if (!may_sign(b, a->key[i])) return 0;
     return 1;
 }
 
 /* Does the rule `apr` ask for an approval of a call with `args`? Without "free" every call
  * does. With it a call is free only if every named argument is present, a number, and inside
- * its bounds. *who gets the keys that may sign. (python: needs_approval, approvers) */
+ * its bounds. *who gets the keys that may sign. (python: needs_approval, approvers, signatures) */
 static int needs_approval(axl_slice apr, axl_slice args, signers_t *who)
 {
     axl_reader r;
@@ -195,7 +240,8 @@ static int needs_approval(axl_slice apr, axl_slice args, signers_t *who)
     axl_slice raw, free_map = {0, 0};
     axl_num nlo, nhi, nv;
     memset(who, 0, sizeof *who);
-    who->n = 1;
+    who->keys = 1;
+    who->need = 1;
     axl_r_init(&r, apr.p, apr.n);
     axl_r_next(&r, &m);
     for (uint64_t i = 0; i < m.u; i++) {
@@ -206,13 +252,15 @@ static int needs_approval(axl_slice apr, axl_slice args, signers_t *who)
             who->key[0] = v.s;
         } else if (key_is(&k, "or")) {
             axl_reader d;
-            who->others = raw;
             axl_r_init(&d, raw.p, raw.n);
             axl_r_next(&d, &a);
-            for (uint64_t j = a.u; j > 0 && who->n < APR_KEYS; j--) { /* 1 to 3: terms_shape checked it */
+            for (uint64_t j = a.u; j > 0 && who->keys < AXL_APR_KEYS; j--) { /* 1 to 3: terms_shape checked it */
                 axl_r_next(&d, &v);
-                who->key[who->n++] = v.s;
+                who->key[who->keys++] = v.s;
             }
+        } else if (key_is(&k, "n")) {
+            axl_item_of(raw, &v);
+            who->need = (size_t)v.u; /* 2 to 4 */
         } else {
             free_map = raw;
         }
@@ -415,7 +463,8 @@ int axl_table_digest(const axl_table *t, uint8_t out[32])
     uint8_t head[8];
     axl_slice part[2];
     if (!t || !t->rows || !t->size || !out) return AXL_E_ARG;
-    head[0] = 'A'; head[1] = 'X'; head[2] = 'L'; head[3] = 1; /* the layout of a row, version 1 */
+    head[0] = 'A'; head[1] = 'X'; head[2] = 'L';
+    head[3] = t->kind == AXL_TABLE_BUDGETS ? 2 : 1; /* the layout of a row: a budget has a period since 1.0 */
     head[4] = (uint8_t)t->kind;
     head[5] = AXL_GUARD_CHAIN;
     head[6] = AXL_GUARD_SUMS;
@@ -839,6 +888,8 @@ int axl_token_issue_terms(const uint8_t issuer_sk[64], const uint8_t aud[32],
         || (apr.n && (!apr.p || axl_cbor_check(apr.p, apr.n, AXL_CBOR_GENERIC)))) return AXL_E_ARG;
     t.bud = bud;
     t.apr = apr;
+    t.has_nbf = nbf != AXL_NO_NBF;
+    t.nbf = axl_i_num_i64(nbf);
     if (terms_shape(&t)) return AXL_E_ARG;
     return axl_i_issue(issuer_sk, aud, to, ops_mask, exp, nbf, rsc, nonce12, lim, bud, apr, parent, out, cap,
                        out_len);
@@ -890,6 +941,59 @@ static int approval_fits(const axl_guard *g, axl_slice raw, const signers_t *who
     return 1;
 }
 
+/* Does what the row counted still count? Always, unless a new period has begun. Gives the start of
+ * the period that counts now and, when asked, that of the next one (0 without periods). */
+static int still_counts(const bud_t *bud, const axl_tok *tok, const axl_budget_row *row, int64_t now,
+                        int64_t *start, int64_t *next)
+{
+    int64_t nbf = tok->has_nbf ? (int64_t)tok->nbf.u : 0, end = 0;
+    int keep = row != 0;
+    *start = 0;
+    if (bud->per) {
+        *start = period_of(bud->per, nbf, now, &end);
+        if (row && row->start < *start) keep = 0;
+        else if (row && row->start > *start) /* the clock was set back: go on in the latest period reached */
+            *start = period_of(bud->per, nbf, row->start, &end);
+    }
+    if (next) *next = end;
+    return keep;
+}
+
+/* For a call that does not fit now: the first second at which every budget has room for it and
+ * every right still runs, or 0 if that never comes. */
+static int64_t fits_again(const axl_table *budgets, const axl_tok *toks, uint8_t (*hash)[32], size_t n,
+                          axl_slice args, int64_t now)
+{
+    int64_t at = 0;
+    axl_num when;
+    for (size_t i = 0; i < n; i++) {
+        const axl_budget_row *row;
+        bud_t bud;
+        int64_t start, next;
+        int fits;
+        if (!toks[i].bud.n) continue;
+        if (bud_parse(toks[i].bud, &bud)) return 0;
+        row = budget_row(budgets, row_find(budgets, hash[i]));
+        if (row && (row->row.exp <= now || row->n >= BUDGET_MAX_CALLS)) return 0; /* damaged: see below */
+        if (!still_counts(&bud, &toks[i], row, now, &start, &next)) row = NULL; /* counts from zero */
+        fits = !bud.has_n || (row ? row->n : 0) < bud.max_n;
+        for (size_t s = 0; s < bud.nsum; s++) {
+            axl_item a;
+            uint64_t val;
+            if (!axl_i_arg_get(args, bud.key[s].p, bud.key[s].n, &a) || !whole(&a, &val) || val > bud.top[s])
+                return 0; /* not in an unused period either */
+            if (row && row->sum[s] > bud.top[s] - val) fits = 0;
+        }
+        if (fits) continue;
+        if (!next) return 0; /* a budget for the whole life of the right is used up */
+        if (next > at) at = next;
+    }
+    when = axl_i_num_i64(at);
+    for (size_t i = 0; i < n; i++)
+        if (axl_i_num_cmp(&when, &toks[i].exp) != -1) return 0; /* a right ends first */
+    return at;
+}
+
 int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const uint8_t holder[32],
                     int op, const char *target, size_t target_len, axl_slice args, axl_slice ext,
                     int64_t now, int mode, axl_guard_report *rep)
@@ -901,15 +1005,16 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     /* budgets: what each token's row will hold if the call goes ahead */
     bud_t bud;
     uint64_t new_n[AXL_GUARD_CHAIN], new_sum[AXL_GUARD_CHAIN][AXL_GUARD_SUMS];
+    int64_t new_start[AXL_GUARD_CHAIN] = {0};
     int has_bud[AXL_GUARD_CHAIN], no_row[AXL_GUARD_CHAIN];
     size_t fresh_before = 0, fresh_delegated = 0;
     /* approvals: who may sign for each rule that asks, and the approvals that were found */
     signers_t want[AXL_GUARD_CHAIN];
     size_t want_depth[AXL_GUARD_CHAIN], nwant = 0, missing = 0;
-    const uint8_t *found_key[AXL_GUARD_CHAIN];
-    size_t found_depth[AXL_GUARD_CHAIN] = {0}, nfound = 0;
-    uint8_t found_id[AXL_GUARD_CHAIN][32];
-    int64_t found_exp[AXL_GUARD_CHAIN];
+    const uint8_t *found_key[AXL_APPROVALS_MAX];
+    size_t found_depth[AXL_APPROVALS_MAX] = {0}, nfound = 0;
+    uint8_t found_id[AXL_APPROVALS_MAX][32];
+    int64_t found_exp[AXL_APPROVALS_MAX];
     axl_slice offered[AXL_APPROVALS_MAX];
     size_t noffered = 0;
     int rc;
@@ -972,20 +1077,29 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     /* budgets: would this call fit the budget of every token? */
     for (size_t i = 0; i < n; i++) {
         const axl_budget_row *row;
+        int keep;
         if (!has_bud[i]) continue;
         if (bud_parse(toks[i].bud, &bud)) return AXL_E_TOKEN;
         row = budget_row(g->budgets, row_find(g->budgets, hash[i]));
         /* A count that ends before its token does, or cannot go up: not a row this library
          * wrote. The storage is damaged; nothing is run on it. */
         if (row && (row->row.exp <= now || row->n >= BUDGET_MAX_CALLS)) return AXL_E_FULL;
-        new_n[i] = (row ? row->n : 0) + 1;
-        if (bud.has_n && new_n[i] > bud.max_n) return AXL_E_BUDGET; /* the calls are used up */
+        keep = still_counts(&bud, &toks[i], row, now, &new_start[i], NULL);
+        new_n[i] = (keep ? row->n : 0) + 1;
+        if (bud.has_n && new_n[i] > bud.max_n) { /* the calls are used up */
+            if (rep) rep->again = fits_again(g->budgets, toks, hash, n, args, now);
+            return AXL_E_BUDGET;
+        }
         for (size_t s = 0; s < bud.nsum; s++) {
             axl_item a;
-            uint64_t val, had = row ? row->sum[s] : 0;
+            uint64_t val, had = keep ? row->sum[s] : 0;
             /* a counted argument must be there, as a whole number of 0 or more */
             if (!axl_i_arg_get(args, bud.key[s].p, bud.key[s].n, &a) || !whole(&a, &val)) return AXL_E_BUDGET;
-            if (val > bud.top[s] || had > bud.top[s] - val) return AXL_E_BUDGET;
+            if (val > bud.top[s]) return AXL_E_BUDGET;
+            if (had > bud.top[s] - val) {
+                if (rep) rep->again = fits_again(g->budgets, toks, hash, n, args, now);
+                return AXL_E_BUDGET;
+            }
             new_sum[i][s] = had + val;
         }
         no_row[i] = !row;
@@ -1010,23 +1124,30 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
         if (i > 0) fresh_delegated++;
     }
 
-    /* approvals: one that fits for every rule; it counts for every rule that names its signer */
+    /* approvals: for every rule enough that fit, by different people; one counts for every rule that
+     * names its signer */
     if (nwant) {
         for (size_t j = 0; j < nwant; j++) {
-            size_t o;
-            for (o = 0; o < nfound; o++)
-                if (may_sign(&want[j], found_key[o])) break;
-            if (o < nfound) continue;
-            for (o = 0; o < noffered; o++)
-                if (approval_fits(g, offered[o], &want[j], &found_key[nfound], act, holder, now, found_id[nfound],
-                                  &found_exp[nfound])) break;
-            if (o < noffered) {
+            size_t have = 0;
+            for (size_t o = 0; o < nfound; o++)
+                if (may_sign(&want[j], found_key[o])) have++;
+            for (size_t o = 0; o < noffered && have < want[j].need && nfound < AXL_APPROVALS_MAX; o++) {
+                if (!approval_fits(g, offered[o], &want[j], &found_key[nfound], act, holder, now, found_id[nfound],
+                                   &found_exp[nfound])) continue;
+                if (key_in(found_key, nfound, found_key[nfound])) continue; /* signed already */
                 found_depth[nfound++] = want_depth[j];
-                continue;
+                have++;
             }
-            if (rep) {
-                memcpy(rep->approver[missing], want[j].key[0], 32);
-                rep->others[missing] = want[j].others;
+            if (have >= want[j].need) continue;
+            if (rep) { /* the people who have not signed yet, and how many of them must */
+                signers_t *left = &rep->wanted[missing];
+                for (size_t s = 0; s < want[j].keys; s++) {
+                    if (key_in(found_key, nfound, want[j].key[s]) || key_in(left->key, left->keys, want[j].key[s]))
+                        continue;
+                    left->key[left->keys++] = want[j].key[s];
+                }
+                left->need = want[j].need - have;
+                memcpy(rep->approver[missing], left->key[0], 32); /* there is one: need <= different keys */
             }
             missing++;
         }
@@ -1069,6 +1190,7 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
             row_set(g->budgets, &row->row, hash[i], hash, i, exp_i64(&toks[i].exp), 0);
         }
         row->n = new_n[i];
+        row->start = new_start[i];
         memcpy(row->sum, new_sum[i], sizeof row->sum);
         g->budgets->dirty = 1;
     }

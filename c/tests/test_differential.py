@@ -7,6 +7,7 @@ work in both directions. Run from the repository root:
     make -C c build/libaxl.so
     PYTHONPATH=python python3 -m pytest c/tests/test_differential.py -q
 """
+import calendar
 import ctypes
 import hashlib
 import itertools
@@ -708,7 +709,7 @@ from guard_model import PyDevice  # noqa: E402  (the reference device, shared wi
 
 ROW, BROW, TABLE = lib.axl_sizeof_row(), lib.axl_sizeof_budget_row(), lib.axl_sizeof_table()
 GUARD_CHAIN = (ROW - 32 - 8 - 2) // 32          # AXL_GUARD_CHAIN of this build
-GUARD_SUMS = (BROW - ROW - 8) // 8              # AXL_GUARD_SUMS of this build
+GUARD_SUMS = (BROW - ROW - 16) // 8             # AXL_GUARD_SUMS of this build
 E_ARG, E_MSG, E_TOKEN, E_BUILD, E_REVOKED, E_BUDGET, E_APPROVAL, E_FULL = -1, -4, -10, -16, -17, -18, -19, -20
 T_REVOKED, T_BUDGETS, T_APPROVALS = 1, 2, 3
 
@@ -718,9 +719,14 @@ class CGuard(ctypes.Structure):
                 ("root", ctypes.c_char_p), ("device", ctypes.c_char_p)]
 
 
+class CSigners(ctypes.Structure):
+    _fields_ = [("key", ctypes.c_void_p * 4), ("keys", SZ), ("need", SZ)]
+
+
 class CReport(ctypes.Structure):
     _fields_ = [("act", ctypes.c_ubyte * 32), ("token", ctypes.c_ubyte * 32), ("approvers", SZ),
-                ("approver", (ctypes.c_ubyte * 32) * GUARD_CHAIN), ("others", Slice * GUARD_CHAIN)]
+                ("approver", (ctypes.c_ubyte * 32) * 8), ("wanted", CSigners * GUARD_CHAIN),
+                ("again", ctypes.c_int64)]
 
 
 class CRevoked(ctypes.Structure):
@@ -808,7 +814,7 @@ class CDevice:
         rc = lib.axl_guard_check(ctypes.byref(self.g), slices(chain, keep), len(chain), holder, m.OP_CODE[op], t,
                                  len(t), sl(args, keep), sl(ext, keep), now, 1 if run else 0, ctypes.byref(rep))
         if rc == E_APPROVAL:  # these lie in the chain, so they are read while it is still there
-            self.others = [cbor.decode(ctypes.string_at(o.p, o.n)) if o.n else [] for o in rep.others[:rep.approvers]]
+            self.wanted = [([ctypes.string_at(k, 32) for k in w.key[:w.keys]], w.need) for w in rep.wanted[:rep.approvers]]
         return rc, rep
 
     def revoke(self, record, chain, root, owner, now, dry):
@@ -905,6 +911,8 @@ def test_guard_statements_are_byte_identical():
     orig, token.os.urandom = token.os.urandom, lambda k: bytes(range(k))
     try:
         for bud, apr in [({"n": 6, "sum": {"ml": 200}}, None), ({"sum": {"amount": 5000, "items": 99.5}}, None),
+                         ({"n": 6, "per": 86400}, None), ({"sum": {"amount": 500}, "per": "month"}, None),
+                         (None, {"k": boss.public, "or": [agent.public, dev.public], "n": 3}),
                          (None, {"k": boss.public}), ({"n": 1}, {"k": boss.public, "free": {"amount": [0, 500]}})]:
             py = token.issue(owner, agent.public, "pay.*", ["call"], 1_900_000_000, rsc=dev.public, bud=bud, apr=apr)
             keep = []
@@ -915,7 +923,11 @@ def test_guard_statements_are_byte_identical():
                                              ctypes.byref(n)) == 0
             assert out.raw[:n.value] == py
         # a rule no verifier would accept is not signed
-        for bud, apr in [({"n": 0}, None), ({"sum": {}}, None), ({"x": 1}, None), ({"sum": {"a": -1}}, None),
+        for bud, apr in [({"per": 60}, None), ({"n": 1, "per": 0}, None), ({"n": 1, "per": 366 * 86400 + 1}, None),
+                         ({"n": 1, "per": "week"}, None), ({"n": 1, "per": 60.0}, None),
+                         (None, {"k": boss.public, "or": [agent.public], "n": 3}),
+                         (None, {"k": boss.public, "or": [boss.public], "n": 2}),
+                         (None, {"k": boss.public, "or": [agent.public], "n": 0}), ({"n": 0}, None), ({"sum": {}}, None), ({"x": 1}, None), ({"sum": {"a": -1}}, None),
                          (None, {"free": {"a": [0, 1]}}), (None, {"k": b"short"}),
                          (None, {"k": boss.public, "or": []}), (None, {"k": boss.public, "or": [b"x" * 31]}),
                          (None, {"k": boss.public, "or": [boss.public] * 4}), (None, {"k": boss.public, "or": 1}),
@@ -936,12 +948,25 @@ ARG_NAMES = ["amt", "ml", "items", "x", "a longer name", "$top", "~x"]
 
 
 def _rule(r, approvers):
-    """An approval rule: one approver, now and then with one to three deputies."""
+    """An approval rule: one approver, now and then with one to three deputies, and then often more signatures."""
     keys = [a.public for a in r.sample(approvers, r.randint(2, 4) if r.random() < 0.4 else 1)]
     rule = {"k": keys[0]}
     if keys[1:]:
         rule["or"] = keys[1:]
+        if r.random() < 0.6:
+            rule["n"] = r.randint(2, len(keys))
     return rule
+
+
+def _signers(r, rule, approvers):
+    """Whose approvals to send for a rule: mostly as many different people as it asks for."""
+    able = [a for a in approvers if a.public in guard.approvers(rule)]
+    return r.sample(able, min(len(able), max(1, guard.signatures(rule) - (r.random() < 0.15)))) + \
+        ([r.choice(able)] if r.random() < 0.05 else [])
+
+
+def _per(r):
+    return r.choice([1, 7, 60, 600, 3600, 86400, 366 * 86400, "month"])
 
 
 def _random_chains(r, now, owner, device, agents, approvers, count):
@@ -963,6 +988,8 @@ def _random_chains(r, now, owner, device, agents, approvers, count):
                     names = r.sample(ARG_NAMES, r.randint(1, min(2, GUARD_SUMS)))
                     bud["sum"] = {k: r.choice([r.randint(0, 300), r.randint(0, 300) + 0.5, float(r.randint(1, 300)),
                                                2 ** 64 - 1]) for k in names}
+                if r.random() < 0.4:
+                    bud["per"] = _per(r)
             if r.random() < 0.4:
                 apr = _rule(r, approvers)
                 if r.random() < 0.6:
@@ -973,6 +1000,7 @@ def _random_chains(r, now, owner, device, agents, approvers, count):
             tok = token.issue(issuer, holders[i].public, "pay.*" if i < depth - 1 or r.random() < 0.5 else "pay.send",
                               ["call", "sub"] if r.random() < 0.3 else ["call"], exp,
                               lim={"amt": [0, lim_hi], **odd_lim},
+                              nbf=now - r.choice([0, 1, 59, 5000, 40 * 86400]) if r.random() < 0.4 else None,
                               parent=parent, rsc=rsc, bud=bud, apr=apr)
             chain.append(tok)
             issuer, parent = holders[i], tok
@@ -1025,7 +1053,7 @@ def test_guard_calls_agree(seed):
     c = CDevice(owner.public, device.public, sizes, shares)
     chains = _random_chains(r, now[0], owner, device, agents, approvers, 14)
     spent = []  # approvals that were sent before, to offer again
-    seen = {"ok": 0, E_BUDGET: 0, E_APPROVAL: 0, E_FULL: 0, E_REVOKED: 0, E_TOKEN: 0, E_MSG: 0}
+    seen = {"ok": 0, E_BUDGET: 0, E_APPROVAL: 0, E_FULL: 0, E_REVOKED: 0, E_TOKEN: 0, E_MSG: 0, "again": 0, "several": 0}
     for step in range(SEEDS // 4):
         now[0] += r.choice([1, 1, 7, 60, 400 if r.random() < 0.1 else 2]) if r.random() < 0.1 else 0
         if r.random() < 0.12:
@@ -1068,29 +1096,30 @@ def test_guard_calls_agree(seed):
             rule = cbor.decode(raw).get("apr")
             if not rule or r.random() < 0.25:
                 continue
-            boss = r.choice([a for a in approvers if a.public in guard.approvers(rule)])
-            body = {"k": boss.public, "act": act, "aud": holder, "rsc": device.public,
-                    "exp": now[0] + r.randint(1, 600), "nce": os.urandom(12)}
-            flaw = r.random()
-            if flaw < 0.05:
-                body["act"] = guard.act_hash("pay.other", text)
-            elif flaw < 0.10:
-                body["aud"] = stranger.public
-            elif flaw < 0.15:
-                body["rsc"] = stranger.public
-            elif flaw < 0.20:
-                body["exp"] = now[0] - r.randint(0, 5)
-            elif flaw < 0.25:
-                body["exp"] = now[0] + 86400 + r.randint(0, 2)
-            elif flaw < 0.28:
-                body["nce"] = b"short"
-            a = guard._signed(boss, guard.APPROVAL_CONTEXT, body)
-            if 0.28 <= flaw < 0.32:
-                a = a[:-1] + bytes([a[-1] ^ 1])
-            sent.append(a)
+            for boss in _signers(r, rule, approvers):
+                body = {"k": boss.public, "act": act, "aud": holder, "rsc": device.public,
+                        "exp": now[0] + r.randint(1, 600), "nce": os.urandom(12)}
+                flaw = r.random()
+                if flaw < 0.05:
+                    body["act"] = guard.act_hash("pay.other", text)
+                elif flaw < 0.10:
+                    body["aud"] = stranger.public
+                elif flaw < 0.15:
+                    body["rsc"] = stranger.public
+                elif flaw < 0.20:
+                    body["exp"] = now[0] - r.randint(0, 5)
+                elif flaw < 0.25:
+                    body["exp"] = now[0] + 86400 + r.randint(0, 2)
+                elif flaw < 0.28:
+                    body["nce"] = b"short"
+                a = guard._signed(boss, guard.APPROVAL_CONTEXT, body)
+                if 0.28 <= flaw < 0.32:
+                    a = a[:-1] + bytes([a[-1] ^ 1])
+                sent.append(a)
         if spent and r.random() < 0.2:
             sent.insert(0, r.choice(spent))
-        if r.random() < 0.03:
+        sent = sent[:8]
+        if r.random() < 0.03 and len(sent) < 8:
             sent.append(b"not an approval")
         junk = r.random()
         py_sent = sent if junk > 0.04 else 5 if junk > 0.02 else sent + [b"x"] * (9 - len(sent))
@@ -1104,12 +1133,16 @@ def test_guard_calls_agree(seed):
             assert bytes(rep.token) == pdetail
         if prc == E_APPROVAL or (prc == 0 and op == "call"):
             assert [bytes(rep.approver[i]) for i in range(rep.approvers)] == pdetail
-        if prc == E_APPROVAL:  # the deputies who may sign instead, as the device hands them on in meta.apr
-            assert c.others == py.others
+        if prc == E_APPROVAL:  # who may still sign and how many must, as the device hands it on in meta.apr
+            assert c.wanted == py.wanted
+        if prc == E_BUDGET:
+            assert rep.again == py.again, (step, rep.again, py.again)
+            seen["again"] += rep.again > 0
         if prc in (E_APPROVAL, 0) and pdetail:
             assert bytes(rep.act) == act
         if prc == 0 and run:
             spent.extend(sent)
+            seen["several"] += len(pdetail or ()) > 1
         py.budgets._purge()  # rows whose token has ended take no room on either side
         assert c.budgets.count(now[0]) == py.budgets._live()
         _same_budgets(py, c, chains, now[0])
@@ -1120,6 +1153,84 @@ def test_guard_calls_agree(seed):
     assert seen["ok"] > 20 and seen[E_TOKEN] > 5, seen
     if SEEDS >= 16000:  # the run in CI: every kind of answer was seen often enough to mean something
         assert seen[E_BUDGET] > 20 and seen[E_APPROVAL] > 20 and seen[E_REVOKED] > 20 and seen[E_FULL] > 20, seen
+
+
+def test_guard_periods_agree():
+    """Budgets per period on random days from 1970 to 2400, with every month border in between: the
+    same period, the same answer and the same meta.again in C and in the reference, also when the
+    clock is set back."""
+    r = random.Random(5)
+    owner, device, agent = (token.Signer() for _ in range(3))
+    wire, end = cbor.encode({"ml": 30}), 14_000_000_000
+    borders = [calendar.timegm((y, mon, 1, 0, 0, 0)) for y in (1970, 1972, 1999, 2000, 2026, 2027, 2100, 2104, 2400)
+               for mon in range(1, 13)]
+    ran = again = back = 0
+    for _ in range(max(60, SEEDS // 40)):
+        at = r.choice(borders) if r.random() < 0.6 else r.randrange(0, 13_500_000_000)
+        now = [max(0, at + r.choice([-1, 0, 1, -90000, 90000]))]
+        per = "month" if r.random() < 0.6 else r.choice([1, 7, 3600, 86400, 604800, r.randint(1, 366 * 86400)])
+        nbf = None if r.random() < 0.4 else r.randint(0, now[0])
+        tok = token.issue(owner, agent.public, "pump.dose", ["call"], now[0] + 40 if r.random() < 0.1 else end, nbf=nbf,
+                          rsc=device.public, bud={"n": 3, "sum": {"ml": 70}, "per": per})
+        py = PyDevice(owner.public, device.public, (4, 4, 4), (2, 1, 1, 1), lambda: now[0])
+        c = CDevice(owner.public, device.public, (4, 4, 4), (2, 1, 1, 1))
+        for _ in range(12):
+            prc, _ = py.check([tok], agent.public, "call", "pump.dose", {"ml": 30}, [], True)
+            crc, rep = c.check([tok], agent.public, "call", "pump.dose", wire, b"", now[0], True)
+            assert prc == crc, (per, nbf, now, prc, crc)
+            if prc == E_BUDGET:
+                assert rep.again == py.again, (per, nbf, now)
+                if py.again:
+                    assert py.again > now[0]
+                    again += 1
+                    now[0] = py.again - r.choice([0, 0, 1])  # the first second of the next period, or the last of this one
+                    continue
+            ran += prc == 0
+            step = r.choice([0, 0, 1, 40000, -1, -100000]) if now[0] > 200000 else 0
+            back += step < 0
+            now[0] = max(nbf or 0, now[0] + step)
+            assert py.budgets.used(token.token_hash(tok))[0] == c.used(token.token_hash(tok))[0]
+    assert ran > 100 and again > 50 and back > 50, (ran, again, back)
+
+
+def test_guard_several_signatures_agree():
+    """Rules that ask for two to four people, alone and stacked in a chain: C and the reference
+    take and refuse the same sets of approvals, name the same people, and use up the same ones."""
+    r = random.Random(6)
+    now = 1_800_000_000
+    owner, device, agent, helper = (token.Signer() for _ in range(4))
+    people = [token.Signer() for _ in range(5)]
+    wire, seen = cbor.encode({"amt": 9}), {0: 0, E_APPROVAL: 0}
+
+    def rule():
+        group = r.sample(people, r.randint(2, 4))
+        return {"k": group[0].public, "or": [g.public for g in group[1:]], "n": r.randint(2, len(group))}
+    for _ in range(max(100, SEEDS // 20)):
+        first = token.issue(owner, agent.public, "pay.*", ["call"], now + 900, rsc=device.public, apr=rule())
+        chain, holder = [first], agent
+        if r.random() < 0.6:
+            apr = rule() if r.random() < 0.7 else {"k": r.choice(people).public}
+            chain, holder = [first, token.issue(agent, helper.public, "pay.send", ["call"], now + 900, parent=first,
+                                                rsc=device.public, apr=apr)], helper
+        py = PyDevice(owner.public, device.public, (4, 4, 40), (30, 20, 9, 9), lambda: now)
+        c = CDevice(owner.public, device.public, (4, 4, 40), (30, 20, 9, 9))
+        sent = [guard.approve(p, "pay.send", {"amt": 9}, holder.public, device.public, now + 60)
+                for p in r.choices(people, k=r.randint(0, 2)) + r.sample(people, r.randint(1, 5))]
+        for _ in range(2):  # the second time the approvals were used, if the first went through
+            prc, pdetail = py.check(chain, holder.public, "call", "pay.send", {"amt": 9}, sent, True)
+            crc, rep = c.check(chain, holder.public, "call", "pay.send", wire, cbor.encode({"apr": sent}), now, True)
+            assert prc == crc
+            assert [bytes(rep.approver[i]) for i in range(rep.approvers)] == pdetail
+            if prc == E_APPROVAL:
+                assert c.wanted == py.wanted
+            else:
+                for raw in chain:  # as many different people as every rule asks for
+                    apr = cbor.decode(raw).get("apr")
+                    assert len(set(pdetail) & set(guard.approvers(apr))) >= guard.signatures(apr)
+                assert len(set(pdetail)) == len(pdetail)
+            assert c.approvals.count(now) == len(py.approvals._d)
+            seen[prc] += 1
+    assert seen[0] > 20 and seen[E_APPROVAL] > 50, seen
 
 
 def test_guard_mutated_statements_agree():
@@ -1237,13 +1348,15 @@ def _wild_chain(r, now, owner, device, agents, approvers):
                 bud["n"] = r.choice([1, 2, 3, 6, 2 ** 32])
             if r.random() < 0.75 or not bud:
                 bud["sum"] = {k: top() for k in r.sample(names, r.choice([1, 1, 2, 2, 3, 5, 6]))}
+            if r.random() < 0.4:
+                bud["per"] = _per(r)
         if r.random() < 0.4:
             apr = _rule(r, approvers)
             if r.random() < 0.6:
                 apr["free"] = {k: bounds() for k in r.sample(names, r.randint(1, 3))}
         exp -= r.randint(0, 30)
         tok = token.issue(issuer, holders[i].public, "pay.*", ["call", "describe", "sub"], exp, lim=lim, parent=parent,
-                          rsc=rsc, bud=bud, apr=apr)
+                          nbf=max(0, now - r.choice([0, 3, 5000])) if now > 0 and r.random() < 0.3 else None, rsc=rsc, bud=bud, apr=apr)
         chain.append(tok)
         issuer, parent = holders[i], tok
     return chain, holders
@@ -1303,12 +1416,12 @@ def test_guard_chip_is_never_more_permissive(seed):
         for raw in chain:
             rule = cbor.decode(raw).get("apr")
             if rule and r.random() < 0.8:
-                boss = r.choice([a for a in approvers if a.public in guard.approvers(rule)])
-                end = now[0] + r.choice([1, 30, 600, 86400, 86401, 0, -1])
-                if end >= 0:
-                    sent.append(guard._signed(boss, guard.APPROVAL_CONTEXT, {
-                        "k": boss.public, "act": act, "aud": holder, "rsc": device.public, "exp": end,
-                        "nce": os.urandom(r.choice([12, 8, 32]))}))
+                for boss in _signers(r, rule, approvers):
+                    end = now[0] + r.choice([1, 30, 600, 86400, 86401, 0, -1])
+                    if end >= 0:
+                        sent.append(guard._signed(boss, guard.APPROVAL_CONTEXT, {
+                            "k": boss.public, "act": act, "aud": holder, "rsc": device.public, "exp": end,
+                            "nce": os.urandom(r.choice([12, 8, 32]))}))
         if spent and r.random() < 0.3:
             sent.insert(0, r.choice(spent))
         sent = sent[:8]

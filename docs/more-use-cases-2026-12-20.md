@@ -79,8 +79,8 @@ Said as plainly as the rest:
 | --- | --- | --- |
 | **A sealed order with no channel at all**: through a data diode, on a satellite pass, on a USB stick | A one-way message can be recorded and sent again, so the specification lets nothing through there that changes state (§5.1). Scenario 23 therefore needs a short live channel at the cabinet | A right with a budget of one call makes a recorded order harmless, because the device counts. That is a change to §5.1 and needs its own review |
 | **Handing a device to a new owner**: a house, a car or a machine is sold | The owner's key is set when the device is installed | A signed hand-over that ends every right of the old owner at once |
-| **Every one of several people must release** (lock-out, tag-out in maintenance) | An approval rule names one approver | k of n approvals (already an open question in §16) |
-| **A budget per month** without a new right every month | A budget runs for the life of the right | Budgets per period (§16) |
+| **Every one of several people must release** (lock-out, tag-out in maintenance) | Built since this list was made: `apr.n` asks for 2 to 4 different people ([certainty.md](certainty.md)) | A test with people and locks |
+| **A budget per month** without a new right every month | Built since this list was made: `bud.per` ([certainty.md](certainty.md)) | |
 | **Emergency access with a review afterwards** | No such rule | A right that works once, always leaves a receipt, and tells the owner |
 | **Proof that the agent stands next to the device** | Sound and NFC bindings do not rule out a relay | Timing bounds; hard to do well |
 | **Units in values** (DCP, LAP and MHS have them) | Bounds are plain numbers | A unit field in the schema notation |
