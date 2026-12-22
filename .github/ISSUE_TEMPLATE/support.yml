@@ -5,6 +5,7 @@ body:
     attributes:
       value: |
         Everything you write here is public. Leave out names of clients, amounts and anything confidential.
+        For something confidential, send an e-mail to mollemans@gmail.com instead.
         You may write in English, Dutch or French.
   - type: dropdown
     id: kind

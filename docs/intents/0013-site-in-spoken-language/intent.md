@@ -29,5 +29,5 @@ project, what is missing and how to help. Later changes keep the page up to date
 
 ## Open questions
 
-- A private address where an investor can reach Stijn. Until then messages on GitHub are public.
+- Decided on 2026-12-22: investors can reach Stijn by e-mail, at the address in the section `#invest`.
 - The guides, the README and the wiki still have the older style.
