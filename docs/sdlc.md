@@ -38,12 +38,18 @@ past one page: `python sdlc/check.py` fails when it does, or when it names a fil
 
 | What | Who | How it is enforced |
 | --- | --- | --- |
-| Text, tests, tools, examples, a fix | an agent, on `main` once the proof passes | CI |
+| Text, tests, tools, examples, a fix | an agent, through a pull request it merges once the proof passes | GitHub, see below |
 | The wire format, a handshake, rights, the C core | an agent, with intent, spec, plan and a failing test first; Stijn Mollemans reviews afterwards | CI, the skills, `REVIEW.md` |
 | A release: a tag, a GitHub release, a package upload (`.github/workflows/publish.yml`, started by hand) | a person | the gate refuses it |
 | The app's installers (the release `app`, replaced on every change of `main`) | a workflow, asked for by Stijn Mollemans | `.github/workflows/app.yml` installs and runs each file first |
-| Rewriting or deleting `main` | a person | the gate refuses it |
+| Rewriting or deleting `main` | a person | GitHub and the gate refuse it |
 | Vendored code in `c/third_party`, `NOTICE`, the licences | a person | the gate refuses it |
+
+GitHub takes nothing on `main` except a pull request that is up to date with `main` and in which these
+checks are green: CodeQL, the static analyses, the audit tests and the sanitizers. They are the ones that
+run on every pull request. The other workflows run only when their files change, so GitHub cannot require
+them: look at them yourself before you merge. A job that gets another name must also get it in the
+[rule](https://github.com/stijnmollemans/axl/rules/30072122), or every pull request waits for the old one.
 
 The gate is a Claude Code hook (`.claude/settings.json`). It works when Claude Code is started
 in the repository folder. A person lifts it for one session by starting that session with
