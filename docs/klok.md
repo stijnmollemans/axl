@@ -2,7 +2,7 @@
 
 English: [clock.md](clock.md). Français : [pointeuse.md](pointeuse.md). Specificatie:
 [SPEC §5.10 en §5.12](../SPEC.md) (handtekening van een persoon, ontvangstbewijzen). Waarom en hoe het
-gebouwd is: [intents/0014-time-clock](intents/0014-time-clock/intent.md) (in het Engels). AXL is
+gebouwd is: [intents/0015-time-clock](intents/0015-time-clock/intent.md) (in het Engels). AXL is
 experimenteel en de audits zijn intern en door AI ondersteund. Gebruik op eigen risico:
 [DISCLAIMER.md](../DISCLAIMER.md).
 

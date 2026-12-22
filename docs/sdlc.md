@@ -40,7 +40,7 @@ past one page: `python sdlc/check.py` fails when it does, or when it names a fil
 | --- | --- | --- |
 | Text, tests, tools, examples, a fix | an agent, on `main` once the proof passes | CI |
 | The wire format, a handshake, rights, the C core | an agent, with intent, spec, plan and a failing test first; Stijn Mollemans reviews afterwards | CI, the skills, `REVIEW.md` |
-| A release: a tag, a GitHub release, a package upload | a person | the gate refuses it |
+| A release: a tag, a GitHub release, a package upload (`.github/workflows/publish.yml`, started by hand) | a person | the gate refuses it |
 | The app's installers (the release `app`, replaced on every change of `main`) | a workflow, asked for by Stijn Mollemans | `.github/workflows/app.yml` installs and runs each file first |
 | Rewriting or deleting `main` | a person | the gate refuses it |
 | Vendored code in `c/third_party`, `NOTICE`, the licences | a person | the gate refuses it |

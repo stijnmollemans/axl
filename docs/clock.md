@@ -2,7 +2,7 @@
 
 Nederlands: [klok.md](klok.md). Français : [pointeuse.md](pointeuse.md). Specification:
 [SPEC §5.10 and §5.12](../SPEC.md) (signatures of a person, receipts). Why and how it was built:
-[intents/0014-time-clock](intents/0014-time-clock/intent.md). AXL is experimental and its audits are
+[intents/0015-time-clock](intents/0015-time-clock/intent.md). AXL is experimental and its audits are
 internal and AI-assisted. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Ann clocks in at 08:55. Her phone signs that, the clock signs what it registered, and both keep the

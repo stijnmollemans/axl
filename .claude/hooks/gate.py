@@ -27,6 +27,7 @@ RELEASE = [
     (r"\bgh\s+release\s+(create|delete|edit|upload)\b", "changing a GitHub release"),
     (r"\bgh\s+api\b[^|;&]*/(releases|git/refs/tags|git/tags)\b[^|;&]*(-X\s*|--method[ =])(POST|PATCH|PUT|DELETE)",
      "changing a release or tag through the API"),
+    (r"\bpublish\.yml/dispatches\b|\bgh\s+workflow\s+run\b[^|;&]*\bpublish\b", "publishing a package"),
     (r"\btwine\s+upload\b|\buv\s+publish\b|\bflit\s+publish\b|\bnpm\s+publish\b", "publishing a package"),
 ]
 

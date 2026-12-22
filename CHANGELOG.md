@@ -18,13 +18,16 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
 - **The channel over a WebSocket** ([docs/websocket.md](docs/websocket.md), SPEC §7.3, intent 0011;
   Python, experimental): `axl.ws.connect` and `axl.ws.serve`, `bridge expose-mcp --ws-listen`, and `ws://`
   or `wss://` in `--peer`. Pages of other sites are refused.
-- **A time clock that worker and employer can both prove** ([docs/clock.md](docs/clock.md), intent 0014;
+- **A time clock that worker and employer can both prove** ([docs/clock.md](docs/clock.md), intent 0015;
   Python): each punch carries the worker's signature and the clock's, a correction takes the worker and a
   manager, payroll gets minutes per day and no time of day. `axl clock demo|check`, `axl.clock`.
   Scenario 39.
 - `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
   for a small model (intent 0009).
 - Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.
+- Good practices for an open project (intent 0014): the full Contributor Covenant 2.1, how to report a bug in
+  `CONTRIBUTING.md`, answers for the OpenSSF Best Practices badge in `.bestpractices.json`, and a workflow
+  that can publish the Python package on PyPI. A person starts that workflow; nothing is published yet.
 
 ### Fixed in the audit: high
 - A budget could be spent many times at the moment its token ended (H1).
