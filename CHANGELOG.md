@@ -18,7 +18,7 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
 - **The channel over a WebSocket** ([docs/websocket.md](docs/websocket.md), SPEC §7.3, intent 0011;
   Python, experimental): `axl.ws.connect` and `axl.ws.serve`, `bridge expose-mcp --ws-listen`, and `ws://`
   or `wss://` in `--peer`. Pages of other sites are refused.
-- **A time clock that worker and employer can both prove** ([docs/clock.md](docs/clock.md), intent 0012;
+- **A time clock that worker and employer can both prove** ([docs/clock.md](docs/clock.md), intent 0014;
   Python): each punch carries the worker's signature and the clock's, a correction takes the worker and a
   manager, payroll gets minutes per day and no time of day. `axl clock demo|check`, `axl.clock`.
   Scenario 39.

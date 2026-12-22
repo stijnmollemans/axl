@@ -2,7 +2,7 @@
 
 English: [clock.md](clock.md). Nederlands: [klok.md](klok.md). Spécification :
 [SPEC §5.10 et §5.12](../SPEC.md) (signature d'une personne, reçus). Pourquoi et comment :
-[intents/0012-time-clock](intents/0012-time-clock/intent.md) (en anglais). AXL est expérimental et ses
+[intents/0014-time-clock](intents/0014-time-clock/intent.md) (en anglais). AXL est expérimental et ses
 audits sont internes et assistés par IA. À vos propres risques : [DISCLAIMER.md](../DISCLAIMER.md).
 
 Anne pointe à 08:55. Son téléphone signe ce pointage, la pointeuse signe ce qu'elle a noté, et les deux
