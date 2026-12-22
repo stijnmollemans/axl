@@ -862,7 +862,7 @@ still refuses a token with `bud` or `apr`.
 | --- | --- | --- |
 | UDP | datagram mode (§5.1), one message per datagram, ≤ 1232 bytes *(provisional)* | IoT, LAN |
 | TCP / QUIC | 2-byte big-endian length prefix | servers, agents |
-| WebSocket | one binary frame per message | browsers |
+| WebSocket | one binary WebSocket message per handshake or channel message (§7.3) | networks that let only web traffic through; behind a web server |
 | HTTP | `POST /.well-known/axl`, `application/axl+cbor` | behind web servers |
 | stdio | length prefix (binary) or one JSON line (text, local only) | local agents and tools |
 | HTTP on loopback | one text-form message per `POST`, answered with the reply (local only, §7.1) | a browser, or an assistant working in one, on the same computer |
@@ -956,6 +956,47 @@ that the agent cannot reach. A `no` of one approver does not bind a deputy who i
 both decisions are in their logs, and an agent that keeps asking around is to be stopped. One
 question is one call; a list of twenty payments is twenty questions or one tool that takes a list.
 Approvals do not exist in the `pq` mode (§5.10).
+
+### 7.3 WebSocket
+
+Many networks let web traffic through and nothing else, and many servers have one open port with a
+web server behind it. There the channel of §5 runs inside a WebSocket (RFC 6455). Everything that
+TCP carries as one frame (a handshake message, the empty frames of §5.8, an encrypted message) is one
+binary WebSocket message, without the 2-byte length. The channel is that of a stream link: implicit
+nonces, the same hello, modes, rights and limits. Reference: `python/axl/ws.py`.
+
+    GET /.well-known/axl HTTP/1.1
+    Host: office.example
+    Upgrade: websocket
+    Connection: Upgrade
+    Sec-WebSocket-Key: <16 random bytes, base64>
+    Sec-WebSocket-Version: 13
+    Sec-WebSocket-Protocol: axl.v1
+
+- **The WebSocket is not trusted.** `ws` and `wss` give the same protection to the content of a
+  message, because the channel inside is always encrypted and authenticated. TLS adds that somebody on
+  the way does not see the path and the host name; it does not replace a pin. A certificate says who
+  runs the web server, not who the device is, and whoever ends the TLS (a proxy, a hosting company)
+  sees sizes and times only.
+- A client offers the subprotocol `axl.v1` and MUST end the connection when the answer does not name
+  it, or names an extension: compression in front of encryption is of no use, and none is defined.
+  With `wss` a client MUST check the certificate and the name. It does not follow redirects.
+- **Pages.** A browser puts the site of a page in `Origin`. A server MUST refuse a request with an
+  `Origin` that its owner did not list, and lists none by default. Otherwise any page could try the
+  devices in its visitor's network. A program can write any `Origin`, so passing this check gives no
+  rights: those come from the handshake and the capability, as everywhere.
+- A server answers what does not fit with a status code and no reason. Reading the request counts
+  toward the time a client has for its handshake.
+- A receiver accepts a message in pieces, because a proxy may cut it up, and counts all pieces
+  together against 65535 bytes. It ends the connection at a text message, at a frame with the wrong
+  masking, and at more ping, pong and close frames than it can use *(reference: 50 in 10 seconds)*.
+- Behind a reverse proxy every client has the address of the proxy. A limit on connections per
+  address then counts all of them together, and a server MUST NOT take the client's address
+  from a header as proof of anything.
+
+This section is for programs. A page that speaks AXL itself would need the handshake in the browser
+and a place for its key; that is not built, and until then a page uses a desk (§7.1). The `POST`
+binding of the table is not built either.
 
 ### Profiles
 
@@ -1076,14 +1117,14 @@ version:
 | --- | --- | --- |
 | Message format, both forms, verbs `discover`, `describe`, `call`, `result`, `error`, `hello` | §3, §4, §6 | Python, C |
 | Channel in `classic` and `hybrid`, reopening | §5.1, §5.3, §5.5, §5.8 | Python, C |
-| Capability tokens, budgets, approvals with deputies, withdrawals, receipts | §5.2, §5.9 to §5.12 | Python, C |
+| Capability tokens, budgets (also per period), approvals with deputies and with several signatures, withdrawals, receipts | §5.2, §5.9 to §5.12 | Python, C |
 | Error codes; `meta.idem`, `dry`, `pick`, plans | §13, §15 | Python; the C core has the error codes |
 | TCP binding | §7 | Python, C |
 
 **Experimental in 1.0.** These may still change in a minor version: the `pq` mode (§5.5.2, §5.6; Python
 only), Pico (§5.7), the page on the same computer and the person's tools (§7.1, §7.2), sound and the
 translator (§8), the dictionary of §9, the verbs `sub`, `event`, `cancel` and `delegate`, every
-binding of §7 other than TCP, and the numbers marked *(provisional)*.
+binding of §7 other than TCP (WebSocket, §7.3, included), and the numbers marked *(provisional)*.
 
 **New fields.** A minor version may add a field to a token or to a signed statement. A verifier that
 does not know the field refuses the token. So a new field can never make a right wider than an older
@@ -1286,6 +1327,7 @@ characters escaped.
   through the MCP and A2A bridges; payloads larger than one message (documents, firmware) as a
   resource stream; undoing the finished steps of a plan that fails halfway; units as part of an
   argument's type; real-time audio and video.
+- WebSocket (§7.3): AXL inside a web page, the HTTP `POST` binding, and a WebSocket in the C core.
 - A2A streaming (`SendStreamingMessage`) and push notifications in the bridge.
 - Post-quantum protection (§5.5, §5.6). Done since v0.6: `hybrid` in the C core (vendored
   mlkem-native), tested byte for byte against the Python reference with fixed vectors. Open: the

@@ -20,6 +20,7 @@ AXL was conceived by Stijn Mollemans. See NOTICE.
 import argparse
 import collections
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -1505,6 +1506,8 @@ def _cmd_expose(a):
     signer, static, pattern, kw = _channel(a, a.pattern)
     if "pq_signer" in kw and not a.owner_pq:
         sys.exit("the post-quantum mode needs --owner-pq (the pq_id of the key that issues capabilities)")
+    if a.ws_origin and not a.ws_listen:
+        sys.exit("--ws-origin needs --ws-listen")
     if a.classic_listen:  # checked before anything is started
         if mode_of(pattern) == "classic":
             sys.exit("--classic-listen adds a classic listener next to hybrid or pq; this gateway is classic already")
@@ -1522,6 +1525,15 @@ def _cmd_expose(a):
     ident = f"pq_id {m.b64e(kw['pq_signer'].id)}" if "pq_signer" in kw else f"static key {m.b64e(static.public)}"
     print(f"AXL gateway for MCP server on {srv.address[0]}:{srv.address[1]} ({pattern}, {srv.mode}); "
           f"{ident}; tools: {', '.join(gw.tools)}", file=sys.stderr)
+    web = None
+    if a.ws_listen:
+        from . import ws
+        from .link import MAX_CONNECTIONS
+        h3, p3 = _hostport(a.ws_listen)
+        # on the loopback address every client is the reverse proxy: one share would lock the others out
+        share = {"max_per_address": MAX_CONNECTIONS} if h3 in ("127.0.0.1", "localhost") else {}
+        web = ws.serve(h3, p3, signer, static, gw.handle, origins=a.ws_origin or (), pattern=pattern, **share, **kw)
+        print(f"also on ws://{web.address[0]}:{web.address[1]}{ws.PATH} ({pattern}, {web.mode})", file=sys.stderr)
     old = None
     if a.classic_listen:  # a second door for small, older or other devices that only speak classic
         _, classic_static = _load_key(a.key)
@@ -1550,13 +1562,14 @@ def _cmd_expose(a):
         client.proc.wait()
     except KeyboardInterrupt:
         pass
-    srv.close()
-    if old is not None:
-        old.close()
+    for listener in (srv, web, old):
+        if listener is not None:
+            listener.close()
 
 
 def _peers_from_args(a):
-    from .link import connect
+    from . import ws
+    from .link import LinkError, connect
     from .link import resolve_pattern
     from .noise import mode_of
     pq_mode = mode_of(resolve_pattern(getattr(a, "pattern", "XX"), getattr(a, "security", None))) == "pq"
@@ -1590,7 +1603,14 @@ def _peers_from_args(a):
     for spec in a.peer:
         alias, _, rest = spec.partition("=")
         addr, _, pin = rest.partition("@")
-        host, port = _hostport(addr)
+        if "://" in addr:  # ws:// or wss://: the same channel over a WebSocket (SPEC §7.3)
+            try:
+                ws.parse_url(addr)
+            except LinkError as e:
+                sys.exit(f"--peer {alias}: {e}")
+            open_it = functools.partial(ws.connect, addr)
+        else:
+            open_it = functools.partial(connect, *_hostport(addr))
         pin, _, pq_pin = pin.partition("+")
         expect = m.b64d(pin) if pin else None
         expect_pq = m.b64d(pq_pin) if pq_pin else None
@@ -1598,8 +1618,8 @@ def _peers_from_args(a):
             sys.exit(f"--peer {alias}: a pin is 32 bytes (ed25519_pub, and pq_id after the +)")
         if expect is None:  # audit P11: without a pin anyone on the path can pose as the device
             print(f"axl-bridge: WARNING: peer {alias} is not pinned; its identity is not checked", file=sys.stderr)
-        peers.append(Peer(alias, lambda h=host, p=port, e=expect, q=expect_pq: connect(
-            h, p, signer, static, pattern=pat, expect_peer=e, expect_peer_pq=q, **kw), tokens.get(alias, []), key=expect))
+        peers.append(Peer(alias, functools.partial(open_it, signer, static, pattern=pat, expect_peer=expect,
+                                                   expect_peer_pq=expect_pq, **kw), tokens.get(alias, []), key=expect))
     return peers
 
 
@@ -1773,6 +1793,12 @@ def main(argv=None):
     s.add_argument("--key", required=True)
     s.add_argument("--owner-pub", required=True, help="Ed25519 key that issues capabilities")
     s.add_argument("--listen", default="127.0.0.1:7400")
+    s.add_argument("--ws-listen", metavar="HOST:PORT",
+                   help="listen for WebSockets here as well, with the same mode and rights: for a reverse proxy, or "
+                        "a network that only lets web traffic through (path /.well-known/axl)")
+    s.add_argument("--ws-origin", action="append", metavar="SITE",
+                   help="let web pages of this site connect to --ws-listen, e.g. https://office.example "
+                        "(repeatable; default: no page may)")
     s.add_argument("--classic-listen", metavar="HOST:PORT",
                    help="with --security hybrid or pq: a second listener in classic mode, for small, older or "
                         "other devices that cannot do more; needs --classic-allow")
@@ -1799,7 +1825,9 @@ def main(argv=None):
     s.set_defaults(fn=_cmd_expose)
     s = sub.add_parser("serve-mcp", help="MCP stdio server exposing AXL devices (for Claude)")
     s.add_argument("--key", required=True)
-    s.add_argument("--peer", action="append", required=True, help="alias=host:port[@ed25519_pub[+pq_id]]")
+    s.add_argument("--peer", action="append", required=True,
+                   help="alias=host:port[@ed25519_pub[+pq_id]]; ws://host[:port] or wss://host in place of host:port "
+                        "goes over a WebSocket")
     s.add_argument("--insecure-no-pin", action="store_true",
                    help="allow --peer without @ed25519_pub (lab only: no protection against impersonation)")
     s.add_argument("--security", **sec)
