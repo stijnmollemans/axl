@@ -235,9 +235,13 @@ class _Table:
         return dict(r, path=[h.hex() for h in r["path"]])
 
     def _purge(self):
+        """Drop the rows that have ended. Returns the time that was read: whoever decides whether
+        something is still valid MUST use that same reading. With an earlier one a row can be
+        gone while its token or approval still seems to run, and it would count again from zero."""
         now = self.clock()
         for k in [k for k, r in self._d.items() if r["exp"] <= now]:
             del self._d[k]
+        return now
 
     def _counts(self, r):
         return True
@@ -330,8 +334,7 @@ class Revocations(_Table):
         with self._lock:
             if not self._d:
                 return None
-            self._purge()
-            for raw in chain:
+            for raw in chain:  # ended rows count too: a call may have waited past the end of its right
                 h = token_hash(raw)
                 if h in self._d:
                     return h
@@ -435,12 +438,14 @@ class Budgets(_Table):
         GuardError("over_budget") if not. With commit=True the call is counted, all or nothing.
         scratch: a dict that carries the counts of a dry run from step to step of a plan."""
         with self._lock:
-            self._purge()
+            now = self._purge()
             todo = []
             for t in terms:
                 bud = t["bud"]
                 if not bud:
                     continue
+                if t["exp"] <= now:  # it ended while the call waited, and its count is gone
+                    raise GuardError("denied", "token not valid at this time")
                 r = (scratch or {}).get(t["h"]) or self._d.get(t["h"]) or {"n": 0, "sums": {}}
                 if "n" in bud and r["n"] + 1 > bud["n"]:
                     raise GuardError("over_budget", f"the budget of {bud['n']} call(s) of this right is used up")
@@ -488,10 +493,9 @@ class UsedApprovals(_Table):
         an approval that was found counts for every rule that names its signer. Returns
         [(approval, path, signer)] to use up; raises GuardError("approval_required") naming the
         keys that can still sign."""
-        now = self.clock()
         chosen, missing, why = [], [], {}
         with self._lock:
-            self._purge()
+            now = self._purge()
             for keys, path in wanted:
                 if any(signer in keys for _, _, signer in chosen):
                     continue

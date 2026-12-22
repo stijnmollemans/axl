@@ -569,7 +569,8 @@ def serve_connection(sock, signer, static, handler, pattern="XX", profile="full"
             try:
                 msg = conn.recv()
             except m.AXLError as e:  # authenticated but malformed: answer, keep going
-                conn.send({"v": 1, "op": "error", "id": 0, "err": {"code": "bad_message", "msg": str(e)}})
+                # it can quote the message, which may be as long as the largest one
+                conn.send({"v": 1, "op": "error", "id": 0, "err": {"code": "bad_message", "msg": str(e)[:200]}})
                 continue
             mid = msg.get("id", 0)
             try:
@@ -581,7 +582,9 @@ def serve_connection(sock, signer, static, handler, pattern="XX", profile="full"
                 try:
                     conn.send(reply)
                 except m.AXLError as e:  # e.g. result larger than the profile allows (audit P1)
-                    conn.send({"v": 1, "op": "error", "id": mid, "err": {"code": "too_large", "msg": str(e)}})
+                    ran = "the call ran, but its answer cannot be sent: " if reply.get("op") == "result" else ""
+                    conn.send({"v": 1, "op": "error", "id": mid,
+                               "err": {"code": "too_large", "msg": ran + str(e)[:200]}})
     except (LinkError, NoiseError, OSError):
         pass  # closed, or a forged/broken frame: the channel is dead
     finally:

@@ -247,6 +247,8 @@ def _check_terms(tok):
         if "or" in apr and not (isinstance(apr["or"], list) and 1 <= len(apr["or"]) <= MAX_DEPUTIES
                                 and all(isinstance(k, bytes) and len(k) == 32 for k in apr["or"])):
             raise TokenError(f"apr or must be a list of 1 to {MAX_DEPUTIES} 32-byte keys")
+        if len({apr["k"], *apr.get("or", ())}) != 1 + len(apr.get("or", ())):
+            raise TokenError("no key may appear twice in apr")
         if "free" in apr:
             _bounds(apr["free"], "apr free")
             if not apr["free"]:
@@ -330,8 +332,10 @@ def _check_sig(tok):
 
 
 def _pattern_within(child, parent):
+    """Does every target that matches child match parent? Only a last "*" is a wildcard: it is not
+    part of the text that is compared, or "a*" would fit inside "a**"."""
     if parent.endswith("*"):
-        return child.startswith(parent[:-1])
+        return (child[:-1] if child.endswith("*") else child).startswith(parent[:-1])
     return child == parent
 
 
@@ -438,5 +442,7 @@ def _verify(chain, root, holder, op, target, args, now, verifier, require_pq=Fal
         raise TokenError("this right bounds named arguments, and the call has none by name")
     for k, (lo, hi) in prev.get("lim", {}).items():
         if k in args and not (_num(args[k]) and lo <= args[k] <= hi):
-            raise TokenError(f"argument '{k}'={args[k]} outside [{lo}, {hi}]")
+            # only a number is repeated: text here can come from outside (SPEC §5.4)
+            raise TokenError(f"argument '{k}'={args[k]} outside [{lo}, {hi}]" if _num(args[k]) else
+                             f"argument '{k}' must be a number in [{lo}, {hi}]")
     return prev

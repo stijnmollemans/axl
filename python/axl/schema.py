@@ -38,14 +38,17 @@ JSON Schema mapping:
 to_mini() drops annotations (title, description, examples, default) and reports
 whether anything else was lost, so a bridge can keep the full JSON Schema next to the
 mini-notation when the mapping is not exact. validate() checks a value against a JSON
-Schema subset (everything above plus pattern, oneOf, allOf, $ref into $defs) using the
-standard library only.
+Schema with the standard library only. It applies every rule of draft 2020-12 except $dynamicRef,
+unevaluatedItems and unevaluatedProperties next to combined schemas: a value under a rule that
+cannot be checked is refused, never let through.
 """
+import datetime
 import functools
 import json
 import math
 import re
 import threading
+from fractions import Fraction
 
 __all__ = ["SchemaError", "parse", "to_json_schema", "from_mini", "to_mini", "validate",
            "json_to_axl", "axl_to_json"]
@@ -53,6 +56,11 @@ __all__ = ["SchemaError", "parse", "to_json_schema", "from_mini", "to_mini", "va
 
 class SchemaError(ValueError):
     pass
+
+
+class _Unchecked(SchemaError):
+    """The rule cannot be applied. That is not the same as "does not fit": inside not, if, oneOf
+    and contains a misfit can make the value acceptable, so this error passes through them."""
 
 
 # ---- mini-notation parser -> JSON Schema -----------------------------------
@@ -526,7 +534,41 @@ _TYPES = {
     "array": lambda v: isinstance(v, list),
     "object": lambda v: isinstance(v, dict),
 }
-_DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})\Z")
+_DATETIME = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9]{2}):([0-5][0-9]):([0-5][0-9]|60)(\.[0-9]+)?"
+                       r"(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])\Z")
+_BASE64URL = re.compile(r"(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?={0,2}\Z")
+# rules this module does not know how to apply; a schema that relies on one refuses the value
+_UNSUPPORTED = ("$dynamicRef", "$recursiveRef", "unevaluatedItems")
+_COMBINED = ("$ref", "allOf", "anyOf", "oneOf", "if", "dependentSchemas", "dependencies")
+
+
+def _is_datetime(v):
+    found = _DATETIME.match(v)
+    if not found or found[2] > "23":
+        return False
+    try:
+        datetime.date.fromisoformat(found[1])
+        return True
+    except ValueError:
+        return False
+
+
+def _fits(v, js, root, path, depth):
+    """Does v fit js? A rule that cannot be applied raises instead of saying no."""
+    try:
+        _validate(v, js, root, path, depth + 1)
+        return True
+    except _Unchecked:
+        raise
+    except SchemaError:
+        return False
+
+
+def _is_multiple(v, of):
+    q = Fraction(repr(v)) / Fraction(repr(of))
+    if type(v) is int and type(of) is int:
+        return q.denominator == 1
+    return abs(q - round(q)) <= Fraction(1, 10 ** 9)  # 0.1 + 0.2 counts as a multiple of 0.1
 
 
 def validate(value, schema, path="$"):
@@ -549,23 +591,28 @@ def validate(value, schema, path="$"):
 def _validate(v, js, root, path, depth):
     _tick()
     if depth > 64:
-        raise SchemaError(f"{path}: value or schema nested too deep")
+        raise _Unchecked(f"{path}: value or schema nested too deep")
     if js is True or js == {}:
         return
     if js is False:
         raise SchemaError(f"{path}: no value is allowed here")
     if not isinstance(js, dict):
-        raise SchemaError(f"{path}: schema must be an object")
+        raise _Unchecked(f"{path}: schema must be an object")
+    for kw in _UNSUPPORTED:
+        if kw in js:
+            raise _Unchecked(f"{path}: the schema rule {kw!r} cannot be checked")
     if "$ref" in js:
         try:
             target, _ = _resolve({"$ref": js["$ref"]}, root, frozenset())
         except _Lossy:
-            raise SchemaError(f"{path}: unsupported $ref {js['$ref']!r}")
+            raise _Unchecked(f"{path}: unsupported $ref {js['$ref']!r}")
         _validate(v, target, root, path, depth + 1)
     t = js.get("type")
     if t is not None:
         ts = t if isinstance(t, list) else [t]
-        if not any(_TYPES.get(x, lambda _: False)(v) for x in ts):
+        if not any(x in _TYPES and _TYPES[x](v) for x in ts):
+            if not all(x in _TYPES for x in ts):
+                raise _Unchecked(f"{path}: unknown type in the schema")
             raise SchemaError(f"{path}: expected {'/'.join(ts)}, got {_typename(v)}")
     if "const" in js and not _same(v, js["const"]):
         raise SchemaError(f"{path}: must be {json.dumps(js['const'])}")
@@ -578,8 +625,10 @@ def _validate(v, js, root, path, depth):
             raise SchemaError(f"{path}: text longer than {js['maxLength']}")
         if "pattern" in js:
             _match_pattern(js["pattern"], v, path)
-        if js.get("format") == "date-time" and not _DATETIME.match(v):
+        if js.get("format") == "date-time" and not _is_datetime(v):
             raise SchemaError(f"{path}: expected RFC 3339 date-time")
+        if js.get("contentEncoding") == "base64url" and not _BASE64URL.match(v):
+            raise SchemaError(f"{path}: expected bytes in base64url")
     if type(v) in (int, float):
         if "minimum" in js and v < js["minimum"]:
             raise SchemaError(f"{path}: {v} is below minimum {js['minimum']}")
@@ -589,16 +638,22 @@ def _validate(v, js, root, path, depth):
             raise SchemaError(f"{path}: {v} must be above {js['exclusiveMinimum']}")
         if "exclusiveMaximum" in js and v >= js["exclusiveMaximum"]:
             raise SchemaError(f"{path}: {v} must be below {js['exclusiveMaximum']}")
-        if "multipleOf" in js and abs(v / js["multipleOf"] - round(v / js["multipleOf"])) > 1e-9:
+        if "multipleOf" in js and not _is_multiple(v, js["multipleOf"]):
             raise SchemaError(f"{path}: {v} is not a multiple of {js['multipleOf']}")
     if isinstance(v, list):
         if "minItems" in js and len(v) < js["minItems"]:
             raise SchemaError(f"{path}: fewer than {js['minItems']} items")
         if "maxItems" in js and len(v) > js["maxItems"]:
             raise SchemaError(f"{path}: more than {js['maxItems']} items")
-        if "items" in js:
-            for i, x in enumerate(v):
-                _validate(x, js["items"], root, f"{path}[{i}]", depth + 1)
+        items, first = js.get("items", True), js.get("prefixItems", [])
+        if isinstance(items, list):  # before draft 2020-12: items is a list, additionalItems the rest
+            items, first = js.get("additionalItems", True), items
+        for i, x in enumerate(v):
+            _validate(x, first[i] if i < len(first) else items, root, f"{path}[{i}]", depth + 1)
+        if "contains" in js:
+            n = sum(_fits(x, js["contains"], root, f"{path}[{i}]", depth) for i, x in enumerate(v))
+            if n < js.get("minContains", 1) or n > js.get("maxContains", n):
+                raise SchemaError(f"{path}: {n} items are of the kind the schema counts")
         if js.get("uniqueItems") and len({json.dumps(x, sort_keys=True) for x in v}) != len(v):
             raise SchemaError(f"{path}: items must be unique")
     if isinstance(v, dict):
@@ -606,11 +661,35 @@ def _validate(v, js, root, path, depth):
         for k in js.get("required", []):
             if k not in v:
                 raise SchemaError(f"{path}: missing required field {k!r}")
+        if "minProperties" in js and len(v) < js["minProperties"]:
+            raise SchemaError(f"{path}: fewer than {js['minProperties']} fields")
+        if "maxProperties" in js and len(v) > js["maxProperties"]:
+            raise SchemaError(f"{path}: more than {js['maxProperties']} fields")
         add = js.get("additionalProperties", True)
+        if "unevaluatedProperties" in js:
+            if any(kw in js for kw in _COMBINED):
+                raise _Unchecked(f"{path}: 'unevaluatedProperties' next to combined schemas cannot be checked")
+            add = js.get("additionalProperties", js["unevaluatedProperties"])
+        patterns = js.get("patternProperties", {})
+        for name, needs in _dependencies(js):
+            if name in v:
+                if isinstance(needs, list):
+                    for k in needs:
+                        if k not in v:
+                            raise SchemaError(f"{path}: field {name!r} needs field {k!r}")
+                else:
+                    _validate(v, needs, root, path, depth + 1)
         for k, x in v.items():
             sub = f"{path}.{k}"
+            if "propertyNames" in js:
+                _validate(k, js["propertyNames"], root, f"{path}: the name {k!r}", depth + 1)
+            named = [s for p, s in patterns.items() if _pattern_found(p, k, path)]
+            for s in named:
+                _validate(x, s, root, sub, depth + 1)
             if k in props:
                 _validate(x, props[k], root, sub, depth + 1)
+            elif named:
+                pass
             elif add is False:
                 raise SchemaError(f"{path}: unknown field {k!r}")
             elif isinstance(add, dict):
@@ -631,13 +710,18 @@ def _validate(v, js, root, path, depth):
     if "oneOf" in js:
         ok = 0
         for s in js["oneOf"]:
-            try:
-                _validate(v, s, root, path, depth + 1)
-                ok += 1
-            except SchemaError:
-                pass
+            ok += _fits(v, s, root, path, depth)
         if ok != 1:
             raise SchemaError(f"{path}: must match exactly one alternative, matched {ok}")
+    if "not" in js and _fits(v, js["not"], root, path, depth):
+        raise SchemaError(f"{path}: this value is excluded")
+    if "if" in js:
+        _validate(v, js.get("then" if _fits(v, js["if"], root, path, depth) else "else", True), root, path, depth + 1)
+
+
+def _dependencies(js):
+    """[(field, the fields it needs, or the schema that then applies)]"""
+    return [x for kw in ("dependentRequired", "dependentSchemas", "dependencies") for x in js.get(kw, {}).items()]
 
 
 # ---- patterns from outside (audit round 2, R-P8) ------------------------------------
@@ -718,20 +802,28 @@ def _pattern_plan(pattern):
 
 
 def _match_pattern(pattern, text, path):
+    if not _pattern_found(pattern, text, path):
+        raise SchemaError(f"{path}: text does not match {pattern!r}")
+
+
+def _pattern_found(pattern, text, path):
     rx, limit = _pattern_plan(pattern)
     if rx is None:
-        raise SchemaError(f"{path}: pattern {str(pattern)[:60]!r} {limit}; it cannot be checked safely")
+        raise _Unchecked(f"{path}: pattern {str(pattern)[:60]!r} {limit}; it cannot be checked safely")
     if len(text) > limit:
-        raise SchemaError(f"{path}: text longer than {limit} characters cannot be checked safely against "
-                          f"{pattern[:60]!r}")
-    if not rx.search(text):
-        raise SchemaError(f"{path}: text does not match {pattern!r}")
+        raise _Unchecked(f"{path}: text longer than {limit} characters cannot be checked safely against "
+                         f"{pattern[:60]!r}")
+    return rx.search(text) is not None
 
 
 def _same(a, b):
     if isinstance(a, bool) or isinstance(b, bool):
         return type(a) is type(b) and a == b
-    return a == b and type(a) is not bool
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(_same, a, b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(x, b[k]) for k, x in a.items())
+    return a == b
 
 
 def _typename(v):
