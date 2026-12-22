@@ -44,6 +44,8 @@ def edit(path, tool="Edit"):
     "sed -i 's/a/b/' c/third_party/blake2/axl_blake2s.c",              # AXL's own glue
     "grep -n Mollemans NOTICE", "cat LICENSE > /tmp/licence.txt",
     "gh api repos/stijnmollemans/axl/releases", "pip install twine",
+    "gh api repos/stijnmollemans/axl/actions/workflows/scorecard.yml/dispatches -f ref=main",
+    "cat .github/workflows/publish.yml",
     "rm -rf c/build", "echo done > notes.txt",
 ])
 def test_ordinary_work_passes(command):
@@ -58,6 +60,8 @@ def test_ordinary_work_passes(command):
     ("gh release create v0.9.0 --notes x", "release"),
     ("gh api repos/stijnmollemans/axl/git/refs/tags/v1 -X DELETE", "release"),
     ("cd python && python -m build && twine upload dist/*", "release"),
+    ("gh api -X POST repos/stijnmollemans/axl/actions/workflows/publish.yml/dispatches -f ref=main", "release"),
+    ("gh workflow run publish.yml --ref main", "release"),
     ("git push --force origin main", "history"),
     ("git push -f origin HEAD:main", "history"),
     ("git push origin +claude/x:main", "history"),
