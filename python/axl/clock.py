@@ -44,7 +44,7 @@ from .cbor import CBORError, Tag, decode, encode
 from .followup import LineFile
 from .guard import GuardError, act_hash, approve, open_approval, verify_receipt
 from .invoice import belgian_vat_ok
-from .message import UNTRUSTED_TAG, AXLError, _to_text, _to_wire, b64d, b64e
+from .message import MAX_TIME, UNTRUSTED_TAG, AXLError, _to_text, _to_wire, b64d, b64e
 
 PUNCHES = ("in", "break", "back", "out")
 MAX_SHIFT = 14 * 3600       # a shift that runs longer was not clocked out: it stays open until it is changed
@@ -95,19 +95,24 @@ def _summer(year):
     return last_sunday(3), last_sunday(10)
 
 
+def _utc(t):
+    """Epoch second t as a date and time. Not time.gmtime: Windows refuses that after the year 3000."""
+    return datetime.datetime(1970, 1, 1) + datetime.timedelta(seconds=t)
+
+
 def _offset(t):
-    first, last = _summer(time.gmtime(t).tm_year)
+    first, last = _summer(_utc(t).year)
     return 7200 if first <= t < last else 3600
 
 
 def day_of(t):
     """The date in Belgium at epoch second t, as "2026-12-21"."""
-    return time.strftime("%Y-%m-%d", time.gmtime(t + _offset(t)))
+    return _utc(t + _offset(t)).strftime("%Y-%m-%d")
 
 
 def clock_of(t):
     """The time of day in Belgium, as "08:55"."""
-    return time.strftime("%H:%M", time.gmtime(t + _offset(t)))
+    return _utc(t + _offset(t)).strftime("%H:%M")
 
 
 def _date(day):
@@ -172,7 +177,7 @@ def _int(v, low, high):
 
 
 def _is_time(v):
-    return isinstance(v, Tag) and v.tag == 1 and _int(v.value, 0, 2 ** 40)
+    return isinstance(v, Tag) and v.tag == 1 and _int(v.value, 0, MAX_TIME - 86400)
 
 
 def _bytes(v, n):

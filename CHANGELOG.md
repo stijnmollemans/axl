@@ -40,6 +40,8 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
 - A server that ran out of file descriptors stopped listening for good (W2).
 
 ### Fixed in the audit: other
+- On Windows a time after the year 3000 in a message stopped the program with an `OSError` (found by the
+  tests of the time clock).
 - Plans: a wrong name in a reference is refused before the first call; an error after calls ran says how
   many; results kept for later steps are bounded.
 - `$untrusted` marks were lost in plan errors, limit and schema errors, and in paths under the mark.

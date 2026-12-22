@@ -735,12 +735,34 @@ def test_the_largest_sheet_fits_one_message(tmp_path):
     from axl.clock import MAX_SHEET as most
     device, n = Signer(), MAX_STAFF
     days = [[d, MAX_DAY] for d in range(1, 32)]
-    record = {"kind": "sheet", "firm": FIRM, "clock": "C" * 16, "t": Tag(1, 253402300799), "month": "2026-12", "staff": [
+    record = {"kind": "sheet", "firm": FIRM, "clock": "C" * 16, "t": Tag(1, 253402300799 - 86400), "month": "2026-12", "staff": [
         {"id": f"{i:016d}", "days": days, "total": 31 * MAX_DAY, "open": list(range(1, 32)), "waiting": list(range(1, 32))}
         for i in range(n)]}
     text = m._to_text(record)
     form = encode([record, make_receipt(device, device.public, *call_of(text), text)])
     assert len(form) <= most and verify_sheet(form, device.public)
+
+
+def test_a_far_date_works_on_every_system(shop, monkeypatch):
+    """Windows refuses to split up a time after the year 3000 (OSError); a form may hold one."""
+    import axl.clock
+    import axl.message
+
+    class Windows(datetime.datetime):
+        @classmethod
+        def fromtimestamp(cls, t, tz=None):
+            if t > 32536850399:
+                raise OSError(22, "Invalid argument")
+            return super().fromtimestamp(t, tz)
+
+    monkeypatch.setattr(axl.message, "datetime", Windows)
+    monkeypatch.setattr(axl.clock.time, "gmtime", lambda t: (_ for _ in ()).throw(OSError(22, "Invalid argument")))
+    assert m._to_text(Tag(1, 253402300799)) == "t:9999-12-31T23:59:59Z" and m._to_text(Tag(1, 0)) == "t:1970-01-01T00:00:00Z"
+    assert (day_of(253402200000), clock_of(253402200000)) == ("9999-12-30", "21:00")
+    record = decode(shop.punch("in"))[0]
+    for t in (253402300799, 253402300800, 2 ** 39):
+        with pytest.raises(ClockError):
+            verify_form(encode([dict(record, t=Tag(1, t)), b"x"]), shop.device.public)
 
 
 def test_many_requests_and_many_breaks_keep_the_managers_list_readable(shop):

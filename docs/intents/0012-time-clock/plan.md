@@ -41,7 +41,7 @@ already replaced. All are repaired with a test, or written down as a limit in th
 
 ## Proof
 
-- `python -m pytest -q tests/test_clock.py`: 115 passed. The whole suite: 1,311 passed, 35 skipped, none failed.
+- `python -m pytest -q tests/test_clock.py`: 116 passed. The whole suite: 1,312 passed, 35 skipped, none failed.
 - 183 checks, or parts of one, were taken out one at a time. A test failed 179 times. Two of the other four
   are type checks whose case ends in the same refusal further on, and two are second locks: the clock
   checking its own form, and a caller without a key, which the host refuses earlier.
