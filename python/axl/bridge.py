@@ -989,6 +989,8 @@ class OutcomeUnknown(Exception):
 
 def _alive(sock):
     """False if the other side has closed the connection (seen without sending anything)."""
+    if hasattr(sock, "alive"):  # a WebSocket says goodbye inside the stream (axl.ws)
+        return sock.alive()
     try:
         readable, _, _ = select.select([sock], [], [], 0)
         if readable and sock.recv(1, socket.MSG_PEEK) == b"":
@@ -1269,6 +1271,8 @@ class DeviceBridge:
         "no": "Not done: the person who decides said no. Do not try again in another form; tell the user.",
         "used": "Not done again: a person approved this call once and it was carried out. Tell the user; the same "
                 "question can be asked again ten minutes after that approval.",
+        "lapsed": "Not done now: the time of an approval ran out before the device could use it. Check whether an "
+                  "earlier attempt did succeed, tell the user, and then make the same call again to ask anew.",
         "expired": "Not done: nobody answered in time. Tell the user."}
 
     @staticmethod
@@ -1453,13 +1457,13 @@ def _cmd_issue(a):
         apr = {"k": m.b64d(a.approver)}
         if a.deputy:
             apr["or"] = [m.b64d(k) for k in a.deputy]
-        if a.signatures > 1:
-            apr["n"] = a.signatures
+        if a.signatures != 1:
+            apr["n"] = a.signatures  # issue() refuses a number that makes no sense
         for spec in a.free or []:
             k, _, rng = spec.partition("=")
             lo, _, hi = rng.partition(":")
             apr.setdefault("free", {})[k] = [num(lo), num(hi)]
-    elif a.free or a.deputy or a.signatures > 1:
+    elif a.free or a.deputy or a.signatures != 1:
         sys.exit("--free, --deputy and --signatures need --approver")
     tok = issue(signer, m.b64d(a.holder), a.target, a.ops.split(","), time.time() + a.hours * 3600,
                 lim=lim or None, nbf=nbf, rsc=m.b64d(a.rsc) if a.rsc else None, bud=bud or None, apr=apr, **pq)

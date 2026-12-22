@@ -90,7 +90,7 @@ de [MCP-brug](mcp-bridge.md); geef die aan wie het voor u opzet.
 | --- | --- | --- |
 | geweigerd (`denied`) | De opdracht valt buiten het recht: een te hoog bedrag, een ander toestel, of het recht is verlopen. | Niets, als dat de bedoeling was. Anders geeft u een ruimer of nieuw recht. |
 | goedkeuring nodig (`approval_required`) | Een tweede persoon moet precies deze opdracht ondertekenen. | Lees de zin na en laat de aangeduide persoon tekenen. |
-| budget op (`over_budget`) | Het plafond van aantal of bedrag is bereikt. | Wachten tot het recht vernieuwd wordt, of een nieuw recht geven. |
+| budget op (`over_budget`) | Het plafond van aantal of bedrag is bereikt. | Wachten op de volgende dag of maand als het recht een budget per periode heeft, of een nieuw recht geven. |
 | ingetrokken (`revoked`) | Het recht is stopgezet. | Een nieuw recht geven als de assistent mag verderwerken. |
 | gewijzigd (`changed`) | Een actie ziet er anders uit dan toen u ze goedkeurde. | Bekijk wat er veranderd is en keur opnieuw goed, of niet. |
 | niet beschikbaar (`unavailable`) | Het toestel antwoordde niet of kon zijn telling niet bewaren. De afloop is onbekend. | Laat de assistent opnieuw proberen: dankzij de sleutel "hooguit één keer" gebeurt er niets dubbel. |

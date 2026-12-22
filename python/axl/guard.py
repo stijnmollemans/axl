@@ -406,6 +406,11 @@ def _exact(v):
     return Fraction(v) if type(v) is int else Fraction(repr(v))
 
 
+def _countable(v):
+    """A finite number of 0 or more, which a budget can add up."""
+    return type(v) in (int, float) and not (type(v) is float and not math.isfinite(v)) and v >= 0
+
+
 def _until(later):
     return time.strftime("; it starts again at %Y-%m-%dT%H:%M:%SZ", time.gmtime(later["again"])) if later else ""
 
@@ -459,41 +464,66 @@ class Budgets(_Table):
             return (r["n"], {k: (int(v) if v.denominator == 1 else float(v)) for k, v in r["sums"].items()}) \
                 if r else (0, {})
 
+    def _so_far(self, t, now, scratch):
+        """(what counts now of this token's budget, start of its period, start of the next one)."""
+        r = (scratch or {}).get(t["h"]) or self._d.get(t["h"]) or {"n": 0, "sums": {}}
+        per = t["bud"].get("per")
+        if per is None:
+            return r, None, None
+        w, end = period(per, t["nbf"], now)
+        if r.get("w", w) < w:
+            r = {"n": 0, "sums": {}}  # a new period
+        elif r.get("w", w) > w:  # the clock was set back: go on in the period that was reached
+            w, end = period(per, t["nbf"], r["w"])
+        return r, w, end
+
+    def _again(self, terms, args, now, scratch):
+        """For a call that does not fit now: {"again": the first second at which every budget has room
+        for it and every right still runs}, or None if that never comes."""
+        at = 0
+        for t in terms:
+            bud = t["bud"]
+            if not bud:
+                continue
+            r, _, end = self._so_far(t, now, scratch)
+            fits = "n" not in bud or r["n"] < bud["n"]
+            for k, top in bud.get("sum", {}).items():
+                v = args.get(k) if isinstance(args, dict) else None
+                if not _countable(v) or _exact(v) > _exact(top):
+                    return None  # not in an unused period either
+                fits = fits and r["sums"].get(k, Fraction(0)) + _exact(v) <= _exact(top)
+            if not fits:
+                if end is None:
+                    return None  # a budget for the whole life of the right is used up
+                at = max(at, end)
+        return {"again": at} if at and all(at < t["exp"] for t in terms) else None
+
     def check(self, terms, args, commit=False, scratch=None):
         """Would this call fit the budget of every token in `terms` (from chain_terms)? Raises
         GuardError("over_budget") if not. With commit=True the call is counted, all or nothing.
         scratch: a dict that carries the counts of a dry run from step to step of a plan."""
         with self._lock:
             self._purge()
-            todo = []
+            now, todo = self.clock(), []
             for t in terms:
                 bud = t["bud"]
                 if not bud:
                     continue
-                r = (scratch or {}).get(t["h"]) or self._d.get(t["h"]) or {"n": 0, "sums": {}}
-                w = again = None
-                if "per" in bud:
-                    w, again = period(bud["per"], t["nbf"], self.clock())
-                    if r.get("w", w) < w:
-                        r = {"n": 0, "sums": {}}  # a new period
-                    elif r.get("w", w) > w:  # the clock was set back: go on in the period that was reached
-                        w, again = period(bud["per"], t["nbf"], r["w"])
-                # when a call that does not fit now may be tried again, if ever
-                later = {"again": again} if again is not None and again < t["exp"] else None
+                r, w, _ = self._so_far(t, now, scratch)
                 if "n" in bud and r["n"] + 1 > bud["n"]:
+                    later = self._again(terms, args, now, scratch)
                     raise GuardError("over_budget", f"the budget of {bud['n']} call(s) of this right is used up"
                                                     + _until(later), later)
                 sums = dict(r["sums"])
                 for k, top in bud.get("sum", {}).items():
                     v = args.get(k) if isinstance(args, dict) else None
-                    if type(v) not in (int, float) or (type(v) is float and not math.isfinite(v)) or v < 0:
+                    if not _countable(v):
                         raise GuardError("over_budget", f"this right has a budget on '{k}': the call must "
                                                         "give it as a number of 0 or more")
                     had = sums.get(k, Fraction(0))
                     sums[k] = had + _exact(v)
                     if sums[k] > _exact(top):
-                        if _exact(v) > _exact(top):
-                            later = None  # it does not fit in an unused period either
+                        later = self._again(terms, args, now, scratch)
                         raise GuardError("over_budget", f"'{k}' = {v} does not fit the budget of this right: "
                                                         f"{_show(_exact(top) - had)} of {_show(_exact(top))} is left"
                                                         + _until(later), later)

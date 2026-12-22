@@ -457,7 +457,8 @@ int axl_table_digest(const axl_table *t, uint8_t out[32])
     uint8_t head[8];
     axl_slice part[2];
     if (!t || !t->rows || !t->size || !out) return AXL_E_ARG;
-    head[0] = 'A'; head[1] = 'X'; head[2] = 'L'; head[3] = 2; /* the layout of a row, version 2 */
+    head[0] = 'A'; head[1] = 'X'; head[2] = 'L';
+    head[3] = t->kind == AXL_TABLE_BUDGETS ? 2 : 1; /* the layout of a row: a budget has a period since 1.0 */
     head[4] = (uint8_t)t->kind;
     head[5] = AXL_GUARD_CHAIN;
     head[6] = AXL_GUARD_SUMS;
@@ -939,6 +940,59 @@ static int approval_fits(const axl_guard *g, axl_slice raw, const signers_t *who
     return 1;
 }
 
+/* Does what the row counted still count? Always, unless a new period has begun. Gives the start of
+ * the period that counts now and, when asked, that of the next one (0 without periods). */
+static int still_counts(const bud_t *bud, const axl_tok *tok, const axl_budget_row *row, int64_t now,
+                        int64_t *start, int64_t *next)
+{
+    int64_t nbf = tok->has_nbf ? (int64_t)tok->nbf.u : 0, end = 0;
+    int keep = row != 0;
+    *start = 0;
+    if (bud->per) {
+        *start = period_of(bud->per, nbf, now, &end);
+        if (row && row->start < *start) keep = 0;
+        else if (row && row->start > *start) /* the clock was set back: go on in the latest period reached */
+            *start = period_of(bud->per, nbf, row->start, &end);
+    }
+    if (next) *next = end;
+    return keep;
+}
+
+/* For a call that does not fit now: the first second at which every budget has room for it and
+ * every right still runs, or 0 if that never comes. */
+static int64_t fits_again(const axl_table *budgets, const axl_tok *toks, uint8_t (*hash)[32], size_t n,
+                          axl_slice args, int64_t now)
+{
+    int64_t at = 0;
+    axl_num when;
+    for (size_t i = 0; i < n; i++) {
+        const axl_budget_row *row;
+        bud_t bud;
+        int64_t start, next;
+        int keep, fits;
+        if (!toks[i].bud.n) continue;
+        if (bud_parse(toks[i].bud, &bud)) return 0;
+        row = budget_row(budgets, row_find(budgets, hash[i]));
+        if (row && (row->row.exp <= now || row->n >= BUDGET_MAX_CALLS)) return 0; /* damaged: see below */
+        keep = still_counts(&bud, &toks[i], row, now, &start, &next);
+        fits = !bud.has_n || (keep ? row->n : 0) < bud.max_n;
+        for (size_t s = 0; s < bud.nsum; s++) {
+            axl_item a;
+            uint64_t val;
+            if (!axl_i_arg_get(args, bud.key[s].p, bud.key[s].n, &a) || !whole(&a, &val) || val > bud.top[s])
+                return 0; /* not in an unused period either */
+            if (keep && row->sum[s] > bud.top[s] - val) fits = 0;
+        }
+        if (fits) continue;
+        if (!next) return 0; /* a budget for the whole life of the right is used up */
+        if (next > at) at = next;
+    }
+    when = axl_i_num_i64(at);
+    for (size_t i = 0; i < n; i++)
+        if (axl_i_num_cmp(&when, &toks[i].exp) != -1) return 0; /* a right ends first */
+    return at;
+}
+
 int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const uint8_t holder[32],
                     int op, const char *target, size_t target_len, axl_slice args, axl_slice ext,
                     int64_t now, int mode, axl_guard_report *rep)
@@ -1022,31 +1076,17 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     /* budgets: would this call fit the budget of every token? */
     for (size_t i = 0; i < n; i++) {
         const axl_budget_row *row;
-        int64_t again = 0;
-        int keep; /* what the row counted still counts: always, unless a new period has begun */
+        int keep;
         if (!has_bud[i]) continue;
         if (bud_parse(toks[i].bud, &bud)) return AXL_E_TOKEN;
         row = budget_row(g->budgets, row_find(g->budgets, hash[i]));
         /* A count that ends before its token does, or cannot go up: not a row this library
          * wrote. The storage is damaged; nothing is run on it. */
         if (row && (row->row.exp <= now || row->n >= BUDGET_MAX_CALLS)) return AXL_E_FULL;
-        keep = row != 0;
-        if (bud.per) {
-            int64_t nbf = toks[i].has_nbf ? (int64_t)toks[i].nbf.u : 0;
-            axl_num end;
-            new_start[i] = period_of(bud.per, nbf, now, &again);
-            if (row && row->start < new_start[i]) {
-                keep = 0;
-            } else if (row && row->start > new_start[i]) {
-                /* the clock was set back: go on in the latest period that was reached */
-                new_start[i] = period_of(bud.per, nbf, row->start, &again);
-            }
-            end = axl_i_num_i64(again);
-            if (axl_i_num_cmp(&end, &toks[i].exp) != -1) again = 0; /* the token ends first */
-        }
+        keep = still_counts(&bud, &toks[i], row, now, &new_start[i], NULL);
         new_n[i] = (keep ? row->n : 0) + 1;
         if (bud.has_n && new_n[i] > bud.max_n) { /* the calls are used up */
-            if (rep) rep->again = again;
+            if (rep) rep->again = fits_again(g->budgets, toks, hash, n, args, now);
             return AXL_E_BUDGET;
         }
         for (size_t s = 0; s < bud.nsum; s++) {
@@ -1056,7 +1096,7 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
             if (!axl_i_arg_get(args, bud.key[s].p, bud.key[s].n, &a) || !whole(&a, &val)) return AXL_E_BUDGET;
             if (val > bud.top[s]) return AXL_E_BUDGET;
             if (had > bud.top[s] - val) {
-                if (rep) rep->again = again;
+                if (rep) rep->again = fits_again(g->budgets, toks, hash, n, args, now);
                 return AXL_E_BUDGET;
             }
             new_sum[i][s] = had + val;

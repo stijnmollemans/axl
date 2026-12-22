@@ -1,6 +1,7 @@
 """Budgets, approvals, withdrawals and receipts (SPEC §5.9 to §5.12)."""
 import calendar
 import json
+import random
 import time
 
 import pytest
@@ -301,6 +302,52 @@ def test_no_promise_of_a_period_after_the_end_of_the_right():
     assert e.value.meta is None
 
 
+def test_a_promise_of_a_period_holds_for_every_right_in_the_chain():
+    """meta.again is only given when the same call really fits then: not when something else stands in
+    the way, and never for a moment at which a right of the chain has ended."""
+    now = [1000]
+
+    def right(h, exp=10 ** 6, **bud):
+        return {"h": h * 32, "path": (), "exp": exp, "nbf": 0, "bud": bud or None, "apr": None}
+
+    def again(terms, args, first=None):
+        b = Budgets(clock=lambda: now[0])
+        b.check(terms, first or args, commit=True)
+        with pytest.raises(GuardError) as e:
+            b.check(terms, args)
+        return (e.value.meta or {}).get("again")
+    day = right(b"d", n=1, sum={"eur": 500}, per=86400)
+    assert again([day], {"eur": 5}) == 86400
+    assert again([day], {"eur": 501}, first={"eur": 5}) is None       # above the maximum of any day
+    assert again([day], {}, first={"eur": 5}) is None                 # the counted argument is missing
+    assert again([day, right(b"x", exp=5000)], {"eur": 5}) is None    # the right below it ends first
+    assert again([day, right(b"x", n=1)], {"eur": 5}) is None         # and that one is used up for good
+    assert again([right(b"x", n=1), day], {"eur": 5}) is None
+    assert again([day, right(b"h", n=1, per=3600)], {"eur": 5}) == 86400   # the later of the two
+    r = random.Random(1)
+    promised = 0
+    for _ in range(400):
+        now[0] = r.randrange(0, 10 ** 6)
+        terms = [right(bytes([i]), exp=now[0] + r.choice([50, 5000, 10 ** 7]), n=r.randint(1, 2), sum={"eur": r.randint(1, 9)},
+                       **({"per": r.choice([7, 60, 3600, "month"])} if r.random() < 0.8 else {})) for i in range(r.randint(1, 3))]
+        b = Budgets(clock=lambda: now[0])
+        for _ in range(6):
+            args = {"eur": r.randint(0, 9)}
+            try:
+                b.check(terms, args, commit=True)
+            except GuardError as e:
+                at = (e.meta or {}).get("again")
+                if at:
+                    promised += 1
+                    now[0] = at - 1
+                    with pytest.raises(GuardError):
+                        b.check(terms, args)
+                    now[0] = at
+                    assert all(at < t["exp"] for t in terms)
+                    b.check(terms, args, commit=True)
+    assert promised > 100
+
+
 def test_malformed_periods_are_refused(bank):
     for bud in ({"per": 60}, {"n": 1, "per": 0}, {"n": 1, "per": -5}, {"n": 1, "per": True}, {"n": 1, "per": 60.0},
                 {"n": 1, "per": 366 * 86400 + 1}, {"n": 1, "per": "week"}, {"n": 1, "per": ""}, {"n": 1, "per": None}):
@@ -322,6 +369,24 @@ def test_period_on_the_command_line():
     for bad in ("year", "-1", "1.5", ""):
         with pytest.raises(SystemExit):
             bridge._period(bad)
+
+
+def test_a_senseless_number_of_signatures_is_refused_on_the_command_line(tmp_path, capsys):
+    from axl import bridge
+    main = bridge.main
+    main(["keygen", str(tmp_path / "o.json")])
+    a, b = b64(Signer().public)[4:], b64(Signer().public)[4:]
+    issue_ = ["issue", "--owner", str(tmp_path / "o.json"), "--holder", a, "--target", "t"]
+    for n in ("0", "-2", "3"):
+        with pytest.raises((SystemExit, ValueError)):
+            main([*issue_, "--approver", a, "--deputy", b, "--signatures", n])
+    with pytest.raises(SystemExit):
+        main([*issue_, "--signatures", "0"])
+    capsys.readouterr()
+    main([*issue_, "--approver", a, "--deputy", b, "--signatures", "2"])
+    from axl.token import decode
+    from axl.message import b64d
+    assert decode(b64d(capsys.readouterr().out.strip()))["apr"]["n"] == 2
 
 
 def test_needs_approval():

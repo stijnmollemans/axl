@@ -357,7 +357,7 @@ def test_addresses():
     assert ws.parse_url("ws://box") == (False, "box", 80, ws.PATH)
     assert ws.parse_url("wss://box:8443/axl/pump") == (True, "box", 8443, "/axl/pump")
     assert ws.parse_url("wss://[::1]/") == (True, "::1", 443, ws.PATH)
-    for bad in ("http://box", "ws://", "box:80", "ws://u:p@box", "ws://box/?q=1", "ws://box/#x", "ws://box:99999",
+    for bad in ("http://box", "ws://", "box:80", "ws://u:p@box", "ws://box/?q=1", "ws://box/#x", "ws://box:99999", "ws://box:0",
                 "ws://box/a b", "ws://box/\r\nX: y", "ws://b\u00f6x"):
         with pytest.raises(LinkError):
             ws.parse_url(bad)
@@ -382,28 +382,35 @@ def certificate(tmp_path_factory):
     return str(f)
 
 
-def test_wss_through_a_server_that_does_the_tls(door, certificate):
-    """A small reverse proxy ends the TLS, as a web server would, and passes the bytes on."""
-    srv = door()
-    inside = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    inside.load_cert_chain(certificate)
-    front, seen = socket.create_server(("127.0.0.1", 0)), bytearray()
+class Front:
+    """A small reverse proxy that ends the TLS, as a web server would, and passes the bytes on."""
 
-    def run():
-        while True:
-            try:
-                raw_ = front.accept()[0]
-            except OSError:
-                return
-            try:
-                a = inside.wrap_socket(raw_, server_side=True)
-            except (ssl.SSLError, OSError):
-                continue
-            b = socket.create_connection(srv.address)
-            threading.Thread(target=Tap._pump, args=(b, a, seen), daemon=True).start()
-            threading.Thread(target=Tap._pump, args=(a, b, seen), daemon=True).start()
-    threading.Thread(target=run, daemon=True).start()
-    url = f"wss://localhost:{front.getsockname()[1]}"
+    def __init__(self, srv, certificate):
+        inside = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        inside.load_cert_chain(certificate)
+        self.sock, self.seen = socket.create_server(("127.0.0.1", 0)), bytearray()
+        self.url, self.close = f"wss://localhost:{self.sock.getsockname()[1]}", self.sock.close
+
+        def run():
+            while True:
+                try:
+                    raw_ = self.sock.accept()[0]
+                except OSError:
+                    return
+                try:
+                    a = inside.wrap_socket(raw_, server_side=True)
+                except (ssl.SSLError, OSError):
+                    continue
+                b = socket.create_connection(srv.address)
+                threading.Thread(target=Tap._pump, args=(b, a, self.seen), daemon=True).start()
+                threading.Thread(target=Tap._pump, args=(a, b, self.seen), daemon=True).start()
+        threading.Thread(target=run, daemon=True).start()
+
+
+def test_wss_through_a_server_that_does_the_tls(door, certificate):
+    srv = door()
+    front = Front(srv, certificate)
+    url, seen = front.url, front.seen
     with pytest.raises((LinkError, OSError)):
         ws.connect(url, Signer())                             # nobody vouches for this certificate
     trust = ssl.create_default_context(cafile=certificate)
@@ -451,6 +458,163 @@ def test_a_silent_channel_is_closed_and_tcp_is_unchanged(door):
     assert b.recv(100) == b"\x00\x00\x00\x03abc"
 
 
+class Hand:
+    """A server that does the HTTP exchange and leaves the frames to the test."""
+
+    def __init__(self, then):
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.url = f"ws://127.0.0.1:{self.sock.getsockname()[1]}"
+
+        def run():
+            s = self.sock.accept()[0]
+            try:
+                then(s, ws.upgrade(s, time.monotonic() + 5))
+            except (OSError, LinkError):
+                pass
+        threading.Thread(target=run, daemon=True).start()
+
+
+def test_a_server_that_only_talks_cannot_hold_a_client():
+    def chatter(s, _):
+        while True:
+            s.sendall(b"\x89\x00")
+            time.sleep(0.25)   # slow enough for the limit on control frames
+    start = time.monotonic()
+    with pytest.raises((LinkError, OSError), match="timed out|too many"):
+        ws.connect(Hand(chatter).url, Signer(), timeout=1)
+    assert time.monotonic() - start < 3
+
+
+@pytest.mark.parametrize("over", ["ws", "tcp"])
+def test_pings_and_dripped_bytes_do_not_keep_a_channel_open(door, over):
+    if over == "ws":
+        srv = door(idle_timeout=0.6)
+        conn = ws.connect(srv.url, Signer())
+        say = lambda: conn.sock.sock.sendall(client_frame(9, b""))   # noqa: E731
+    else:
+        srv = link.serve("127.0.0.1", 0, Signer(), KeyPair(), handler, idle_timeout=0.6)
+        conn = link.connect(*srv.address, Signer())
+        say = lambda: conn.sock.sendall(b"\x01")                    # noqa: E731
+    assert conn.request(CALL)["op"] == "result"
+    start = time.monotonic()
+    with pytest.raises((LinkError, OSError)):
+        while time.monotonic() - start < 5:
+            say()
+            time.sleep(0.25)
+    assert time.monotonic() - start < 3
+    srv.close()
+
+
+def test_a_listener_survives_a_moment_without_file_descriptors(door):
+    srv = door()
+    real, failed = srv.sock, []
+
+    class Out:
+        def accept(self):
+            if len(failed) < 3:
+                failed.append(1)
+                raise OSError(24, "Too many open files")
+            return real.accept()
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+    srv.sock = Out()
+    for _ in range(3):
+        ws.connect(srv.url, Signer()).close()
+    assert len(failed) == 3
+
+
+def test_who_receives_does_not_wait_for_who_sends():
+    a, b = socket.socketpair()
+    one = ws.WebSocket(a, client=True)
+    a.settimeout(6)
+
+    def fill():
+        try:
+            for _ in range(200):
+                one.send_message(bytes(60000))                       # the other side reads nothing: this blocks
+        except (OSError, LinkError):
+            pass
+    t = threading.Thread(target=fill, daemon=True)
+    t.start()
+    time.sleep(0.3)
+    b.sendall(b"\x89\x02hi")
+    start = time.monotonic()
+    with pytest.raises((LinkError, OSError)):
+        one.recv_message(time.monotonic() + 0.5)
+    assert time.monotonic() - start < 2 and t.is_alive()
+    got = bytearray()
+    b.settimeout(3)
+    try:
+        while True:
+            got += b.recv(1 << 20)
+    except OSError:
+        pass
+    other, other_in = socket.socketpair()
+    reader, sizes = ws.WebSocket(other, client=False, rest=bytes(got)), []
+    real = reader._on_control
+    reader._on_control = lambda op, data: sizes.append((op, data)) if op == 10 else real(op, data)
+    other_in.close()
+    with pytest.raises((LinkError, OSError)):
+        while True:
+            reader.recv_message()
+    assert sizes == [(10, b"hi")]                                    # the sender gave the answer when it was done
+    b.close()
+
+
+def test_a_look_at_the_connection_sees_a_goodbye_and_answers_pings(door, certificate):
+    a, b = socket.socketpair()
+    one = ws.WebSocket(a, client=True)
+    a.settimeout(7)
+    assert one.alive() and a.gettimeout() == 7
+    b.sendall(b"\x89\x01x" + b"\x82\x03abc" + b"\x88\x00")
+    time.sleep(0.05)
+    assert one.alive() and one.recv_message() == b"abc"              # a message is left for whoever reads it
+    assert b.recv(100)[:2] == b"\x8a\x81"
+    assert not one.alive() and not one.alive()
+    a, b = socket.socketpair()
+    one = ws.WebSocket(a, client=True)
+    b.sendall(b"\x89")                                               # half a frame is no reason to give up
+    time.sleep(0.05)
+    assert one.alive()
+    b.close()
+    time.sleep(0.05)
+    assert not one.alive()
+
+
+@pytest.mark.parametrize("over", ["ws", "wss"])
+def test_a_peer_of_the_bridge_goes_on_and_reconnects(door, certificate, over):
+    """Many requests on one channel, with pings in between; after the device closed a silent channel the
+    next call opens a new one and is not reported as lost."""
+    from axl.bridge import Peer
+    srv, opened = door(idle_timeout=0.8), []
+    url, trust, front = srv.url, None, None
+    if over == "wss":
+        front = Front(srv, certificate)
+        url, trust = front.url, ssl.create_default_context(cafile=certificate)
+
+    def dial():
+        opened.append(ws.connect(url, Signer(), context=trust, expect_peer=srv.me.public))
+        return opened[-1]
+    peer = Peer("box", dial)
+    for _ in range(5):
+        assert peer.request(CALL)["res"] == {"n": 1}
+    assert len(opened) == 1
+    time.sleep(1.3)
+    assert peer.request(CALL)["res"] == {"n": 1} and len(opened) == 2
+    if front:
+        front.close()
+
+
+def test_a_ticket_that_was_lost_leads_to_a_full_handshake(door):
+    mine, theirs, me = Tickets(), Tickets(), Signer()
+    srv = door(tickets=theirs)
+    ws.connect(srv.url, me, tickets=mine).close()
+    theirs._by_id.clear()
+    conn = ws.connect(srv.url, me, tickets=mine, expect_peer=srv.me.public)
+    assert conn.resumed is False and conn.request(CALL)["op"] == "result"
+
+
 # ---- the command line -------------------------------------------------------------------------
 
 def test_the_bridge_over_a_websocket(tmp_path):
@@ -466,7 +630,8 @@ def test_the_bridge_over_a_websocket(tmp_path):
                          capture_output=True, text=True, check=True).stdout
     (tmp_path / "tok").write_text(tok)
     p = subprocess.Popen([sys.executable, "-m", "axl.bridge", "expose-mcp", "--key", str(tmp_path / "gw.json"), "--owner-pub",
-                          keys["owner"]["ed25519_pub"], "--listen", "127.0.0.1:0", "--ws-listen", "127.0.0.1:0", "--tofu",
+                          keys["owner"]["ed25519_pub"], "--listen", "127.0.0.1:0", "--ws-listen", "127.0.0.1:0",
+                          "--ws-origin", "https://office.example", "--tofu",
                           "--pins", str(tmp_path / "p.json"), "--", *server], stderr=subprocess.PIPE, text=True,
                          stdin=subprocess.DEVNULL)
     try:
@@ -480,8 +645,13 @@ def test_the_bridge_over_a_websocket(tmp_path):
         a = argparse.Namespace(peer=[f"box={url}@{keys['gw']['ed25519_pub']}"], key=str(tmp_path / "agent.json"),
                                token=[f"box={tmp_path / 'tok'}"], pattern="XX", security=None, psk=None, resume=False)
         peer = _peers_from_args(a)[0]
-        r = peer.request({"v": 1, "op": "discover", "id": 0, "cap": {"chain": ["b64:" + tok.strip()]}})
-        assert r["op"] == "result" and r["res"]["items"]
+        for _ in range(3):
+            r = peer.request({"v": 1, "op": "discover", "id": 0, "cap": {"chain": ["b64:" + tok.strip()]}})
+            assert r["op"] == "result" and r["res"]["items"]
+        at = argparse.Namespace(address=("127.0.0.1", int(url.split(":")[2].split("/")[0])))
+        for site, status in (("https://office.example", b"101"), ("https://other.example", b"403")):
+            with raw(at, Origin=site) as page:
+                assert answer(page).split()[1] == status
     finally:
         p.terminate()
         p.wait(10)

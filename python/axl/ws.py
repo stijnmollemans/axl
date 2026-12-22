@@ -67,6 +67,7 @@ class WebSocket:
         self.sock, self.client = sock, client
         self._buf = bytearray(rest)
         self._lock = threading.Lock()  # a pong must not land inside a message of another thread
+        self._pong = None              # the ping that still has to be answered
         self._control, self._since = 0, 0.0
         self._closed = False
 
@@ -89,6 +90,18 @@ class WebSocket:
                 raise LinkError("message too large for one WebSocket message")
         with self._lock:
             self.sock.sendall(b"".join(self._frame(2, data) for data in messages))
+        self._answer_ping()
+
+    def _answer_ping(self):
+        """Answer the last ping, unless another thread is sending: that one does it when it is done, so
+        that whoever receives never waits for a peer that does not read."""
+        while self._pong is not None and self._lock.acquire(blocking=False):
+            try:
+                data, self._pong = self._pong, None
+                if data is not None:
+                    self.sock.sendall(self._frame(10, data))
+            finally:
+                self._lock.release()
 
     # ---- receiving --------------------------------------------------------------------------
 
@@ -104,32 +117,37 @@ class WebSocket:
         self.close(code)
         raise LinkError(f"WebSocket: {text}")
 
+    def alive(self):
+        """Is the connection still open, as far as can be seen without waiting? Answers pings and sees
+        a goodbye that came in meanwhile. Only for a moment in which no other thread receives."""
+        if self._closed:
+            return False
+        try:
+            before = self.sock.gettimeout()
+            self.sock.settimeout(0)
+            try:
+                while len(self._buf) <= MAX_MESSAGE:
+                    chunk = self.sock.recv(65536)
+                    if not chunk:
+                        return False
+                    self._buf += chunk
+            except (BlockingIOError, ssl.SSLWantReadError):
+                pass
+            finally:
+                self.sock.settimeout(before)
+            # control frames that are complete; a message stays where it is for recv_message
+            while len(self._buf) >= 2 and self._buf[0] & 0x08 \
+                    and len(self._buf) >= 2 + (self._buf[1] & 0x7F) + (0 if self.client else 4):
+                self._on_control(*self._read_frame(None, 0)[1:])
+        except (OSError, ValueError, LinkError):
+            return False
+        return True
+
     def recv_message(self, deadline=None):
         """The next binary message. Pings are answered on the way."""
         message, started, pieces = bytearray(), False, 0
         while True:
-            b0, b1 = self._take(2, deadline)
-            fin, op, n = b0 & 0x80, b0 & 0x0F, b1 & 0x7F
-            if b0 & 0x70:
-                self._fail(1002, "reserved bits are set")
-            if bool(b1 & 0x80) == self.client:  # a client masks every frame, a server none
-                self._fail(1002, "frame with the wrong masking")
-            if op >= 8 and (not fin or n > 125):
-                self._fail(1002, "malformed control frame")
-            if op not in (0, 1, 2, 8, 9, 10):
-                self._fail(1002, "unknown frame type")
-            if n == 127:  # more than 16 bits of length: more than any AXL message
-                self._fail(1009, "message too large")
-            if n == 126:
-                n = int.from_bytes(self._take(2, deadline), "big")
-                if n < 126:
-                    self._fail(1002, "length not in its shortest form")
-            if len(message) + n > MAX_MESSAGE and op < 8:
-                self._fail(1009, "message too large")
-            mask = b"" if self.client else self._take(4, deadline)
-            data = self._take(n, deadline)
-            if mask:
-                data = _xor(data, mask)
+            fin, op, data = self._read_frame(deadline, len(message))
             if op >= 8:
                 self._on_control(op, data)
                 continue
@@ -144,6 +162,32 @@ class WebSocket:
             if pieces >= MAX_FRAGMENTS:
                 self._fail(1008, "message in too many pieces")
 
+    def _read_frame(self, deadline, had):
+        """(last piece?, type, content) of the next frame. had: bytes of its message that came before."""
+        b0, b1 = self._take(2, deadline)
+        fin, op, n = b0 & 0x80, b0 & 0x0F, b1 & 0x7F
+        if b0 & 0x70:
+            self._fail(1002, "reserved bits are set")
+        if bool(b1 & 0x80) == self.client:  # a client masks every frame, a server none
+            self._fail(1002, "frame with the wrong masking")
+        if op >= 8 and (not fin or n > 125):
+            self._fail(1002, "malformed control frame")
+        if op not in (0, 1, 2, 8, 9, 10):
+            self._fail(1002, "unknown frame type")
+        if n == 127:  # more than 16 bits of length: more than any AXL message
+            self._fail(1009, "message too large")
+        if n == 126:
+            n = int.from_bytes(self._take(2, deadline), "big")
+            if n < 126:
+                self._fail(1002, "length not in its shortest form")
+        if had + n > MAX_MESSAGE and op < 8:
+            self._fail(1009, "message too large")
+        mask = b"" if self.client else self._take(4, deadline)
+        data = self._take(n, deadline)
+        if mask:
+            data = _xor(data, mask)
+        return bool(fin), op, data
+
     def _on_control(self, op, data):
         now = time.monotonic()
         if now - self._since > CONTROL_WINDOW:
@@ -155,8 +199,8 @@ class WebSocket:
             self.close()
             raise LinkError("connection closed")
         if op == 9:
-            with self._lock:
-                self.sock.sendall(self._frame(10, data))
+            self._pong = data
+            self._answer_ping()
 
     def close(self, code=1000):
         """Say goodbye if that is possible at once, then close."""
@@ -284,6 +328,8 @@ def parse_url(url):
         port = u.port
         if u.scheme not in ("ws", "wss") or not u.hostname:
             raise ValueError("write ws://host[:port][/path] or wss://...")
+        if port == 0:
+            raise ValueError("port 0")
         if u.username is not None or u.password is not None or u.query or u.fragment:
             raise ValueError("no user name, query or fragment here")
     except ValueError as e:

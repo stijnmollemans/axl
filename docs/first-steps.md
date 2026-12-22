@@ -87,7 +87,7 @@ These are the four steps. The technical detail, with the exact commands, is in t
 | --- | --- | --- |
 | refused (`denied`) | The request is outside the right: an amount that is too high, another device, or the right has ended. | Nothing, if that was the intention. Otherwise give a wider or a new right. |
 | approval needed (`approval_required`) | A second person has to sign this exact request. | Read the sentence and let the named person sign. |
-| budget used up (`over_budget`) | The ceiling on the number or the amount has been reached. | Wait until the right is renewed, or give a new one. |
+| budget used up (`over_budget`) | The ceiling on the number or the amount has been reached. | Wait for the next day or month if the right has a budget per period, or give a new one. |
 | withdrawn (`revoked`) | The right was stopped. | Give a new right if the assistant may continue. |
 | changed (`changed`) | An action looks different from when you approved it. | Look at what changed and approve again, or do not. |
 | unavailable (`unavailable`) | The device did not answer or could not save its count. The outcome is unknown. | Let the assistant try again: thanks to the "at most once" key nothing happens twice. |

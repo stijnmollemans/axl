@@ -4,6 +4,32 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **Budgets per period** (SPEC §5.9, intent 0010; Python and C): `bud.per` is a number of seconds or
+  `"month"`. "500 euro a day" fits in a right that lasts a year. `over_budget` carries `meta.again` when
+  the call fits later. `bridge issue --per day|week|month|SECONDS`. Scenario 37.
+- **Several signatures** (SPEC §5.10; Python and C): `apr.n` asks for 2 to 4 different people out of `k`
+  and `or`: two of three partners, or everybody who hung a lock. `bridge issue --signatures N`;
+  `person.signed_call` asks them in turn. Scenario 38.
+  A verifier without these two fields refuses such a right.
+- **The channel over a WebSocket** ([docs/websocket.md](docs/websocket.md), SPEC §7.3, intent 0011;
+  Python, experimental): `axl.ws.connect` and `axl.ws.serve`, `bridge expose-mcp --ws-listen`, and `ws://`
+  or `wss://` in `--peer`. Pages of other sites are refused.
+
+### Changed
+- `axl.h`: `axl_budget_row` has a new field `start` and `axl_guard_report` has `wanted` in place of
+  `others`, and room for more signers. Compile applications again. Budget rows stored by 0.8 must be
+  copied into the new layout with `start` 0; the other tables stay as they are.
+- `link.connect(timeout=)` is one deadline for the handshake and the hello together, and
+  `idle_timeout` of a server counts until a whole message has arrived. Dripped bytes no longer stretch
+  either of them.
+
+### Fixed
+- A listener stopped for good when the system had no file descriptor left for a new connection. It now
+  goes on when there is one again.
+- `person.signed_call` called an approval that had run out "used", so an assistant could hear that
+  something was done that was not. It now says `lapsed`.
+
 ## [1.0.0rc1] - 2026-12-22
 
 Release candidate of 1.0: the person decides, the device enforces. SPEC §10 now says which parts are

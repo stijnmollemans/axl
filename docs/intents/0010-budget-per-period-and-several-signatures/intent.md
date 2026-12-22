@@ -31,7 +31,7 @@ same answer as Python.
 ## Constraints
 
 - A device from before this refuses such a right. It never reads it as a wider one.
-- No clock trick may open a period twice.
+- A clock that is set back within the life of a right opens no period twice.
 - The chip keeps its fixed memory: no malloc, no new dependency.
 
 ## Open questions

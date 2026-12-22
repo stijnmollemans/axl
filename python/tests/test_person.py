@@ -493,6 +493,62 @@ def test_a_deputy_is_asked_and_a_no_is_final():
     assert r["op"] == "error" and note is None and asked == ["yes", "no"]
 
 
+def test_several_people_are_asked_in_turn(monkeypatch):
+    """A rule for two people against a real device: each is asked once and both signatures go together.
+    A no ends it, a change makes the first one decide again, and a yes that ran out is not called done."""
+    from axl import guard, person
+    from axl.bridge import ToolHost
+    owner, device, agent, anna, bram = (Signer() for _ in range(5))
+    paid, asked, now = [], [], [int(time.time())]
+    host = ToolHost(device, owner.public)
+    host.add_tool("pay", "pay", {"type": "object", "properties": {"eur": {"type": "integer"}}},
+                  lambda a: paid.append(a["eur"]) or "ok")
+    right = issue(owner, agent.public, "pay", ["call"], now[0] + 9999, rsc=device.public,
+                  apr={"k": anna.public, "or": [bram.public], "n": 2})
+    monkeypatch.setattr(host.approvals, "clock", lambda: now[0])
+    monkeypatch.setattr(person.time, "time", lambda: now[0])
+
+    class Conn:
+        peer_key = agent.public
+
+    def request(msg):
+        return host.handle(Conn, {"v": 1, "op": "call", "id": 1, "cap": {"chain": ["b64:" + m.b64e(right)]}, **msg})
+
+    class Person(Asker):
+        def __init__(self, me, says=lambda args: ("yes", args), life=600, takes=0):
+            self.key, self.me, self.says, self.life, self.takes = me.public, me, says, life, takes
+
+        def ask(self, to, args, rsc, why=None, open=3600):
+            asked.append(self.me)
+            return args
+
+        def answer(self, args, wait=0):
+            state, args = self.says(args)
+            out = {"state": state, "rcpt": "", "to": "pay", "args": args}
+            if state != "no":
+                end = now[0] + self.life
+                out.update(exp=end, apr="b64:" + m.b64e(guard.approve(self.me, "pay", args, agent.public, device.public, end)))
+            now[0] += self.takes
+            return out
+
+    def go(eur, *askers):
+        asked.clear()
+        return signed_call(request, {"to": "pay", "args": {"eur": eur}}, device.public, list(askers))
+    r, note = go(1, Person(anna), Person(bram))
+    assert r["op"] == "result" and note is None and asked == [anna, bram] and paid == [1]
+    r, note = go(2, Person(anna), Person(bram, lambda a: ("no", a)))
+    assert note["state"] == "no" and note["by"] == m.b64e(bram.public) and asked == [anna, bram] and paid == [1]
+    r, note = go(3, Person(anna), Person(bram, lambda a: ("changed", {"eur": 2}) if a["eur"] == 3 else ("yes", a)))
+    assert r["op"] == "result" and note["state"] == "changed" and paid == [1, 2] and asked == [anna, bram, anna]
+    # Anna's yes runs out while Bram is reading: nothing was done, and that is what is said
+    r, note = go(4, Person(anna, life=30), Person(bram, takes=40))
+    assert r["op"] == "error" and note["state"] == "lapsed" and note["by"] == m.b64e(anna.public) and paid == [1, 2]
+    from axl.bridge import DeviceBridge
+    assert "Not done now" in DeviceBridge.PERSON["lapsed"]
+    r, note = go(5, Person(anna))                              # one of the two cannot be reached: nothing runs
+    assert r["err"]["code"] == "approval_required" and note is None and paid == [1, 2]
+
+
 # ---- an assistant behind the MCP bridge -----------------------------------------------------------------------
 
 def mcp(d, patience):

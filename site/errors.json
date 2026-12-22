@@ -36,11 +36,11 @@
  },
  "over_budget": {
   "means": "the right's budget (number of calls, or a sum) is used up",
-  "do": "final; tell the user, who can issue a new right",
+  "do": "tell the user, who can issue a new right; if meta.again is there, the next period starts at that epoch second and the call fits again then",
   "retry": false
  },
  "approval_required": {
-  "means": "a person must sign this exact call first",
+  "means": "a person (or several, see meta.apr) must sign this exact call first",
   "do": "show the call to the user unchanged; send it again with ext.apr",
   "retry": false
  },

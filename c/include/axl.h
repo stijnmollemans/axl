@@ -460,7 +460,9 @@ AXL_API void axl_token_hash(uint8_t out[32], axl_slice token);
  * have seen with the tables, and when the clock is behind it (an empty battery, a reset), use
  * the stored time or refuse until the time is known again. A clock that runs AHEAD for a moment
  * does no lasting harm: a row is not wiped when its time has passed, it only stops taking room,
- * and its place is given away last, to the row that needs one.
+ * and its place is given away last, to the row that needs one. One exception: a budget per period that
+ * was used while the clock ran ahead goes on in that later period, so until that date the right has
+ * the budget of one period and no more.
  *
  * Room. Every token may have a number of rows beneath it (its share); when that is used up, a
  * new withdrawal beneath it withdraws that token itself in their place (axl_revoke_result:
@@ -545,7 +547,9 @@ AXL_API size_t axl_table_count(const axl_table *t, int64_t now);
 /* 32 bytes (BLAKE2s) over the rows as they are and the build parameters. Store them with the
  * rows; after reading the rows back, attach them (load = 1) and compare. A difference means a
  * write that was cut off, a worn cell, or rows from firmware built with other parameters. It
- * is a check on accidents, not a protection against someone who can write the storage. */
+ * is a check on accidents, not a protection against someone who can write the storage. Rows of
+ * budgets stored by 0.8 do not fit any more: copy each field into the new axl_budget_row and leave
+ * `start` 0. The rows of the other two tables are the same as then. */
 AXL_API int axl_table_digest(const axl_table *t, uint8_t out[32]);
 
 typedef struct {

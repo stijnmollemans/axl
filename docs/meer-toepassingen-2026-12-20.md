@@ -82,8 +82,8 @@ Even eerlijk als de rest:
 | --- | --- | --- |
 | **Een verzegelde opdracht zonder enig kanaal**: door een datadiode, bij een satellietpassage, op een USB-stick | Een bericht in één richting kan opgenomen en opnieuw verstuurd worden, dus de specificatie laat daar niets door dat iets verandert (§5.1). Scenario 23 heeft daarom een kort live kanaal aan de kast nodig | Een recht met een budget van één oproep maakt een opgenomen opdracht onschadelijk, want het toestel telt. Dat is een wijziging van §5.1 en vraagt een eigen nazicht |
 | **Een toestel overdragen aan een nieuwe eigenaar**: een huis, een wagen of een machine wordt verkocht | De sleutel van de eigenaar wordt gezet bij de installatie | Een getekende overdracht die elk recht van de oude eigenaar in één keer beëindigt |
-| **Elk van meerdere personen moet vrijgeven** (vergrendelen en labelen bij onderhoud) | Een goedkeuringsregel noemt één goedkeurder | k van n goedkeuringen (staat al als open vraag in §16) |
-| **Een budget per maand** zonder elke maand een nieuw recht | Een budget loopt zolang het recht geldt | Budgetten per periode (§16) |
+| **Elk van meerdere personen moet vrijgeven** (vergrendelen en labelen bij onderhoud) | Gebouwd sinds deze lijst gemaakt is: `apr.n` vraagt 2 tot 4 verschillende mensen ([zekerheid.md](zekerheid.md)) | Een test met mensen en sloten |
+| **Een budget per maand** zonder elke maand een nieuw recht | Gebouwd sinds deze lijst gemaakt is: `bud.per` ([zekerheid.md](zekerheid.md)) | |
 | **Noodtoegang met nazicht achteraf** | Zo'n regel bestaat niet | Een recht dat één keer werkt, altijd een ontvangstbewijs achterlaat en de eigenaar verwittigt |
 | **Bewijs dat de agent naast het toestel staat** | Geluid en NFC sluiten doorsturen niet uit | Tijdsgrenzen; moeilijk om goed te doen |
 | **Eenheden in waarden** (DCP, LAP en MHS hebben ze) | Grenzen zijn kale getallen | Een eenheidsveld in de schemanotatie |

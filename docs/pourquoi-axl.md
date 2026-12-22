@@ -129,10 +129,10 @@ aussi l'hybride. Comment choisir : [modes-de-securite.md](modes-de-securite.md).
 Quatre situations reviennent dans chaque bureau et chaque atelier, et une comparaison avec les
 autres protocoles ([landscape-2026-12-20.md](landscape-2026-12-20.md), en anglais) a montré que
 presque aucun ne les règle sur l'appareil lui-même. AXL le fait, dans la référence Python depuis
-la version 0.7 et sur les petites puces (le noyau C) depuis la 0.8, où cela coûte environ 10 ko
+la version 0.7 et sur les petites puces (le noyau C) depuis la 0.8, où cela coûte environ 13 ko
 de programme :
 
-- **Un budget sur de nombreux appels** : au plus 5 000 euros aujourd'hui, au plus 200 ml sur cet
+- **Un budget sur de nombreux appels** : au plus 500 euros par jour dans un droit d'un an, au plus 200 ml sur cet
   ordre. L'appareil tient lui-même le compte, même après un redémarrage, et les agents auxiliaires
   partagent le même budget.
 - **Une deuxième signature** : au-delà d'un seuil, une deuxième personne signe une action précise.

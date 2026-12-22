@@ -46,7 +46,8 @@ het winkelrek zijn nagebootst; de sleutels, het kanaal en uw handtekening zijn e
 1. Maak een sleutel: `python -m axl.bridge keygen ik.key`. De `ed25519_pub` daarvan is de beslisser.
 2. Geef de assistent een recht waarvoor u moet tekenen:
    `python -m axl.bridge issue --owner ik.key --holder <assistent> --rsc <toestel> --target bank.pay --approver <u> --free eur=0:500`.
-   Een collega die mag tekenen als u er niet bent: `--deputy <sleutel>`, hoogstens drie.
+   Een collega die mag tekenen als u er niet bent: `--deputy <sleutel>`, hoogstens drie. Moeten er twee
+   tekenen: `--signatures 2`. De software van de assistent vraagt het dan om de beurt en stopt bij de eerste nee.
 3. Schrijf `person.json`:
 
 ```json

@@ -173,8 +173,8 @@ A token is a deterministic CBOR map signed with Ed25519:
 | `prf` | BLAKE2s hash of the parent token (delegation) |
 | `rsc` | Optional: Ed25519 key of the one device or service the token is for (prevents use at another device of the same owner) |
 | `nce` | Random nonce (12 bytes), makes every token unique |
-| `bud` | Optional budget over the token's whole life, counted by the device (§5.9) |
-| `apr` | Optional approval rule: which calls need the signature of a second person (§5.10) |
+| `bud` | Optional budget over the token's life or per period, counted by the device (§5.9) |
+| `apr` | Optional approval rule: which calls need the signature of one or more other people (§5.10) |
 | `sig` | Signature by `iss` over the map without `sig` |
 
 A verifier checks the chain from its trusted root: each token's `iss` equals the previous `aud`,
@@ -673,10 +673,12 @@ token: `{"sum": {"amount": 500}, "per": 86400}` is "500 euro a day" in a right t
   month in UTC, whatever `nbf` is. `nbf` MUST NOT be negative in a token with `per`.
 - The count starts at zero in each period. What was left over is not carried along. Two periods meet
   at their border, so a holder can use up one budget just before it and the next just after it.
-- A period that was reached never comes back. A device whose clock is set back goes on counting in the
-  latest period it has seen, so it may refuse more for a while, never less.
-- An `over_budget` answer to a call that would fit an unused period carries `meta.again`: the epoch
-  second at which the next period starts, if the token is still valid then.
+- A period that was reached does not come back. A device whose clock is set back goes on counting in
+  the latest period it has seen. After a clock that ran ahead by months, the right therefore has one
+  budget until that date: give a device a clock it can trust, or issue the right again. (When the clock
+  ran past the end of the token, §16 says what differs between the implementations.)
+- An `over_budget` answer carries `meta.again` when the same call can fit later: the first epoch second
+  at which every budget in the chain has room for it, if every token in the chain is still valid then.
 - `per` came with 1.0 *(after rc1)*. A verifier from before it refuses a token that has it.
 
 - The device that verifies the token counts, per token hash, until the token expires. The count
@@ -748,6 +750,8 @@ An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
   of the keys can sign twice, so each key belongs to one person and stays with that person.
 - Approvals are not kept by the device while others are missing. The agent collects them and sends
   them together, so all of them must still be valid at that moment.
+- Together the rules of a chain can use at most 8 approvals, the length of the list. A chain whose rules
+  need more different people can be issued and is never met.
 - `or` came with 1.0 and `n` after its rc1. A verifier from before it refuses a token that has it.
 - An approval is bound to the call, the caller and the device, not to a token. An agent that
   holds two rights naming the same approver can spend an approval on either.
@@ -975,9 +979,9 @@ nonces, the same hello, modes, rights and limits. Reference: `python/axl/ws.py`.
 
 - **The WebSocket is not trusted.** `ws` and `wss` give the same protection to the content of a
   message, because the channel inside is always encrypted and authenticated. TLS adds that somebody on
-  the way does not see the path and the host name; it does not replace a pin. A certificate says who
-  runs the web server, not who the device is, and whoever ends the TLS (a proxy, a hosting company)
-  sees sizes and times only.
+  the way does not see the path and that this is AXL; it does not replace a pin. A certificate says who
+  runs the web server, not who the device is. Whoever ends the TLS (a proxy, a hosting company) sees
+  the HTTP request, sizes and times, and no message.
 - A client offers the subprotocol `axl.v1` and MUST end the connection when the answer does not name
   it, or names an extension: compression in front of encryption is of no use, and none is defined.
   With `wss` a client MUST check the certificate and the name. It does not follow redirects.

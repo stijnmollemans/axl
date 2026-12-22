@@ -51,6 +51,7 @@ MAX_FRAME = 0xFFFF
 MAX_CONNECTIONS = 256   # Server default: concurrent connections (each has one thread)
 MAX_PER_ADDRESS = 32    # Server default: concurrent connections from one IP address
 HANDSHAKE_TIMEOUT = 10  # seconds a client has to finish the handshake and its hello
+ACCEPT_PAUSE = 0.05     # seconds between attempts while the system cannot give a new connection
 IDLE_TIMEOUT = 300      # Server default: seconds without a message before a connection is closed
 RESUME_LIFETIME = 12 * 3600  # Tickets default: seconds after a full handshake in which a channel may be reopened
 MAX_RESUME_LIFETIME = 7 * 24 * 3600
@@ -471,7 +472,8 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     try:
         if ticket is not None:
             try:
-                done = _resume(sock, ticket, signer, pq_signer, time.monotonic() + timeout)
+                done = _resume(sock, ticket, signer, pq_signer,
+                               None if timeout is None else time.monotonic() + timeout)
             except (LinkError, NoiseError, OSError):
                 # a peer that does not know reopening closes the connection; a wrong answer is
                 # treated the same way: start again with the full handshake, which proves everything anew
@@ -479,13 +481,17 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
                 sock, done = dial(timeout), None
             if done is not None:
                 tickets._put(tickets._by_name, name, done[1])
+                sock.settimeout(timeout)
                 return done[0]
         static = static or (KemKeyPair() if mode == "pq" else KeyPair())
         hs = Handshake(pattern, True, s=None if base == "NN" else static,
                        rs=remote_static if base != "NN" else None, psk=psk,  # for XX a given key is a pin
                        resume=tickets is not None)
+        # one deadline for the handshake and the hello: a peer that sends something now and then
+        # must not hold the caller for longer
+        end = None if timeout is None else time.monotonic() + timeout
         try:
-            result = _handshake(sock, hs)
+            result = _handshake(sock, hs, end)
         except (LinkError, NoiseError) as e:
             better = _explain_handshake(e, pattern)
             if better is e:
@@ -494,7 +500,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
         sess = Session(result, signer, profile, pq_signer=pq_signer, require_pq=require_pq)
         conn = Connection(sock, sess)
         conn.send(sess.hello({"resume": 1} if tickets is not None else None))
-        reply = conn.recv()
+        reply = conn.recv(end)
         key = sess.accept_hello(reply)
         if expect_peer is not None and key != expect_peer:
             raise LinkError("peer identity does not match the pinned key")
@@ -507,6 +513,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
             if new is not None:
                 conn.carry = new.carry
                 tickets._put(tickets._by_name, name, new)
+        sock.settimeout(timeout)
         return conn
     except BaseException:
         sock.close()
@@ -591,7 +598,11 @@ def serve_connection(sock, signer, static, handler, pattern="XX", profile="full"
     try:
         while True:
             try:
-                msg = conn.recv()
+                try:
+                    # a deadline and not a wait per read: pings and dripped bytes are not messages
+                    msg = conn.recv(None if idle_timeout is None else time.monotonic() + idle_timeout)
+                finally:
+                    sock.settimeout(idle_timeout)  # the answer gets the full time again
             except m.AXLError as e:  # authenticated but malformed: answer, keep going
                 conn.send({"v": 1, "op": "error", "id": 0, "err": {"code": "bad_message", "msg": str(e)}})
                 continue
@@ -660,7 +671,11 @@ class Server:
             try:
                 client, addr = self.sock.accept()
             except OSError:
-                return
+                if self._closed:
+                    return
+                # out of file descriptors, or a client that was gone already: the next one may succeed
+                time.sleep(ACCEPT_PAUSE)
+                continue
             if self._closed:  # close() does not wake a thread that waits in accept() on every system
                 client.close()
                 return
