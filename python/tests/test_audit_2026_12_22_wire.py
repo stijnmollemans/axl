@@ -526,3 +526,43 @@ def test_W1_the_car_adapter_answers_one_question_at_a_time():
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert not wrong
+
+
+# ---- found by a second look at the repairs themselves (R-*) ------------------------------------
+
+@pytest.mark.parametrize("scale", [1 / 128, 1 / 256, 1 / 3, 0.1])
+def test_R15_a_value_that_was_read_can_be_written_back(scale):
+    from axl.legacy import _from_register
+    point = {"scale": scale, "signed": True}
+    for raw in range(-0x8000, 0x8000, 7):
+        assert _to_register(_from_register(raw & 0xFFFF, point), point) == raw & 0xFFFF
+    with pytest.raises(LegacyError, match="multiple"):
+        _to_register(1.4 * scale, point)
+
+
+def test_R16_one_answer_opens_one_pico_session(monkeypatch):
+    from axl import pico
+    kid, key = pair()
+    device, gate = Pico.device(kid, key, 1), Pico.gateway(kid, key)
+    answer = device.accept(gate.open())
+    real, both = pico.xchacha20poly1305_open, threading.Barrier(2)
+
+    def slow(*a, **kw):
+        text = real(*a, **kw)
+        try:
+            both.wait(0.3)      # two threads that both got this far would both go on
+        except threading.BrokenBarrierError:
+            pass
+        return text
+    monkeypatch.setattr(pico, "xchacha20poly1305_open", slow)
+    done = []
+
+    def finish():
+        try:
+            gate.finish(answer)
+            done.append("ok")
+        except pico.PicoError as e:
+            done.append(e.why)
+    ts = [threading.Thread(target=finish) for _ in range(2)]
+    [t.start() for t in ts], [t.join() for t in ts]
+    assert sorted(done) == ["ok", "order"]

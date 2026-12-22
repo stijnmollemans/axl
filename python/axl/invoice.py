@@ -46,7 +46,7 @@ _VAT = re.compile(r"[A-Z]{2}[A-Z0-9]{2,13}|CHE[0-9]{9}(MWST|TVA|IVA)")
 _IBAN = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}")
 _RF = re.compile(r"RF[0-9]{2}[A-Z0-9]{1,21}")
 _AMOUNT = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,6})?")
-_DECIMAL = re.compile(r"-?[0-9]{1,12}(\.[0-9]{1,20})?")     # a quantity or a unit price: finer than money
+_DECIMAL = re.compile(r"-?([0-9]{1,12}(\.[0-9]{0,20})?|\.[0-9]{1,20})")     # a quantity or a unit price: finer than money
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 BELGIAN_RATES = (0, 6, 12, 21)
@@ -373,8 +373,12 @@ def check(record):
     if others is not None:
         if isinstance(others, list) and others:
             notes.append("iban: the invoice names more than one account")
-            if not all(iban_ok(_plain(a)) for a in others):
-                problems.append("accounts: the check digits of an account number are wrong")
+            for a in others:
+                if not iban_ok(_plain(a)):      # the standard also allows an account that is no IBAN
+                    if _IBAN.fullmatch(_squeeze(str(_plain(a)))):
+                        problems.append("accounts: the check digits of an account number are wrong")
+                        break
+                    notes.append("accounts: one of them is not an IBAN and cannot be checked")
         else:
             problems.append("accounts: not a list of account numbers")
     ref = r.get("ref")
@@ -402,6 +406,15 @@ def key(record):
     24 characters, so it fits meta.idem and a follow-up key. Capitals make no other number."""
     number, name = _seller(record)
     parts = (str(_plain(record.get("kind")) or "invoice"), number or name, str(_plain(record.get("nr")) or "").upper())
+    return "inv-" + hashlib.blake2s("\x1f".join(parts).encode(), digest_size=10).hexdigest()
+
+
+def _old_key(record):
+    """The key that versions up to 1.0.0rc1 gave: a list they wrote is still in use."""
+    seller = record.get("seller") if isinstance(record.get("seller"), dict) else {}
+    vat, name = _plain(seller.get("vat")), _plain(seller.get("name"))
+    who = _squeeze(str(vat)) if vat else " ".join(str(name or "").lower().split())
+    parts = (str(_plain(record.get("kind")) or "invoice"), who, str(_plain(record.get("nr")) or ""))
     return "inv-" + hashlib.blake2s("\x1f".join(parts).encode(), digest_size=10).hexdigest()
 
 
@@ -757,7 +770,7 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
     A file name is never a path: only regular .xml files directly in the inbox, with names of
     letters, digits, dot, dash and underscore, are read. Nothing is moved or deleted."""
     from .bridge import ToolFailure, _AxlValue
-    index = {}      # file -> (what the folder says of it, key, digest, ok): read again only when it changed
+    index = {}      # file -> (what the folder says of it, key, old key, digest, ok): read again when it changed
 
     def flag(rec, problem):
         rec["ok"], rec["problems"] = False, rec["problems"] + [problem]
@@ -769,8 +782,11 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
 
     def on_list(rec):
         """(the item with the key of this record or None, whether it has the same contents)"""
-        item = work.items.get(rec.get("key") or key(rec)) if work is not None else None
-        return item, item is not None and (item["data"] or {}).get("digest") == (rec.get("digest") or digest(rec))
+        return found(key(rec), _old_key(rec), digest(rec))
+
+    def found(number, old, content):
+        item = (work.items.get(number) or work.items.get(old)) if work is not None else None
+        return item, item is not None and (item["data"] or {}).get("digest") == content
 
     def refresh():
         try:
@@ -800,7 +816,7 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
         return _AxlValue(_axl(against(rec, rec)))
 
     def indexed(name):
-        """(key, digest, ok) of one document, from memory while the file did not change."""
+        """(key, old key, digest, ok) of one document, from memory while the file did not change."""
         try:
             info = os.lstat(os.path.join(inbox, name))
             now = (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)
@@ -808,7 +824,7 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
             now = None
         if now is None or name not in index or index[name][0] != now:
             rec = _read_file(inbox, name, False)
-            index[name] = (now, rec.get("key"), rec.get("digest"), rec["ok"])
+            index[name] = (now, rec.get("key"), _old_key(rec), rec.get("digest"), rec["ok"])
         return index[name][1:]
 
     def listed(a):
@@ -817,7 +833,7 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
             index.pop(gone, None)
         versions = {}
         for name in every:                  # all of them first: two documents may carry one number
-            number, content, _ = indexed(name)
+            number, _, content, _ = indexed(name)
             if number:
                 versions.setdefault(number, set()).add(content)
         if work is not None:
@@ -829,11 +845,13 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
             if len(out) >= limit or reads >= MAX_SCAN:
                 break
             last = name
-            number, content, ok = indexed(name)
-            if ok and only in ("clean", "flagged") and on_list({"key": number, "digest": content})[1]:
+            number, old, content, ok = indexed(name)
+            if ok and only in ("clean", "flagged") and found(number, old, content)[1]:
                 continue                    # handled before: a folder that is never emptied stays quick
             rec, reads = _read_file(inbox, name, a.get("items", False)), reads + 1
             item, same = on_list(rec) if rec.get("key") else (None, False)
+            if item is not None:
+                rec["key"] = item["key"]    # the one to use for the next step on the list
             if same:
                 rec["known"] = item["state"]
             elif item is not None:

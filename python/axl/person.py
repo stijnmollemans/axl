@@ -295,8 +295,11 @@ class Screen:
         if name & self.retype or _is_iban(text.removeprefix("b64:") if kind == "bytes" else text):
             return True
         # account.number and creditor_account.id, but not account.holder or account.balance
+        if kind == "text" and any(w & {"iban", "ibans"} for w in above) and any(c.isdigit() for c in text):
+            return True
         return any(w & self.retype for w in above) and (
-            bool(name & NUMBER) or kind != "num" and any(c.isdigit() for c in text))
+            bool(name & NUMBER) or kind != "num" and re.fullmatch(r"[\d\W_]*", text) is not None
+            and sum(c.isdigit() for c in text) >= 6)
 
     @staticmethod
     def _known_as(v):
@@ -557,12 +560,16 @@ class Screen:
             out.setdefault(w, None)
         return out
 
+    def _tails(self, q=None):
+        """The characters that stay hidden: all of q's own, and those of every other open question that
+        are long enough to say something. One digit would hide half of every card."""
+        return {t for x in self.questions.values() if x.state == "open" for t in x.retype.values() if x is q or len(t) >= 4}
+
     def view(self, q):
         """One question as the page shows it: only text, nothing left out without saying so."""
         rows, own = [], list(q.retype.values())
         # hidden in any open question: one question must not show what another asks the person to look up
-        tails = {t for x in self.questions.values() if x.state == "open" for t in x.retype.values()}
-        gone = []
+        tails, gone = self._tails(q), []
 
         def veil(s):
             if any(t in _compact(s) for t in tails):
@@ -624,7 +631,7 @@ class Screen:
         count = {k: sum(e.get("event") == k for e in day) for k in ("asked", "yes", "changed", "no", "expired")}
         secs = [e["secs"] for e in day if e.get("event") == "yes" and "secs" in e]
         names = self._who()
-        tails = {t for q in self.questions.values() if q.state == "open" for t in q.retype.values()}
+        tails = self._tails()
         veil = lambda s: "\u2026" if s and any(t in _compact(s) for t in tails) else s  # noqa: E731
         lines = [{"t": e["t"], "event": e["event"], "who": names.get(e["who"]) or e["who"][:8] + "…",
                   "device": self.devices.get(m.b64d(e["device"]), "?") if "device" in e else None, "to": veil(e.get("to")),
@@ -753,7 +760,8 @@ T = {
            "outside": "not checked", "yes": "Yes, do this", "yes2": "Yes, with my change", "no": "No", "change": "Change",
            "note": "Reason for no (optional)", "left": "Nothing happens unless you say yes. Closes in {n} min.",
            "retype": "Type the last {n} characters from your own source (file, contract), not from this message.",
-           "check": "Compare", "veiled": "(shown after you have typed the number)", "today": "Today", "assistants": "Assistants",
+           "check": "Compare", "veiled": "(shown after you have typed the number)",
+           "other": "A part of this question is hidden, because another question on this page asks you to type it. Finish that one first.", "today": "Today", "assistants": "Assistants",
            "stop": "Stop this assistant", "stop2": "Press again to stop: rights are withdrawn for good", "resume": "Take questions again",
            "stopped": "stopped", "withdrawn": "withdrawn", "pending": "not reached yet, tried again", "gave": "right given",
            "before": "You already said yes to exactly this on {t}.", "unknown": "unknown assistant",
@@ -772,7 +780,8 @@ T = {
            "outside": "niet gecontroleerd", "yes": "Ja, doe dit", "yes2": "Ja, met mijn wijziging", "no": "Nee", "change": "Wijzig",
            "note": "Reden van nee (hoeft niet)", "left": "Er gebeurt niets zolang u geen ja zegt. Vervalt over {n} min.",
            "retype": "Typ de laatste {n} tekens over uit uw eigen bron (dossier, contract), niet uit dit bericht.",
-           "check": "Vergelijk", "veiled": "(zichtbaar nadat u het nummer hebt getypt)", "today": "Vandaag", "assistants": "Assistenten",
+           "check": "Vergelijk", "veiled": "(zichtbaar nadat u het nummer hebt getypt)",
+           "other": "Een deel van deze vraag is verborgen, omdat een andere vraag op deze pagina vraagt om het te typen. Werk eerst die af.", "today": "Vandaag", "assistants": "Assistenten",
            "stop": "Stop deze assistent", "stop2": "Druk nogmaals om te stoppen: de rechten worden voorgoed ingetrokken", "resume": "Neem weer vragen aan",
            "stopped": "gestopt", "withdrawn": "ingetrokken", "pending": "nog niet bereikt, wordt opnieuw geprobeerd", "gave": "recht gegeven",
            "before": "U zei al ja op exact dit op {t}.", "unknown": "onbekende assistent",
@@ -791,7 +800,8 @@ T = {
            "outside": "non vérifié", "yes": "Oui, faites-le", "yes2": "Oui, avec ma modification", "no": "Non", "change": "Modifier",
            "note": "Raison du non (facultatif)", "left": "Rien ne se passe sans votre oui. Expire dans {n} min.",
            "retype": "Tapez les {n} derniers caractères depuis votre propre source (dossier, contrat), pas depuis ce message.",
-           "check": "Comparer", "veiled": "(visible après la saisie du numéro)", "today": "Aujourd'hui", "assistants": "Assistants",
+           "check": "Comparer", "veiled": "(visible après la saisie du numéro)",
+           "other": "Une partie de cette question est cachée, car une autre question de cette page vous demande de la taper. Terminez d'abord celle-là.", "today": "Aujourd'hui", "assistants": "Assistants",
            "stop": "Arrêter cet assistant", "stop2": "Appuyez encore pour arrêter : les droits sont retirés définitivement", "resume": "Accepter à nouveau ses questions",
            "stopped": "arrêté", "withdrawn": "retiré", "pending": "pas encore atteint, nouvel essai prévu", "gave": "droit accordé",
            "before": "Vous avez déjà dit oui à exactement ceci le {t}.", "unknown": "assistant inconnu",
@@ -894,6 +904,7 @@ function card(q) {
   if (q.has_why) {
     const w = el("div", "why"); w.append(el("div", "small", T.why + " (" + T.outside + ")"), q.why === null ? T.veiled : q.why); box.append(w);
   }
+  if (q.veiled && !q.rows.some(r => r.retype)) box.append(el("p", "small", T.other));
   box.append(err);
   const note = el("input"); note.placeholder = T.note; note.setAttribute("aria-label", T.note); note.maxLength = 500;
   const bar = el("div");

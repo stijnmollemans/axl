@@ -262,7 +262,8 @@ def verify_day(report, forms, key, before=None):
             raise TillError("a registration is missing, added or out of order")
         if link is not None and record["prev"] != link:
             raise TillError("a registration does not name the one before it")
-        if not r["from"].value <= record["t"].value <= r["to"].value:
+        # a till up to 1.0.0rc1 followed a clock that was set right by a moment
+        if not r["from"].value - CLOCK_SLACK <= record["t"].value <= r["to"].value + CLOCK_SLACK:
             raise TillError("a registration lies outside the period of the report")
         link = head(form)
         tickets.append(record)
@@ -384,11 +385,13 @@ class Till(LineFile):
             out.append([Tag(UNTRUSTED_TAG, ref), qty, sign * amount, rate])
         return out
 
-    def _now(self):
-        """The time of the next registration: never before the last one, whose day it may close."""
+    def _now(self, closing=False):
+        """The time of the next registration: never before the last one, whose day it may close. A
+        report may always be made: it is how a book ends whose clock was once ahead."""
         now = int(self.clock())
-        if now < self._t - CLOCK_SLACK:
-            raise TillError("the clock of the till is behind its last registration; set the clock first")
+        if not closing and now < self._t - CLOCK_SLACK:
+            raise TillError("the clock of the till is behind its last registration; set the clock first, or when "
+                            "it was ahead before: close this book and start one under another till name")
         return max(now, self._t)
 
     def _refundable(self, of, lines, rates=True):
@@ -444,7 +447,7 @@ class Till(LineFile):
         with self._lock, self._held():
             if self.broken:
                 raise TillError("the book could not be written earlier; a person must look at it")
-            now = self._now()
+            now = self._now(closing=True)
             tickets = [decode(self.forms[n])[0] for n in range(self.closed + 1, self.nr + 1)]
             gross, less, per = _totals(tickets)
             record = {"kind": "report", "shop": self.shop, "till": self.till, "nr": self.report_nr + 1,

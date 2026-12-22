@@ -122,7 +122,9 @@ def _to_register(value, point):
     scale = point.get("scale", 1)
     exact = value / scale
     raw = round(exact)
-    if abs(exact - raw) > 1e-6:  # a rounded value is not the one that was asked for and approved
+    # a rounded value is not the one that was asked for and approved; what a reading shows (rounded to
+    # six decimals) names one register value, so that can be written back
+    if abs(exact - raw) > 1e-6 and _from_register(raw & 0xFFFF, point) != value:
         raise LegacyError(f"the value must be a multiple of {scale}")
     low, high = (-0x8000, 0x7FFF) if point.get("signed") else (0, 0xFFFF)
     if not low <= raw <= high:

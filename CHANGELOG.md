@@ -5,7 +5,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-audit.md): 73 findings,
-9 of them high). Update from 1.0.0rc1.
+9 of them high; and 16 more in the first version of the repairs). Update from 1.0.0rc1.
 
 ### Added
 - `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
@@ -63,7 +63,9 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
   still lists the old file does not link.
 - Modbus values that are not a multiple of the scale are refused instead of rounded.
 - `Server(remote_static=...)` serves the KK pattern; without it a KK server is refused at the start.
-- An invoice number with lower-case letters gets another key on the follow-up list.
+- An invoice number with lower-case letters gets another key on the follow-up list. An invoice that is
+  on it under the old key is still known.
+- A till whose clock was ahead and is set right refuses new sales; its book can be closed.
 
 ### Fixed before the audit
 Found by a random search after the release candidate, each with a test that failed first.

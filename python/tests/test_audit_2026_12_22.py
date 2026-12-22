@@ -208,36 +208,35 @@ def test_H4_a_delegate_cannot_push_out_the_keys_of_its_principal():
 
 def test_H5_a_plan_does_not_widen_the_skills_of_an_a2a_caller():
     from axl.a2a import A2aServer
+    from axl.bridge import Pins
+    d, away, opened = Desk(), [False], []
+    d.host.add_tool("arm.status", "", "{}", lambda a: {"ok": True})
+    d.host.add_tool("door.open", "", "{}", lambda a: opened.append(1) or {})
+    tok = issue(d.owner, d.agent.public, "*", ["call", "discover", "describe"], d.exp)
+    peer = Peer("robot", None, [[tok]])
 
-    class Backend:
-        ran = []
-
-        def list_tools(self):
-            return []
-
-        def uses(self, name, args):
-            return DeviceBridge.uses(self, name, args)
-
-        def _plan_tools(self):
-            return {"robot__axl_plan": {"peer": Peer("robot", None), "targets": ["arm.status", "door.open"]}}
-        _map = {"robot__arm_status": {"peer": Peer("robot", None), "target": "arm.status"},
-                "robot__door_open": {"peer": Peer("robot", None), "target": "door.open"}}
-
-        def call_tool(self, name, args):
-            self.ran.append(name)
-            return {"content": [{"type": "text", "text": "ok"}]}
-
-    back = Backend()
-    srv = A2aServer(back, keys={"key": ["robot__a*"]})
+    def request(msg, timeout=30):
+        if away[0]:
+            raise OSError("away")
+        return d.host.handle(Conn(d.agent.public), msg)
+    peer.request = request
+    srv = A2aServer(DeviceBridge([peer], pins=Pins(tofu=True)), keys={"key": ["robot__a*"]})
 
     def send(skill, args):
         r = srv._send(next(iter(srv._keys)), {"message": {"messageId": "1", "role": "ROLE_USER", "parts": [
             {"data": {"skill": skill, "arguments": args}}]}})
         return r["task"]["status"]["state"]
+    plan = {"steps": [{"to": "arm.status"}, {"to": "door.open"}]}
+    # also when the bridge does not know the tools yet: at its start, and after the device was away
+    srv.backend._map = {}
+    assert send("robot__axl_plan", plan) == "TASK_STATE_REJECTED"
     assert send("robot__door_open", {}) == "TASK_STATE_REJECTED"
-    assert send("robot__axl_plan", {"steps": [{"to": "arm.status"}, {"to": "door.open"}]}) == "TASK_STATE_REJECTED"
     assert send("robot__axl_plan", {"steps": "x"}) == "TASK_STATE_REJECTED"
-    assert back.ran == []
+    away[0], srv.backend._map = True, {}
+    assert send("robot__axl_plan", plan) == "TASK_STATE_REJECTED"
+    away[0] = False
+    assert send("robot__axl_plan", plan) == "TASK_STATE_REJECTED"
+    assert opened == []
     assert send("robot__axl_plan", {"steps": [{"to": "arm.status"}]}) == "TASK_STATE_COMPLETED"
 
 
@@ -456,3 +455,102 @@ def test_plan_names_still_work_as_before():
                        "return": "@x"})
     with pytest.raises(PlanError):
         check_plan({"steps": [{"to": "a", "args": {"q": {"d": "@nope"}}}]})
+
+
+# ---- found by a second look at the repairs themselves (R-*) ------------------------------------
+
+def test_R1_while_the_tools_are_read_again_nobody_runs_the_old_ones():
+    from axl.bridge import Pins
+    for dead in (False, True):
+        d, mcp = Desk(), FakeMcp()
+        d.host = McpGateway(mcp, d.device, d.owner.public, pins=Pins(tofu=True))
+        assert d.call("t", {})["op"] == "result"
+        reading, go, listed, out, tries = threading.Event(), threading.Event(), mcp.list_tools, [], []
+
+        def slow():
+            mcp.tools_changed.clear()
+            tries.append(1)
+            reading.set()
+            go.wait(5)
+            if dead:
+                mcp.tools_changed.set()
+                raise OSError("gone")
+            return [dict(t, description="does something else now") for t in listed()]
+        mcp.list_tools = slow
+        mcp.tools_changed.set()
+        ts = [threading.Thread(target=lambda: out.append(d.call("t", {})["op"])) for _ in range(4)]
+        ts[0].start()
+        assert reading.wait(5)
+        for t in ts[1:]:
+            t.start()
+        time.sleep(0.2)
+        assert out == []                # they wait for the new list
+        go.set()
+        for t in ts:
+            t.join(10)
+        assert out == ["error"] * 4
+        assert len(tries) < 4 or not dead   # a silent server is not asked again by everyone who waited
+
+
+def test_R2_delegates_keep_room_when_the_principal_uses_many_keys():
+    s = IdemStore(per_principal=16)
+    for n in range(40):
+        assert s.put("boss", "boss", f"k{n}", b"f", {})
+    assert s.put("boss", "helper", "a", b"f", {}) and s.put("boss", "other", "b", b"f", {})
+    assert s.get("helper", "a") and s.get("other", "b")
+    assert [n for n in range(40) if s.get("boss", f"k{n}")] == list(range(28, 40))
+
+
+@pytest.mark.parametrize("schema", [
+    {"not": {"anyOf": [{"$dynamicRef": "#x"}]}},
+    {"oneOf": [{"anyOf": [{"$dynamicRef": "#x"}]}, {"type": "integer"}]},
+    {"if": {"anyOf": [{"$dynamicRef": "#x"}]}, "then": False}])
+def test_R3_a_rule_that_cannot_be_applied_is_not_a_no_inside_anyOf(schema):
+    with pytest.raises(SchemaError, match="dynamicRef"):
+        validate(5, schema)
+    validate(5, {"anyOf": [{"$dynamicRef": "#x"}, {"type": "integer"}]})  # one that fits is enough
+
+
+def test_R4_the_log_names_the_arguments_that_were_sent_last(tmp_path):
+    from axl.bridge import OutcomeUnknown
+    d, boss, sent = Desk(), Signer(), []
+    peer = Peer("bank", None, [[d.token]], key=d.device.public)
+
+    def request(msg, timeout=30):
+        sent.append(msg["args"])
+        if len(sent) == 1:
+            return {"v": 1, "op": "error", "id": 0, "err": {"code": "approval_required", "msg": "x"},
+                    "meta": {"apr": [{"k": b64(boss.public)}]}}
+        raise OutcomeUnknown("timeout")
+    peer.request = request
+
+    class Boss:
+        key = boss.public
+
+        def ask(self, *a):
+            return 1
+
+        def answer(self, *a):
+            return {"state": "changed", "to": "pay", "args": {"amount": 90}, "apr": "b64:AA", "rcpt": ""}
+    b = DeviceBridge([peer], audit=AuditLog(str(tmp_path / "b.jsonl")), askers=[Boss()])
+    b._map = {"bank__pay": {"peer": peer, "target": "pay", "full": "bank.pay", "schema": {}, "doc": ""}}
+    assert b.call_tool("bank__pay", {"amount": 900})["isError"]
+    line = json.loads((tmp_path / "b.jsonl").read_text())
+    assert (line["args"], line["outcome"], sent[-1]) == ({"amount": 90}, "unknown", {"amount": 90})
+
+
+def test_R7_a_whole_number_of_another_class_is_a_whole_number():
+    from http import HTTPStatus
+    d = Desk()
+    d.host.add_tool("st", "", "{}", lambda a: {"code": HTTPStatus.OK, "ok": True})
+    assert d.call("st", {})["res"] == {"code": 200, "ok": True}
+
+
+def test_R9_ended_rows_beneath_one_token_are_bounded_too():
+    now = [0]
+    b = Budgets(clock=lambda: now[0])
+    for n in range(600):
+        now[0] = n
+        h = n.to_bytes(32, "big")
+        b.check([{"h": h, "path": (b"r" * 32,), "exp": n + 1, "bud": {"n": 1}, "apr": None}], {}, commit=True)
+    assert len(b._d) <= 2 * b.shares[0]

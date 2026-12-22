@@ -698,14 +698,18 @@ def _validate(v, js, root, path, depth):
         for s in js.get(kw, []):
             _validate(v, s, root, path, depth + 1)
     if "anyOf" in js:
-        errs = []
+        errs, unknown = [], None
         for s in js["anyOf"]:
             try:
                 _validate(v, s, root, path, depth + 1)
                 break
+            except _Unchecked as e:
+                unknown = e
             except SchemaError as e:
                 errs.append(str(e))
         else:
+            if unknown is not None:     # it may have fitted: around it, "not" must not read this as a no
+                raise unknown
             raise SchemaError(f"{path}: matches no alternative ({'; '.join(errs)})")
     if "oneOf" in js:
         ok = 0

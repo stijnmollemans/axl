@@ -116,6 +116,10 @@ def _marked(v):
     return v
 
 
+class _Busy(Exception):
+    """Another process holds the file, and holds it long. Nothing was read or written."""
+
+
 def _lock_file(f):
     """Wait until this process alone may write the file; closing it lets go. On a file system
     without locks the size check of LineFile is what remains."""
@@ -124,7 +128,12 @@ def _lock_file(f):
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)
         else:                               # a byte no file reaches, so readers are never blocked
             f.seek(0x7FFFFFFE)
-            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)   # tries for ten seconds
+            except OSError as e:
+                if e.errno in (errno.EACCES, errno.EDEADLK, getattr(errno, "EDEADLOCK", None)):
+                    raise _Busy from None
+                raise
     except OSError as e:
         if e.errno not in (errno.ENOLCK, errno.ENOSYS, errno.EOPNOTSUPP, errno.EINVAL):
             raise
@@ -169,6 +178,9 @@ class LineFile:
             self._last = line + b"\n"
             self._size += len(self._last)
 
+    def _wait(self):
+        return self.error(f"another program is busy with {self.words[0]}; {self.words[1]}: ask again")
+
     def _fail(self):
         self.broken = True
         raise self.error(f"{self.words[0]} could not be written; {self.words[1]}") from None
@@ -192,6 +204,8 @@ class LineFile:
             try:
                 _lock_file(f)
                 self._read(f)
+            except _Busy:
+                raise self._wait() from None
             except OSError:
                 self._fail()
             yield
@@ -228,6 +242,8 @@ class LineFile:
             if f.write(line) != len(line):
                 raise OSError(errno.ENOSPC, "not all of the line was written")
             os.fsync(f.fileno())
+        except _Busy:
+            raise self._wait() from None
         except OSError:
             self._fail()
         finally:

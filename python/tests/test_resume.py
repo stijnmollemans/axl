@@ -267,7 +267,8 @@ def test_a_ticket_works_once(tally):
         host, port = srv.address
         connect(host, port, cs, cst, tickets=ct, **ckw).close()
         used = ct._by_name[(host, port)]
-        assert connect(host, port, cs, cst, tickets=ct, **ckw).resumed
+        second = connect(host, port, cs, cst, tickets=ct, **ckw)
+        assert second.resumed and ask(second) == {"resumed": True}  # the answer proves that the server used it up
         ct._put(ct._by_name, (host, port), used)      # a copy of the ticket that was just used
         tally["connections"] = 0
         conn = connect(host, port, cs, cst, tickets=ct, **ckw)

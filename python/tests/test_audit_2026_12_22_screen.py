@@ -243,7 +243,7 @@ def test_S14_the_log_is_for_the_owner_only(tmp_path):
     mode = lambda p: stat.S_IMODE(os.stat(p).st_mode)  # noqa: E731
     assert mode(tmp_path / "data") == 0o700 and mode(tmp_path / "data" / "decisions.jsonl") == 0o600
     assert mode(log.path) == 0o600
-    os.chmod(tmp_path / "data" / "decisions.jsonl", 0o644)  # written by an earlier version
+    os.chmod(tmp_path / "data" / "decisions.jsonl", 0o640)  # written by an earlier version
     S(folder=str(tmp_path / "data"))
     assert mode(tmp_path / "data" / "decisions.jsonl") == 0o600
 
@@ -262,3 +262,21 @@ def test_S15_stop_needs_two_separate_presses():
 def test_S16_the_checker_answers_on_any_text(text):
     assert sys.getrecursionlimit() < 100_000
     assert check(text)["ok"] is False
+
+
+# ---- found by a second look at the repairs themselves (R-*) ------------------------------------
+
+def test_R13_only_the_number_of_an_account_is_typed_again():
+    s = S()
+    v = rows(s.look(s.put({"creditor_account": {"iban": IBAN, "bic": "GEBABEBB36A", "holder": "Bakkerij 1920",
+                                                "address": "Kerkstraat 12"}, "account": {"rent": "310-1234567-37"}})))
+    assert {n for n, r in v.items() if "retype" in r} == {"creditor_account.iban", "account.rent"}
+
+
+def test_R14_one_digit_in_another_question_hides_nothing():
+    s = S()
+    first = s.put({"amount": 100, "ref": "2026/118"})
+    s.put({"account": "0"})
+    v = s.look(first)
+    assert not v["veiled"] and [r["text"] for r in v["rows"]] == ["100", "2026/118"]
+    assert all("other" in T[lang] for lang in T) and "T.other" in _PAGE

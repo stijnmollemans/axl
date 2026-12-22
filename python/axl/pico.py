@@ -183,34 +183,35 @@ class Pico:
     def accept(self, packet):
         """Device: answer an opening packet. The session in use stays until the gateway's first
         genuine packet of the new one arrives, so a stranger's opening packet cuts nothing off."""
-        if not self.is_device:
-            raise PicoError("order", "the device accepts a session")
-        self._check_head(T_OPEN, packet, OPEN)
-        if self.count == LAST:
-            raise PicoError("limit", "no sessions left in this boot")
-        self.count += 1
-        mine = self.boot.to_bytes(4, "big") + self.count.to_bytes(4, "big")
-        self.offered = packet[10:18] + mine
-        proof = xchacha20poly1305_seal(self.key, self._nonce(self.offered, T_ACCEPT, 0), b"", self._ad)
-        return self._head(T_ACCEPT) + mine + proof
+        with self._lock:
+            if not self.is_device:
+                raise PicoError("order", "the device accepts a session")
+            self._check_head(T_OPEN, packet, OPEN)
+            if self.count == LAST:
+                raise PicoError("limit", "no sessions left in this boot")
+            self.count += 1
+            mine = self.boot.to_bytes(4, "big") + self.count.to_bytes(4, "big")
+            self.offered = packet[10:18] + mine
+            proof = xchacha20poly1305_seal(self.key, self._nonce(self.offered, T_ACCEPT, 0), b"", self._ad)
+            return self._head(T_ACCEPT) + mine + proof
 
     def finish(self, packet):
         """Gateway: check the device's answer. It proves that the device holds the key and saw
         this opening packet. The device's half of the session must be above the last one
         accepted (self.seen; keep it across restarts): if it is not, the answer arrived late or
         the device's boot counter went back, and such a device must be paired again."""
-        if self.is_device or self.offered is None:
-            raise PicoError("order", "no session was opened")
-        self._check_head(T_ACCEPT, packet, ACCEPT)
-        session = self.offered + packet[10:18]
-        try:
-            xchacha20poly1305_open(self.key, self._nonce(session, T_ACCEPT, 0), packet[18:], self._ad)
-        except InvalidTag:
-            raise PicoError("genuine", "the answer does not come from the device with this key") from None
-        if packet[10:18] <= self.seen:
-            # an answer that arrived late, or a device whose boot counter went back
-            raise PicoError("rollback", "the device's session number did not go up")
         with self._lock:
+            if self.is_device or self.offered is None:
+                raise PicoError("order", "no session was opened")
+            self._check_head(T_ACCEPT, packet, ACCEPT)
+            session = self.offered + packet[10:18]
+            try:
+                xchacha20poly1305_open(self.key, self._nonce(session, T_ACCEPT, 0), packet[18:], self._ad)
+            except InvalidTag:
+                raise PicoError("genuine", "the answer does not come from the device with this key") from None
+            if packet[10:18] <= self.seen:
+                # an answer that arrived late, or a device whose boot counter went back
+                raise PicoError("rollback", "the device's session number did not go up")
             self.seen = packet[10:18]
             self.session, self.offered, self.tx, self.rx = session, None, 0, 0
 

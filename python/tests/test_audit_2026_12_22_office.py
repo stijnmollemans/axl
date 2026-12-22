@@ -1,5 +1,6 @@
 """Findings K1..K21 of the office part of the re-check of 22 December 2026. For every finding a
 test fails on the code before the repair; the valid invoices, worked out by hand, must stay valid."""
+import errno
 import multiprocessing
 import os
 import re
@@ -623,7 +624,7 @@ def test_K20_a_registration_outside_the_period_is_not_part_of_the_day():
     t = till(clock=clock)
     t.sell([item("Brood", 285, 6)], t.seal)
     clock.now -= 30 * 86400
-    t._now = lambda: clock.now                                        # a till as it was before the repair
+    t._now = lambda closing=False: clock.now                                        # a till as it was before the repair
     t.sell([item("Brood", 285, 6)], t.seal)
     t.close(t.seal)
     with pytest.raises(TillError, match="outside the period"):
@@ -653,3 +654,103 @@ def test_the_amounts_above_were_worked_out_right():
         for base, tax, rate in re.findall(rb'TaxableAmount currencyID="EUR">([\d.]+)<.*?TaxAmount currencyID="EUR">([\d.]+)<.*?'
                                           rb"<cbc:Percent>([\d.]+)<", raw, re.S):
             assert abs(Decimal(base.decode()) * Decimal(rate.decode()) / 100 - Decimal(tax.decode())) <= Decimal("0.005")
+
+
+# ---- found by a second look at the repairs themselves (R-*) ------------------------------------
+
+def _old_list_key(rec):
+    """The key as 1.0.0rc1 computed it."""
+    import hashlib
+    who = plain(rec["seller"]).get("vat") or " ".join(plain(rec["seller"])["name"].lower().split())
+    parts = (rec["kind"], who, plain(rec["nr"]))
+    return "inv-" + hashlib.blake2s("\x1f".join(parts).encode(), digest_size=10).hexdigest()
+
+
+NO_VAT = re.compile(rb"<cac:PartyTaxScheme>.*?</cac:PartyTaxScheme>")
+NR0208 = b'</cbc:RegistrationName><cbc:CompanyID schemeID="0208">0123456749</cbc:CompanyID>'
+
+
+@pytest.mark.parametrize("raw", [
+    example_ubl(nr="Fact-2026-118"),
+    NO_VAT.sub(b"", example_ubl(), count=1).replace(b"</cbc:RegistrationName>", NR0208, 1)])
+def test_R5_a_list_of_the_version_before_still_knows_its_invoices(tmp_path, raw):
+    rec = read_ubl(raw)
+    old = _old_list_key(rec)
+    assert old != rec["key"]
+    work = Worklist(str(tmp_path / "f.jsonl"), flow=INVOICE_FLOW, proven=("paid",))
+    work.add(old, plain(rec["nr"]), plain(rec))
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "a.xml").write_bytes(raw)
+    host, owner = door()
+    add_invoice_tools(host, str(tmp_path / "in"), work)
+    who = Caller(host, owner)
+    assert who.res("inv.list", {"only": "clean"})["items"] == []
+    [seen] = who.res("inv.list")["items"]
+    assert (seen["known"], seen["key"]) == ("new", old)     # the key that works on the list
+    (tmp_path / "in" / "b.xml").write_bytes(raw.replace(b"BE68539007547034", b"BE35310123456737"))
+    forged = who.res("inv.list", {"after": "a.xml"})["items"][0]
+    assert not forged["ok"] and "copy" in forged["problems"][-1]
+
+
+def test_R6_a_book_whose_clock_was_ahead_can_be_closed():
+    clock = Clock()
+    t = till(clock=clock)
+    clock.now += 30 * 86400
+    t.sell([item("Brood", 285, 6)], t.seal)
+    clock.now -= 30 * 86400
+    with pytest.raises(TillError, match="another till name"):
+        t.sell([item("Brood", 285, 6)], t.seal)
+    t.close(t.seal)
+    assert verify_day(t.report(), [t.forms[1]], t.device.public)["tickets"] == 1
+
+
+def test_R10_a_day_in_which_an_older_till_followed_a_small_correction():
+    clock = Clock()
+    t = till(clock=clock)
+    t._now = lambda closing=False: clock.now
+    t.sell([item("Brood", 285, 6)], t.seal)
+    clock.now -= 2
+    t.sell([item("Brood", 285, 6)], t.seal)
+    clock.now += 60
+    t.close(t.seal)
+    assert verify_day(t.report(), [t.forms[1], t.forms[2]], t.device.public)["tickets"] == 2
+
+
+def test_R11_a_busy_file_is_not_a_broken_one(tmp_path, monkeypatch):
+    """What Windows says when another program holds the lock for more than ten seconds."""
+    from axl import followup
+
+    class Msvcrt:
+        LK_LOCK, LK_UNLCK, busy = 1, 0, True
+
+        def locking(self, fd, how, n):
+            if how == self.LK_LOCK and self.busy:
+                raise OSError(errno.EDEADLK, "Resource deadlock avoided")
+    path = str(tmp_path / "f.jsonl")
+    work = Worklist(path)
+    work.add("a", "x")
+    ms = Msvcrt()
+    monkeypatch.setattr(followup, "fcntl", None)
+    monkeypatch.setattr(followup, "msvcrt", ms, raising=False)
+    with pytest.raises(FollowupError, match="busy.*ask again"):
+        work.add("b", "x")
+    new = Worklist(str(tmp_path / "new.jsonl"))
+    with pytest.raises(FollowupError, match="busy.*ask again"):
+        new.add("b", "x")
+    ms.busy = False
+    work.add("b", "x")
+    assert set(Worklist(path).items) == {"a", "b"}
+
+
+def test_R12_what_the_standard_allows_is_not_a_problem():
+    raw = example_ubl()
+    other = (b"</cac:PaymentMeans><cac:PaymentMeans><cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>"
+             b"<cac:PayeeFinancialAccount><cbc:ID>%s</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>")
+    rec = read_ubl(raw.replace(b"</cac:PaymentMeans>", other % b"12345678", 1))
+    assert rec["ok"] and any("not an IBAN" in n for n in rec["notes"])
+    assert not read_ubl(raw.replace(b"</cac:PaymentMeans>", other % b"BE68539007547035", 1))["ok"]
+    from axl.invoice import _DECIMAL
+    assert all(_DECIMAL.fullmatch(x) for x in (".5", "5.", "-0.25", "3")) and not _DECIMAL.fullmatch(".")
+    host, owner = door()
+    add_invoice_tools(host)
+    assert Caller(host, owner).res("inv.check", {"key": [1]})["ok"] is False

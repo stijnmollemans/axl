@@ -194,12 +194,16 @@ class McpClient:
     def list_tools(self):
         self.tools_changed.clear()  # first: a change that is announced while we read must stay set
         tools, cursor = [], None
-        for _ in range(1000):
-            res = self.request("tools/list", {"cursor": cursor} if cursor else {})
-            tools += res.get("tools", [])
-            cursor = res.get("nextCursor")
-            if not cursor:
-                break
+        try:
+            for _ in range(1000):
+                res = self.request("tools/list", {"cursor": cursor} if cursor else {})
+                tools += res.get("tools", [])
+                cursor = res.get("nextCursor")
+                if not cursor:
+                    break
+        except BaseException:
+            self.tools_changed.set()    # the change is still not known
+            raise
         return tools
 
     def call_tool(self, name, arguments=None):

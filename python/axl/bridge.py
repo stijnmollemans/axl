@@ -979,9 +979,18 @@ class McpGateway(ToolHost):
         super().__init__(signer, root, audit, name="axl-mcp-gateway", root_pq=root_pq, state=state)
         self.client, self.prefix, self.mark_data = client, prefix, mark_data
         self.pins = pins or Pins()
+        self._listing = threading.RLock()   # while the tools are read again, every call waits
+        self._listings, self._silent = 0, False
         self.refresh()
 
     def refresh(self):
+        with self._listing:
+            try:
+                return self._refresh()
+            finally:
+                self._listings += 1
+
+    def _refresh(self):
         tools = {}
         for t in self.client.list_tools():
             if not isinstance(t, dict) or not isinstance(t.get("name"), str):
@@ -993,6 +1002,7 @@ class McpGateway(ToolHost):
             tools[name] = tool
         with self._lock:
             self.tools = tools
+        self._silent = False
         return [n for n, t in tools.items() if t.blocked]
 
     def approve(self, name):
@@ -1001,19 +1011,26 @@ class McpGateway(ToolHost):
         t.blocked = None
 
     def handle(self, conn, msg):
-        if self.client.tools_changed.is_set() and msg.get("to") != REVOKE_TOOL:
+        if msg.get("to") != REVOKE_TOOL:
+            before = self._listings
+            with self._listing:     # nobody runs a tool on its old approval while the list is read
+                self._up_to_date(before)
+        return super().handle(conn, msg)
+
+    def _up_to_date(self, before):
+        # who waited for a listing that failed uses that outcome: a silent server costs one wait, not one each
+        if self.client.tools_changed.is_set() and not (self._silent and self._listings != before):
             try:
                 self.refresh()
             except Exception as e:  # the server is gone: what its tools are now is not known
                 print(f"axl-bridge: cannot list the tools of the MCP server ({type(e).__name__})", file=sys.stderr)
-                self.client.tools_changed.set()
+                self._silent = True
                 for t in list(self.tools.values()):
                     t.blocked = "the server changed it and does not answer"
-                return super().handle(conn, msg)
-        for t in list(self.tools.values()):
-            if t.blocked:  # approvals can arrive while the gateway runs
-                t.blocked = self.pins.check(t.name, t.hash)
-        return super().handle(conn, msg)
+        if not self._silent:
+            for t in list(self.tools.values()):
+                if t.blocked:  # approvals can arrive while the gateway runs
+                    t.blocked = self.pins.check(t.name, t.hash)
 
     def _forward(self, mcp_name):
         def call(args):
@@ -1282,9 +1299,7 @@ class DeviceBridge:
     def call_tool(self, name, args):
         if self.audit and self.audit.broken:
             return error_result(AUDIT_DOWN)
-        if name not in self._map:
-            self._discover()
-        plans = self._plan_tools()
+        plans = self._plans_for(name)
         if name in plans and name not in self._map:
             return self._call_plan(plans[name], args)
         e = self._map.get(name)
@@ -1305,17 +1320,22 @@ class DeviceBridge:
             m.to_binary(msg)
         except m.AXLError as err:
             return error_result(f"this call cannot be sent, nothing was done: {err}")
-        note = None
+        note, last = None, {"args": msg["args"]}
+
+        def ask(x):
+            last["args"] = x["args"]    # a person can change them: the log names what was sent
+            return self._ask(peer, x, chain)
+
         try:
             if self.askers and peer.key:
                 from .person import signed_call
-                reply, note = signed_call(lambda x: self._ask(peer, x, chain), msg, peer.key, self.askers, self.patience)
+                reply, note = signed_call(ask, msg, peer.key, self.askers, self.patience)
             else:
-                reply = self._ask(peer, msg, chain)
+                reply = ask(msg)
         except GuardError as err:  # nothing ran: the device refused, and the person could not be asked
             return error_result(f"needs a person's approval, and the question was refused: {err}")
         except Exception as err:
-            self._log_lost(peer, target, args, err)
+            self._log_lost(peer, target, axl_to_json(last["args"]), err)
             return _lost(peer, err)
         more = {"person": {k: v for k, v in note.items() if k != "args"}} if note else {}
         sent = axl_to_json(note["args"]) if note and "args" in note else args
@@ -1338,12 +1358,20 @@ class DeviceBridge:
         _audit_write(self.audit, direction="mcp->axl", peer=peer.alias, tool=tool, args=args,
                      outcome="unknown" if isinstance(err, OutcomeUnknown) else "unreachable")
 
+    def _plans_for(self, name):
+        """The plan tools; the devices are asked first when nobody knows this name yet."""
+        plans = self._plan_tools()
+        if name not in self._map and name not in plans:
+            self._discover()
+            plans = self._plan_tools()
+        return plans
+
     def uses(self, name, args):
         """The MCP names of every tool that a call would use: for a plan the tool of each step too.
         Whoever limits a caller to a list of names checks all of them (audit of 1.0.0rc1, H5)."""
-        plan = self._plan_tools().get(name) if name not in self._map else None
-        if plan is None:
-            return [name]
+        plan = self._plans_for(name).get(name) if name not in self._map else None
+        if plan is None:    # a name that is not known now must not turn out to be a plan later
+            return [name] if name in self._map else [name, None]
         names = {(e["peer"].alias, e["target"]): n for n, e in self._map.items()}
         steps = args.get("steps") if isinstance(args, dict) else None
         out = [name]

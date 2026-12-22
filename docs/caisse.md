@@ -172,7 +172,8 @@ lire, vendre et rembourser.
 - Le livre ne remarque pas lui-même que ses dernières lignes ont été coupées ; un ticket chez un
   client ou un rapport chez le comptable le remarque.
 - La caisse prend l'heure de l'appareil. Une horloge reculée de plus de cinq minutes arrête la caisse
-  jusqu'à ce qu'elle soit de nouveau juste ; une horloge fausse toute la journée n'est pas remarquée.
+  jusqu'à ce qu'elle soit de nouveau juste. L'horloge était-elle en avance ? Clôturez le livre et
+  commencez-en un sous un autre nom de caisse. Une horloge fausse toute la journée n'est pas remarquée.
 - Deux programmes peuvent tenir un même livre, et chaque numéro n'est donné qu'une fois. Un livre
   raccourci ou remplacé pendant l'usage ne reçoit plus d'écriture.
 - Le code à l'écran est dessiné par le logiciel de la caisse ; ce module produit les octets. Pas

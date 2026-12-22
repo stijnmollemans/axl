@@ -203,7 +203,8 @@ class IdemStore:
     When there is no room, the oldest finished entry of the same peer is dropped, else the oldest
     finished one of a delegate. Peers the principal delegated to hold at most a quarter of the
     share each and three quarters together, and never push out a key of the principal itself: its
-    call would run twice on a retry (audit of 1.0.0rc1, H4). An entry whose call is still running
+    call would run twice on a retry (audit of 1.0.0rc1, H4). The principal's own keys hold at most
+    three quarters too, so that a delegate always finds room. An entry whose call is still running
     is never dropped; if nothing can be dropped, put() returns False and the host answers
     `unavailable` without running anything.
     A host for finance or legal work SHOULD keep these for at least 24 hours and persist them;
@@ -257,10 +258,11 @@ class IdemStore:
         """Make room in the share d for one more entry of `peer`."""
         mine = [x for x in d if x[0] == peer]
         others = d if peer == principal else [x for x in d if x[0] != principal]
-        if peer != principal and len(mine) >= max(2, self.per_principal // 4):
+        kept = self.per_principal // 4      # for the other side
+        if peer != principal and len(mine) >= max(2, kept) or peer == principal and len(mine) >= self.per_principal - kept:
             others = ()
         elif len(d) < self.per_principal and \
-                (peer == principal or len(others) < self.per_principal - self.per_principal // 4):
+                (peer == principal or len(others) < self.per_principal - kept):
             return True
         old = next((x for x in mine if not d[x][2]), None) or next((x for x in others if not d[x][2]), None)
         if old is None:

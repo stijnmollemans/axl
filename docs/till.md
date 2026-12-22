@@ -166,7 +166,8 @@ selling and refunding apart.
 - The book does not notice that its last lines were cut off; a ticket a customer holds or a
   report the bookkeeper holds does.
 - The till takes its time from the device. A clock that was set back more than five minutes stops the
-  till until it is right again; a clock that runs wrong all day is not noticed.
+  till until it is right again. Was the clock ahead before? Then close the book and start one under
+  another till name. A clock that runs wrong all day is not noticed.
 - Two programs may keep one book, and each number is given once. A book that was cut back or replaced
   while it was in use is not written to again.
 - The code on the screen is drawn by the till's own software; this module makes the bytes. Not

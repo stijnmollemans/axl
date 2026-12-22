@@ -245,11 +245,19 @@ class _Table:
         now, tick = self.clock(), time.monotonic()
         self._now = now
         ended = {k: self._ended.get(k, tick) for k, r in self._d.items() if r["exp"] <= now}
-        extra = len(ended) - self.size  # never more of them than the table holds
-        oldest = sorted(ended, key=lambda k: self._d[k]["exp"])[:extra] if extra > 0 else ()
-        for k in [k for k, since in ended.items() if tick - since >= KEEP_ENDED] + list(oldest):
-            self._d.pop(k, None)
-            ended.pop(k, None)
+        drop, under = [k for k, since in ended.items() if tick - since >= KEEP_ENDED], {}
+        gone = set(drop)
+        kept = sorted((k for k in ended if k not in gone), key=lambda k: self._d[k]["exp"], reverse=True)
+        for n, k in enumerate(kept):    # the newest stay, as many as could have been there at once
+            row = self._d[k]
+            path = row["path"] if self._counts(row) else ()
+            if n >= self.size or any(under.get(h, 0) >= self._share(i) for i, h in enumerate(path)):
+                drop.append(k)
+                continue
+            for h in path:
+                under[h] = under.get(h, 0) + 1
+        for k in drop:
+            del self._d[k], ended[k]
         self._ended = ended
         return now
 

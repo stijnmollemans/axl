@@ -198,7 +198,7 @@ def read_coda(data):
             if row[1] == "2":
                 mv["comm"] += row[10:63]
                 mv["bic"] = row[98:109].strip()
-                mv["back"] = row[112].strip()       # 1 reject, 2 return, 3 refund, 4 reversal, 5 cancellation
+                mv["back"] = row[112] if row[112] in "12345" else ""    # 1 reject, 2 return, 3 refund, 4 reversal, 5 cancellation
             else:
                 mv["iban"], mv["cur"] = _account(row[10:47])
                 mv["name"] = _text(row[47:82])

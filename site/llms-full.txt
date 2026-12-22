@@ -1001,7 +1001,7 @@ Nothing here is new on the wire. Reference: `python/axl/person.py`.
 - **A new account number is compared, not copied.** The screen shows it without its last four
   characters and asks the person to type them from a source of their own. Until then no yes is
   possible, and `why` and every other value that holds those characters stay hidden, in every open
-  question and in the report. A question of which a part is hidden cannot be signed. This makes the
+  question (there from four characters on) and in the report. A question of which a part is hidden cannot be signed. This makes the
   person look something up; it cannot tell where they looked.
 - **One question, one decision.** The same call asked again is the same question while it is open,
   while its approval can still be used, and after a `no` until the question would have ended. Only
@@ -1314,7 +1314,8 @@ call with a key runs, a duplicate waits for its reply instead of running the too
 keeps a separate quota per principal (the holder of the root token of the capability used), so
 no other principal can push out its keys. Within one principal's share the peers it delegated to
 cannot push out the principal's own keys (reference: three quarters of the share for all of them, a
-quarter for each); among each other they can, oldest first. A key whose call is still running is never dropped; a host that has no room answers `unavailable` without
+quarter for each, and a quarter that the principal leaves to them); among each other they can, oldest
+first. A key whose call is still running is never dropped; a host that has no room answers `unavailable` without
 running anything.
 Hosts for finance, legal and robots SHOULD keep keys for at least 24 hours and across restarts.
 

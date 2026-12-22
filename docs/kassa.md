@@ -172,7 +172,8 @@ verkopen en terugbetalen uit elkaar houden.
 - Het boek merkt zelf niet dat zijn laatste regels werden weggeknipt; een ticket bij een klant
   of een rapport bij de boekhouder merkt het wel.
 - De kassa neemt de tijd van het toestel. Een klok die meer dan vijf minuten werd teruggezet, legt de
-  kassa stil tot ze weer juist staat; een klok die de hele dag verkeerd loopt, wordt niet opgemerkt.
+  kassa stil tot ze weer juist staat. Liep de klok eerst voor? Sluit dan het boek af en begin er een
+  onder een andere kassanaam. Een klok die de hele dag verkeerd loopt, wordt niet opgemerkt.
 - Twee programma's mogen één boek bijhouden, en elk nummer wordt één keer gegeven. In een boek dat
   tijdens het gebruik werd ingekort of vervangen, wordt niet meer geschreven.
 - De code op het scherm wordt getekend door de software van de kassa zelf; deze module maakt de

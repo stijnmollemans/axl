@@ -170,7 +170,7 @@ def check_value(v):
     """Raise AXLError when v (text form) holds something that no message can carry: another type
     than JSON has, a key that is not text. Size, nesting and large whole numbers are not judged:
     a plan or meta.pick may still take out the part that is sent."""
-    if type(v) is int:
+    if isinstance(v, int):  # True and False too
         if v.bit_length() > 10_000:  # Python refuses to write such a number as text, in the log too
             raise AXLError("integer too large")
     elif isinstance(v, float):
@@ -183,7 +183,7 @@ def check_value(v):
             if not isinstance(k, str):
                 raise AXLError("map keys must be text")
             check_value(x)
-    elif not (v is None or isinstance(v, (str, bool))):
+    elif not (v is None or isinstance(v, str)):
         raise AXLError(f"unsupported value type {type(v).__name__}")
 
 
