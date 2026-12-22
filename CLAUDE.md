@@ -38,7 +38,8 @@ not the test.
 2. A security change needs a test that fails before the fix and passes after it (skill `security-change`).
 3. No new mandatory dependency. No cryptography in assembly.
 4. Every number and claim on the site, in the README or in a guide comes from a test or from
-   `bench/results.json` (skill `public-claims`).
+   `bench/results.json` (skill `public-claims`). A change that people can notice updates the site in
+   the same pull request, in spoken language and in three languages; that skill has the writing rules.
 5. Keep text short and plain. Link to a report instead of repeating it. No credit paragraph at
    the top of a document: the credit lives in NOTICE and stays there.
 6. Anything larger than a fix starts as an intent in `docs/intents`.

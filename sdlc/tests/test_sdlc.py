@@ -112,6 +112,19 @@ def test_the_repository_passes_its_own_check():
     assert done.returncode == 0 and done.stdout.startswith("sdlc: ok"), done.stdout
 
 
+def test_the_text_of_the_site_is_checked():
+    check = load("sdlc_check_site", "sdlc", "check.py")
+    page = ('<header class="hero"><p><span lang="en">{en}</span><span lang="nl">{nl}</span>{fr}</p></header><footer>')
+    good = {"en": "You decide what is allowed.", "nl": "U bepaalt wat mag.", "fr": '<span lang="fr">Vous décidez.</span>'}
+    problems = []
+    assert check.check_site_text(problems, page.format(**good)) == 3 and problems == []
+    for change, why in (({"fr": ""}, "behind"), ({"nl": "Een cruciale stap."}, "cruciale"),
+                        ({"en": "Fast &mdash; and safe."}, "\u2014"), ({"en": "It is fast; it is safe."}, "';'")):
+        problems = []
+        check.check_site_text(problems, page.format(**{**good, **change}))
+        assert len(problems) == 1 and why in problems[0]
+
+
 def test_check_helpers():
     check = load("sdlc_check", "sdlc", "check.py")
     assert check.front_matter("---\nname: x\ndescription: when: to use\n---\nbody") == {"name": "x", "description": "when: to use"}

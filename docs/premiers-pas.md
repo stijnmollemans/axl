@@ -37,7 +37,7 @@ pas un produit fini.
 - Les appareils ne sont pas vendus avec AXL aujourd'hui. En pratique, tout passe par un pont :
   votre assistant parle au pont comme à n'importe quel autre connecteur, et le pont parle AXL à
   l'appareil ou au programme. Pour les anciens appareils et les voitures, il existe un adaptateur.
-- Les trente-six cas pratiques testés tournent contre des systèmes simulés (banque, comptabilité,
+- Les cas pratiques testés tournent contre des systèmes simulés (banque, comptabilité,
   lampe, pompe). Les messages, les droits, le chiffrement et les journaux sont réels.
 - Les contrôles de sécurité ont été faits en interne, avec l'aide de l'IA. Il n'y a pas encore
   d'audit externe indépendant. N'utilisez donc pas AXL là où une erreur met des personnes en
@@ -117,5 +117,5 @@ du [pont MCP](mcp-bridge.md) (en anglais) ; donnez-le à la personne qui l'insta
 
 - [Pourquoi AXL](pourquoi-axl.md) : cas d'usage en comptabilité, commerce, robotique et droit, avec des mesures
 - [Formes compactes pour les petites puces](forme-pico.md)
-- [Trente-six cas pratiques testés](scenarios.md) (en anglais)
+- [Les cas pratiques testés](scenarios.md) (en anglais)
 - [Le site](https://stijnmollemans.github.io/axl/?lang=fr)

@@ -1,0 +1,32 @@
+name: Trial, hardware or support
+description: You want to try AXL at a company, lend hardware or pay for a step of the roadmap
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everything you write here is public. Leave out names of clients, amounts and anything confidential.
+        For something confidential, send an e-mail to mollemans@gmail.com instead.
+        You may write in English, Dutch or French.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What do you have in mind?
+      options:
+        - A trial at a company or organisation
+        - Hardware for tests (ESP32, RP2040 or something else)
+        - Paying for a step of the roadmap, such as the independent audit
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Tell us a little more
+      description: What would you use AXL for, or which step do you want to make possible?
+    validations:
+      required: true
+  - type: input
+    id: contact
+    attributes:
+      label: Where can we answer you, if not here?
+      description: Optional, and public. A website or a company page is enough.
