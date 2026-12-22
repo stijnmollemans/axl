@@ -466,7 +466,11 @@ def test_rp11_refusal_text_is_hashed_when_arguments_are(tmp_path):
     h.handle(conn, call("bank.pay", {"iban": "BE71096123456769", "amount": 5}, cap))
     h.handle(conn, call("bank.pay", {"iban": "BE7", "amount": 4321}, cap))
     text = (tmp_path / "audit.jsonl").read_text()
-    assert "4321" not in text and "BE71096123456769" not in text and '"msg_h"' in text
+    assert "BE71096123456769" not in text and '"msg_h"' in text
+    # a hash or the clock may hold these four digits by chance, so look at everything else
+    chance = {"t", "h", "prev", "peer", "args_h", "msg_h"}
+    rest = [{k: v for k, v in json.loads(line).items() if k not in chance} for line in text.splitlines()]
+    assert len(rest) == 2 and "4321" not in json.dumps(rest)
     assert verify_audit(str(tmp_path / "audit.jsonl"))[:2] == (True, 2)
 
 

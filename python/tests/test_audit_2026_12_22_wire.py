@@ -473,7 +473,9 @@ def test_W13_sound_uses_the_window_of_the_specification():
     from axl.sound import SoundPeer
 
     class Modem:
-        def encode(self, payload):
+        volume = 25
+
+        def encode(self, payload, volume=None):
             return payload
 
         def seconds(self, pcm):

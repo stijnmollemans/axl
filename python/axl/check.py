@@ -34,6 +34,41 @@ _OPS = {"invoke": "call", "run": "call", "execute": "call", "tool_call": "call",
         "function_call": "call", "list": "discover", "list_tools": "discover", "response": "result"}
 
 
+_META = ("idem", "dry", "pick", "rcpt")   # options of a call that belong in meta (SPEC §15, §5.12)
+
+# What to write instead, for the reasons message.py gives. The reader is often a model that gets one
+# chance to correct its message, so each says what is right, not only what is wrong.
+_FIXES = (
+    ("cap must be", 'send the capability you were given, exactly as you got it; if you were given none, leave out "cap"'),
+    ("time must look like", 'a time is written as "t:2026-12-18T23:00:00Z", in UTC'),
+    ("base64url", 'bytes are "b64:" and then base64url without "=" at the end'),
+    ("requires field 'to'", 'add "to": the name of the tool, and "args": its arguments'),
+    ("unknown op 'plan'", 'a plan is a call: "op":"call", "to":"axl.plan", with the steps in "args"'),
+    ("unknown op", 'to run a tool, "op" is "call"; options such as dry, idem, pick and rcpt go in "meta" next to "args"'),
+)
+
+
+def _marked(value, depth=0):
+    """The first text in value that starts like a time or like bytes and is neither, or None."""
+    if isinstance(value, str) and value.startswith(("t:", "b64:")):
+        try:
+            m._to_wire(value)
+        except m.AXLError:
+            return value
+    children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    if depth > 32:                       # deeper than any message may be
+        return None
+    return next((found for found in (_marked(x, depth + 1) for x in children) if found is not None), None)
+
+
+def _fix_for(text, obj):
+    fix = next((fix for start, fix in _FIXES if start in text), "see SPEC.md section 3 for the fields of a message")
+    bad = _marked(obj.get("args")) if "time must" in text or "base64url" in text else None
+    # "t:rex is a dinosaur" is plain text for a reader; the code only knows that it is not a time
+    return fix + (f"; if you mean this plain text, write {json.dumps('~' + bad, ensure_ascii=False)}"
+                  if bad is not None and " " in bad and len(bad) <= 200 else "")
+
+
 def _problem(what, fix):
     return {"what": what, "fix": fix}
 
@@ -102,6 +137,10 @@ def _repair(obj, problems):
         if isinstance(parsed, dict):
             problems.append(_problem("'args' is a JSON string", "write the object itself, without quotes"))
             out["args"] = parsed
+    options = [k for k in out if k in _META]
+    if options and isinstance(out.get("meta", {}), dict) and not set(options) & set(out.get("meta", {})):
+        problems.append(_problem(f"{options} at the top level", 'put it in "meta", next to "args"'))
+        out["meta"] = {**out.get("meta", {}), **{k: out.pop(k) for k in options}}
     unknown = [k for k in out if k not in m.KEY]
     if unknown:
         problems.append(_problem(f"unknown field(s) {unknown}", "leave them out, or put them inside 'ext'"))
@@ -147,9 +186,9 @@ def check(source, lang="en"):
             wire = m.to_binary(candidate)
             out.update(fixed=candidate, sentence=explain(candidate, lang), bytes=len(wire))
         except m.AXLError as e:
-            problems.append(_problem(str(e), "see SPEC.md section 3 for the fields of a message"))
+            problems.append(_problem(str(e), _fix_for(str(e), candidate)))
     if not problems:
-        problems.append(_problem(first, "see SPEC.md section 3 for the fields of a message"))
+        problems.append(_problem(first, _fix_for(first, obj)))
     return out
 
 

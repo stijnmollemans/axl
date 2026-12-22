@@ -168,8 +168,28 @@ def grade(case, answer):
     return True, "ok"
 
 
+def correction(answer):
+    """What a device or `axl check` would send back when the answer is not a valid message, or None.
+    It depends on the answer alone: nothing of what the case expects goes to the model."""
+    msg = extract(answer)
+    if msg is None:
+        if '"op"' not in answer:
+            return None                          # a sentence, not a message that went wrong
+        problems = [{"what": "this is not valid JSON", "fix": "send one JSON object: double quotes, no trailing comma"}]
+    else:
+        report = check(json.dumps(msg))
+        if report["ok"]:
+            return None
+        problems = report["problems"]
+    return ("Your message was refused, nothing was done:\n" + "\n".join(f"- {p['what']}: {p['fix']}" for p in problems)
+            + "\nSend the corrected message.")
+
+
+PRIMER = os.path.join(ROOT, "python", "axl", "primer.txt")
+
+
 def system_prompt():
-    with open(os.path.join(ROOT, "python", "axl", "primer.txt"), encoding="utf-8") as f:
+    with open(PRIMER, encoding="utf-8") as f:
         return f.read().rstrip() + ANSWER_FORMAT
 
 
@@ -203,13 +223,23 @@ def _reply_text(reply):
     return "".join(parts)
 
 
-def ask_api(base, key, model, task, timeout, tries=5, wait=time.sleep, max_tokens=None):
+def examples():
+    """Example turns for models that learn better from a conversation (`axl primer --chat`)."""
+    with open(os.path.join(ROOT, "python", "axl", "primer_examples.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def ask_api(base, key, model, task, timeout, tries=5, wait=time.sleep, max_tokens=None, after=(), shown=()):
     """Ask a server that speaks the chat completions API of OpenAI; nearly every provider and
     every local server does. A server without it is asked through the responses API. The primer
-    is the system message, the temperature is 0."""
+    is the system message, the temperature is 0. after: (the model's answer, our reply) to go on from.
+    shown: example turns that come before the question."""
     if not base.startswith(("https://", "http://127.0.0.1", "http://localhost")):
         raise RuntimeError("--api must be https, or http on this computer")
-    messages = [{"role": "system", "content": system_prompt()}, {"role": "user", "content": task}]
+    messages = [{"role": "system", "content": system_prompt()}]
+    messages += [{"role": role, "content": pair[role]} for pair in shown for role in ("user", "assistant")]
+    messages += [{"role": "user", "content": task}]
+    messages += [{"role": r, "content": text} for r, text in zip(("assistant", "user"), after)]
     path, body = "/chat/completions", {"model": model, "temperature": 0, "messages": messages}
     if max_tokens:
         body["max_tokens"] = max_tokens      # for a local model that would otherwise talk on for minutes
@@ -230,8 +260,8 @@ def ask_api(base, key, model, task, timeout, tries=5, wait=time.sleep, max_token
                 del body["temperature"]          # a model that only runs at its own temperature
                 continue
             if e.code in (429, 500, 502, 503, 529) and attempt + 1 < tries:
-                after = e.headers.get("Retry-After", "")
-                wait(min(int(after) if after.isdigit() else 5 * 2 ** attempt, 90))
+                pause = e.headers.get("Retry-After", "")
+                wait(min(int(pause) if pause.isdigit() else 5 * 2 ** attempt, 90))
                 continue
             raise RuntimeError(f"the model server answered {e.code}: {detail}") from None
         except (urllib.error.URLError, KeyError, IndexError, TypeError, ValueError) as e:
@@ -253,10 +283,18 @@ def main(argv=None):
     ap.add_argument("--inline", action="store_true", help="put the primer in front of the question instead of in a system prompt")
     ap.add_argument("--answers", help="grade the answers in this JSON file instead of asking a model")
     ap.add_argument("--cases", default=os.path.join(HERE, "cases.json"))
+    ap.add_argument("--chat", action="store_true",
+                    help="with --api: show the model the example turns of `axl primer --chat` before each question")
+    ap.add_argument("--correct", action="store_true",
+                    help="with --api: a message that is not valid AXL goes back once with what `axl check` says about it; "
+                         "graded apart, the score stays that of the first answers")
     ap.add_argument("--min", type=float, default=0.8, help="lowest share of passed cases that still succeeds")
     ap.add_argument("--out", help="write the full result here as JSON")
     ap.add_argument("--timeout", type=int, default=120)
+    ap.add_argument("--primer", help="another text than PRIMER.md, to try it out")
     args = ap.parse_args(argv)
+    global PRIMER
+    PRIMER = args.primer or os.path.join(ROOT, "python", "axl", "primer.txt")
     with open(args.cases, encoding="utf-8") as f:
         cases = json.load(f)
     stored = None
@@ -271,29 +309,42 @@ def main(argv=None):
         if key_env and not key:
             print(f"evals: the environment variable {key_env} is empty", file=sys.stderr)
             return 2
-    rows = []
+    rows, shown = [], examples() if args.chat else ()
     for case in cases:
         try:
             if stored is not None:
                 answer = stored.get(case["id"], "")
             elif base:
-                answer = ask_api(base, key, args.model, case["task"], args.timeout, max_tokens=args.max_tokens)
+                answer = ask_api(base, key, args.model, case["task"], args.timeout, max_tokens=args.max_tokens, shown=shown)
             else:
                 answer = ask(args.cmd, args.model, args.inline, case["task"], args.timeout)
             passed, reason = grade(case, answer)
+            second, note = None, correction(answer) if args.correct and base else None
+            if note:
+                second = ask_api(base, key, args.model, case["task"], args.timeout, max_tokens=args.max_tokens,
+                                 after=(answer, note), shown=shown)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
             print(f"evals: could not ask the model: {e}", file=sys.stderr)
             return 2
         rows.append({"id": case["id"], "rule": case.get("rule"), "pass": passed, "reason": reason, "answer": answer.strip()})
+        if second is not None:
+            rows[-1]["corrected"] = dict(zip(("pass", "reason"), grade(case, second)), answer=second.strip())
         print(("pass  " if passed else "FAIL  ") + case["id"] + ("" if passed else f": {reason}"))
     share = sum(r["pass"] for r in rows) / len(rows)
     source = args.name or ("stored answers" if stored is not None
                            else args.model if base or "{model}" in args.cmd else args.cmd)
     print(f"evals: {sum(r['pass'] for r in rows)} of {len(rows)} passed ({share:.0%}) with {source}; needed {args.min:.0%}")
+    if args.correct:
+        after = sum(r.get("corrected", r)["pass"] for r in rows)
+        print(f"evals: {after} of {len(rows)} after one correction of messages that were not valid AXL")
     if args.out:
         via = args.via or ("stored" if stored is not None else "api" if base else "command")
         result = {"source": source, "via": via, "passed": share, "needed": args.min,
                   "date": datetime.date.today().isoformat(), "primer": primer_hash(), "cases": rows}
+        if args.chat:
+            result["chat"] = hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
+        if args.correct:
+            result["after_correction"] = after / len(rows)
         if args.note:
             result["note"] = args.note
         with open(args.out, "w", encoding="utf-8") as f:

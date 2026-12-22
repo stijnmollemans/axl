@@ -7,6 +7,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-audit.md): 73 findings,
 9 of them high). Update from 1.0.0rc1.
 
+### Added
+- `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
+  for a small model (intent 0009).
+- Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.
+
 ### Fixed in the audit: high
 - A budget could be spent many times at the moment its token ended (H1).
 - Decision screen: a double click, or a question that ran out under the mouse, could sign the next
@@ -49,6 +54,11 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
   check are errors.
 
 ### Changed
+- **The primer shows an example at every rule and takes one choice at a time.** The four open models
+  pass more cases with it; the numbers, also on cases that it was not written with, are in
+  [docs/models.md](docs/models.md). It is about a quarter longer: some 1,300 tokens.
+- `axl check` says what is right for a made-up capability, a time or bytes that are not, a missing
+  `to` and a verb that does not exist, and moves an option of `meta` from the top level to its place.
 - C: build `c/vendor/axl_monocypher.c` in place of `third_party/monocypher/monocypher.c`. A build that
   still lists the old file does not link.
 - Modbus values that are not a multiple of the scale are refused instead of rounded.
@@ -63,6 +73,9 @@ Found by a random search after the release candidate, each with a test that fail
 - The bridge dropped a healthy channel when a model's own arguments could not be written as a message,
   and called the device unreachable. It now says that the call cannot be sent.
 - `axl check` failed with a Python error on a JSON-RPC message whose `method` is not text.
+- Over sound, about one packet in 1,900 is never heard at one exact volume, and `SoundPeer.retry()`
+  repeated it at that same volume, so a handshake could stay stuck. A repeat now also changes the
+  volume a little (SPEC §8).
 - A test looked for four digits in a log that also holds the clock, and failed when the time held them.
 
 ## [1.0.0rc1] - 2026-12-22

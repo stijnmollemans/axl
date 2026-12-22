@@ -37,8 +37,9 @@ long with its own check for this reason.
 Now and then ggwave also misses a whole transmission, on a clean loop about one in 1,700, and
 which one depends on the exact samples. The remedy is the usual one for datagrams: when no answer
 comes, call SoundPeer.retry() during the handshake, and repeat a request yourself after it (with
-meta.idem when it must happen only once). A repeat is sent a few milliseconds later than a
-multiple of ggwave's frame, which is enough to get it through.
+meta.idem when it must happen only once). About one packet in 1,900 is lost at every moment it is
+played, but only at one exact volume (measured, docs/sound.md): so a repeat is sent a few
+milliseconds off ggwave's frame and a little softer or louder.
 
 Sound is one shared channel: two devices that play at the same time destroy both packets. The
 handshake and hello therefore take strict turns. After that the application must take turns too
@@ -167,8 +168,9 @@ class Modem:
         self._rest = b""
         self.received = 0       # transmissions decoded so far
 
-    def encode(self, payload, protocol=None):
+    def encode(self, payload, protocol=None, volume=None):
         """Audio for one transmission of 1 to 140 bytes, with a short silence after it."""
+        volume = self.volume if volume is None else volume
         name = self.protocol if protocol is None else protocol
         if name not in PROTOCOLS:
             raise SoundError(f"protocol must be one of {sorted(PROTOCOLS)}")
@@ -177,11 +179,11 @@ class Modem:
         if not 1 <= len(payload) <= MAX_PAYLOAD:
             raise SoundError(f"a sound packet carries 1 to {MAX_PAYLOAD} bytes, not {len(payload)}")
         pid = PROTOCOLS[name]
-        n = self._lib.ggwave_encode(self._id, payload, len(payload), pid, self.volume, None, 1)
+        n = self._lib.ggwave_encode(self._id, payload, len(payload), pid, volume, None, 1)
         if n <= 0:
             raise SoundError("ggwave could not encode the payload")
         buf = ctypes.create_string_buffer(n)
-        n = self._lib.ggwave_encode(self._id, payload, len(payload), pid, self.volume, buf, 0)
+        n = self._lib.ggwave_encode(self._id, payload, len(payload), pid, volume, buf, 0)
         if n <= 0:
             raise SoundError("ggwave could not encode the payload")
         return buf.raw + b"\x00" * (self._chunk * 4)
@@ -366,8 +368,12 @@ class SoundPeer:
     def _queue(self, payloads, again=False):
         total = 0.0
         for payload in payloads:
-            pcm = self.modem.encode(payload)
-            if again:   # not at the same place in ggwave's frames as the first time
+            volume = self.modem.volume
+            if again:   # some packets are never heard at one exact volume: play them at another
+                step = 1 + os.urandom(1)[0] % 4
+                volume += step if volume < 5 else -step
+            pcm = self.modem.encode(payload, volume=volume)
+            if again:   # nor at the same place in ggwave's frames as the first time
                 pcm = b"\x00" * (2 * (256 + os.urandom(1)[0] * 2)) + pcm
             self.outbox.append(pcm)
             total += self.modem.seconds(pcm)

@@ -10,6 +10,7 @@
     python -m axl encode '<json>'          the binary form, as hex
     python -m axl decode <hex>             back to JSON
     python -m axl primer                   the text that teaches a language model AXL
+    python -m axl primer --chat            the same with example turns, as chat messages, for a small model
     python -m axl errors                   every error code and what to do after it (--json)
     python -m axl schema                   JSON Schema of a message, for tools that check their output
     python -m axl bridge ...               keys, rights, MCP bridge   (same as python -m axl.bridge)
@@ -24,7 +25,7 @@ AXL was conceived by Stijn Mollemans. See NOTICE.
 import json
 import sys
 
-from . import __version__, primer
+from . import __version__, primer, primer_chat
 from . import message as m
 
 # Error codes a peer can answer with (SPEC §13, §15.3, §5.9 to §5.11) and what the caller does next.
@@ -94,7 +95,10 @@ def main(argv=None):
         from importlib import import_module
         return import_module("." + _FORWARD[cmd], __package__).main(rest) or 0
     if cmd == "primer":
-        sys.stdout.write(primer())
+        if rest not in ([], ["--chat"]):
+            print("usage: axl primer [--chat]", file=sys.stderr)
+            return 2
+        sys.stdout.write(json.dumps(primer_chat(), indent=1) + "\n" if rest else primer())
         return 0
     if cmd == "schema":
         from .check import json_schema
