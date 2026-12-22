@@ -2775,7 +2775,9 @@ def new_account_number():
     fake = dict(real, iban=forged)
     try:
         def first(q):                       # the forged invoice: the last four characters in the file differ
-            seen["page"] = json.dumps(s.state())
+            page = s.state()                # without the random id and key: they hold any four digits now and then
+            seen["page"] = json.dumps([[{k: v for k, v in x.items() if k != "id"} for x in page["questions"]],
+                                       [{k: v for k, v in x.items() if k != "key"} for x in page["assistants"]], page["report"]])
             seen["no_retype"] = _refused(s.yes, q["id"])
             seen["differs"] = _refused(s.check, q["id"], _row(q, "iban"), own[-4:])
             s.no(q["id"], "The account number is not the one in our file.")
