@@ -159,6 +159,7 @@ def test_every_job_of_the_overview_can_be_tried_and_the_texts_count_them_right()
 
 def test_each_question_reaches_its_device_only_after_a_yes(monkeypatch):
     monkeypatch.setattr("axl.person.MIN_LOOK", 0)
+    monkeypatch.setattr("axl.person.MAX_OPEN_EACH", 7)  # one less than there are examples, so the rule shows
     p = app.Practice("fr")
     try:
         screen = p.demo.screen
@@ -167,13 +168,13 @@ def test_each_question_reaches_its_device_only_after_a_yes(monkeypatch):
         with pytest.raises(ValueError):
             p.more("rm -rf")
         jobs = sorted(ASKS, key=lambda k: k == "wipe")
-        assert [p.more(which) for which in jobs].count("asked") == 6 and p.more("wipe") == "many"  # two were open; eight at most
+        assert [p.more(which) for which in jobs].count("asked") == 5 and p.more("wipe") == "many"  # two were open; seven at most
         for _ in range(200):
-            if len(screen.questions) == 8:
+            if len(screen.questions) == 7:
                 break
             time.sleep(0.02)
         view = {q["phrase"][0]: q for q in screen.state()["questions"]}
-        assert len(view) >= 7 and not p.demo.done
+        assert len(view) >= 6 and not p.demo.done
         leave = next(q for q in screen.questions.values() if q.to == "staff.leave")
         order = next(q for q in screen.questions.values() if q.to == "shop.order")
         row = next(r for r in screen.view(order)["rows"] if r["name"] == "pieces")

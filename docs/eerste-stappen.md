@@ -47,7 +47,7 @@ draait op uw eigen toestellen.
 ## Bekijk het zelf, in vijf minuten
 
 De eenvoudigste weg is de app: [download ze](https://stijnmollemans.github.io/axl/?lang=nl#download) voor Windows, macOS of Linux,
-installeer ze zoals elk ander programma en kies een van de 14 klussen uit de praktijk.
+installeer ze zoals elk ander programma en kies een van de 13 klussen uit de praktijk.
 De bestanden zijn niet
 ondertekend met een betaald certificaat, dus Windows en macOS waarschuwen bij de eerste start; op de
 downloadpagina staat wat u dan kiest.

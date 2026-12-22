@@ -22,7 +22,7 @@ man-in-the-middle attacks. Conceived by Stijn Mollemans.
 | A language model | [PRIMER.md](PRIMER.md) (about 1,300 tokens) and [llms.txt](site/llms.txt) | [axl.schema.json](site/axl.schema.json), [errors.json](site/errors.json) |
 
 No Python and no terminal? [Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS or Linux: a window
-with 14 jobs from daily work to try, a checker for messages and your own e-invoices, the primer, and the command `axl` ([what is in it](app/README.md)).
+with 13 jobs from daily work to try, a checker for messages and your own e-invoices, the primer, and the command `axl` ([what is in it](app/README.md)).
 
 With Python 3.10 or newer, two lines show it working on your own machine:
 

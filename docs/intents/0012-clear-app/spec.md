@@ -6,10 +6,10 @@ the rest of that spec holds.
 ## What it shows
 
 1. A menu with seven views: overview, decide, invoices, limits, check a message, teach your
-   assistant, settings. The overview lists 14 jobs from daily work, and each one opens where it can be tried. Every text exists in English, Dutch and French; colours follow the system or
+   assistant, settings. The overview lists 13 jobs from daily work, and each one opens where it can be tried. Every text exists in English, Dutch and French; colours follow the system or
    your choice.
 2. *Decide* is the screen of `axl.person`, with the same script and the same rules, and an assistant
-   that practises with stand-in devices of a small office (`appcases.ASKS`, nine jobs).
+   that practises with stand-in devices of a small office (`appcases.ASKS`, eight jobs).
 3. *Invoices* is the example door of `axl.desk`. The assistant books what adds up; what does not waits
    for a person, who books or disputes it. Only the bank statement can say "paid". What a sender wrote
    is shown as text and marked as such.

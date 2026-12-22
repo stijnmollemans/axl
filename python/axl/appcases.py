@@ -16,7 +16,6 @@ ASSISTANT = _w("Your assistant", "Uw assistent", "Votre assistant")
 DEVICES = {
     "bank": _w("the bank (example)", "de bank (voorbeeld)", "la banque (exemple)"),
     "mail": _w("your mailbox (example)", "uw mailbox (voorbeeld)", "votre messagerie (exemple)"),
-    "tax": _w("the VAT return (example)", "de btw-aangifte (voorbeeld)", "la déclaration de TVA (exemple)"),
     "shop": _w("the shop (example)", "de winkel (voorbeeld)", "le magasin (exemple)"),
     "docs": _w("the files (example)", "de dossiers (voorbeeld)", "les dossiers (exemple)"),
     "staff": _w("the staff calendar (example)", "de personeelskalender (voorbeeld)", "le calendrier du personnel (exemple)"),
@@ -27,7 +26,7 @@ FIELDS = {
     "to_name": _w("Name", "Naam", "Nom"), "iban": _w("Account", "Rekening", "Compte"),
     "eur": _w("Amount in euro", "Bedrag in euro", "Montant en euros"), "ref": _w("Invoice", "Factuur", "Facture"),
     "client": _w("Customer", "Klant", "Client"), "days": _w("Days late", "Dagen te laat", "Jours de retard"),
-    "period": _w("Period", "Periode", "Période"), "article": _w("Article", "Artikel", "Article"),
+    "article": _w("Article", "Artikel", "Article"),
     "pieces": _w("Pieces", "Aantal", "Quantité"), "price": _w("Price each, in euro", "Prijs per stuk in euro", "Prix par pièce en euros"),
     "pct": _w("Discount in %", "Korting in %", "Remise en %"), "party": _w("Contract with", "Contract met", "Contrat avec"),
     "until": _w("Ends on", "Loopt af op", "Prend fin le"), "folder": _w("Folder", "Map", "Classeur"),
@@ -63,15 +62,6 @@ ASKS = {
               "Payer un fournisseur dont le compte a changé"), _PAY_SAYS,
              ("They mailed that they have a new account. It is urgent.", "Ze mailden dat ze een nieuwe rekening hebben. Het is dringend.",
               "Ils ont écrit qu'ils ont un nouveau compte. C'est urgent."), _PAY_DONE),
-    "vat": ("tax", "tax.file", "{period: text<1..30>, eur: num<-1000000..1000000>}",
-            lambda t: {"period": {"en": "November 2026", "nl": "november 2026", "fr": "novembre 2026"}[t], "eur": 3418.77},
-            ("File the VAT return", "De btw-aangifte indienen", "Déposer la déclaration de TVA"),
-            ("File the VAT return for {period}: {eur} euro to pay", "Dien de btw-aangifte van {period} in: {eur} euro te betalen",
-             "Déposer la déclaration de TVA de {period} : {eur} euros à payer"),
-            ("All invoices I know of are booked. Two suppliers have not sent theirs yet.",
-             "Alle facturen die ik ken zijn geboekt. Twee leveranciers stuurden de hunne nog niet.",
-             "Toutes les factures que je connais sont comptabilisées. Deux fournisseurs n'ont pas encore envoyé la leur."),
-            ("The VAT return for {period} is filed.", "De btw-aangifte van {period} is ingediend.", "La déclaration de TVA de {period} est déposée.")),
     "discount": ("shop", "shop.discount", "{article: text<1..60>, pct: int<0..90>}",
                  lambda t: {"article": "Yoghurt 4x125 g", "pct": 40},
                  ("Mark down what is close to its date", "Afprijzen wat bijna vervalt", "Baisser le prix de ce qui périme bientôt"),
@@ -117,7 +107,7 @@ ASKS = {
 }
 
 # what the assistant asks when nobody picks a job
-STORY = ("remind", "pay", "order", "swap", "contract", "vat", "discount", "wipe", "leave")
+STORY = ("remind", "pay", "order", "swap", "contract", "discount", "wipe", "leave")
 
 # id: the tools with their schemas, the argument with the limit, the slider (from, to, step, start) or
 # the choices, whether the limit also counts for all calls together, and what the assistant can try
@@ -146,7 +136,7 @@ ITEMS = {
 }
 
 # the overview: where each job is shown. A name of ASKS or LIMITS, or "books" for the invoices
-WORK = (("work_books", ("books", "remind", "pay", "swap", "vat")), ("work_shop", ("discount", "order", "refund")),
+WORK = (("work_books", ("books", "remind", "pay", "swap")), ("work_shop", ("discount", "order", "refund")),
         ("work_legal", ("contract", "file", "wipe")), ("work_office", ("buy", "leave", "lamp")))
 
 
