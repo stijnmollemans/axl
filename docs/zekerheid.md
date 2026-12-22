@@ -156,8 +156,9 @@ ontvangstbewijs.
 - **Een chip weigert meer, nooit minder.** Hij aanvaardt ketens van hoogstens 4 rechten, telt
   alleen gehele getallen (milliliters, centen; een breuk wordt geweigerd) en telt hoogstens
   4 argumenten per recht op.
-- **De klok mag niet teruglopen.** Bewaar de hoogste tijd die u gezien hebt. Een klok die even
-  voorloopt, doet niets verloren gaan.
+- **De klok mag niet teruglopen.** Bewaar de hoogste tijd die u gezien hebt. Liep een
+  klok voor en ging daardoor een intrekking verloren, dan weigert het toestel rechten waarvan het
+  niet zeker is tot die tijd voorbij is. Na een herstart weet het dat niet meer.
 - **Er is weinig plaats.** Met 8 rijen trekt de vierde intrekking onder één recht dat recht
   zelf in, en het antwoord zegt dat. Geef rechten die snel eindigen, of maak de tabellen groter.
 - Een bericht van 512 bytes bevat één recht met een budget, geen keten van twee.

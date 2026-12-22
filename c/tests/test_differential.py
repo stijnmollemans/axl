@@ -1111,10 +1111,10 @@ def test_guard_calls_agree(seed):
         if prc == 0 and run:
             spent.extend(sent)
         py.budgets._purge()  # rows whose token has ended take no room on either side
-        assert c.budgets.count(now[0]) == len(py.budgets._d)
+        assert c.budgets.count(now[0]) == py.budgets._live()
         _same_budgets(py, c, chains, now[0])
         py.approvals._purge()
-        assert c.approvals.count(now[0]) == len(py.approvals._d)
+        assert c.approvals.count(now[0]) == py.approvals._live()
     if os.environ.get("AXL_GUARD_SEEN"):
         print(sizes, shares, seen)
     assert seen["ok"] > 20 and seen[E_TOKEN] > 5, seen

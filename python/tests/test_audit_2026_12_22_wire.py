@@ -500,3 +500,27 @@ def test_seq_counters_end_where_the_c_core_ends_them():
     report["meta"]["seq"] += 1
     with pytest.raises(m.AXLError):
         accept_seq(0, report)
+
+
+def test_W1_the_car_adapter_answers_one_question_at_a_time():
+    from axl.car import Elm327
+
+    class Port:
+        """An adapter that mixes up two questions when they come through each other."""
+        def __init__(self):
+            self.asked = b""
+
+        def write(self, data):
+            self.asked = data
+
+        def read(self, n):
+            time.sleep(0.001)
+            return self.asked.rstrip(b"\r") + b"=\r>"
+    elm, wrong = Elm327(Port()), []
+
+    def ask(text):
+        wrong.extend(a for a in (elm.command(text) for _ in range(20)) if a != [text + "="])
+    threads = [threading.Thread(target=ask, args=(t,)) for t in ("010C", "0105")]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not wrong

@@ -53,6 +53,9 @@ example code. Out of scope: third-party libraries (report those upstream), and d
 - Signed, attenuable capability tokens, optionally bound to one device (`rsc`)
 
 Past reviews:
+- [docs/audits/2026-12-22-rc1-audit.md](docs/audits/2026-12-22-rc1-audit.md):
+  internal, AI-assisted audit of the whole of 1.0.0rc1 by five reviewers that had not written it
+  (73 findings: 9 high, 30 medium, 33 low, 1 note; 72 fixed, 1 fixed in part). Not an external audit.
 - [docs/audits/2026-12-20-c-guard-audit.md](docs/audits/2026-12-20-c-guard-audit.md):
   internal, AI-assisted audit of what v0.8.0 adds: budgets, approval of one action, withdrawing
   a right and signed receipts in the C core for chips (7 findings: 1 high, 1 medium, 5 low;

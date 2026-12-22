@@ -124,14 +124,20 @@ Rules:
 | literal string value starting with `b64:`, `t:` or `~` | text string | same string prefixed with `~` |
 | literal map key starting with `$` or `~` | text key | same key prefixed with `~` |
 
-- Time is whole epoch seconds (1970 to 9999). Sub-second values are sent as plain numbers.
+- Time is whole epoch seconds (1970 to 9999), in text form always written as
+  `t:YYYY-MM-DDTHH:MM:SSZ`; any other spelling is refused. Sub-second values are sent as plain numbers.
+- Text is Unicode text. JSON can write half a character (a lone surrogate, `"\ud800"`); the text form
+  refuses it, because the binary form cannot carry it. A device whose tool answers with one puts
+  U+FFFD in its place, so that the answer to a call that ran still arrives.
 - Map keys inside values MUST be text. Floats MUST be finite (no NaN or Infinity).
 - The fields that steer a message have one type each. `to` is text or an index, never bytes or a
   time; `args`, `meta`, `ext`, `err` and `cap` are maps, never untrusted text; the items of
   `cap.chain` and `cap.h` are bytes; `err.code` is text. A receiver refuses anything else. (Before
   1.0 both implementations let some of these pass.)
 - In text form, map keys starting with `$` are reserved; only `{"$untrusted": ...}` is defined.
-- Text form MUST NOT contain duplicate keys. Base64url MUST be canonical (no padding, no foreign characters).
+- Text form MUST NOT contain duplicate keys, also not one key in two spellings (`a` and `~a`). Base64url MUST be canonical (no padding, no foreign characters).
+- Values nest at most 16 levels below the message map: the value of a field is level 1, and the
+  content of a tag is one level below the tag. Both forms refuse more.
 - Conversion binary → text → binary is byte-identical. Text that uses unneeded escapes is normalised.
 - Maximum plaintext size per profile: Nano 512 B *(provisional)*, Core and Full 65519 B (a Noise
   message is at most 65535 bytes including the 16-byte tag). Larger payloads are streamed as
@@ -236,8 +242,12 @@ A token is a deterministic CBOR map signed with Ed25519:
 | `apr` | Optional approval rule: which calls need the signature of a second person (§5.10) |
 | `sig` | Signature by `iss` over the map without `sig` |
 
+An Ed25519 signature is checked without the cofactor, on the bytes of R (`[s]B - [h]A = R`), so that
+every implementation gives the same answer. This holds for every signature in this document.
+
 A verifier checks the chain from its trusted root: each token's `iss` equals the previous `aud`,
-`prf` matches, `ops`, `to`, `lim` and `exp` only narrow, and `rsc` is kept. Verifiers MUST check
+`prf` matches, `ops`, `to`, `lim` and `exp` only narrow, and `rsc` is kept. Only the last `*` of a
+pattern is a wildcard: `a*` is wider than `a**`, which covers names that start with `a*`. Verifiers MUST check
 the schema of every token (key lengths, types, known verbs) and treat any malformed token as
 invalid. A chain holds at most 8 tokens. A limited argument that is absent is allowed; a present
 one MUST be a number (not a boolean) inside the bounds. The names in `lim`, in `bud.sum` and in
@@ -526,7 +536,7 @@ support ML-DSA.
 ### 5.7 Pico: an installed key instead of a handshake
 
 Some chips can be reprogrammed but are too small for any handshake in this section. Measured on
-an 8-bit AVR at 16 MHz: one X25519 step takes 4.5 s, checking one Ed25519 signature 6.5 s, and
+an 8-bit AVR at 16 MHz: one X25519 step takes 4.5 s, checking one Ed25519 signature 6.1 s, and
 the code for it alone is 94 kB, three times the memory of the chip. Sealing a short message
 takes 15 ms. The Pico profile uses only that. It is for such chips and for nothing else: a
 device that can run the Nano profile MUST run it.
@@ -739,6 +749,9 @@ it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
 - A call that does not fit is answered with error code `over_budget` and nothing runs. A dry
   run reports the same; a dry run of a plan adds the amounts of its steps up.
 - Hosts for money, medicine and machines MUST keep the counts across restarts.
+- A device decides whether a token still runs and which counts have ended from **one** reading of
+  its clock. With two readings a count can be gone while its token still seems to run, and it would
+  start again from zero.
 - A token with `bud` or `apr` covers the verbs `call`, `discover` and `describe` only. A
   subscription or any other verb cannot be counted or approved, so a verifier MUST refuse it
   with such a token.
@@ -807,7 +820,8 @@ signer's Ed25519 key, `sig` an Ed25519 signature over `"AXL/1 revoke"` followed 
   token above it in the chain (the device's root included), or the holder of the withdrawn token
   itself. The chain MUST be one that could be used: signatures, issuers and narrowing as in §5.2.
 - **Effect.** A device refuses every chain that contains a withdrawn token, with error code
-  `revoked`, on every call: also for a chain it remembered by hash, on a reopened channel (§5.8),
+  `revoked`, on every call: also for a call that was waiting when the withdrawal came, for a chain
+  it remembered by hash, on a reopened channel (§5.8),
   for an answer stored for `meta.idem`, and in `discover`. Withdrawing a token therefore stops
   everything that was delegated from it. A peer learns `revoked` only if its chain is otherwise
   in order.
@@ -829,8 +843,10 @@ signer's Ed25519 key, `sig` an Ed25519 signature over `"AXL/1 revoke"` followed 
   the example). The shares are scaled to the table, so with 8 rows the fourth withdrawal beneath
   one token already withdraws that token itself; the sender is told through `collapsed`. A row
   whose token has ended is not erased: it stops counting toward room, is still honoured, and its
-  place is reused last. A clock that runs ahead for a moment therefore brings nothing back to
-  life. The device's clock MUST NOT go backward (keep the highest time seen), and a changed table
+  place is reused last. If a clock ran ahead and the place of a withdrawal was reused, the device
+  answers `unavailable` for rights that are not on its list until the lost record's time has passed;
+  it need not remember this across a restart. The Python reference keeps an ended row for one hour of
+  a clock that nobody sets (monotonic). The device's clock MUST NOT go backward (keep the highest time seen), and a changed table
   MUST be in storage before the device answers.
 - **Limits.** A device that is offline cannot hear a withdrawal, so short lifetimes stay the
   first defence for sensitive rights. A holder learns of a withdrawal at its next call; there
@@ -962,27 +978,35 @@ Nothing here is new on the wire. Reference: `python/axl/person.py`.
 - **A right to ask.** An agent needs a capability for `person.ask`, issued by the person. Its budget
   `bud.n` (§5.9) is the number of questions the agent may put to this person: attention is a budget
   that the receiver sets. Collecting answers is a separate right, so that waiting costs no questions.
+  Both rights are personal: the screen refuses them through a delegated chain, because a helper with
+  a key of its own would be a new agent that a `no` and Stop do not know.
 - **The call decides, not the story.** The screen computes `act` from the call it shows (§5.10). It
   shows every argument in full. A call that is too long to read is refused, not shortened. `why`
   is outside text: it is shown apart from the call and marked as not checked. Characters that hide,
-  reorder or strike through text are written out as their codes.
+  reorder, strike through or pile up over other text are written out as their codes.
 - **New is visible.** The screen marks a value that this person never approved before for this
-  device, tool and argument, and a number higher than any approved before.
+  device, tool and argument, and a number higher than any approved before. Only an IBAN counts as
+  the same value when spaces or case differ.
 - **A new account number is compared, not copied.** The screen shows it without its last four
   characters and asks the person to type them from a source of their own. Until then no yes is
-  possible, and `why` and every other value that holds those characters stay hidden. This makes the
+  possible, and `why` and every other value that holds those characters stay hidden, in every open
+  question and in the report. A question of which a part is hidden cannot be signed. This makes the
   person look something up; it cannot tell where they looked.
 - **One question, one decision.** The same call asked again is the same question while it is open,
   while its approval can still be used, and after a `no` until the question would have ended. Only
   the agent that asked can collect the answer. A yes counts only after the question has been on the
-  screen for a moment (reference: one second).
+  screen for a moment (reference: one second). That moment starts again for every other open question
+  when one closes or shows more, so that a click meant for one never signs another.
 - **A refusal is signed too.** An agent that asks with `meta.rcpt` (§5.12) gets the answer signed
   with the person's key. Whoever checks it MUST check the receipt against the call `person.answer`
   and its arguments as well as the result: the same key also signs receipts of other calls.
 - **Stop.** The person can refuse every open and later question of an agent, and withdraw (§5.11)
-  the rights they gave it. A withdrawal is delivered until each device has it.
+  the rights they gave it. An approval that the agent did not collect yet is no longer given out. A
+  withdrawal is delivered until each device has it, also when the person takes questions of that
+  agent again.
 - **The log comes first.** A decision is written to a hash-chained log before it is given out. When
-  the log cannot be written, nothing is signed.
+  the log cannot be written, nothing is signed; Stop still works, and the person is told that it was
+  not logged.
 - `axl.*` tools cannot be asked for: a person signs the step that needs it, not a plan.
 - The page of the reference is a page on the person's own computer with the rules of §7.1.
 
@@ -1182,6 +1206,7 @@ A bridge exposes MCP tools as AXL tools and AXL tools as MCP tools (reference: `
   by the bridge from the hashed JSON Schema, and the full schema whenever the short form leaves out
   a rule, a description or a default. Text chosen by the other side is shown with control and
   direction characters escaped.
+- A schema rule that the bridge cannot apply refuses the value; it is never skipped.
 - A JSON Schema from outside is applied within a fixed work budget. A `pattern` is applied only when
   its worst case is bounded (no repeat inside a repeat, no back-reference, no alternatives inside a
   repeat that can start alike) and the text is short enough for it; otherwise the value is refused.
@@ -1206,7 +1231,7 @@ A bridge exposes A2A v1.0 agents (JSON-RPC binding) as AXL tools and AXL tools a
   without the remote text.
 - An A2A server MUST require `A2A-Version` 1.x and an authenticated caller, MUST map each caller to
   an allow-list of skills, and MUST NOT call a device for a skill outside that list (task state
-  `REJECTED`). The AXL token on the device stays the final check.
+  `REJECTED`). For a plan (§15.1) the tool of every step must be on the list too. The AXL token on the device stays the final check.
 - A2A transport security is TLS. AXL's end-to-end guarantees hold only between the bridge and AXL peers.
 
 ## 15. Workflow features for agents
@@ -1238,8 +1263,10 @@ A `call` to the reserved tool `axl.plan` carries several calls in one message:
   wrapped as untrusted is never a reference.
 - Hosts MUST check every step exactly like a single `call` (capability with its limits, schema,
   pins, audit). A plan grants no rights of its own. Plans do not nest. Limits: at most 32 steps
-  and 256 calls *(provisional)*.
-- The first failing step stops the plan. The `error` names the step and how many calls were done
+  and 256 calls *(provisional)*; a host MAY also bound the size of the results it keeps for later
+  steps (reference: 4 MiB).
+- A reference to a name that no earlier step has is refused before the first call.
+- The first failing step, or a reference to a field that is not there, stops the plan. The `error` names the step and how many calls were done
   before it; there is no rollback, so use a dry run first and idempotency keys for retries.
 - The `result` is `return` with its references resolved, or `{"calls": n}` when `return` is absent.
   Intermediate results never travel back to the caller.
@@ -1250,7 +1277,9 @@ generated code: a plan is data, so it can be checked, shown to a person and dry-
 ### 15.2 Dry runs
 
 `meta.dry = true` on a `call` (or a plan) checks the capability, limits and schema and returns
-`{"dry": true, "ok": true}` without running anything. In a plan, steps whose arguments depend on
+`{"dry": true, "ok": true}` without running anything. A host MUST refuse a `meta.dry` that is not a
+boolean and a `meta.idem` that is not such a text: a call must not run without the protection that
+its sender asked for. In a plan, steps whose arguments depend on
 earlier results are checked with their literal arguments only and reported as `"partial"`.
 Dry runs are audited with outcome `dry`.
 
@@ -1263,15 +1292,17 @@ unknown), a later step of a plan that was refused, or a failure inside the host.
 with the same key and the same `to` and `args` gets the stored reply with `meta.replayed = true` and
 is not run again; the same key with different content is answered with error code `conflict`.
 A call that was refused before any tool started (`denied`, `invalid_args`) is not stored, so a
-corrected call can use the key. To repeat on purpose after an unknown outcome, check the state and
+corrected call can use the key. An `invalid_args` that comes after a call of a plan ran is stored, and
+says how many calls were done. To repeat on purpose after an unknown outcome, check the state and
 use a new key.
 A host that keeps an audit log records these answers too (outcomes `replayed`, `conflict`,
 `denied`), so every attempt leaves a trace even when no tool ran.
 A stored reply is returned only if the caller's capability is valid at that moment. While the first
 call with a key runs, a duplicate waits for its reply instead of running the tool again. A host
 keeps a separate quota per principal (the holder of the root token of the capability used), so
-neither another peer nor any number of delegated identities can push out someone else's keys. A key
-whose call is still running is never dropped; a host that has no room answers `unavailable` without
+no other principal can push out its keys. Within one principal's share the peers it delegated to
+cannot push out the principal's own keys (reference: three quarters of the share for all of them, a
+quarter for each); among each other they can, oldest first. A key whose call is still running is never dropped; a host that has no room answers `unavailable` without
 running anything.
 Hosts for finance, legal and robots SHOULD keep keys for at least 24 hours and across restarts.
 
@@ -1308,8 +1339,7 @@ characters escaped.
   v0.7 and in the C core since v0.8. Open for the C core: a test on a real chip with real flash
   (sizes and stack were measured with the compiler and under QEMU); a Nano message of 512 bytes
   holds one token with a budget and not a chain of two; a device clock that went backward is
-  the application's to prevent. Open for the reference: it still erases a row as soon as its
-  token has ended, where the C core keeps it until the place is needed (§5.11). Open for both:
+  the application's to prevent. Open for both:
   post-quantum signatures on approvals, withdrawals and receipts; "everything this issuer signed
   before time T is withdrawn" in one record (needs an issue time in tokens); telling every holder
   along a chain about a withdrawal instead of at its next call; budgets per period (per day)

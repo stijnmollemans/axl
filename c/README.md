@@ -65,7 +65,7 @@ Every row below runs the full test-suite (16,512 checks; 113,820 with assembly) 
 | Linux RISC-V 64, with RV64 assembly | QEMU |
 | Linux ARMv7 (armhf), i686, ppc64le, s390x (big-endian) | QEMU |
 | Old processor families: Motorola 68k (68020), MIPS (big-endian), PowerPC 32-bit, SPARC64, Alpha, PA-RISC, SuperH SH-4 | QEMU in CI (job `cross`); see [docs/old-devices.md](../docs/old-devices.md) |
-| 8-bit AVR (ATmega1284P) | the two crypto libraries only, timed under simavr (`make avr-measure`, CI job `avr-8bit`): X25519 4.5 s, Ed25519 verify 6.5 s, one encrypted message 15 ms. Too slow and too large for the Nano profile: such chips use the Pico profile (next row) or get an adapter |
+| 8-bit AVR (ATmega1284P) | the two crypto libraries only, timed under simavr (`make avr-measure`, CI job `avr-8bit`): X25519 4.5 s, Ed25519 verify 6.1 s, one encrypted message 15 ms. Too slow and too large for the Nano profile: such chips use the Pico profile (next row) or get an adapter |
 | 8-bit AVR (ATmega328P), **Pico profile** | the example device `examples/pico_freezer.c` as firmware: 24.8 kB of flash and 0.6 kB of fixed RAM (avr-gcc 7.3). Under simavr (`make avr-pico`, CI job `avr-8bit`, on an ATmega1284P so that the test packets fit next to it): every answer byte for byte the same as the Python reference, 9 ms to open a session, about 30 ms per request, at most 0.8 kB of stack |
 | Cortex-M4 with Thumb-2 assembly, Cortex-M0 (C) | full suite under QEMU (semihosting), with and without the hybrid handshakes; stack and state measured there |
 | macOS (Apple Silicon) | CI |
@@ -140,8 +140,8 @@ example added; the CI job "microcontrollers" prints the current figures):
 
 | Target | Flash for the guard and the pump's handler | Stack in `axl_guard_check` (two rights, two budgets, one approval) | Stack for a withdrawal | Stack for a receipt |
 | --- | --- | --- | --- | --- |
-| Cortex-M4 | 9.9 kB | 5.0 kB | 4.2 kB | 2.3 kB |
-| Cortex-M0 | 10.9 kB | 5.2 kB | 4.4 kB | 2.5 kB |
+| Cortex-M4 | 10.0 kB | 4.9 kB | 4.1 kB | 2.3 kB |
+| Cortex-M0 | 11.0 kB | 5.1 kB | 4.3 kB | 2.5 kB |
 
 RAM is what you give the tables: 8 budgets and 8 withdrawals are 3.1 kB. `make stack` measures
 the stack on the host.

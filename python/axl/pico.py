@@ -1,7 +1,7 @@
 """AXL Pico: an installed key instead of a handshake, for chips that are too small for the rest.
 
 An 8-bit chip (an Arduino-class board, a cheap sensor) needs 4.5 seconds for one step of the
-X25519 arithmetic and 6.5 seconds to check one signature, and the code for it does not fit its
+X25519 arithmetic and 6.1 seconds to check one signature, and the code for it does not fit its
 memory. It does encrypt a short message in about 15 milliseconds. The Pico profile (SPEC 5.7)
 uses only that: a 32-byte key is installed in the device once, over a cable, when it is paired
 with its gateway. Every packet is sealed with that key by XChaCha20-Poly1305. A session costs two
