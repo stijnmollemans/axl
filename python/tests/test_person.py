@@ -56,6 +56,13 @@ def read(s, qid):
     return look(s, qid)
 
 
+def words(x):
+    """What a person reads in it. An id, a key or the clock holds any four digits now and then."""
+    if isinstance(x, dict):
+        return json.dumps({k: json.loads(words(v)) for k, v in x.items() if k not in ("id", "key", "t")})
+    return json.dumps([json.loads(words(v)) for v in x] if isinstance(x, list) else x)
+
+
 def code(fn, *a, **k):
     with pytest.raises(PersonError) as e:
         fn(*a, **k)
@@ -151,7 +158,7 @@ def test_a_new_account_number_must_come_from_the_persons_own_source(desk):
     iban = row(v, "iban")
     assert iban["retype"] == 4 and iban["text"] == IBAN[:-4] and "new" in iban["marks"]
     assert v["why"] is None and v["has_why"]                    # the assistant cannot dictate the answer
-    assert "6769" not in json.dumps(desk.state())
+    assert "6769" not in words(desk.state())
     assert code(desk.yes, qid) == "retype"
     assert code(desk.yes, qid, {iban["row"]: OTHER}) == "retype"  # nor can an edit skip the reading
     assert code(desk.check, qid, iban["row"], "9501") == "differs"
@@ -168,7 +175,7 @@ def test_other_values_that_give_the_number_away_are_hidden_too(desk):
     v = look(desk, desk.put({**PAY, "ref": "see 6 7 6 9", "to_name": "Maes 6769"}))
     assert row(v, "ref")["text"] is None and row(v, "to_name")["text"] is None and row(v, "eur")["text"] == "222.64"
     v = look(desk, desk.put({"iban": IBAN, "x6769": 1}))
-    assert "6769" not in json.dumps(v)
+    assert "6769" not in words(v)
 
 
 def test_three_times_different_leaves_only_no(desk):
@@ -181,7 +188,7 @@ def test_three_times_different_leaves_only_no(desk):
 
 def test_the_report_is_no_place_to_copy_an_unknown_number_from(desk):
     desk.no(desk.put())
-    assert "6769" not in json.dumps(desk.report()) and IBAN[:-4] in json.dumps(desk.report())
+    assert "6769" not in words(desk.report()) and IBAN[:-4] in words(desk.report())
 
 
 @pytest.mark.parametrize("args", [{"creditorIban": OTHER}, {"creditor_iban": OTHER}, {"to": {"IBAN": "NL00 X 1234 5678"}},
