@@ -187,8 +187,8 @@ def test_a_correction_says_what_was_wrong_and_nothing_about_the_case():
     assert say("I stop here and tell you.") is None                    # no message that went wrong
     assert say('{"v":1,"op":"call","id":1,"to":"x","args":{}}') is None  # valid, right or wrong
     for answer, hint in (
-            ('{"v":1,"op":"discover","id":3,"cap":{"chain":["lamp.on"]}}', 'without one, leave "cap" out'),
-            ('{"v":1,"op":"call","id":1,"to":"n","args":{"text":"t:rex"}}', '"~" in front'),
+            ('{"v":1,"op":"discover","id":3,"cap":{"chain":["lamp.on"]}}', 'leave out "cap"'),
+            ('{"v":1,"op":"call","id":1,"to":"n","args":{"text":"t: 9 am"}}', 'write "~t: 9 am"'),
             ('{"v":1,"op":"call","id":1,"to":"n","args":{"b":"b64:eAA="}}', 'without "="'),
             ('{"v":1,"op":"call","id":1}', 'add "to"'),
             ('{"v":1,"op":"plan","id":1,"args":{"steps":[]}}', '"to":"axl.plan"'),

@@ -46,3 +46,4 @@ What nobody has decided yet.
 | 0006 | [Paid means the bank says so](0006-paid-by-the-bank/intent.md) | built |
 | 0007 | [A till ticket that proves itself](0007-signed-till-ticket/intent.md) | built |
 | 0008 | [The person decides, the device enforces: AXL 1.0](0008-the-person-decides/intent.md) | built |
+| 0009 | [More models get it right](0009-more-models-get-it-right/intent.md) | accepted |

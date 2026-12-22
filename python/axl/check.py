@@ -39,19 +39,34 @@ _META = ("idem", "dry", "pick", "rcpt")   # options of a call that belong in met
 # What to write instead, for the reasons message.py gives. The reader is often a model that gets one
 # chance to correct its message, so each says what is right, not only what is wrong.
 _FIXES = (
-    ("cap must be", 'send the capability you were given, exactly as you got it; without one, leave "cap" out'),
-    ("time must look like", 'a time is "t:2026-12-18T23:00:00Z", in UTC; plain text that starts with "t:" '
-                            'gets a "~" in front: "~t:..."'),
-    ("base64url", 'bytes are "b64:" and then base64url without "=" at the end; plain text that starts with '
-                  '"b64:" gets a "~" in front: "~b64:..."'),
+    ("cap must be", 'send the capability you were given, exactly as you got it; if you were given none, leave out "cap"'),
+    ("time must look like", 'a time is written as "t:2026-12-18T23:00:00Z", in UTC'),
+    ("base64url", 'bytes are "b64:" and then base64url without "=" at the end'),
     ("requires field 'to'", 'add "to": the name of the tool, and "args": its arguments'),
     ("unknown op 'plan'", 'a plan is a call: "op":"call", "to":"axl.plan", with the steps in "args"'),
     ("unknown op", 'to run a tool, "op" is "call"; options such as dry, idem, pick and rcpt go in "meta" next to "args"'),
 )
 
 
-def _fix_for(text):
-    return next((fix for start, fix in _FIXES if start in text), "see SPEC.md section 3 for the fields of a message")
+def _marked(value, depth=0):
+    """The first text in value that starts like a time or like bytes and is neither, or None."""
+    if isinstance(value, str) and value.startswith(("t:", "b64:")):
+        try:
+            m._to_wire(value)
+        except m.AXLError:
+            return value
+    children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    if depth > 32:                       # deeper than any message may be
+        return None
+    return next((found for found in (_marked(x, depth + 1) for x in children) if found is not None), None)
+
+
+def _fix_for(text, obj):
+    fix = next((fix for start, fix in _FIXES if start in text), "see SPEC.md section 3 for the fields of a message")
+    bad = _marked(obj.get("args")) if "time must" in text or "base64url" in text else None
+    # "t:rex is a dinosaur" is plain text for a reader; the code only knows that it is not a time
+    return fix + (f"; if you mean this plain text, write {json.dumps('~' + bad, ensure_ascii=False)}"
+                  if bad is not None and " " in bad and len(bad) <= 200 else "")
 
 
 def _problem(what, fix):
@@ -164,9 +179,9 @@ def check(source, lang="en"):
             wire = m.to_binary(candidate)
             out.update(fixed=candidate, sentence=explain(candidate, lang), bytes=len(wire))
         except m.AXLError as e:
-            problems.append(_problem(str(e), _fix_for(str(e))))
+            problems.append(_problem(str(e), _fix_for(str(e), candidate)))
     if not problems:
-        problems.append(_problem(first, _fix_for(first)))
+        problems.append(_problem(first, _fix_for(first, obj)))
     return out
 
 

@@ -55,10 +55,14 @@ def test_an_option_at_the_top_level_moves_to_meta():
 
 
 def test_a_message_that_cannot_be_repaired_gets_a_reason_that_helps():
-    for bad, hint in (({"v": 1, "op": "discover", "id": 1, "cap": {"h": "made-up"}}, 'leave "cap" out'),
-                      ({**GOOD, "args": {"text": "t:rex"}}, '"~" in front')):
+    for bad, hint in (({"v": 1, "op": "discover", "id": 1, "cap": {"h": "made-up"}}, 'leave out "cap"'),
+                      ({**GOOD, "args": {"a": [1, {"text": "t: see below"}]}}, 'write "~t: see below"'),
+                      ({**GOOD, "args": {"text": "b64: is a prefix"}}, 'write "~b64: is a prefix"')):
         r = check(bad)
         assert "fixed" not in r and hint in r["problems"][-1]["fix"]
+    # what looks like a time or like bytes that went wrong is not called plain text
+    for value in ("t:2026-13-01T00:00:00Z", "b64:AAE="):
+        assert "plain text" not in check({**GOOD, "args": {"x": value}})["problems"][-1]["fix"]
 
 
 @pytest.mark.parametrize("bad", ['{"v":1,', "[1]", '"call"', '{"v":1,"op":"call","id":1}',
