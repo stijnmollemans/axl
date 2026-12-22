@@ -12,8 +12,8 @@ https://stijnmollemans.github.io/axl/#download
 
 ## What you get
 
-- **The app**, a window in English, Dutch or French, light or dark. You try 14 jobs
-  from daily work: questions you answer with yes or no (a reminder, a payment, the VAT return, a
+- **The app**, a window in English, Dutch or French, light or dark. You try 13 jobs
+  from daily work: questions you answer with yes or no (a reminder, a payment, a
   contract), an inbox of invoices, and things the assistant may do alone up to your limit (small
   purchases, refunds, one customer file, a lamp). It checks a message, recomputes your own e-invoices (Peppol, UBL), and holds the
   primer to paste into an assistant.
@@ -76,7 +76,7 @@ build that passed.
 | --- | --- |
 | [`../python/axl/app.py`](../python/axl/app.py) | the window; `python -m axl app` starts it from source |
 | [`../python/axl/app.html`](../python/axl/app.html), [`apptext.py`](../python/axl/apptext.py) | the page in it, and its words in three languages |
-| [`../python/axl/appcases.py`](../python/axl/appcases.py) | the 14 jobs, with their stand-in devices |
+| [`../python/axl/appcases.py`](../python/axl/appcases.py) | the 13 jobs, with their stand-in devices |
 | `build.py` | runs PyInstaller with `axl.spec`, then makes the installer of the system it runs on |
 | `windows/axl.iss` | the Windows installer (Inno Setup 6) |
 | `linux/axl.desktop` | the menu entry on Linux |
