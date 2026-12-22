@@ -31,7 +31,7 @@
 :root{
   --bg:#fbfbfa;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#191919;--ink-2:#555;--line:#e4e4e4;
   --accent:#257de0;--accent-ink:#1757ac;--accent-soft:#e8f1fc;--code:#0f172a;--code-ink:#e2e8f0;
-  --radius:14px;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --panel:color-mix(in srgb,var(--surface) 60%,transparent);--radius:14px;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0e1013;--surface:#191919;--surface-2:#202227;--ink:#efefef;--ink-2:#a3a3a3;--line:#2c2e33;
@@ -40,10 +40,10 @@
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--accent-ink)}
-/* Stijn Mollemans' logo as a see-through watermark behind the page */
-body::before{content:"";position:fixed;z-index:-1;inset:0;pointer-events:none;opacity:.07;
+/* Stijn Mollemans' logo as a see-through watermark behind the page. Cards use --panel, so it shows through them */
+body::before{content:"";position:fixed;z-index:-1;inset:0;pointer-events:none;opacity:.13;
   background:url(img/logo-watermark.webp) center 55%/min(82vw,660px) no-repeat}
-@media (prefers-color-scheme:dark){body::before{filter:invert(1) hue-rotate(180deg);opacity:.09}}
+@media (prefers-color-scheme:dark){body::before{filter:invert(1) hue-rotate(180deg);opacity:.16}}
 @media print{body::before{display:none}}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 html[data-lang="en"] [lang]:not([lang="en"]):not(html){display:none}
@@ -125,11 +125,11 @@ details .inner p{margin:0}
 .morecases>summary{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:10px 18px;background:var(--surface)}
 .morecases>.grid{margin-top:16px}
 @media (max-width:480px){.g2{grid-template-columns:1fr}}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
 .card h3{margin:0 0 6px;font-size:18px}
 .card p{margin:0;color:var(--ink-2);font-size:15px}
 /* translator */
-.forms{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.forms{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--panel)}
 .forms>div{padding:22px;border-right:1px solid var(--line);min-width:0}
 .forms>div:last-child{border-right:0}
 .forms .who{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:10px}
@@ -147,7 +147,7 @@ details .inner p{margin:0}
 @media (max-width:820px){.forms{grid-template-columns:1fr}.forms>div{border-right:0;border-bottom:1px solid var(--line)}}
 /* security modes */
 .modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px}
-.mode{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:24px;display:flex;flex-direction:column;gap:10px}
+.mode{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px;display:flex;flex-direction:column;gap:10px}
 .mode.picked{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .mode .tag{align-self:flex-start;font:600 12px system-ui;text-transform:uppercase;letter-spacing:.6px;color:var(--accent-ink);background:var(--accent-soft);padding:4px 10px;border-radius:999px}
 .mode h3{margin:2px 0 0;font-size:21px;line-height:1.25}
@@ -157,7 +157,7 @@ details .inner p{margin:0}
 .mode dd{margin:0}
 .mode .how{margin-top:auto;padding-top:10px;font:13px/1.5 var(--mono);color:var(--ink-2)}
 .mode .how b{color:var(--ink);font-weight:600}
-.advisor{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+.advisor{margin-top:22px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
 .advisor h3{margin:0 0 4px;font-size:19px}
 .advisor .q{margin-top:16px}
 .advisor .q>div:first-child{font-weight:600;font-size:15px;margin-bottom:8px}
@@ -168,13 +168,13 @@ details .inner p{margin:0}
 #sec-numbers td:first-child{white-space:normal}
 /* kpis */
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
-.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
 .kpi b{display:block;font-size:36px;letter-spacing:-1px;line-height:1.1;color:var(--accent)}
 .kpi span{display:block;color:var(--ink-2);font-size:14px;margin-top:6px}
 /* plan diagram */
 .flow{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media (max-width:820px){.flow{grid-template-columns:1fr}}
-.lane{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.lane{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
 .lane h3{margin:0 0 4px;font-size:17px}
 .lane .meta{color:var(--ink-2);font-size:14px;margin-bottom:16px}
 .trips{display:flex;flex-wrap:wrap;gap:3px}
@@ -183,10 +183,10 @@ details .inner p{margin:0}
 .lane .num{font:700 28px system-ui;margin-top:14px}
 .lane .num small{font-size:14px;color:var(--ink-2);font-weight:500}
 /* charts */
-.chart{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 6px;overflow-x:auto}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 6px;overflow-x:auto}
 .charts{grid-template-columns:repeat(auto-fit,minmax(min(100%,720px),1fr))}
 .chart img{display:block;width:100%;max-width:760px;height:auto;min-width:520px;margin:0 auto}
-details{margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;overflow-x:auto}
+details{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;overflow-x:auto}
 summary{cursor:pointer;font-weight:600}
 table{border-collapse:collapse;width:100%;font-size:14.5px;margin-top:12px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}

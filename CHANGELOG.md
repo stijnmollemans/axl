@@ -64,6 +64,7 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
   check are errors.
 
 ### Changed
+- The logo behind the website is easier to see, also through the cards, in light and dark.
 - The website is rewritten in spoken Dutch, English and French, with a part for developers that shows the
   code and what it prints, and a part for whoever wants to invest or build along. Details open on a click.
   The writing rules are in the skill `public-claims`, and `sdlc/check.py` checks part of them (intent 0013).
