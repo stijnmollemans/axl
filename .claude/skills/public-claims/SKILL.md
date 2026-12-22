@@ -11,12 +11,41 @@ description: Use when writing or changing text people read - the website, README
 3. Say what is not there yet: AXL is experimental, the audits are internal and AI-assisted, there
    is no independent external audit, hardware claims measured in a simulator say so.
 4. A comparison with another protocol names the version compared and where the other is ahead.
-5. Plain words, short sentences. Link to a report or a guide instead of repeating it.
+5. Write the way people talk: follow "How the site sounds" below. Link to a report or a guide
+   instead of repeating it.
 6. English, Dutch and French say the same thing. Change all three, or say which one is behind.
 7. No credit paragraph at the top of a document. The credit to Stijn Mollemans stays in NOTICE,
    the licences and the site footer, and is never removed.
 8. Site data is generated: change the source (`PRIMER.md`, `python/axl`, `bench`), then run
    `python site/build.py`.
+
+## How the site sounds
+
+Stijn asked for this on 2026-12-22, and asked to keep the site up to date in this style whenever AXL
+changes. A change that people can notice updates `site/index.html` in the same pull request.
+
+Write as you would explain it to a client across the table: "u" in Dutch, "vous" in French, "you" in
+English. Write each language on its own; do not translate word by word. Say who does what. Read the
+sentence aloud, and rewrite it when nobody would say it like that. The list comes from what Wikipedia
+collects as [signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing):
+
+- No slogans as titles ("Certainty, built in"). A title says what is below it: "What we measured".
+- No contrasts for effect: "not only X but also Y", "it is not X, it is Y", an ending in ", not Y".
+- No rows of three because three sounds good. Name what there is, one thing or five.
+- No words that praise: crucial, seamless, robust, powerful, effortless, unique. Give the number.
+- Do not announce honesty or simplicity ("to be honest", "in plain words"). Just say it.
+- No closing sentence that says why something matters. Stop after the fact.
+- No long dash and no semicolon in running text. Two sentences are fine.
+- Few bold words, no emoji in titles, no capitals in the middle of a title.
+- Explain a technical term where it first appears, or leave it to the part for developers.
+
+On the page: a card has one or two sentences and at most two points. Details go in a part that opens on
+a click. New use cases go at the end of the list under "Show all the other cases", and the page takes
+the number of cases from `site/scenarios.json`. The part for investors says what works, what is
+missing and how to help, and offers no shares or returns.
+
+`python sdlc/check.py` finds the dashes, the semicolons, a missing language and the worst words. It does
+not hear whether a sentence sounds natural. You do.
 
 Before you report, run this and include its output:
 

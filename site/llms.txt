@@ -30,7 +30,7 @@ Security modes: the user chooses classic (X25519), hybrid (X25519 + ML-KEM-768; 
 
 ## Data
 
-- [Tested scenarios](https://stijnmollemans.github.io/axl/scenarios.json): thirty-six scenarios from daily practice with every check and its result, from finance, retail and the home to care, industry, cars and small chips; the backends are simulated, the messages, rights and encryption are real; code in python/examples/scenarios.py, description in https://github.com/stijnmollemans/axl/blob/main/docs/scenarios.md
+- [Tested scenarios](https://stijnmollemans.github.io/axl/scenarios.json): scenarios from daily practice with every check and its result, from finance, retail and the home to care, industry, cars and small chips; the backends are simulated, the messages, rights and encryption are real; code in python/examples/scenarios.py, description in https://github.com/stijnmollemans/axl/blob/main/docs/scenarios.md
 - [Benchmark results](https://stijnmollemans.github.io/axl/results.json): tokens, time, bytes, handshake, sound
 - [Benchmark method](https://github.com/stijnmollemans/axl/blob/main/bench/README.md)
 

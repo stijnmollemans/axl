@@ -64,6 +64,9 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
   check are errors.
 
 ### Changed
+- The website is rewritten in spoken Dutch, English and French, with a part for developers that shows the
+  code and what it prints, and a part for whoever wants to invest or build along. Details open on a click.
+  The writing rules are in the skill `public-claims`, and `sdlc/check.py` checks part of them (intent 0013).
 - `axl.h`: `axl_budget_row` has a new field `start` and `axl_guard_report` has `wanted` in place of
   `others`, and room for more signers. Compile applications again. Budget rows stored by 0.8 must be
   copied into the new layout with `start` 0; the other tables stay as they are.

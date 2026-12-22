@@ -6,6 +6,7 @@
 No model is involved: the same input gives the same answer. Run by .github/workflows/sdlc.yml
 and listed in CLAUDE.md. What it checks, and why, is in docs/sdlc.md.
 """
+import html
 import json
 import os
 import re
@@ -137,9 +138,42 @@ def check_evals(problems):
     return len(cases)
 
 
+SITE_WORDS = {  # words and phrases that make the page sound like a machine; the skill public-claims says why
+    "en": ("seamless", "crucial", "pivotal", "robust", "effortless", "cutting-edge", "game-changer", "not only",
+           "not just", "to be honest", "in plain words", "delve", "leverage"),
+    "nl": ("naadloos", "naadloze", "cruciaal", "cruciale", "moeiteloos", "baanbrekend", "niet alleen", "niet zomaar",
+           "eerlijk gezegd", "eerlijk over", "in gewone woorden"),
+    "fr": ("crucial", "sans effort", "révolutionnaire", "non seulement", "en toute honnêteté", "en clair,"),
+}
+
+
+def site_text(page):
+    """The running text of each language between the header and the footer: {"en": [...], ...}."""
+    body = page[page.index('<header class="hero"'):page.index("<footer>")]
+    out = {}
+    for lang in SITE_WORDS:
+        found = re.findall(rf'<(span|li|p|a)(?= )[^>]* lang="{lang}"[^>]*>(.*?)</\1>', body, re.S)
+        out[lang] = [html.unescape(re.sub(r"<[^>]+>", "", text)) for _, text in found]
+    return out
+
+
+def check_site_text(problems, page=None):
+    texts = site_text(read("site", "index.html") if page is None else page)
+    numbers = {lang: len(t) for lang, t in texts.items()}
+    if len(set(numbers.values())) != 1:
+        problems.append(f"site/index.html: a language is behind, number of texts {numbers}")
+    for lang, parts in texts.items():
+        for text in parts:
+            low = text.lower()
+            for bad in SITE_WORDS[lang] + ("\u2014", ";"):
+                if bad in low:
+                    problems.append(f"site/index.html ({lang}): {bad!r} in {text.strip()[:70]!r}, see the skill public-claims")
+    return sum(numbers.values())
+
+
 def main():
     problems, count = [], 0
-    for check in (check_claude_md, check_skills_and_agents, check_hooks, check_intents, check_evals):
+    for check in (check_claude_md, check_skills_and_agents, check_hooks, check_intents, check_evals, check_site_text):
         try:
             count += check(problems)
         except (OSError, ValueError) as e:
