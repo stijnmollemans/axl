@@ -90,7 +90,8 @@ static int terms_shape(const axl_tok *t)
                 axl_r_init(&a, raw.p, raw.n);
                 axl_r_next(&a, &d);
                 for (uint64_t j = 0; j < v.u; j++) {
-                    if (axl_r_next(&a, &d) || d.type != AXL_T_BYTES || d.len != 32) return AXL_E_TOKEN;
+                    if (axl_r_next(&a, &d) || d.type != AXL_T_BYTES || d.len != 32 || keys >= AXL_APR_KEYS)
+                        return AXL_E_TOKEN;
                     key[keys++] = d.s;
                 }
             } else if (key_is(&k, "n")) { /* how many people must sign */
@@ -969,19 +970,19 @@ static int64_t fits_again(const axl_table *budgets, const axl_tok *toks, uint8_t
         const axl_budget_row *row;
         bud_t bud;
         int64_t start, next;
-        int keep, fits;
+        int fits;
         if (!toks[i].bud.n) continue;
         if (bud_parse(toks[i].bud, &bud)) return 0;
         row = budget_row(budgets, row_find(budgets, hash[i]));
         if (row && (row->row.exp <= now || row->n >= BUDGET_MAX_CALLS)) return 0; /* damaged: see below */
-        keep = still_counts(&bud, &toks[i], row, now, &start, &next);
-        fits = !bud.has_n || (keep ? row->n : 0) < bud.max_n;
+        if (!still_counts(&bud, &toks[i], row, now, &start, &next)) row = NULL; /* counts from zero */
+        fits = !bud.has_n || (row ? row->n : 0) < bud.max_n;
         for (size_t s = 0; s < bud.nsum; s++) {
             axl_item a;
             uint64_t val;
             if (!axl_i_arg_get(args, bud.key[s].p, bud.key[s].n, &a) || !whole(&a, &val) || val > bud.top[s])
                 return 0; /* not in an unused period either */
-            if (keep && row->sum[s] > bud.top[s] - val) fits = 0;
+            if (row && row->sum[s] > bud.top[s] - val) fits = 0;
         }
         if (fits) continue;
         if (!next) return 0; /* a budget for the whole life of the right is used up */
