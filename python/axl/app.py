@@ -420,9 +420,8 @@ class Practice:
             if line.conn is not None:
                 line.conn.close()
         state = note["state"] if note else "yes"
-        reply.pop("id", None)
         self.answers.append({"t": time.time(), "ok": reply["op"] == "result", "state": state, "to": to,
-                             "text": explain(reply, self.lang)})
+                             "text": re.sub(r" \(#\d+\)", "", explain(reply, self.lang))})
 
     def close(self):
         self.demo.close()

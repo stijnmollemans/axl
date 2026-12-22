@@ -181,7 +181,7 @@ def test_the_questions_are_those_of_the_person_screen(page):
         if got:
             break
         time.sleep(0.05)
-    assert got[0]["to"] == "bank.pay" and got[0]["ok"] is False
+    assert got[0]["to"] == "bank.pay" and got[0]["ok"] is False and "#" not in got[0]["text"]
     assert post(page.url, "ask")[1] == {"done": True}  # the next question does not wait for the one that is still open
     for _ in range(40):
         s = post(page.url, "person-state")[1]
