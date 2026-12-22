@@ -338,6 +338,13 @@ def parse_url(url):
     return tls, u.hostname, port or (443 if tls else 80), PATH if u.path in ("", "/") else u.path
 
 
+def _tls():
+    """What wss uses unless the caller gives a context: certificates checked, TLS 1.2 or newer."""
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def dial(url, timeout=10, context=None):
     """Client side: connect to a ws:// or wss:// address. Returns a WebSocket.
 
@@ -352,7 +359,7 @@ def dial(url, timeout=10, context=None):
     try:
         if tls:
             sock.settimeout(max(0.001, deadline - time.monotonic()))
-            sock = (context or ssl.create_default_context()).wrap_socket(sock, server_hostname=host)
+            sock = (context or _tls()).wrap_socket(sock, server_hostname=host)
         key = base64.b64encode(os.urandom(16)).decode("ascii")
         name = f"[{host}]" if ":" in host else host
         at = name if port == (443 if tls else 80) else f"{name}:{port}"

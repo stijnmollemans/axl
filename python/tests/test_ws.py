@@ -407,6 +407,12 @@ class Front:
         threading.Thread(target=run, daemon=True).start()
 
 
+def test_wss_checks_certificates_and_takes_no_old_tls():
+    mine = ws._tls()
+    assert mine.verify_mode == ssl.CERT_REQUIRED and mine.check_hostname
+    assert mine.minimum_version >= ssl.TLSVersion.TLSv1_2
+
+
 def test_wss_through_a_server_that_does_the_tls(door, certificate):
     srv = door()
     front = Front(srv, certificate)
