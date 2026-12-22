@@ -243,7 +243,15 @@ def test_S14_the_log_is_for_the_owner_only(tmp_path):
     mode = lambda p: stat.S_IMODE(os.stat(p).st_mode)  # noqa: E731
     assert mode(tmp_path / "data") == 0o700 and mode(tmp_path / "data" / "decisions.jsonl") == 0o600
     assert mode(log.path) == 0o600
-    os.chmod(tmp_path / "data" / "decisions.jsonl", 0o640)  # written by an earlier version
+    # a log that an earlier version made, with a plain open(): others may read it
+    log, old = tmp_path / "data" / "decisions.jsonl", os.umask(0o022)
+    try:
+        lines = log.read_bytes()
+        log.unlink()
+        log.write_bytes(lines)
+    finally:
+        os.umask(old)
+    assert mode(log) == 0o644
     S(folder=str(tmp_path / "data"))
     assert mode(tmp_path / "data" / "decisions.jsonl") == 0o600
 
