@@ -25,8 +25,9 @@ From [intent.md](intent.md). Checked against the skill `public-claims`. `wire-ch
 ## The measurement
 
 6. `cases.json`, its reference answers and the grading rules are the same as before this intent.
-7. `sdlc/evals/heldout` holds twenty-one other cases on the same rules. No primer was written with
-   the answers to them in view, and they are reported apart.
+7. `sdlc/evals/heldout` holds twenty-one other cases on the same rules. No primer was
+   written to pass them, and they are reported apart. `sdlc/evals/fresh` holds fourteen more, written
+   after the primer was chosen: the fairest comparison.
 8. `run.py --correct` gives a message that is not valid AXL back once, with the words of `axl check`
    and nothing about the case. The outcome is stored apart from the first answer.
 9. Every number in `docs/models.md` and in the readme of the trial comes from the stored answers, and

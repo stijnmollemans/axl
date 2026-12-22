@@ -10,7 +10,7 @@ From [spec.md](spec.md).
 | `python/axl/primer_examples.json`, `__init__.py`, `__main__.py` | the example turns, `axl primer --chat` |
 | `python/axl/check.py` | corrections that say what is right |
 | `sdlc/evals/run.py`, `local.py` | `--correct`, `--chat` |
-| `sdlc/evals/heldout` | the held-out cases, their reference answers and the results |
+| `sdlc/evals/heldout`, `sdlc/evals/fresh` | other cases and their reference answers |
 | `sdlc/evals/trials/2026-12-22-primer-by-example` | the texts that were tried and the comparison |
 | `site/build.py`, `site/index.html`, `docs/models.md` | the new results |
 | `.github/workflows/models.yml` | both sets of cases, the option `chat`, packed answers in the log |
