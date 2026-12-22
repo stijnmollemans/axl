@@ -15,6 +15,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - **The channel over a WebSocket** ([docs/websocket.md](docs/websocket.md), SPEC §7.3, intent 0011;
   Python, experimental): `axl.ws.connect` and `axl.ws.serve`, `bridge expose-mcp --ws-listen`, and `ws://`
   or `wss://` in `--peer`. Pages of other sites are refused.
+- `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
+  for a small model (intent 0009).
+- Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.
 
 ### Changed
 - `axl.h`: `axl_budget_row` has a new field `start` and `axl_guard_report` has `wanted` in place of
@@ -23,8 +26,24 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `link.connect(timeout=)` is one deadline for the handshake and the hello together, and
   `idle_timeout` of a server counts until a whole message has arrived. Dripped bytes no longer stretch
   either of them.
+- **The primer shows an example at every rule and takes one choice at a time.** The four open models
+  pass more cases with it; the numbers, also on cases that it was not written with, are in
+  [docs/models.md](docs/models.md). It is about a quarter longer: some 1,300 tokens.
+- `axl check` says what is right for a made-up capability, a time or bytes that are not, a missing
+  `to` and a verb that does not exist, and moves an option of `meta` from the top level to its place.
 
 ### Fixed
+Found by a random search after the release candidate, each with a test that failed first.
+- A tool that ran and answered with half a character (a lone surrogate, which JSON can write and UTF-8
+  cannot) closed the channel, so the caller never learned that a payment was made. The answer now
+  arrives, with U+FFFD in that place. The text form refuses such text in a message (SPEC §3).
+- The bridge dropped a healthy channel when a model's own arguments could not be written as a message,
+  and called the device unreachable. It now says that the call cannot be sent.
+- `axl check` failed with a Python error on a JSON-RPC message whose `method` is not text.
+- Over sound, about one packet in 1,900 is never heard at one exact volume, and `SoundPeer.retry()`
+  repeated it at that same volume, so a handshake could stay stuck. A repeat now also changes the
+  volume a little (SPEC §8).
+- A test looked for four digits in a log that also holds the clock, and failed when the time held them.
 - A listener stopped for good when the system had no file descriptor left for a new connection. It now
   goes on when there is one again.
 - `person.signed_call` called an approval that had run out "used", so an assistant could hear that

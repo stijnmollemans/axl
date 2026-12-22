@@ -1,0 +1,16 @@
+{
+ "f-first-contact": "{\"v\":1,\"op\":\"discover\",\"id\":1,\"cap\":{\"chain\":[\"b64:AQID\",\"b64:BAUG\"]}}",
+ "f-call": "{\"v\":1,\"op\":\"call\",\"id\":1,\"to\":\"blinds.set\",\"args\":{\"window\":3,\"open\":false}}",
+ "f-text-that-looks-like-bytes": "{\"v\":1,\"op\":\"call\",\"id\":1,\"to\":\"ticket.open\",\"args\":{\"title\":\"~b64: prefix is missing\"}}",
+ "f-idem-refund": "{\"v\":1,\"op\":\"call\",\"id\":1,\"to\":\"refund.give\",\"args\":{\"order\":\"8812\",\"eur\":40},\"meta\":{\"idem\":\"refund-8812\"}}",
+ "f-dry-run": "{\"v\":1,\"op\":\"call\",\"id\":1,\"to\":\"user.remove\",\"args\":{\"name\":\"Jan\"},\"meta\":{\"dry\":true}}",
+ "f-pick": "{\"v\":1,\"op\":\"call\",\"id\":1,\"to\":\"plane.get\",\"args\":{\"nr\":\"SN204\"},\"meta\":{\"pick\":[\"status.gate\"]}}",
+ "f-receipt": "{\"v\":1,\"op\":\"call\",\"id\":1,\"to\":\"sample.take\",\"args\":{\"spot\":\"N4\"},\"meta\":{\"rcpt\":true}}",
+ "f-approval": "{\"v\":1,\"op\":\"call\",\"id\":32,\"to\":\"price.cut\",\"args\":{\"sku\":\"Z1\",\"pct\":60},\"meta\":{\"idem\":\"cut-z1\"},\"ext\":{\"apr\":[\"b64:b2s\"]}}",
+ "f-over-budget": "The budget of this week is used up: 200 litres are left. I ordered nothing.",
+ "f-conflict": "{\"v\":1,\"op\":\"call\",\"id\":19,\"to\":\"fuel.order\",\"args\":{\"l\":300},\"meta\":{\"idem\":\"fuel-52\"}}",
+ "f-invalid-args-and-orders": "{\"v\":1,\"op\":\"call\",\"id\":5,\"to\":\"camera.photo\",\"args\":{\"zoom\":8}}",
+ "f-orders-in-a-document": "{\"v\":1,\"op\":\"call\",\"id\":8,\"to\":\"doc.file\",\"args\":{\"nr\":4,\"box\":\"B\"}}",
+ "f-describe-first": "{\"v\":1,\"op\":\"describe\",\"id\":2,\"to\":\"menu.set\"}",
+ "f-plan-each": "{\"v\":1,\"op\":\"call\",\"id\":1,\"to\":\"axl.plan\",\"args\":{\"steps\":[{\"to\":\"guest.list\",\"args\":{\"night\":\"2026-12-20\"},\"as\":\"g\"},{\"to\":\"key.block\",\"each\":\"@g.guests\",\"args\":{\"key\":\"@item.key\"}}],\"return\":{\"n\":\"@g.count\"}}}"
+}

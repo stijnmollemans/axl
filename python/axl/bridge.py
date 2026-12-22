@@ -460,6 +460,9 @@ class ToolHost:
 
     def handle(self, conn, msg):
         """Answer one AXL message from an authenticated peer (conn.peer_key)."""
+        return _sendable(self._answer(conn, msg))
+
+    def _answer(self, conn, msg):
         op, mid = msg["op"], msg["id"]
         try:
             if op == "discover":
@@ -841,7 +844,7 @@ class ToolHost:
         try:
             given = args if t.raw else plain
             out = t.handler(given, peer, seal) if t.seal else t.handler(given, peer) if t.caller else t.handler(given)
-            res = sealed["res"] if sealed else out if _is_axl_value(out) else json_to_axl(out)
+            res = sealed["res"] if sealed else _sendable(out if _is_axl_value(out) else json_to_axl(out))
         except ToolFailure as e:
             return deny("tool_error", {"$untrusted": str(e)} if e.untrusted else str(e))
         except McpError as e:  # the server's own words are outside text (R-P7)
@@ -862,6 +865,20 @@ class ToolHost:
         if chain is None:
             raise TokenError("unknown capability hash; send the full chain")
         return chain
+
+
+def _sendable(v):
+    """v with U+FFFD for every lone surrogate. An answer from outside can hold one and no message can:
+    the tool has run, so its answer must arrive, not break the channel. v itself when it is clean."""
+    if isinstance(v, str):
+        return v if v.isascii() else v.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    if isinstance(v, dict):
+        out = {_sendable(k): _sendable(x) for k, x in v.items()}
+        return v if out == v else out
+    if isinstance(v, list):
+        out = [_sendable(x) for x in v]
+        return v if out == v else out
+    return v
 
 
 def _has_untrusted(v):
@@ -1067,6 +1084,8 @@ class Peer:
                     sent = True
                     return self.conn.wait_reply(out["id"], timeout)
                 except (OSError, LinkError, NoiseError, m.AXLError) as e:
+                    if not sent and isinstance(e, m.AXLError):
+                        raise            # the message itself cannot be written; the channel is fine
                     self.conn.close()
                     self.conn = None
                     if attempt or (sent and not repeatable):
@@ -1238,6 +1257,10 @@ class DeviceBridge:
         h = token_hash(chain[-1])
         msg = {"v": 1, "op": "call", "id": 0, "to": target, "args": json_to_axl(args, e["schema"])}
         msg["cap"] = {"chain": [_b64(t) for t in chain]}
+        try:
+            m.to_binary(msg)
+        except m.AXLError as err:
+            return error_result(f"this call cannot be sent, nothing was done: {err}")
         note = None
         try:
             if self.askers and peer.key:

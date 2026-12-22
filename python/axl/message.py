@@ -100,10 +100,21 @@ def _check_float(x):
 
 # ---- value conversion -------------------------------------------------------
 
+def _text(s):
+    """JSON can write half a character ("\\ud800", a lone surrogate). UTF-8 and so the binary form cannot."""
+    if not s.isascii():
+        try:
+            s.encode("utf-8")
+        except UnicodeEncodeError:
+            raise AXLError("text holds half a character (a lone surrogate)") from None
+    return s
+
+
 def _to_wire(v, depth=0):
     if depth > 12:
         raise AXLError("value nested too deep")
     if isinstance(v, str):
+        _text(v)
         if v.startswith("~"):
             return v[1:]
         if v.startswith("b64:"):
@@ -122,14 +133,14 @@ def _to_wire(v, depth=0):
         if len(v) == 1 and "$untrusted" in v:
             if not isinstance(v["$untrusted"], str):
                 raise AXLError("$untrusted must hold text")
-            return Tag(UNTRUSTED_TAG, v["$untrusted"])
+            return Tag(UNTRUSTED_TAG, _text(v["$untrusted"]))
         out = {}
         for k, x in v.items():
             if not isinstance(k, str):
                 raise AXLError("map keys must be text")
             if k.startswith("$"):
                 raise AXLError(f"map key {k!r} is reserved; write '~{k}' for a literal key")
-            out[k[1:] if k.startswith("~") else k] = _to_wire(x, depth + 1)
+            out[_text(k[1:] if k.startswith("~") else k)] = _to_wire(x, depth + 1)
         return out
     raise AXLError(f"unsupported value type {type(v).__name__}")
 
