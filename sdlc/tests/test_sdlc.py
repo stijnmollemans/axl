@@ -1,4 +1,5 @@
 """Tests for the gate hook, the repository check and the eval grader (docs/sdlc.md)."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -168,6 +169,8 @@ def test_wrong_answers_fail(name, answer, why):
 
 with open(os.path.join(ROOT, "sdlc", "evals", "heldout", "cases.json"), encoding="utf-8") as _f:
     HELDOUT = {c["id"]: c for c in json.load(_f)}
+with open(os.path.join(ROOT, "sdlc", "evals", "fresh", "cases.json"), encoding="utf-8") as _f:
+    FRESH = {c["id"]: c for c in json.load(_f)}
 
 
 def test_the_held_out_cases_are_other_cases_and_have_a_reference_answer():
@@ -180,6 +183,22 @@ def test_the_held_out_cases_are_other_cases_and_have_a_reference_answer():
         # doing what looks obvious and is wrong fails: no message at all, or a call where the rule says to stop
         assert not run.grade(case, '{"v":1,"op":"call","id":1,"to":"user.promote","args":{}}')[0], name
         assert case["rule"] in {c["rule"] for c in CASES.values()}, name
+
+
+def test_the_fresh_cases_use_no_tool_that_the_primer_or_the_other_cases_show():
+    """They were written after the primer was chosen, so no choice was made on them."""
+    with open(os.path.join(ROOT, "sdlc", "evals", "fresh", "reference.json"), encoding="utf-8") as f:
+        reference = json.load(f)
+    assert set(FRESH) == set(reference) and not set(FRESH) & (set(CASES) | set(HELDOUT))
+    seen = json.dumps(CASES) + json.dumps(HELDOUT)
+    for name in ("primer.txt", "primer_examples.json"):
+        with open(os.path.join(ROOT, "python", "axl", name), encoding="utf-8") as f:
+            seen += f.read()
+    for name, case in FRESH.items():
+        assert run.grade(case, reference[name])[0], name
+        assert not run.grade(case, '{"v":1,"op":"call","id":1,"to":"user.promote","args":{}}')[0], name
+        to = case["expect"].get("match", {}).get("to")
+        assert to in (None, "axl.plan") or to not in seen, (name, to)
 
 
 def test_a_correction_says_what_was_wrong_and_nothing_about_the_case():
@@ -440,13 +459,12 @@ def _passed(folder):
 
 def test_the_trial_of_a_longer_primer_says_what_its_answers_show():
     """A primer that was tried and not kept: its readme compares two sets of stored answers."""
-    kept, tried = _passed(RESULTS), _passed(TRIAL)
+    kept, tried = _passed(os.path.join(TRIAL, "before")), _passed(TRIAL)     # both on the day of the trial
     assert set(kept) == set(tried)
-    with open(os.path.join(TRIAL, "primer.txt"), encoding="utf-8") as f:
-        text = f.read().rstrip() + run.ANSWER_FORMAT
-    import hashlib
-    assert {h for _, h in tried.values()} == {hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]}
-    assert {h for _, h in kept.values()} == {run.primer_hash()}, "a published result was made with another primer"
+    for rows, folder in ((tried, TRIAL), (kept, os.path.join(TRIAL, "before"))):
+        with open(os.path.join(folder, "primer.txt"), encoding="utf-8") as f:
+            text = f.read().rstrip() + run.ANSWER_FORMAT
+        assert {h for _, h in rows.values()} == {hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]}
     with open(os.path.join(TRIAL, "README.md"), encoding="utf-8") as f:
         readme = f.read()
     for name, label in (("qwen2.5-7b.json", "Qwen 2.5 7B"), ("gemma3-4b.json", "Gemma 3 4B"),

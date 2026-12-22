@@ -26,4 +26,4 @@ build-backend = "setuptools.build_meta"
 packages = ["axl"]
 
 [tool.setuptools.package-data]
-axl = ["primer.txt", "app.png"]
+axl = ["primer.txt", "primer_examples.json", "app.png"]

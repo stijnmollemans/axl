@@ -185,8 +185,11 @@ def correction(answer):
             + "\nSend the corrected message.")
 
 
+PRIMER = os.path.join(ROOT, "python", "axl", "primer.txt")
+
+
 def system_prompt():
-    with open(os.path.join(ROOT, "python", "axl", "primer.txt"), encoding="utf-8") as f:
+    with open(PRIMER, encoding="utf-8") as f:
         return f.read().rstrip() + ANSWER_FORMAT
 
 
@@ -288,7 +291,10 @@ def main(argv=None):
     ap.add_argument("--min", type=float, default=0.8, help="lowest share of passed cases that still succeeds")
     ap.add_argument("--out", help="write the full result here as JSON")
     ap.add_argument("--timeout", type=int, default=120)
+    ap.add_argument("--primer", help="another text than PRIMER.md, to try it out")
     args = ap.parse_args(argv)
+    global PRIMER
+    PRIMER = args.primer or os.path.join(ROOT, "python", "axl", "primer.txt")
     with open(args.cases, encoding="utf-8") as f:
         cases = json.load(f)
     stored = None

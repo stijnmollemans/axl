@@ -7,7 +7,9 @@ import runpy
 import pytest
 
 from axl import message as m
+from axl import primer_chat
 from axl.__main__ import ERRORS, main, primer
+from axl.plan import check_plan
 from axl.check import ALIASES, check, json_schema, render
 from axl.demo import T, run
 
@@ -44,6 +46,20 @@ def test_fields_under_another_name_are_renamed_and_every_change_is_named():
 def test_a_field_axl_does_not_know_moves_to_ext():
     r = check({"v": 1, "op": "result", "id": 2, "result": {"a": 1}, "trace": "x"})
     assert r["fixed"] == {"v": 1, "op": "result", "id": 2, "res": {"a": 1}, "ext": {"trace": "x"}}
+
+
+def test_the_primer_as_a_conversation(capsys):
+    assert main(["primer", "--chat"]) == 0
+    chat = json.loads(capsys.readouterr().out)
+    assert chat == primer_chat() and chat[0] == {"role": "system", "content": primer()}
+    assert [t["role"] for t in chat[1:]] == ["user", "assistant"] * 14
+    said = [t["content"] for t in chat if t["role"] == "assistant"]
+    messages = [json.loads(s) for s in said if s.startswith("{")]
+    assert len(messages) == 12 and all(check(msg)["ok"] for msg in messages)     # the two others say it in words
+    for msg in messages:
+        if msg.get("to") == "axl.plan":
+            check_plan(msg["args"])
+    assert main(["primer", "--chta"]) == 2 and not capsys.readouterr().out
 
 
 def test_an_option_at_the_top_level_moves_to_meta():
