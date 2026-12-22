@@ -9,6 +9,8 @@ work in both directions. Run from the repository root:
 """
 import calendar
 import ctypes
+import hashlib
+import itertools
 import os
 import random
 
@@ -38,6 +40,8 @@ DG = lib.axl_sizeof_datagram()
 MSG = lib.axl_sizeof_msg()
 FULL = 65519
 SEEDS = int(os.environ.get("AXL_FUZZ", "4000"))
+lib.axl_token_verify.argtypes = [ctypes.c_void_p, SZ, u8p, u8p, ctypes.c_int, u8p, SZ, Slice, ctypes.c_int64,
+                                 u8p, ctypes.c_void_p]
 
 
 def c_accepts(b, limit=FULL):
@@ -383,8 +387,6 @@ def test_tokens_agree():
     owner, agent, sub, dev = (token.Signer() for _ in range(4))
     root = token.issue(owner, agent.public, "lamp.*", ["call", "sub"], now + 100, lim={"pct": [0, 60.5]}, rsc=dev.public)
     leaf = token.issue(agent, sub.public, "lamp.set", ["call"], now + 50, lim={"pct": [1, 50]}, parent=root, rsc=dev.public)
-    lib.axl_token_verify.argtypes = [ctypes.c_void_p, SZ, u8p, u8p, ctypes.c_int, u8p, SZ, Slice, ctypes.c_int64,
-                                     u8p, ctypes.c_void_p]
 
     def both(chain, holder, op, target, args, verifier, t=now):
         try:
@@ -440,6 +442,93 @@ def test_tokens_agree():
         ok += both(chain, holder, r.choice(["call", "sub"]), r.choice(["lamp.set", "lamp.x", "door"]), args,
                    r.choice([dev.public, sub.public]), now + r.choice([0, 49, 50, 99, 100]))
     assert ok > 10
+
+
+def test_patterns_narrow_alike():
+    """Is one pattern inside another? The same answer for every pair of short patterns (finding W-3)."""
+    owner, agent, helper = (token.Signer() for _ in range(3))
+    now, seen, keep = 1_800_000_000, set(), []
+    patterns = ["".join(w) for n in (1, 2, 3) for w in itertools.product("a*", repeat=n)]
+    for parent in patterns:
+        first = token.issue(owner, agent.public, parent, ["call", "delegate"], now + 60)
+        for child in patterns:
+            chain = [first, token.issue(agent, helper.public, child, ["call"], now + 60, parent=first)]
+            target = child[:-1] if child.endswith("*") else child
+            try:
+                token.verify_chain(chain, owner.public, helper.public, "call", target, now=now)
+                py = True
+            except token.TokenError:
+                py = False
+            c = lib.axl_token_verify(slices(chain, keep), 2, owner.public, helper.public, m.OP_CODE["call"],
+                                     target.encode(), len(target), Slice(None, 0), now, None, None) == 0
+            assert py == c, (parent, child)
+            seen.add(py)
+    assert seen == {True, False}
+
+
+def test_nesting_agrees():
+    """What the C decoder takes, the reference turns into text, hashes and turns back; no more, no less
+    (findings W-12 and C-4)."""
+    seen = set()
+    for levels in range(20):
+        for inside in (1, [], {}, Tag(1, 5), Tag(m.UNTRUSTED_TAG, "x")):
+            v = inside
+            for i in range(levels):
+                v = {"k": v} if i % 2 else [v]
+            raw = cbor.encode({0: 1, 1: m.OP_CODE["call"], 2: 1, 3: "pay", 5: {"x": v}})
+            ok = c_accepts(raw)
+            seen.add(ok)
+            assert py_accepts(raw) == ok, levels
+            if ok:
+                text = m.from_binary(raw)
+                assert m.to_binary(text) == raw
+                h, wire, keep = buf(32), cbor.encode({"x": v}), []
+                assert lib.axl_act_hash(h, b"pay", 3, sl(wire, keep)) == 0 and h.raw == guard.act_hash("pay", text["args"])
+    assert seen == {True, False}
+
+
+def test_signatures_agree_when_r_was_moved():
+    """RFC 8032 allows two checks. The one with the factor 8 (Monocypher's own) takes a signature whose
+    R was moved by a point of small order, the one without it (OpenSSL) does not: we need one answer
+    (finding C-1)."""
+    P, L = 2 ** 255 - 19, 2 ** 252 + 27742317777372353535851937790883648493
+    D = -121665 * pow(121666, -1, P) % P
+
+    def add(p, q):
+        (x1, y1), (x2, y2) = p, q
+        k = D * x1 * x2 * y1 * y2 % P
+        return (x1 * y2 + x2 * y1) * pow(1 + k, -1, P) % P, (y1 * y2 + x1 * x2) * pow(1 - k, -1, P) % P
+
+    def mul(s, p):
+        out = (0, 1)
+        while s:
+            out, p, s = add(out, p) if s & 1 else out, add(p, p), s >> 1
+        return out
+
+    def point(y):  # one of the two points with this y, or None
+        xx = (y * y - 1) * pow(D * y * y + 1, -1, P) % P
+        x = pow(xx, (P + 3) // 8, P)
+        x = x if x * x % P == xx else x * pow(2, (P - 1) // 4, P) % P
+        return (min(x, P - x), y) if x * x % P == xx else None
+
+    order8 = next(t for t in (mul(L, p) for p in map(point, range(2, 99)) if p) if mul(4, t) != (0, 1))
+    base, digest = point(4 * pow(5, -1, P) % P), lambda b: int.from_bytes(hashlib.sha512(b).digest(), "little")
+    base = base if base[0] % 2 == 0 else (P - base[0], base[1])
+    enc = lambda p: (p[1] | (p[0] & 1) << 255).to_bytes(32, "little")
+    r = random.Random(31)
+    a = r.randrange(1, L)
+    pub = enc(mul(a, base))
+    for i in range(16):
+        msg, k = r.randbytes(40), r.randrange(1, L)
+        for big_r in (mul(k, base), add(mul(k, base), mul(i % 8, order8))):
+            sig = enc(big_r) + ((k + digest(enc(big_r) + pub + msg) * a) % L).to_bytes(32, "little")
+            try:
+                token.Ed25519PublicKey.from_public_bytes(pub).verify(sig, msg)
+                py = True
+            except token.InvalidSignature:
+                py = False
+            assert py == (big_r == mul(k, base))
+            assert (lib.axl_ed25519_verify(sig, pub, msg, SZ(len(msg))) == 0) == py, i
 
 
 def test_audit_compaction_sized_init_and_key_per_peer():
@@ -800,7 +889,8 @@ def test_guard_statements_are_byte_identical():
         ok = lambda raw, device=dev.public, to_=tb, a=wire, rs=res_wire, who=agent.public: \
             lib.axl_receipt_verify(sl(raw, keep), device, to_, len(to_) if to_ else 0, sl(a, keep), sl(rs, keep),
                                    who, None)
-        assert ok(c_rc) == 0 and ok(c_rc, to_=None) == 0 and ok(c_rc, rs=b"", who=None) == 0
+        assert ok(c_rc) == 0 and ok(c_rc, to_=None, a=b"") == 0 and ok(c_rc, rs=None, who=None) == 0
+        assert ok(c_rc, to_=None, a=b"\xa0") == E_ARG         # arguments of which tool?
         assert ok(c_rc, device=agent.public) == E_TOKEN        # not signed by that device
         assert ok(c_rc, to_=b"other.tool") == E_TOKEN          # for another call
         assert ok(c_rc, rs=cbor.encode("else")) == E_TOKEN     # for another result
@@ -858,13 +948,13 @@ ARG_NAMES = ["amt", "ml", "items", "x", "a longer name", "$top", "~x"]
 
 
 def _rule(r, approvers):
-    """An approval rule: one approver, now and then with one to three deputies (repeats allowed)."""
-    rule = {"k": r.choice(approvers).public}
-    if r.random() < 0.4:
-        rule["or"] = [r.choice(approvers).public for _ in range(r.randint(1, 3))]
-        people = len({rule["k"], *rule["or"]})
-        if people > 1 and r.random() < 0.6:
-            rule["n"] = r.randint(2, people)
+    """An approval rule: one approver, now and then with one to three deputies, and then often more signatures."""
+    keys = [a.public for a in r.sample(approvers, r.randint(2, 4) if r.random() < 0.4 else 1)]
+    rule = {"k": keys[0]}
+    if keys[1:]:
+        rule["or"] = keys[1:]
+        if r.random() < 0.6:
+            rule["n"] = r.randint(2, len(keys))
     return rule
 
 
@@ -934,6 +1024,21 @@ def _same_budgets(py, c, chains, now):
                 assert [sums.get(k, 0) for k in names] == csums[:len(names)], (sums, csums)
 
 
+def test_a_key_twice_in_an_approval_rule_is_refused_by_both():
+    """No key may appear twice in apr (SPEC 5.10). The issuer refuses to sign it, so sign it by hand."""
+    owner, agent, dev, a, b = (token.Signer() for _ in range(5))
+    now, args = 1_800_000_000, cbor.encode({})
+    for apr, fine in (({"k": a.public, "or": [b.public]}, True), ({"k": a.public, "or": [a.public]}, False),
+                      ({"k": a.public, "or": [b.public, b.public]}, False)):
+        body = {"iss": owner.public, "aud": agent.public, "to": "pay", "ops": ["call"], "exp": now + 60, "apr": apr}
+        chain = [cbor.encode({**body, "sig": owner.sign(cbor.encode(body))})]
+        py = PyDevice(owner.public, dev.public, (4, 4, 4), (4, 2, 1, 1), lambda: now)
+        c = CDevice(owner.public, dev.public, (4, 4, 4), (4, 2, 1, 1))
+        want = E_APPROVAL if fine else E_TOKEN
+        assert c.check(chain, agent.public, "call", "pay", args, b"", now, True)[0] == want
+        assert py.check(chain, agent.public, "call", "pay", {}, [], True)[0] == want
+
+
 @pytest.mark.parametrize("seed", range(6))
 def test_guard_calls_agree(seed):
     """Random calls with random rights, budgets, approvals and withdrawals through the C guard and
@@ -941,7 +1046,7 @@ def test_guard_calls_agree(seed):
     r = random.Random(1000 + seed)
     now = [1_800_000_000]
     owner, device, stranger = token.Signer(), token.Signer(), token.Signer()
-    agents, approvers = [token.Signer() for _ in range(4)], [token.Signer() for _ in range(3)]
+    agents, approvers = [token.Signer() for _ in range(4)], [token.Signer() for _ in range(4)]
     sizes = (r.choice([4, 8, 40]), r.choice([3, 6, 40]), r.choice([2, 5, 40]))
     shares = r.choice([(3, 2, 1, 1), (4, 3, 2, 1), (256, 64, 16, 4)])
     py = PyDevice(owner.public, device.public, sizes, shares, lambda: now[0])
@@ -1039,10 +1144,10 @@ def test_guard_calls_agree(seed):
             spent.extend(sent)
             seen["several"] += len(pdetail or ()) > 1
         py.budgets._purge()  # rows whose token has ended take no room on either side
-        assert c.budgets.count(now[0]) == len(py.budgets._d)
+        assert c.budgets.count(now[0]) == py.budgets._live()
         _same_budgets(py, c, chains, now[0])
         py.approvals._purge()
-        assert c.approvals.count(now[0]) == len(py.approvals._d)
+        assert c.approvals.count(now[0]) == py.approvals._live()
     if os.environ.get("AXL_GUARD_SEEN"):
         print(sizes, shares, seen)
     assert seen["ok"] > 20 and seen[E_TOKEN] > 5, seen
@@ -1264,9 +1369,11 @@ def test_guard_chip_is_never_more_permissive(seed):
     less, take a withdrawal the reference refuses, or lose one the reference keeps. Here with
     everything the equality test above cannot generate, and with a clock that also steps back."""
     r = random.Random(4000 + seed)
-    now = [r.choice([1_800_000_000, 1_800_000_000, 50, -5000])]
+    # one run in our own time, one that starts at 0 and one that passes it: before 1970 every right is
+    # refused, so a run that starts long before it would show nothing in the 1,000 steps of a default run
+    now = [(1_800_000_000, 50, -500)[seed]]
     owner, device, stranger = token.Signer(), token.Signer(), token.Signer()
-    agents, approvers = [token.Signer() for _ in range(4)], [token.Signer() for _ in range(3)]
+    agents, approvers = [token.Signer() for _ in range(4)], [token.Signer() for _ in range(4)]
     sizes, shares = r.choice([(40, 40, 40), (8, 8, 8), (200, 200, 200)]), r.choice([(3, 2, 1, 1), (256, 64, 16, 4), (8, 4, 2, 1)])
     py = PyDevice(owner.public, device.public, sizes, shares, lambda: now[0])
     c = CDevice(owner.public, device.public, sizes, shares)

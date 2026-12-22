@@ -86,8 +86,8 @@ def _val(v, t, depth=0, quote=False):
     if isinstance(v, str):
         short = v if len(v) <= 60 else v[:60] + "…"
         # text that could pass for more fields or hide characters is shown quoted (audit P9)
-        return json.dumps(short, ensure_ascii=False) if quote and (_AMBIGUOUS.search(short) or _hidden(short)) \
-            else json.dumps(short, ensure_ascii=True) if _hidden(short) else short
+        return json.dumps(short, ensure_ascii=True) if _hidden(short) \
+            else json.dumps(short, ensure_ascii=False) if quote and _AMBIGUOUS.search(short) else short
     if isinstance(v, (int, float)):
         return repr(v)
     if depth >= 2:
@@ -102,8 +102,13 @@ _PLAIN_KEY = re.compile(r"[A-Za-z0-9_.\-~]+")
 _AMBIGUOUS = re.compile(r"[,=;{}\[\]\"→]|^\s|\s$")
 
 
+# printable for Python's tables, nothing or a blank on the screen: fillers, joiners, variation selectors
+INVISIBLE = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0"
+                       "\U000e0000-\U000e0fff]")
+
+
 def _hidden(s):
-    return any(not c.isprintable() and c != " " for c in s) or any(c in s for c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+    return any(not c.isprintable() and c != " " for c in s) or INVISIBLE.search(s) is not None
 
 
 def _key(k):

@@ -16,7 +16,7 @@ def test_an_item_moves_through_the_flow():
         {"key": "inv-1", "state": "new", "next": ["checked", "disputed"], "new": True, "differs": []}
     assert w.step("inv-1", "checked")["next"] == ["booked", "disputed"]
     assert w.step("inv-1", "booked", note="AK-2026-0001")["open"] is True
-    assert w.step("inv-1", "paid") == {"key": "inv-1", "state": "paid", "next": [], "open": False}
+    assert w.step("inv-1", "paid") == {"key": "inv-1", "state": "paid", "next": ["disputed"], "open": False}
     assert w.open()["items"] == [] and w.get("inv-1")["open"] is False
 
 

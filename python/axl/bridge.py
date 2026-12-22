@@ -33,8 +33,8 @@ import time
 
 from . import message as m
 from .cbor import decode
-from .plan import (PLAN_TOOL, MAX_CALLS, IDEM_MAX_LEN, IdemStore, PlanError, check_pick, check_plan, has_ref, pick,
-                   resolve, strip_refs)
+from .plan import (PLAN_TOOL, MAX_CALLS, MAX_KEPT, IDEM_MAX_LEN, IdemStore, PlanError, check_pick, check_plan, has_ref,
+                   pick, resolve, strip_refs, value_size)
 from .mcp import McpClient, McpError, McpServer, error_result
 from .schema import ANNOTATIONS, SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
 from .token import Signer, TokenError, chain_terms, issue, token_hash, verify_chain
@@ -94,11 +94,16 @@ class AuditLog:
         self.broken = False
         self._lock = threading.Lock()
         self._prev, self._seq = "0" * 64, 0
+        self._gap = b""  # a newline that a crash cut off is written before the next entry
         if os.path.exists(path):
             ok, n, last = verify_audit(path)
             if not ok:
                 raise ValueError(f"audit log {path} is broken at entry {n}; refusing to append")
             self._seq, self._prev = n, last
+            with open(path, "rb") as f:
+                if f.seek(0, os.SEEK_END):
+                    f.seek(-1, os.SEEK_END)
+                    self._gap = b"" if f.read(1) == b"\n" else b"\n"
 
     def record(self, **entry):
         with self._lock:
@@ -113,8 +118,10 @@ class AuditLog:
                     if "msg" in body:   # a refusal can quote the refused value
                         body["msg_h"] = _blake(body.pop("msg"))
                 h = _blake(body)
-                with open(self.path, "ab") as f:
-                    f.write(_enc(_canon_json(dict(body, h=h))) + b"\n")
+                # for the owner only: a log holds names, accounts and amounts
+                with open(self.path, "ab", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+                    f.write(self._gap + _enc(_canon_json(dict(body, h=h))) + b"\n")
+                self._gap = b""
             except Exception:
                 self.broken = True
                 raise
@@ -131,10 +138,10 @@ class AuditLog:
 def verify_audit(path):
     """Return (ok, entries_checked, last_hash). ok is False at the first broken entry."""
     prev, n = "0" * 64, 0
-    with open(path, encoding="utf-8") as f:
+    with open(path, "rb") as f:
         for line in f:
             try:
-                e = json.loads(line)
+                e = json.loads(line.decode("utf-8"))
                 h = e.pop("h")
             except (ValueError, KeyError, AttributeError):
                 return False, n + 1, prev
@@ -303,6 +310,13 @@ class _Tool:
         return {"$untrusted": self.doc or ""} if self.untrusted_doc else (self.doc or "")
 
 
+def _around(text, before, after=""):
+    """Words of this host around an error text. Text from outside stays marked as such."""
+    if isinstance(text, dict):
+        return {"$untrusted": f"{before}{text['$untrusted']}{after}"}
+    return f"{before}{text}{after}"
+
+
 def _error(msg_id, code, text, meta=None):
     out = {"v": 1, "op": "error", "id": msg_id, "err": {"code": code, "msg": text}}
     if meta:
@@ -392,11 +406,14 @@ class ToolHost:
                             require_pq=bool(getattr(conn, "require_pq", False)), root_pq=self.root_pq,
                             holder_pq=getattr(conn, "peer_pq", None), sig_cache=sigs, terms=True)
         # only a peer whose chain is otherwise in order learns that a link of it was withdrawn
+        self._not_withdrawn(chain)
+        return leaf
+
+    def _not_withdrawn(self, chain):
         gone = self.revoked.hit(chain)
         if gone is not None:
             raise Revoked("this right was withdrawn" if gone == token_hash(chain[-1])
                           else "a right this one was delegated from was withdrawn")
-        return leaf
 
     def _visible(self, conn, cap):
         """Return (tools this peer may see, error text or None)."""
@@ -521,13 +538,14 @@ class ToolHost:
                 raise GuardError("unavailable", AUDIT_DOWN)
             door = getattr(conn, "door", None)
             side = door.root if door is not None and door.root not in (None, self.root) else None
-            try:  # the owner's withdrawals are taken in through every door
-                out = self.revoked.add(rec, chain, self.root, verifier=self.signer.public, dry="dry" in meta)
-            except GuardError as e:
-                if side is None or e.code != "denied":
-                    raise
-                out = self.revoked.add(rec, chain, side, verifier=self.signer.public, owner=False,
-                                       dry="dry" in meta)
+            with self._guard:  # no call is between its last check and its count when we answer
+                try:  # the owner's withdrawals are taken in through every door
+                    out = self.revoked.add(rec, chain, self.root, verifier=self.signer.public, dry="dry" in meta)
+                except GuardError as e:
+                    if side is None or e.code != "denied":
+                        raise
+                    out = self.revoked.add(rec, chain, side, verifier=self.signer.public, owner=False,
+                                           dry="dry" in meta)
         except (GuardError, TokenError, m.AXLError) as e:
             code = getattr(e, "code", "invalid_args")
             self._record(peer=peer, tool=REVOKE_TOOL, outcome=code, msg=str(e))
@@ -549,7 +567,10 @@ class ToolHost:
         mid, meta = msg["id"], msg.get("meta") or {}
         dry, idem, paths = meta.get("dry") is True, meta.get("idem"), meta.get("pick")
         rcpt = meta.get("rcpt")
-        if idem is not None and not (isinstance(idem, str) and 1 <= len(idem) <= IDEM_MAX_LEN):
+        # these two protect the caller: one that is not understood must not run the call without it
+        if type(meta.get("dry", False)) is not bool:
+            return _error(mid, "invalid_args", "meta.dry must be true or false")
+        if "idem" in meta and not (isinstance(idem, str) and 1 <= len(idem) <= IDEM_MAX_LEN):
             return _error(mid, "invalid_args", f"meta.idem must be text of 1 to {IDEM_MAX_LEN} characters")
         if rcpt is not None and rcpt is not True:
             return _error(mid, "invalid_args", "meta.rcpt must be true")
@@ -582,12 +603,16 @@ class ToolHost:
             if isinstance(seen[1], _Pending):
                 if not seen[1].done.wait(self.IDEM_WAIT):
                     return _error(mid, "unavailable", f"meta.idem {idem!r}: the first call is still running")
+                code, denied, principal = self._may_call(conn, msg)  # the right can have ended meanwhile
+                if denied:
+                    self._log_meta(conn, msg, code, denied)
+                    return _error(mid, code, denied)
                 continue  # finished (stored or released): look again
             self._log_meta(conn, msg, "replayed")
             again = dict(seen[1], id=mid, meta={**seen[1].get("meta", {}), "replayed": True})
             return self._picked(self._shown(again, rcpt), paths)
         if not reserved:
-            text = "too many calls with meta.idem are running for this capability; nothing was run"
+            text = "no room for another meta.idem key under this capability; nothing was run"
             self._log_meta(conn, msg, "unavailable", text)
             return _error(mid, "unavailable", text)
         state, reply = {"ran": False}, None
@@ -634,7 +659,7 @@ class ToolHost:
             return reply
         try:
             raw = make_receipt(self.signer, conn.peer_key, msg.get("to"), msg.get("args", {}), reply["res"],
-                               log=self.audit.head if self.audit else None)
+                               log=self.audit.head if self.audit and not self.audit.broken else None)
         except Exception:  # a result no message can carry (a huge number, text that is not UTF-8):
             return reply   # a receipt that cannot be made never undoes or hides a finished call
         return dict(reply, meta={**reply.get("meta", {}), "rcpt": _b64(raw)})
@@ -686,7 +711,8 @@ class ToolHost:
             steps = check_plan(msg.get("args", {}))
         except PlanError as e:
             return _error(mid, "invalid_args", str(e))
-        env, calls, report = {}, 0, []
+        env, calls, report, kept = {}, 0, [], 0
+        note = lambda text, n: _around(text, "", f" ({n} call(s) done before)" if n else " (nothing done before)")  # noqa: E731
         scratch = {"scratch": {}}  # a dry run adds the budgets up over its steps
         for i, s in enumerate(steps, 1):
             args = s.get("args", {})
@@ -701,7 +727,8 @@ class ToolHost:
                     sub["ext"] = msg["ext"]
                 r = self._call(conn, sub, True, schema=not partial, state=scratch)
                 if r["op"] == "error":
-                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']}", r.get("meta"))
+                    return _error(mid, r["err"]["code"], _around(r["err"]["msg"], f"step {i} ({s['to']}): "),
+                                  r.get("meta"))
                 line = {"to": s["to"], "checked": "partial" if partial else "full"}
                 if "approval" in r["res"]:
                     line["approval"] = r["res"]["approval"]
@@ -710,30 +737,34 @@ class ToolHost:
             try:
                 items = resolve(s["each"], env) if "each" in s else None
                 if items is not None and not isinstance(items, list):
-                    raise PlanError(f"'each' of step {i} is not a list")
+                    raise PlanError("'each' is not a list")
+                if calls + (1 if items is None else len(items)) > MAX_CALLS:
+                    raise PlanError(f"plan makes more than {MAX_CALLS} calls")
             except PlanError as e:
-                return _error(mid, "invalid_args", f"step {i}: {e}")
+                return _error(mid, "invalid_args", note(f"step {i}: {e}", calls))
             outs = []
             for item in (items if items is not None else [None]):
-                calls += 1
-                if calls > MAX_CALLS:
-                    return _error(mid, "invalid_args", f"plan makes more than {MAX_CALLS} calls")
                 scope = dict(env, item=item) if items is not None else env
                 try:
                     sub_args = resolve(args, scope)
                 except PlanError as e:
-                    return _error(mid, "invalid_args", f"step {i}: {e}")
+                    return _error(mid, "invalid_args", note(f"step {i}: {e}", calls))
                 sub = {"v": 1, "op": "call", "id": mid, "to": s["to"], "args": sub_args}
                 if cap is not None:
                     sub["cap"] = cap
                 if "ext" in msg:
                     sub["ext"] = msg["ext"]
-                r = self._call(conn, sub, state=state)
+                r = self._call(conn, sub, state=state, outside=has_ref(args))
                 if r["op"] == "error":
-                    done = f"{calls - 1} call(s) done before" if calls > 1 else "nothing done before"
-                    return _error(mid, r["err"]["code"], f"step {i} ({s['to']}): {r['err']['msg']} ({done})",
-                                  r.get("meta"))
-                outs.append(r["res"])
+                    return _error(mid, r["err"]["code"],
+                                  note(_around(r["err"]["msg"], f"step {i} ({s['to']}): "), calls), r.get("meta"))
+                calls += 1
+                if "as" in s:
+                    outs.append(r["res"])
+                    kept += value_size(r["res"])
+                    if kept > MAX_KEPT:
+                        return _error(mid, "invalid_args", note(f"step {i}: the plan keeps more than {MAX_KEPT} "
+                                                                "bytes of results", calls))
             if "as" in s:
                 env[s["as"]] = outs if items is not None else outs[0]
         if dry:
@@ -742,10 +773,11 @@ class ToolHost:
         try:
             res = {"calls": calls} if ret is None else resolve(ret, env)
         except PlanError as e:
-            return _error(mid, "invalid_args", f"return: {e}")
+            return _error(mid, "invalid_args", note(f"return: {e}", calls))
         return {"v": 1, "op": "result", "id": mid, "res": res}
 
-    def _call(self, conn, msg, dry=False, schema=True, state=None):
+    def _call(self, conn, msg, dry=False, schema=True, state=None, outside=False):
+        """outside: the arguments hold results of earlier calls (a plan step with references)."""
         mid, name = msg["id"], msg.get("to")
         if not isinstance(name, str):
             return _error(mid, "not_found", "call needs a tool name in 'to'")
@@ -780,8 +812,8 @@ class ToolHost:
         if schema:
             try:
                 validate(plain, t.json_schema, "args")
-            except SchemaError as e:
-                return deny("invalid_args", str(e))
+            except SchemaError as e:  # it can quote a value or a field name of the arguments
+                return deny("invalid_args", {"$untrusted": str(e)} if untrusted_in or outside else str(e))
         # budgets and approval rules of every token in the chain (SPEC §5.9, §5.10). A dry run of a
         # plan step whose arguments are not known yet (schema=False) cannot be judged here.
         terms = chain_terms(chain) if schema else []
@@ -815,6 +847,7 @@ class ToolHost:
             return _error(mid, "unavailable", AUDIT_DOWN)
         try:
             with self._guard:  # checked and counted in one step: nothing is used up by a refused call
+                self._not_withdrawn(chain)  # it can have been withdrawn while this call waited here
                 self.budgets.check(terms, plain)
                 used = self.approvals.find(wanted, offered, act, peer, self.signer.public) if wanted else []
                 self.approvals.use(used)
@@ -823,6 +856,8 @@ class ToolHost:
                 except GuardError:
                     self.approvals.forget(used)
                     raise
+        except Revoked as e:
+            return deny("revoked", str(e))
         except GuardError as e:
             return deny(e.code, str(e), e.meta)
         if wanted:
@@ -844,13 +879,18 @@ class ToolHost:
         try:
             given = args if t.raw else plain
             out = t.handler(given, peer, seal) if t.seal else t.handler(given, peer) if t.caller else t.handler(given)
-            res = sealed["res"] if sealed else _sendable(out if _is_axl_value(out) else json_to_axl(out))
         except ToolFailure as e:
             return deny("tool_error", {"$untrusted": str(e)} if e.untrusted else str(e))
         except McpError as e:  # the server's own words are outside text (R-P7)
             return deny("unavailable", {"$untrusted": f"MCP server: {e.message}"})
         except Exception as e:  # a broken backend must not take the host down
             return deny("tool_error", f"{type(e).__name__}")
+        try:
+            res = sealed["res"] if sealed else _sendable(out if _is_axl_value(out) else json_to_axl(out))
+            m.check_value(res)
+        except Exception as e:  # it ran, so the caller must hear that, and the log must hold it
+            return deny("tool_error", "the tool ran, but its answer holds a value that no message can carry "
+                                      f"({type(e).__name__}); check the state before repeating it")
         self._record(**log, outcome="ok", result=res)
         if sealed:
             return {"v": 1, "op": "result", "id": mid, "res": res, "meta": {"rcpt": _b64(sealed["raw"])}}
@@ -940,9 +980,18 @@ class McpGateway(ToolHost):
         super().__init__(signer, root, audit, name="axl-mcp-gateway", root_pq=root_pq, state=state)
         self.client, self.prefix, self.mark_data = client, prefix, mark_data
         self.pins = pins or Pins()
+        self._listing = threading.RLock()   # while the tools are read again, every call waits
+        self._listings, self._silent = 0, False
         self.refresh()
 
     def refresh(self):
+        with self._listing:
+            try:
+                return self._refresh()
+            finally:
+                self._listings += 1
+
+    def _refresh(self):
         tools = {}
         for t in self.client.list_tools():
             if not isinstance(t, dict) or not isinstance(t.get("name"), str):
@@ -954,6 +1003,7 @@ class McpGateway(ToolHost):
             tools[name] = tool
         with self._lock:
             self.tools = tools
+        self._silent = False
         return [n for n, t in tools.items() if t.blocked]
 
     def approve(self, name):
@@ -962,12 +1012,26 @@ class McpGateway(ToolHost):
         t.blocked = None
 
     def handle(self, conn, msg):
-        if self.client.tools_changed.is_set():
-            self.refresh()
-        for t in list(self.tools.values()):
-            if t.blocked:  # approvals can arrive while the gateway runs
-                t.blocked = self.pins.check(t.name, t.hash)
+        if msg.get("to") != REVOKE_TOOL:
+            before = self._listings
+            with self._listing:     # nobody runs a tool on its old approval while the list is read
+                self._up_to_date(before)
         return super().handle(conn, msg)
+
+    def _up_to_date(self, before):
+        # who waited for a listing that failed uses that outcome: a silent server costs one wait, not one each
+        if self.client.tools_changed.is_set() and not (self._silent and self._listings != before):
+            try:
+                self.refresh()
+            except Exception as e:  # the server is gone: what its tools are now is not known
+                print(f"axl-bridge: cannot list the tools of the MCP server ({type(e).__name__})", file=sys.stderr)
+                self._silent = True
+                for t in list(self.tools.values()):
+                    t.blocked = "the server changed it and does not answer"
+        if not self._silent:
+            for t in list(self.tools.values()):
+                if t.blocked:  # approvals can arrive while the gateway runs
+                    t.blocked = self.pins.check(t.name, t.hash)
 
     def _forward(self, mcp_name):
         def call(args):
@@ -1238,9 +1302,7 @@ class DeviceBridge:
     def call_tool(self, name, args):
         if self.audit and self.audit.broken:
             return error_result(AUDIT_DOWN)
-        if name not in self._map:
-            self._discover()
-        plans = self._plan_tools()
+        plans = self._plans_for(name)
         if name in plans and name not in self._map:
             return self._call_plan(plans[name], args)
         e = self._map.get(name)
@@ -1261,16 +1323,22 @@ class DeviceBridge:
             m.to_binary(msg)
         except m.AXLError as err:
             return error_result(f"this call cannot be sent, nothing was done: {err}")
-        note = None
+        note, last = None, {"args": msg["args"]}
+
+        def ask(x):
+            last["args"] = x["args"]    # a person can change them: the log names what was sent
+            return self._ask(peer, x, chain)
+
         try:
             if self.askers and peer.key:
                 from .person import signed_call
-                reply, note = signed_call(lambda x: self._ask(peer, x, chain), msg, peer.key, self.askers, self.patience)
+                reply, note = signed_call(ask, msg, peer.key, self.askers, self.patience)
             else:
-                reply = self._ask(peer, msg, chain)
+                reply = ask(msg)
         except GuardError as err:  # nothing ran: the device refused, and the person could not be asked
             return error_result(f"needs a person's approval, and the question was refused: {err}")
         except Exception as err:
+            self._log_lost(peer, target, axl_to_json(last["args"]), err)
             return _lost(peer, err)
         more = {"person": {k: v for k, v in note.items() if k != "args"}} if note else {}
         sent = axl_to_json(note["args"]) if note and "args" in note else args
@@ -1286,6 +1354,33 @@ class DeviceBridge:
         if note:  # the model must not report what it asked for, but what was signed and done
             out["content"].append({"type": "text", "text": "The person changed this call before approving it. What ran: "
                                                            + json.dumps(sent, ensure_ascii=True)})
+        return out
+
+    def _log_lost(self, peer, tool, args, err):
+        """A call without an answer is the one a person will look for in the log."""
+        _audit_write(self.audit, direction="mcp->axl", peer=peer.alias, tool=tool, args=args,
+                     outcome="unknown" if isinstance(err, OutcomeUnknown) else "unreachable")
+
+    def _plans_for(self, name):
+        """The plan tools; the devices are asked first when nobody knows this name yet."""
+        plans = self._plan_tools()
+        if name not in self._map and name not in plans:
+            self._discover()
+            plans = self._plan_tools()
+        return plans
+
+    def uses(self, name, args):
+        """The MCP names of every tool that a call would use: for a plan the tool of each step too.
+        Whoever limits a caller to a list of names checks all of them (audit of 1.0.0rc1, H5)."""
+        plan = self._plans_for(name).get(name) if name not in self._map else None
+        if plan is None:    # a name that is not known now must not turn out to be a plan later
+            return [name] if name in self._map else [name, None]
+        names = {(e["peer"].alias, e["target"]): n for n, e in self._map.items()}
+        steps = args.get("steps") if isinstance(args, dict) else None
+        out = [name]
+        for s in steps if isinstance(steps, list) else [None]:
+            to = s.get("to") if isinstance(s, dict) else None
+            out.append(names.get((plan["peer"].alias, to)) if isinstance(to, str) else None)
         return out
 
     PERSON = {
@@ -1341,6 +1436,7 @@ class DeviceBridge:
         try:
             reply = self._ask(peer, msg, chain)
         except Exception as err:
+            self._log_lost(peer, "axl.plan", args, err)
             return _lost(peer, err)
         _audit_write(self.audit, direction="mcp->axl", peer=peer.alias, tool="axl.plan", args=args,
                      outcome="ok" if reply["op"] == "result" else reply["err"].get("code"),

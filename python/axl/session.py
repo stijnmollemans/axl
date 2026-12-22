@@ -69,7 +69,7 @@ def accept_seq(expected, msg):
     Same rule as axl_seq_accept in the C core."""
     meta = msg.get("meta")
     seq = meta.get("seq") if isinstance(meta, dict) else None
-    if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
+    if not isinstance(seq, int) or isinstance(seq, bool) or not 0 <= seq < 2**64 - 1:
         raise m.AXLError("one-way report needs a counter in meta.seq")
     if seq < expected:
         raise m.AXLError("replayed or out-of-order report (meta.seq already seen)")

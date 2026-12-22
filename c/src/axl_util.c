@@ -84,3 +84,13 @@ int axl_utf8_valid(const uint8_t *s, size_t n)
     size_t k = ASCII_PREFIX(s, n); /* fast skip over plain ASCII, the common case */
     return axl_utf8_valid_c(s + k, n - k);
 }
+
+/* Do [a, a+an) and [b, b+bn) share a byte? Compared as integers, so a huge
+ * length cannot wrap a pointer (audit round 2, R-C3). */
+int axl_i_overlaps(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
+{
+    uintptr_t x = (uintptr_t)a, y = (uintptr_t)b;
+    if (!a || !b || !an || !bn) return 0;
+    if (x <= y) return y - x < an;
+    return x - y < bn;
+}

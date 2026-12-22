@@ -231,6 +231,14 @@ static int pattern_match(const uint8_t *s, size_t n, axl_slice pat)
     return n == pat.n && memcmp(s, pat.p, n) == 0;
 }
 
+/* Does every target that matches child match parent? Only a last '*' is a wildcard: it is not part of
+ * the text that is compared, or "a*" would fit inside "a**" (python: _pattern_within). */
+static int pattern_within(axl_slice child, axl_slice parent)
+{
+    if (parent.n && parent.p[parent.n - 1] == '*' && child.n && child.p[child.n - 1] == '*') child.n--;
+    return pattern_match(child.p, child.n, parent);
+}
+
 /* look up [lo, hi] for key in a lim map */
 static int lim_get(axl_slice lim, const uint8_t *key, size_t kn, num_t *lo, num_t *hi)
 {
@@ -309,7 +317,7 @@ int axl_i_chain(const axl_slice *chain, size_t n, const uint8_t root[32], const 
             if (!axl_ct_equal(cur.iss, prev.aud, 32)) return AXL_E_TOKEN;
             if (!cur.prf || !axl_ct_equal(cur.prf, prev_hash, 32)) return AXL_E_TOKEN;
             if (!ops_subset(cur.ops, prev.ops)) return AXL_E_TOKEN;
-            if (!pattern_match(cur.to.p, cur.to.n, prev.to)) return AXL_E_TOKEN;
+            if (!pattern_within(cur.to, prev.to)) return AXL_E_TOKEN;
             if (num_cmp(&cur.exp, &prev.exp) == 1) return AXL_E_TOKEN;
             if (prev.rsc && (!cur.rsc || !axl_ct_equal(cur.rsc, prev.rsc, 32))) return AXL_E_TOKEN;
             if (prev.lim.n) {
@@ -387,8 +395,7 @@ int axl_token_verify(const axl_slice *chain, size_t n,
     num_t nnow = num_i64(now);
     const char *opname = axl_op_name(op);
     int rc;
-    if (!chain || !root || !holder || !opname || (!target && target_len)) return AXL_E_ARG;
-    if (!target) target = ""; /* keep memcmp(NULL, ..., 0) out of the picture (R-C10) */
+    if (!chain || !root || !holder || !opname || !target) return AXL_E_ARG;
     if (n == 0 || n > AXL_MAX_CHAIN) return AXL_E_TOKEN;
     if ((rc = axl_i_call_shape(target, target_len, args))) return rc;
     /* no terms: a right with a budget or an approval rule is refused here; use axl_guard_check */

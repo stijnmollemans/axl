@@ -36,6 +36,7 @@ import threading
 import time
 
 from .cbor import CBORError, Tag, decode, encode
+from .followup import LineFile
 from .guard import GuardError, verify_receipt
 from .invoice import belgian_vat_ok
 from .message import UNTRUSTED_TAG, AXLError, _to_text, _to_wire, b64d, b64e
@@ -46,6 +47,7 @@ MAX_AMOUNT = 10 ** 8 - 1    # cents of one line
 MAX_QTY = 10 ** 6
 MAX_FORM = 4096             # bytes of a signed form
 MAX_DAY = 64                # signed forms in one answer of book.day
+CLOCK_SLACK = 300           # seconds a clock may be set back before the till wants a person
 MAX_NR = 99_999_999         # a number has at most eight positions; then a new book starts
 CHAIN_CONTEXT = b"AXL/1 till"
 START = bytes(16)           # what the first registration of a book names as the one before it
@@ -260,6 +262,9 @@ def verify_day(report, forms, key, before=None):
             raise TillError("a registration is missing, added or out of order")
         if link is not None and record["prev"] != link:
             raise TillError("a registration does not name the one before it")
+        # a till up to 1.0.0rc1 followed a clock that was set right by a moment
+        if not r["from"].value - CLOCK_SLACK <= record["t"].value <= r["to"].value + CLOCK_SLACK:
+            raise TillError("a registration lies outside the period of the report")
         link = head(form)
         tickets.append(record)
     if link is not None and link != r["head"]:
@@ -274,7 +279,7 @@ def verify_day(report, forms, key, before=None):
 
 # ---- the book -------------------------------------------------------------------------------
 
-class Till:
+class Till(LineFile):
     """One till of one shop and the book it keeps.
 
     shop: the shop's VAT number.  till: a short name.  key: the Ed25519 public key the till's
@@ -286,50 +291,50 @@ class Till:
     (ToolHost hands one to a tool added with seal=True). A registration is in the book before
     its method returns. A book that does not prove itself raises TillError here: the till does
     not start on it. When a line cannot be written, nothing is registered and every later
-    registration is refused."""
+    registration is refused. Two processes may keep one book (followup.LineFile): each number is
+    given once."""
+
+    error, words = TillError, ("the book", "nothing was registered")
 
     def __init__(self, shop, till, key, path=None, clock=time.time):
         if not (isinstance(shop, str) and _SHOP.fullmatch(shop)) or (shop.startswith("BE") and not belgian_vat_ok(shop)):
             raise TillError("the shop's VAT number does not hold")
         if not (isinstance(till, str) and _NAME.fullmatch(till)):
             raise TillError("a till's name holds letters, digits, dot, dash and underscore, at most 16")
-        self.shop, self.till, self.key, self.path, self.clock = shop, till, key, path, clock
+        self.shop, self.till, self.key, self.clock = shop, till, key, clock
         self.forms, self.reports = {}, {}          # number -> signed form
         self.left, self.back = {}, {}              # sale -> what each reference still holds; cents refunded
         self.nr = self.report_nr = self.closed = 0  # last numbers given; last registration in a report
-        self.head, self.opened, self.broken = START, None, False
-        self._lock, self._size = threading.RLock(), 0
-        if path and os.path.exists(path):
-            self._load()
+        self.head, self.opened, self._t = START, None, 0
+        self._lock = threading.RLock()
+        self._start(path)
 
-    def _load(self):
-        with open(self.path, "rb") as f:
-            raw = f.read()
-        end = raw.rfind(b"\n") + 1          # a last line cut off by a crash was never answered
-        for number, line in enumerate(raw[:end].splitlines(), 1):
-            try:
-                form = b64d(line.decode("ascii"))
-                report = form[:1] == b"\x82" and decode(form)[0].get("kind") == "report"
-                record = _open(form, self.key, _check_report if report else _check_ticket)[0]
-                if report:
-                    tickets = [decode(self.forms[n])[0] for n in range(self.closed + 1, self.nr + 1)]
-                    if (record["nr"], record["head"], record["count"]) != (self.report_nr + 1, self.head, len(tickets)) \
-                            or (tickets and record["first"] != self.closed + 1) \
-                            or _totals(tickets) != (record["gross"], record["less"], record["rates"]):
-                        raise TillError("out of order")
-                else:
-                    if (record["nr"], record["prev"]) != (self.nr + 1, self.head):
-                        raise TillError("out of order")
-                    if record["kind"] == "refund":
-                        self._refundable(record["of"], _plain_lines(record["lines"]))
-                if (record["shop"], record["till"]) != (self.shop, self.till):
-                    raise TillError("another till")
-            except (TillError, AXLError, CBORError, UnicodeError, AttributeError, IndexError, TypeError):
-                raise TillError(f"the book {self.path} does not prove itself at line {number}") from None
-            self._apply(record, form)
-        self._size = end
+    def _take(self, line):
+        """Check one line of the book and apply it."""
+        try:
+            form = b64d(line.decode("ascii"))
+            report = form[:1] == b"\x82" and decode(form)[0].get("kind") == "report"
+            record = _open(form, self.key, _check_report if report else _check_ticket)[0]
+            if report:
+                tickets = [decode(self.forms[n])[0] for n in range(self.closed + 1, self.nr + 1)]
+                if (record["nr"], record["head"], record["count"]) != (self.report_nr + 1, self.head, len(tickets)) \
+                        or (tickets and record["first"] != self.closed + 1) \
+                        or _totals(tickets) != (record["gross"], record["less"], record["rates"]):
+                    raise TillError("out of order")
+            else:
+                if (record["nr"], record["prev"]) != (self.nr + 1, self.head):
+                    raise TillError("out of order")
+                if record["kind"] == "refund":
+                    self._refundable(record["of"], _plain_lines(record["lines"]), rates=False)
+            if (record["shop"], record["till"]) != (self.shop, self.till):
+                raise TillError("another till")
+        except (TillError, AXLError, CBORError, UnicodeError, AttributeError, IndexError, TypeError):
+            number = len(self.forms) + len(self.reports) + 1
+            raise TillError(f"the book {self.path} does not prove itself at line {number}") from None
+        self._apply(record, form)
 
     def _apply(self, r, form):
+        self._t = max(self._t, r["t"].value)
         if r["kind"] == "report":
             self.reports[r["nr"]] = form
             self.report_nr, self.closed, self.opened = r["nr"], self.nr, None
@@ -357,19 +362,7 @@ class Till:
         except TillError:
             raise TillError("the call is not in the plain form a ticket can be checked against: give every line "
                             "as ref, qty, amount and rate, the reference as plain text") from None
-        if self.path:
-            try:
-                fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
-                with os.fdopen(fd, "r+b") as f:
-                    f.truncate(self._size)
-                    f.seek(self._size)
-                    f.write(b64e(form).encode() + b"\n")
-                    f.flush()
-                    os.fsync(f.fileno())
-                    self._size = f.tell()
-            except OSError:
-                self.broken = True
-                raise TillError("the book could not be written; nothing was registered") from None
+        self._append(b64e(form).encode())
         self._apply(record, form)
         return form
 
@@ -392,8 +385,19 @@ class Till:
             out.append([Tag(UNTRUSTED_TAG, ref), qty, sign * amount, rate])
         return out
 
-    def _refundable(self, of, lines):
-        """Refuse a refund of something that is not there (any more). lines: plain, amounts below zero."""
+    def _now(self, closing=False):
+        """The time of the next registration: never before the last one, whose day it may close. A
+        report may always be made: it is how a book ends whose clock was once ahead."""
+        now = int(self.clock())
+        if not closing and now < self._t - CLOCK_SLACK:
+            raise TillError("the clock of the till is behind its last registration; set the clock first, or when "
+                            "it was ahead before: close this book and start one under another till name")
+        return max(now, self._t)
+
+    def _refundable(self, of, lines, rates=True):
+        """Refuse a refund of something that is not there (any more). lines: plain, amounts below
+        zero. rates: also hold each VAT rate to what was paid at it, discounts taken off; a book
+        from before that rule is still read."""
         left = self.left.get(of)
         if left is None:
             raise TillError("there is no sale with this number in the book")
@@ -404,13 +408,16 @@ class Till:
             raise TillError("this takes back more of a reference than the sale still holds")
         if self.back.get(of, 0) + sum(asked.values()) > decode(self.forms[of])[0]["total"]:
             raise TillError("this takes back more than was paid")
+        for rate in {rate for _, rate in asked} if rates else ():
+            if sum(v for (_, r), v in asked.items() if r == rate) > sum(v for (_, r), v in left.items() if r == rate):
+                raise TillError("this takes back more than was paid at this VAT rate")
 
     def _register(self, record, seal):
         if self.broken:
             raise TillError("the book could not be written earlier; a person must look at it")
         if self.nr >= MAX_NR:
             raise TillError("the book is full")
-        record.update(shop=self.shop, till=self.till, nr=self.nr + 1, t=Tag(1, int(self.clock())), prev=self.head)
+        record.update(shop=self.shop, till=self.till, nr=self.nr + 1, t=Tag(1, self._now()), prev=self.head)
         record["total"] = sum(line[2] for line in record["lines"])
         _check_ticket(record)
         if len(encode(record)) > MAX_FORM - 256:   # checked before anything is signed
@@ -423,21 +430,24 @@ class Till:
         """Register a sale. lines: [{"ref", "qty", "amount", "rate"}], the amount being the line's
         total in cents with VAT; a negative amount is a discount. Returns the record in AXL text form."""
         with self._lock:
-            return self._register({"kind": "sale", "lines": self._lines(lines)}, seal)
+            lines = self._lines(lines)
+            with self._held():
+                return self._register({"kind": "sale", "lines": lines}, seal)
 
     def refund(self, nr, lines, seal):
         """Take back (part of) sale `nr`. lines as in sell, with amounts above zero."""
         with self._lock:
             taken = self._lines(lines, sign=-1)
-            self._refundable(nr, _plain_lines(taken))
-            return self._register({"kind": "refund", "of": nr, "lines": taken}, seal)
+            with self._held():
+                self._refundable(nr, _plain_lines(taken))
+                return self._register({"kind": "refund", "of": nr, "lines": taken}, seal)
 
     def close(self, seal):
         """Make the daily report over every registration since the report before it."""
-        with self._lock:
+        with self._lock, self._held():
             if self.broken:
                 raise TillError("the book could not be written earlier; a person must look at it")
-            now = int(self.clock())
+            now = self._now(closing=True)
             tickets = [decode(self.forms[n])[0] for n in range(self.closed + 1, self.nr + 1)]
             gross, less, per = _totals(tickets)
             record = {"kind": "report", "shop": self.shop, "till": self.till, "nr": self.report_nr + 1,
@@ -454,6 +464,7 @@ class Till:
     def ticket(self, nr):
         """A stored registration in its signed form, and what was refunded on it since."""
         with self._lock:
+            self._catch_up()
             form = self.forms.get(nr)
             if form is None:
                 raise TillError("there is no registration with this number in the book")
@@ -461,6 +472,7 @@ class Till:
 
     def report(self, nr=None):
         with self._lock:
+            self._catch_up()
             form = self.reports.get(self.report_nr if nr is None else nr)
             if form is None:
                 raise TillError("there is no report with this number in the book")
@@ -468,6 +480,7 @@ class Till:
 
     def day(self, first, last):
         with self._lock:
+            self._catch_up()
             if not (_int(first, 1, self.nr) and _int(last, first, self.nr)) or last - first >= MAX_DAY:
                 raise TillError(f"give the first and the last number of at most {MAX_DAY} registrations in the book")
             return [self.forms[n] for n in range(first, last + 1)]

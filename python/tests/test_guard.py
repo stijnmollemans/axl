@@ -12,7 +12,7 @@ from axl import message as m
 from axl.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
 from axl.cbor import decode, encode
 from axl.explain import explain
-from axl.guard import (APPROVAL_CONTEXT, Budgets, GuardError, Revocations, UsedApprovals, act_hash, approve,
+from axl.guard import (APPROVAL_CONTEXT, KEEP_ENDED, Budgets, GuardError, Revocations, UsedApprovals, act_hash, approve,
                        make_receipt, needs_approval, open_approval, period, revoke, revoke_args, verify_receipt)
 from axl.token import Signer, TokenError, issue, token_hash, verify_chain
 
@@ -204,12 +204,20 @@ def test_budgets_survive_a_restart(tmp_path):
     assert r["err"]["code"] == "over_budget"
 
 
-def test_expired_budget_entries_are_forgotten():
+def an_hour_later(monkeypatch):
+    """Rows that ended stay for KEEP_ENDED seconds of a clock nobody sets (H18, audit of 1.0.0rc1)."""
+    later = time.monotonic() + KEEP_ENDED + 1
+    monkeypatch.setattr(time, "monotonic", lambda: later)
+
+
+def test_expired_budget_entries_are_forgotten(monkeypatch):
     now = [1000.0]
     b = Budgets(clock=lambda: now[0])
     b.check([{"h": b"h" * 32, "path": (), "exp": 2000, "bud": {"n": 1}, "apr": None}], {}, commit=True)
     assert b.used(b"h" * 32)[0] == 1
     now[0] = 2000.0
+    b.check([], {})
+    an_hour_later(monkeypatch)
     b.check([], {})
     assert b.used(b"h" * 32)[0] == 0
 
@@ -665,7 +673,7 @@ def test_used_approvals_survive_a_restart(tmp_path):
     assert r["err"]["code"] == "approval_required"
 
 
-def test_used_approvals_are_forgotten_when_they_expire():
+def test_used_approvals_are_forgotten_when_they_expire(monkeypatch):
     now = [1000.0]
     used, cfo = UsedApprovals(clock=lambda: now[0]), Signer()
     ap = approve(cfo, "t", {}, b"a" * 32, b"d" * 32, 1300)
@@ -673,6 +681,9 @@ def test_used_approvals_are_forgotten_when_they_expire():
     used.use(used.find(want, [ap], act_hash("t", {}), b"a" * 32, b"d" * 32))
     assert len(used._d) == 1
     now[0] = 1300.0
+    with pytest.raises(GuardError):
+        used.find(want, [ap], act_hash("t", {}), b"a" * 32, b"d" * 32)
+    an_hour_later(monkeypatch)
     with pytest.raises(GuardError):
         used.find(want, [ap], act_hash("t", {}), b"a" * 32, b"d" * 32)
     assert used._d == {}
@@ -767,7 +778,7 @@ def test_a_withdrawn_right_stops_a_stored_answer_and_a_remembered_chain(bank):
     assert r["op"] == "error"   # and it shows no tools any more
 
 
-def test_withdrawals_survive_a_restart_and_end_with_the_token(tmp_path):
+def test_withdrawals_survive_a_restart_and_end_with_the_token(tmp_path, monkeypatch):
     bank = Bank(tmp_path, state=str(tmp_path / "state"))
     tok = bank.token()
     send_revoke(bank, revoke(bank.owner, tok), [tok])
@@ -779,6 +790,8 @@ def test_withdrawals_survive_a_restart_and_end_with_the_token(tmp_path):
     rv.add(revoke(bank.owner, tok), [tok], bank.owner.public)
     assert len(rv) == 1
     now[0] = bank.exp
+    assert len(rv) == 0  # it takes up no room any more
+    an_hour_later(monkeypatch)
     assert len(rv) == 0 and rv.hit([tok]) is None
     old = issue(bank.owner, bank.agent.public, "pay.*", ["call"], int(time.time()) - 5)
     assert Revocations().add(revoke(bank.owner, old), [old], bank.owner.public)["stored"] is False

@@ -193,7 +193,7 @@ void axl_ed25519_sign(uint8_t sig[64], const uint8_t sk[64], const uint8_t *msg,
 
 int axl_ed25519_verify(const uint8_t sig[64], const uint8_t pk[32], const uint8_t *msg, size_t n)
 {
-    return crypto_ed25519_check(sig, pk, msg, n) == 0 ? AXL_OK : AXL_E_DECRYPT;
+    return axl_ed25519_verify3(sig, pk, msg, n, NULL, 0, NULL, 0);
 }
 
 void axl_wipe(void *p, size_t n) { crypto_wipe(p, n); }
@@ -217,8 +217,8 @@ int axl_keypair_generate(axl_keypair *kp)
 }
 
 /* Ed25519 verification of a message given in three parts (a || b || c), so a
- * token body can be checked without copying it. Same steps as Monocypher's own
- * crypto_ed25519_check: SHA-512(R || A || M), reduce, check the equation. */
+ * token body can be checked without copying it: SHA-512(R || A || M), reduce, check the
+ * equation, as strictly as the Python reference does (vendor/axl_monocypher.c says how). */
 int axl_ed25519_verify3(const uint8_t sig[64], const uint8_t pk[32],
                         const uint8_t *a, size_t an, const uint8_t *b, size_t bn,
                         const uint8_t *c, size_t cn)
@@ -233,5 +233,5 @@ int axl_ed25519_verify3(const uint8_t sig[64], const uint8_t pk[32],
     crypto_sha512_update(&ctx, c, cn);
     crypto_sha512_final(&ctx, hash);
     crypto_eddsa_reduce(h_ram, hash);
-    return crypto_eddsa_check_equation(sig, pk, h_ram) == 0 ? AXL_OK : AXL_E_DECRYPT;
+    return axl_eddsa_check_equation(sig, pk, h_ram) == 0 ? AXL_OK : AXL_E_DECRYPT;
 }

@@ -68,7 +68,7 @@ draait mee in de automatische controles):
 | --- | --- | --- |
 | X25519, één sleutelafspraak | 4,5 s | 0,8 kB |
 | Ed25519, ondertekenen | 1,9 s | 1,2 kB |
-| Ed25519, één handtekening controleren | 6,5 s | 1,7 kB |
+| Ed25519, één handtekening controleren | 6,1 s | 1,9 kB |
 | ChaCha20-Poly1305, 64 bytes versleutelen | 12 ms | 0,5 kB |
 | BLAKE2s, 64 bytes | 3 ms | 0,6 kB |
 
@@ -76,7 +76,7 @@ Wat dat betekent:
 
 - **Eén sessie opzetten duurt zo'n 40 seconden.** Een KK-handshake is vijf X25519-bewerkingen
   per kant (23 s), de identiteit bewijzen is één handtekening en één controle (8 s), en een recht
-  nakijken kost 6,5 s per token in de keten.
+  nakijken kost 6,1 s per token in de keten.
 - **Daarna gaat het snel**: 15 ms per bericht.
 - **Het past niet in de kleintjes.** De twee bibliotheken alleen nemen 94 kB flash en 4,3 kB RAM.
   De AXL-kern voegt 28 kB toe zonder zijn CBOR-codec, die de gangbare AVR-compiler (avr-gcc 7)

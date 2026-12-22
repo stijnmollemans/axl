@@ -4,6 +4,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-audit.md): 73 findings,
+9 of them high; and 16 more in the first version of the repairs). Update from 1.0.0rc1.
+
 ### Added
 - **Budgets per period** (SPEC §5.9, intent 0010; Python and C): `bud.per` is a number of seconds or
   `"month"`. "500 euro a day" fits in a right that lasts a year. `over_budget` carries `meta.again` when
@@ -19,6 +22,47 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   for a small model (intent 0009).
 - Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.
 
+### Fixed in the audit: high
+- A budget could be spent many times at the moment its token ended (H1).
+- Decision screen: a double click, or a question that ran out under the mouse, could sign the next
+  question (S1).
+- Invoices: the lines were never added up; lines, prices, allowances, VAT per rate, currency and
+  missing or doubled elements are now checked (K1, K6, K7, K17).
+- Inbox and statements: after 200 invoices or 50 statements new files were ignored without a word, and
+  one bad file stopped all others (K2, K3).
+- Bank: an invoice became paid without proof that the money went to its account (K4).
+- Two programs on one follow-up file or till book erased each other's entries (K5).
+- Two callers of one Modbus or line device could get each other's answers (W1).
+- A server that ran out of file descriptors stopped listening for good (W2).
+
+### Fixed in the audit: other
+- Plans: a wrong name in a reference is refused before the first call; an error after calls ran says how
+  many; results kept for later steps are bounded.
+- `$untrusted` marks were lost in plan errors, limit and schema errors, and in paths under the mark.
+- A delegate could push out its principal's `meta.idem` keys. A `meta.dry` or `meta.idem` that is not
+  valid is refused instead of ignored.
+- An A2A caller could reach a skill outside its list through a plan.
+- Schema rules that were ignored (`not`, `if`, `patternProperties`, `prefixItems`, `contains` and others)
+  are applied; a rule that cannot be applied refuses the value.
+- A withdrawal now reaches calls and answers that were waiting. A clock that ran ahead for a moment no
+  longer brings back a count, a used approval or a withdrawn right, in Python and in C.
+- A tool result that no message can carry stopped the whole host. The bridge now logs a call without an
+  answer. A silent MCP server no longer blocks a withdrawal.
+- Decision screen: the right to ask is personal; Stop works without the log and holds back a yes that was
+  not collected; the hidden end of an account number stays hidden in every question; invisible and
+  piled-up characters are written out; every kind of value can be marked new.
+- New audit logs and the folder of the decision screen can be read by their owner only.
+- Bank and follow-up: credit notes, returned payments, other currencies and transfers whose parts do not
+  add up are reported; a paid invoice can go to `disputed`; a new account of a known supplier is a problem.
+- Invoices up to 8 MiB, Swiss VAT numbers and several payment accounts are read.
+- Till: refunds are capped per VAT rate, a clock set back is refused, `verify_day` checks the period.
+- The C core accepted Ed25519 signatures that the Python reference refuses.
+- A delegated `a*` fitted inside `a**`. One key in two spellings, a time outside 1970 to 9999 and values
+  deeper than 16 levels are refused in both forms.
+- A Pico counter could be used twice by two threads. `connect(timeout=...)` covers the whole connect.
+- C: `axl_msg_encode` refuses to encode over its own input; a NULL target and an incomplete receipt
+  check are errors.
+
 ### Changed
 - The website is rewritten in spoken Dutch, English and French, with a part for developers that shows the
   code and what it prints, and a part for whoever wants to invest or build along. Details open on a click.
@@ -26,7 +70,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `axl.h`: `axl_budget_row` has a new field `start` and `axl_guard_report` has `wanted` in place of
   `others`, and room for more signers. Compile applications again. Budget rows stored by 0.8 must be
   copied into the new layout with `start` 0; the other tables stay as they are.
-- `link.connect(timeout=)` is one deadline for the handshake and the hello together, and
+- `link.connect(timeout=)` is one deadline for everything until the channel is open, and
   `idle_timeout` of a server counts until a whole message has arrived. Dripped bytes no longer stretch
   either of them.
 - **The primer shows an example at every rule and takes one choice at a time.** The four open models
@@ -34,8 +78,15 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   [docs/models.md](docs/models.md). It is about a quarter longer: some 1,300 tokens.
 - `axl check` says what is right for a made-up capability, a time or bytes that are not, a missing
   `to` and a verb that does not exist, and moves an option of `meta` from the top level to its place.
+- C: build `c/vendor/axl_monocypher.c` in place of `third_party/monocypher/monocypher.c`. A build that
+  still lists the old file does not link.
+- Modbus values that are not a multiple of the scale are refused instead of rounded.
+- `Server(remote_static=...)` serves the KK pattern; without it a KK server is refused at the start.
+- An invoice number with lower-case letters gets another key on the follow-up list. An invoice that is
+  on it under the old key is still known.
+- A till whose clock was ahead and is set right refuses new sales; its book can be closed.
 
-### Fixed
+### Fixed before the audit
 Found by a random search after the release candidate, each with a test that failed first.
 - A tool that ran and answered with half a character (a lone surrogate, which JSON can write and UTF-8
   cannot) closed the channel, so the caller never learned that a payment was made. The answer now

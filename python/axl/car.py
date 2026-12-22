@@ -34,6 +34,7 @@ Only the standard library is needed. AXL was conceived by Stijn Mollemans. See N
 import json
 import re
 import socket
+import threading
 import sys
 import time
 
@@ -121,6 +122,7 @@ class Elm327:
 
     def __init__(self, port, timeout=10.0):
         self.port, self.timeout = port, timeout
+        self._one = threading.Lock()  # a question and its answer belong together: one caller at a time
         self.protocol = None      # one of PROTOCOLS' keys once the car answered
         self.adapter = None
         self.requests = 0         # questions put to the car, for the numbers of a test
@@ -130,6 +132,10 @@ class Elm327:
 
     def command(self, text):
         """Send one line, return the answer lines (without echo, prompt and 'SEARCHING...')."""
+        with self._one:
+            return self._command(text)
+
+    def _command(self, text):
         getattr(self.port, "reset_input_buffer", lambda: None)()      # nothing stale may pass for this answer
         self.port.write(text.encode("ascii") + b"\r")
         buf, deadline = bytearray(), time.monotonic() + self.timeout
@@ -301,7 +307,10 @@ def add_car_tools(host, elm, prefix="car"):
         speed, rpm = elm.value("speed_kmh"), elm.value("rpm")
         if speed is None:
             raise CarError("refused: the car does not report its speed, so standing still cannot be checked")
-        if speed > 0 or (rpm or 0) > 0:
+        if speed == 0 and rpm is None:
+            raise CarError("refused: the car does not report its engine speed, so the engine being off cannot be "
+                           "checked")
+        if speed > 0 or rpm > 0:
             raise CarError("refused: fault codes are only erased with the car standing still and the engine off")
         elm.clear_faults()
         return {"cleared": True}

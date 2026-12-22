@@ -73,7 +73,7 @@ static int terms_shape(const axl_tok *t)
     if (t->apr.n) {
         const uint8_t *key[AXL_APR_KEYS] = {0}; /* [0] the approver, then the deputies */
         uint64_t need = 0;
-        size_t keys = 1, people = 0;
+        size_t keys = 1;
         axl_r_init(&r, t->apr.p, t->apr.n);
         if (axl_r_next(&r, &m) || m.type != AXL_T_MAP) return AXL_E_TOKEN;
         for (uint64_t i = 0; i < m.u; i++) {
@@ -103,13 +103,10 @@ static int terms_shape(const axl_tok *t)
                 return AXL_E_TOKEN;
             }
         }
-        if (!key[0]) return AXL_E_TOKEN;
-        for (size_t i = 0; i < keys; i++) { /* different keys: more signatures than that cannot be had */
-            size_t j = 0;
-            while (j < i && memcmp(key[j], key[i], 32) != 0) j++;
-            if (j == i) people++;
-        }
-        if (need > people) return AXL_E_TOKEN;
+        if (!key[0] || need > keys) return AXL_E_TOKEN; /* more signatures than that cannot be had */
+        for (size_t i = 1; i < keys; i++) /* no key may appear twice (SPEC 5.10) */
+            for (size_t j = 0; j < i; j++)
+                if (axl_ct_equal(key[i], key[j], 32)) return AXL_E_TOKEN;
     }
     return AXL_OK;
 }
@@ -339,6 +336,7 @@ int axl_table_init_sized(axl_table *t, int kind, void *rows, size_t size, const 
     t->stride = stride;
     t->kind = kind;
     t->reserve = size / 4;
+    t->given = INT64_MIN;
     others = size - t->reserve;
     for (size_t d = 0; d < 4; d++) {
         if (shares) {
@@ -397,6 +395,12 @@ static axl_row *row_free(const axl_table *t, int64_t now)
     return old;
 }
 
+/* The clock is behind the end of a withdrawal whose place was given away: at that moment it ran ahead.
+ * Until that end has really come the list cannot say "not withdrawn". A lost count or used approval
+ * needs no such care: a place is given away only when no row is empty, the oldest first, so with the
+ * clock back every row there still runs, and a new one is refused for lack of room. */
+static int row_lost(const axl_table *t, int64_t now) { return now < t->given; }
+
 static int row_beneath(const axl_row *r, const uint8_t h[32])
 {
     for (size_t d = 0; d < r->depth; d++)
@@ -438,6 +442,7 @@ static int path_full(const axl_table *t, uint8_t (*hash)[32], size_t depth, cons
 static void row_set(axl_table *t, axl_row *r, const uint8_t key[32], uint8_t (*hash)[32], size_t depth,
                     int64_t exp, unsigned flags)
 {
+    if ((r->flags & AXL_ROW_USED) && r->exp > t->given) t->given = r->exp;
     memset(r, 0, t->stride); /* also the padding: a row is written to storage as it is */
     memcpy(r->key, key, 32);
     for (size_t d = 0; d < depth; d++) memcpy(r->path[d], hash[d], 32);
@@ -501,16 +506,10 @@ static void act_hash(uint8_t out[32], const char *to, size_t to_len, axl_slice a
     } else if (to_len < 256) {
         head[w.len++] = 0x78;
         head[w.len++] = (uint8_t)to_len;
-    } else if (to_len < 65536) {
-        head[w.len++] = 0x79;
-        head[w.len++] = (uint8_t)(to_len >> 8);
-        head[w.len++] = (uint8_t)to_len;
     } else {
-        head[w.len++] = 0x7a;
-        head[w.len++] = (uint8_t)(to_len >> 24);
-        head[w.len++] = (uint8_t)(to_len >> 16);
-        head[w.len++] = (uint8_t)(to_len >> 8);
-        head[w.len++] = (uint8_t)to_len;
+        size_t bytes = to_len > 0xffffu ? 4 : 2;
+        head[w.len++] = bytes == 4 ? 0x7a : 0x79;
+        while (bytes-- > 0) head[w.len++] = (uint8_t)((uint32_t)to_len >> (8 * bytes)); /* size_t may be 16 bits */
     }
     part[0].p = head; part[0].n = w.len;
     part[1].p = (const uint8_t *)to; part[1].n = to_len;
@@ -522,7 +521,7 @@ static void act_hash(uint8_t out[32], const char *to, size_t to_len, axl_slice a
 
 static int call_ok(const char *to, size_t to_len, axl_slice args)
 {
-    if (!to || to_len > 0xffffffffu) return AXL_E_ARG;
+    if (!to || (uint64_t)to_len > 0xffffffffu) return AXL_E_ARG;
     return axl_i_call_shape(to, to_len, args) ? AXL_E_ARG : AXL_OK;
 }
 
@@ -711,6 +710,8 @@ int axl_receipt_verify(axl_slice receipt, const uint8_t device[32], const char *
     record_t rec;
     uint8_t h[32];
     if (!device) return AXL_E_ARG;
+    /* arguments without a tool, or a result of no bytes: the caller means to check them and cannot */
+    if ((!to && (to_len || args.n)) || (res.p && !res.n)) return AXL_E_ARG;
     if (record_open(receipt, RECEIPT, 7, v, &rec)) return AXL_E_TOKEN;
     if (!axl_ct_equal(v[R_BY].s, device, 32)) return AXL_E_TOKEN; /* signed by another device */
     if (record_sig(&rec, CTX_RECEIPT, device)) return AXL_E_TOKEN;
@@ -780,19 +781,18 @@ int axl_revoke_args(axl_slice args, axl_slice *record, axl_slice *chain, size_t 
 int axl_revoke_hit(axl_table *t, const axl_slice *chain, size_t n, int64_t now, uint8_t *token)
 {
     uint8_t h[32];
-    (void)now; /* a row that lies there is honoured, whatever the clock says (see row_live) */
     if (!table_ok(t, AXL_TABLE_REVOKED) || !chain) return AXL_E_ARG;
     /* a longer chain is one whose links this device can neither store nor look up beneath: it
      * is not "not withdrawn", it is not accepted */
     if (n == 0 || n > AXL_GUARD_CHAIN) return AXL_E_TOKEN;
     for (size_t i = 0; i < n; i++) {
         axl_token_hash(h, chain[i]);
-        if (row_find(t, h)) {
+        if (row_find(t, h)) { /* whatever the clock says (see row_live) */
             if (token) memcpy(token, h, 32);
             return AXL_E_REVOKED;
         }
     }
-    return AXL_OK;
+    return row_lost(t, now) ? AXL_E_FULL : AXL_OK;
 }
 
 int axl_revoke_add(axl_table *t, axl_slice record, const axl_slice *chain, size_t n,
@@ -1019,12 +1019,11 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     size_t noffered = 0;
     int rc;
 
-    if (!g || !g->root || !chain || !holder || !opname || (!target && target_len)) return AXL_E_ARG;
+    if (!g || !g->root || !chain || !holder || !opname || !target) return AXL_E_ARG;
     if (mode != AXL_GUARD_DRY && mode != AXL_GUARD_RUN) return AXL_E_ARG;
     if ((g->revoked && !table_ok(g->revoked, AXL_TABLE_REVOKED))
         || (g->budgets && !table_ok(g->budgets, AXL_TABLE_BUDGETS))
         || (g->approvals && (!table_ok(g->approvals, AXL_TABLE_APPROVALS) || !g->device))) return AXL_E_ARG;
-    if (!target) target = "";
     if (rep) memset(rep, 0, sizeof *rep);
     memset(new_n, 0, sizeof new_n);
     memset(new_sum, 0, sizeof new_sum);
@@ -1056,6 +1055,7 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
                 return AXL_E_REVOKED;
             }
         }
+        if (row_lost(g->revoked, now)) return AXL_E_FULL;
     }
     if (op != AXL_OP_CALL) return AXL_OK; /* budgets and approvals are about calls */
 

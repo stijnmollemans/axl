@@ -1,7 +1,7 @@
 """AXL Pico: an installed key instead of a handshake, for chips that are too small for the rest.
 
 An 8-bit chip (an Arduino-class board, a cheap sensor) needs 4.5 seconds for one step of the
-X25519 arithmetic and 6.5 seconds to check one signature, and the code for it does not fit its
+X25519 arithmetic and 6.1 seconds to check one signature, and the code for it does not fit its
 memory. It does encrypt a short message in about 15 milliseconds. The Pico profile (SPEC 5.7)
 uses only that: a 32-byte key is installed in the device once, over a cable, when it is paired
 with its gateway. Every packet is sealed with that key by XChaCha20-Poly1305. A session costs two
@@ -42,6 +42,7 @@ import hmac
 import os
 import re
 import struct
+import threading
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
@@ -128,6 +129,7 @@ class Pico:
         self.tx = self.rx = 0           # last counter sent, last counter accepted
         self.seen = bytes(8)            # gateway: highest device half accepted (keep across restarts)
         self._ad = b"AXL/1 pico" + bytes([VERSION]) + self.kid
+        self._lock = threading.Lock()   # a counter used twice is a nonce used twice
 
     @classmethod
     def device(cls, kid, key, boot):
@@ -181,52 +183,60 @@ class Pico:
     def accept(self, packet):
         """Device: answer an opening packet. The session in use stays until the gateway's first
         genuine packet of the new one arrives, so a stranger's opening packet cuts nothing off."""
-        if not self.is_device:
-            raise PicoError("order", "the device accepts a session")
-        self._check_head(T_OPEN, packet, OPEN)
-        if self.count == LAST:
-            raise PicoError("limit", "no sessions left in this boot")
-        self.count += 1
-        mine = self.boot.to_bytes(4, "big") + self.count.to_bytes(4, "big")
-        self.offered = packet[10:18] + mine
-        proof = xchacha20poly1305_seal(self.key, self._nonce(self.offered, T_ACCEPT, 0), b"", self._ad)
-        return self._head(T_ACCEPT) + mine + proof
+        with self._lock:
+            if not self.is_device:
+                raise PicoError("order", "the device accepts a session")
+            self._check_head(T_OPEN, packet, OPEN)
+            if self.count == LAST:
+                raise PicoError("limit", "no sessions left in this boot")
+            self.count += 1
+            mine = self.boot.to_bytes(4, "big") + self.count.to_bytes(4, "big")
+            self.offered = packet[10:18] + mine
+            proof = xchacha20poly1305_seal(self.key, self._nonce(self.offered, T_ACCEPT, 0), b"", self._ad)
+            return self._head(T_ACCEPT) + mine + proof
 
     def finish(self, packet):
         """Gateway: check the device's answer. It proves that the device holds the key and saw
         this opening packet. The device's half of the session must be above the last one
         accepted (self.seen; keep it across restarts): if it is not, the answer arrived late or
         the device's boot counter went back, and such a device must be paired again."""
-        if self.is_device or self.offered is None:
-            raise PicoError("order", "no session was opened")
-        self._check_head(T_ACCEPT, packet, ACCEPT)
-        session = self.offered + packet[10:18]
-        try:
-            xchacha20poly1305_open(self.key, self._nonce(session, T_ACCEPT, 0), packet[18:], self._ad)
-        except InvalidTag:
-            raise PicoError("genuine", "the answer does not come from the device with this key") from None
-        if packet[10:18] <= self.seen:
-            # an answer that arrived late, or a device whose boot counter went back
-            raise PicoError("rollback", "the device's session number did not go up")
-        self.seen = packet[10:18]
-        self.session, self.offered, self.tx, self.rx = session, None, 0, 0
+        with self._lock:
+            if self.is_device or self.offered is None:
+                raise PicoError("order", "no session was opened")
+            self._check_head(T_ACCEPT, packet, ACCEPT)
+            session = self.offered + packet[10:18]
+            try:
+                xchacha20poly1305_open(self.key, self._nonce(session, T_ACCEPT, 0), packet[18:], self._ad)
+            except InvalidTag:
+                raise PicoError("genuine", "the answer does not come from the device with this key") from None
+            if packet[10:18] <= self.seen:
+                # an answer that arrived late, or a device whose boot counter went back
+                raise PicoError("rollback", "the device's session number did not go up")
+            self.seen = packet[10:18]
+            self.session, self.offered, self.tx, self.rx = session, None, 0, 0
 
     def seal(self, message):
         """One message (at most 128 bytes) into a packet of 21 bytes more."""
-        if self.session is None:
-            raise PicoError("order", "no session yet")
         if len(message) > MAX:
             raise PicoError("limit", f"a Pico message is at most {MAX} bytes")
-        if self.tx == LAST:
-            raise PicoError("limit", "the counter is used up: open a new session")
-        self.tx += 1
+        with self._lock:                # session and counter belong together
+            if self.session is None:
+                raise PicoError("order", "no session yet")
+            if self.tx == LAST:
+                raise PicoError("limit", "the counter is used up: open a new session")
+            self.tx += 1
+            session, counter = self.session, self.tx
         kind = T_UP if self.is_device else T_DOWN
-        return bytes([kind]) + self.tx.to_bytes(4, "big") + xchacha20poly1305_seal(
-            self.key, self._nonce(self.session, kind, self.tx), bytes(message), self._ad)
+        return bytes([kind]) + counter.to_bytes(4, "big") + xchacha20poly1305_seal(
+            self.key, self._nonce(session, kind, counter), bytes(message), self._ad)
 
     def unseal(self, packet):
         """The message in a packet. Counters only go up: a packet is accepted once and never
         after a later one (there is no reordering window)."""
+        with self._lock:
+            return self._unseal(packet)
+
+    def _unseal(self, packet):
         if not OVERHEAD <= len(packet) <= MAX + OVERHEAD:
             raise PicoError("limit", "not the size of a Pico packet")
         kind = T_DOWN if self.is_device else T_UP
@@ -276,6 +286,7 @@ class PicoLink:
         self.next_id = 0
         self.packets = self.bytes = self.sessions = 0     # put on the wire by this side
         self._reopen = True
+        self._lock = threading.RLock()  # one question at a time: whoever listens hears every answer
 
     def _send(self, packet):
         self.packets += 1
@@ -285,6 +296,10 @@ class PicoLink:
     def open(self):
         """Open a session: two packets. Raises PicoError when the device does not answer or the
         answer is not from the device that holds the key."""
+        with self._lock:
+            self._open()
+
+    def _open(self):
         self._send(self.pico.open())
         last = PicoError("silent", "the device did not answer the opening packet")
         for _ in range(8):                                # stray packets do not end the wait
@@ -307,6 +322,10 @@ class PicoLink:
         answer came (the outcome is then unknown)."""
         if _has_float(args):
             raise PicoError("limit", "a Pico device counts in whole numbers")
+        with self._lock:
+            return self._call(to, args)
+
+    def _call(self, to, args):
         if self._reopen:
             self.open()
         self.next_id += 1

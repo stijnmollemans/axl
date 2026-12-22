@@ -8,7 +8,7 @@ puce ; relu uniquement au sein du projet.*
 Une puce 8 bits, du genre de celle d'un Arduino Uno ou d'un capteur bon marché, ne peut pas faire
 ce que fait tout autre appareil AXL au début d'une connexion : convenir de clés fraîches par un
 calcul à clé publique. Nous l'avons mesuré. Une étape prend 4,5 secondes, la vérification d'une
-signature 6,5 secondes, et le code seul fait trois fois la mémoire de la puce. Jusqu'ici, une
+signature 6,1 secondes, et le code seul fait trois fois la mémoire de la puce. Jusqu'ici, une
 telle puce avait besoin d'un adaptateur à côté d'elle.
 
 La même puce scelle un court message en 15 millisecondes. Pico n'utilise que cela. Une clé est
@@ -83,7 +83,7 @@ thermomètre de congélateur avec un seuil d'alarme) compilé comme micrologicie
 | | Pico sur la puce 8 bits | La poignée de main Noise sur le même genre de puce |
 | --- | --- | --- |
 | Mémoire programme | 24,8 ko sur 32 ko, tout le micrologiciel | 94 ko pour la cryptographie seule : ne tient pas |
-| RAM | 0,6 ko fixe + au plus 0,8 ko de pile, sur 2 ko | 1,7 ko de pile pour une vérification de signature |
+| RAM | 0,6 ko fixe + au plus 0,8 ko de pile, sur 2 ko | 1,9 ko de pile pour une vérification de signature |
 | Ouvrir une session | 9 ms | environ 40 s |
 | Demande, exécution, réponse | 30 ms | à peu près pareil, une fois la session ouverte |
 | Octets pour ouvrir une session | 52 | 96 et plus |

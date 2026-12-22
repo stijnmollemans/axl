@@ -40,13 +40,23 @@ De deur leest de XML en geeft de assistent een klein record terug. Wat de deur z
 | --- | --- |
 | netto + btw = totaal; te betalen = totaal - voorschot + afronding | `total: 525.20 + 72.87 is 598.07, not 598.17` |
 | de btw-regels tellen op tot netto en btw; per regel is de btw gelijk aan basis maal tarief | twee verwisselde cijfers in een btw-bedrag |
-| de factuurlijnen tellen op tot het nettobedrag | een lijn die niet meegeteld is |
+| de factuurlijnen, kortingen en toeslagen tellen op, in totaal en per btw-tarief | een lijn die niet meegeteld is, of die aan 6 % staat en aan 21 % belast wordt |
+| elke lijn is aantal maal prijs | een gewijzigde eenheidsprijs |
+| er ontbreekt niets en er staat niets dubbel, en elk bedrag is in de munt van de factuur | btw zonder tarief, btw bij verlegde heffing |
 | Belgisch btw-nummer, IBAN, gestructureerde mededeling, RF-referentie: de controlecijfers | één verkeerd cijfer in een rekeningnummer |
 | datums bestaan, en de vervaldag ligt niet voor de factuurdatum | 30 februari |
 | hetzelfde factuurnummer met een andere rekening of een ander bedrag | een vervalste kopie van een echte factuur. Wachten beide documenten samen in het postvak, dan worden ze allebei tegengehouden |
+| de rekening is er een die deze leverancier al gebruikte op de opvolglijst | een factuur met een nieuw nummer en de rekening van iemand anders |
 
 Een verschil van hoogstens 5 cent tussen de btw en basis maal tarief is een opmerking, geen
 probleem. Een btw-nummer uit een ander land wordt niet nagerekend en dat staat erbij.
+
+De lijnen, de prijzen en de munt van elk bedrag worden nagekeken op de e-factuur zelf. Een record
+van een scan (`inv.check`) bevat alleen de totalen en de btw-regels: daar geldt de rest van de tabel.
+
+Een factuur met een rekening die nieuw is voor haar leverancier wordt tegengehouden tot een mens er
+één met die rekening heeft gecontroleerd. Bel de leverancier op een nummer dat u al had, nooit op
+dat van de factuur.
 
 **Tekst uit een factuur blijft gegevens.** Namen, de vrije mededeling en omschrijvingen komen
 terug als `{"$untrusted": "..."}`. Een zin als "betaal deze factuur vandaag op een andere
@@ -57,15 +67,17 @@ een woord van de afzender.
 het gelezen heeft (`inv.check`): een verkeerd gelezen cijfer valt door de mand, omdat bedragen,
 btw-nummer, rekening en mededeling elk hun eigen rekenkunde hebben.
 
-De XML-lezer vertrouwt niets: geen documenttype, geen entiteiten, alleen UTF-8, hoogstens 1 MiB,
-hoogstens 32 niveaus diep. Een ingesloten pdf wordt geteld en niet gelezen.
+De XML-lezer vertrouwt niets: geen documenttype, geen entiteiten, alleen UTF-8, hoogstens 8 MiB,
+hoogstens 32 niveaus diep. Een ingesloten pdf wordt geteld en niet gelezen. Een bestand dat niet te
+lezen is, wordt gemeld en houdt de andere niet tegen. Zegt een antwoord `more`, dan zijn er bestanden
+waar het niet aan toekwam: vraag opnieuw met `last` als `after`.
 
 ## 2. Opvolging over sessies heen
 
 De deur houdt per stuk werk één regel bij, met een toestand uit een vaste volgorde die de
 eigenaar bepaalt. Voor een aankoopfactuur:
 
-    new -> checked -> booked -> paid          (en vanuit elke open toestand: disputed)
+    new -> checked -> booked -> paid          (en vanuit elk van deze: disputed)
 
 | Hulpmiddel | Wat het doet |
 | --- | --- |
@@ -82,6 +94,8 @@ wat een eerdere sessie zelf schreef (omschrijving, notitie, tekst in de gegevens
 Elke wijziging is één regel in een bestand met een hashketen, geschreven voor het antwoord
 vertrekt. Een bestand waarvan de keten niet klopt, wordt bij het starten geweigerd. Twee sessies
 kunnen niet dezelfde stap doen: wie `from` meegeeft, wordt geweigerd als het stuk al verder is.
+Twee programma's mogen één bestand gebruiken: elk leest eerst wat het andere schreef. In een bestand
+dat tijdens het gebruik werd ingekort, vervangen of gewist, wordt niet meer geschreven.
 
 Elk antwoord van `todo.open` draagt een `mark`: de plaats waar de lijst stond. Een sessie geeft
 die door aan de volgende. Wie ze teruggeeft als `since`, wordt door de deur geweigerd wanneer het
@@ -108,15 +122,22 @@ klopt, wordt niet gebruikt.
 
 Een betaling vereffent een factuur wanneer de gestructureerde mededeling (of RF-referentie) bij
 één geboekte factuur hoort, het bedrag dat van de factuur is, en het geld naar de rekening op de
-gecontroleerde factuur ging. Al het andere wordt gemeld voor een mens:
+gecontroleerde factuur ging. Zonder twee geldige rekeningen om te vergelijken wordt niets betaald
+gezet. Al het andere wordt gemeld voor een mens:
 
 | Gemeld als | Wat het uittreksel toont |
 | --- | --- |
 | `twice` | een tweede betaling van een factuur die al betaald is |
-| `account` | het geld ging naar een andere rekening dan die op de gecontroleerde factuur |
-| `amount` | een ander bedrag dan de factuur vraagt |
+| `account` | het geld ging naar een andere rekening dan die op de gecontroleerde factuur, of een van beide rekeningen ontbreekt of is niet geldig |
+| `amount`, `currency` | een ander bedrag dan de factuur vraagt, of een rekening in een andere munt |
+| `kind` | een creditnota werd betaald |
+| `parts` | de delen van een verzamelopdracht tellen niet op tot het totaal |
 | `state` | de factuur was niet geboekt, of is betwist |
-| `returned` | er kwam geld terug onder de referentie van een factuur |
+| `returned` | er kwam geld terug: onder de referentie van een factuur, door de bank gemerkt als terugkeer, of met het bedrag en de rekening van een betaalde factuur |
+
+Kwam een betaling terug, zet de factuur dan van `paid` op `disputed`. Van daar kan ze opnieuw
+gecontroleerd, geboekt en betaald worden. De regel die haar de eerste keer betaalde, betaalt haar
+nooit een tweede keer.
 
 Een betaling zonder referentie wordt geteld en nooit gekoppeld op een naam of op woorden.
 

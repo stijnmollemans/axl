@@ -25,13 +25,16 @@ import stat
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from xml.parsers import expat
 
-MAX_XML = 1 << 20       # bytes of one document
+MAX_XML = 8 << 20       # bytes of one document, a PDF inside it included
 MAX_DEPTH = 32
 MAX_ELEMENTS = 20000
 MAX_TEXT = 2000         # characters kept of one element's text
 MAX_ROWS = 32           # VAT rows and, when asked for, lines in a record
-MAX_SCAN = 200          # files of the inbox read in one call
+MAX_SCAN = 200          # files of the inbox read for one answer; "more" then says that there are others
+MAX_NAME, MAX_ODD, MAX_NOTE = 200, 64, 800      # bytes kept of a name, of a number that is not one, of a note
+MAX_SAID = 5            # problems with single lines that are named; the rest is counted
 ROUNDING_NOTE = Decimal("0.05")
+LINE_SLACK = Decimal("0.02")    # quantity times price against the amount of a line (Peppol rule R120)
 
 _CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
 _CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
@@ -39,13 +42,15 @@ _ROOTS = {"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 Invoice": "inv
           "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2 CreditNote": "credit"}
 
 _IDENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._-]{0,39}")
-_VAT = re.compile(r"[A-Z]{2}[A-Z0-9]{2,13}")
+_VAT = re.compile(r"[A-Z]{2}[A-Z0-9]{2,13}|CHE[0-9]{9}(MWST|TVA|IVA)")
 _IBAN = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}")
 _RF = re.compile(r"RF[0-9]{2}[A-Z0-9]{1,21}")
 _AMOUNT = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,6})?")
+_DECIMAL = re.compile(r"-?([0-9]{1,12}(\.[0-9]{0,20})?|\.[0-9]{1,20})")     # a quantity or a unit price: finer than money
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 BELGIAN_RATES = (0, 6, 12, 21)
+NO_TAX = ("AE", "E", "G", "K", "O", "Z")    # reverse charge, exempt, export, within the EU, outside VAT, zero rate
 
 
 class InvoiceError(ValueError):
@@ -137,6 +142,11 @@ def _parse(data):
 
 # ---- values -----------------------------------------------------------------------------------
 
+def _clip(text, size):
+    """A record has to fit the follow-up list, whatever the sender put in a name."""
+    return text.encode()[:size].decode("utf-8", "ignore")
+
+
 def _outside(text):
     """Text the sender chose freely: data for the reader, never an instruction (SPEC §5.4)."""
     return {"$untrusted": text}
@@ -148,7 +158,7 @@ def _plain(v):
 
 def _ident(text, pattern=_IDENT):
     """A number or code stays a plain value only when it has the shape of one."""
-    return text if pattern.fullmatch(text) else _outside(text)
+    return text if pattern.fullmatch(text) else _outside(_clip(text, MAX_ODD))
 
 
 def _squeeze(text):
@@ -180,6 +190,8 @@ def _dec(v):
 
 
 def _show(d):
+    if abs(d) >= 10 ** 20:
+        return "a number of more than 20 digits"
     q = d.quantize(Decimal("0.01"), ROUND_HALF_UP)
     return format(q, "f") if q == d else format(d.normalize(), "f")
 
@@ -202,7 +214,7 @@ def belgian_vat_ok(number):
     """BE + ten digits, the last two being 97 minus the first eight modulo 97."""
     d = _squeeze(str(number))
     d = d[2:] if d.startswith("BE") else d
-    return len(d) == 10 and d.isdigit() and d[0] in "01" and 97 - int(d[:8]) % 97 == int(d[8:])
+    return bool(re.fullmatch(r"[01][0-9]{9}", d)) and 97 - int(d[:8]) % 97 == int(d[8:])
 
 
 def _mod97(s):
@@ -218,13 +230,13 @@ def structured_ref(ref):
     """A Belgian structured communication as +++123/4567/89012+++, or None when ref is not one.
     Twelve digits: the last two are the first ten modulo 97, and 97 when that is 0."""
     d = re.sub(r"[\s+*/]", "", str(ref))
-    if len(d) != 12 or not d.isdigit() or int(d[10:]) != (int(d[:10]) % 97 or 97):
+    if not re.fullmatch(r"[0-9]{12}", d) or int(d[10:]) != (int(d[:10]) % 97 or 97):
         return None
     return f"+++{d[:3]}/{d[3:7]}/{d[7:]}+++"
 
 
 def _looks_structured(ref):
-    return bool(re.fullmatch(r"\s*(\+{3}|\*{3})?\s*[0-9]{3}/?[0-9]{4}/?[0-9]{5}\s*(\+{3}|\*{3})?\s*", str(ref)))
+    return bool(re.match(r"\s*(\+{3}|\*{3}|[0-9]{3}/?[0-9]{4}/?[0-9]{5}\s*(\+{3}|\*{3}|$))", str(ref)))
 
 
 def creditor_ref_ok(ref):
@@ -289,6 +301,10 @@ def check(record):
     prepaid, rounding = money("prepaid") or Decimal(0), money("rounding") or Decimal(0)
     allowances, charges = money("allowances") or Decimal(0), money("charges") or Decimal(0)
     line_sum = money("line_sum")
+    if abs(rounding) > 5:
+        problems.append(f"rounding: {_show(rounding)} is more than a rounding")
+    elif abs(rounding) > 1:
+        notes.append(f"rounding: {_show(rounding)}")
     if None not in (net, tax, total) and net + tax != total:
         problems.append(f"total: {_show(net)} + {_show(tax)} is {_show(net + tax)}, not {_show(total)}")
     if None not in (total, payable) and total - prepaid + rounding != payable:
@@ -313,15 +329,23 @@ def check(record):
                 complete = False
                 continue
             bases, taxes = bases + base, taxes + row_tax
+            cat = _plain(row.get("cat"))
+            if cat in NO_TAX and (rate or row_tax):
+                problems.append(f"rates[{i}]: VAT is charged in category {cat}, which has none")
             if rate is None:
                 continue
+            if not 0 <= rate <= 100:
+                problems.append(f"rates[{i}]: not a VAT rate")
+                continue
+            if cat == "S" and not rate:
+                notes.append(f"rates[{i}]: 0 % in the category of the normal rates")
             want = (base * rate / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
             off = abs(want - row_tax)
             if off > ROUNDING_NOTE:
                 problems.append(f"rates[{i}]: {_show(rate)} % of {_show(base)} is {_show(want)}, not {_show(row_tax)}")
             elif off:
                 notes.append(f"rates[{i}]: tax differs {_show(off)} from {_show(rate)} % of {_show(base)} (rounding)")
-            if _plain(row.get("cat")) in (None, "S") and isinstance(seller_vat, str) \
+            if cat in (None, "S") and isinstance(seller_vat, str) \
                     and seller_vat.startswith("BE") and rate not in BELGIAN_RATES:
                 notes.append(f"rates[{i}]: {_show(rate)} % is not a Belgian VAT rate")
         if complete:
@@ -345,6 +369,18 @@ def check(record):
             problems.append(f"{who}.vat: not a VAT number")
     if r.get("iban") not in (None, "") and not iban_ok(r["iban"]):
         problems.append("iban: the check digits of this account number are wrong")
+    others = r.get("accounts")
+    if others is not None:
+        if isinstance(others, list) and others:
+            notes.append("iban: the invoice names more than one account")
+            for a in others:
+                if not iban_ok(_plain(a)):      # the standard also allows an account that is no IBAN
+                    if _IBAN.fullmatch(_squeeze(str(_plain(a)))):
+                        problems.append("accounts: the check digits of an account number are wrong")
+                        break
+                    notes.append("accounts: one of them is not an IBAN and cannot be checked")
+        else:
+            problems.append("accounts: not a list of account numbers")
     ref = r.get("ref")
     if ref not in (None, ""):
         if _looks_structured(ref) and structured_ref(ref) is None:
@@ -356,17 +392,37 @@ def check(record):
     return {"ok": not problems, "problems": problems, "notes": notes}
 
 
-def _seller_id(record):
+def _seller(record):
+    """(number, name) of the sender, each "" when it is not given."""
     seller = record.get("seller") if isinstance(record.get("seller"), dict) else {}
     vat, name = _plain(seller.get("vat")), _plain(seller.get("name"))
-    return _squeeze(str(vat)) if vat else " ".join(str(name or "").lower().split())
+    if not vat and belgian_vat_ok(_plain(seller.get("nr"))):
+        vat = "BE" + _squeeze(str(_plain(seller["nr"])))[-10:]
+    return _squeeze(str(vat)) if vat else "", " ".join(str(name or "").lower().split())
 
 
 def key(record):
     """The same for every copy of one invoice: who sent it, what kind, which number. At most
-    24 characters, so it fits meta.idem and a follow-up key."""
-    parts = (str(_plain(record.get("kind")) or "invoice"), _seller_id(record), str(_plain(record.get("nr")) or ""))
+    24 characters, so it fits meta.idem and a follow-up key. Capitals make no other number."""
+    number, name = _seller(record)
+    parts = (str(_plain(record.get("kind")) or "invoice"), number or name, str(_plain(record.get("nr")) or "").upper())
     return "inv-" + hashlib.blake2s("\x1f".join(parts).encode(), digest_size=10).hexdigest()
+
+
+def _old_key(record):
+    """The key that versions up to 1.0.0rc1 gave: a list they wrote is still in use."""
+    seller = record.get("seller") if isinstance(record.get("seller"), dict) else {}
+    vat, name = _plain(seller.get("vat")), _plain(seller.get("name"))
+    who = _squeeze(str(vat)) if vat else " ".join(str(name or "").lower().split())
+    parts = (str(_plain(record.get("kind")) or "invoice"), who, str(_plain(record.get("nr")) or ""))
+    return "inv-" + hashlib.blake2s("\x1f".join(parts).encode(), digest_size=10).hexdigest()
+
+
+def _accounts(record):
+    """Every account an invoice asks to be paid on."""
+    others = _plain(record.get("accounts"))
+    every = [record.get("iban")] + (others if isinstance(others, list) else [])
+    return {_squeeze(str(_plain(a))) for a in every if _plain(a)}
 
 
 def digest(record):
@@ -380,6 +436,8 @@ def digest(record):
     fields = [str(_plain(record.get(k))) for k in ("date", "due", "cur")]
     fields += [amount(record.get(k)) for k in ("net", "tax", "total", "payable")]
     fields += [_squeeze(str(_plain(record.get("iban")) or "")), re.sub(r"\W", "", str(_plain(record.get("ref")) or ""))]
+    if record.get("accounts"):
+        fields.append(" ".join(sorted(_accounts(record))))
     return hashlib.blake2s("\x1f".join(fields).encode(), digest_size=8).hexdigest()
 
 
@@ -391,13 +449,152 @@ def _party(node):
         return out
     name = node.value("cac:PartyLegalEntity/cbc:RegistrationName") or node.value("cac:PartyName/cbc:Name")
     if name:
-        out["name"] = _outside(name)
+        out["name"] = _outside(_clip(name, MAX_NAME))
     for scheme in node.all("cac:PartyTaxScheme"):
         number = scheme.value("cbc:CompanyID")
         if number and (scheme.value("cac:TaxScheme/cbc:ID") or "VAT").upper() == "VAT":
             out["vat"] = _ident(_squeeze(number), _VAT)
             break
+    else:                       # a sender without VAT may still give its company number
+        number = node.one("cac:PartyLegalEntity/cbc:CompanyID")
+        if number is not None and number.attrs.get("schemeID") == "0208" and belgian_vat_ok(number.text):
+            out["nr"] = _squeeze(number.text)[-10:]
     return out
+
+
+# elements of which a second one would leave it to the reader which one counts
+_ONCE = [("", ("cbc:ID", "cbc:IssueDate", "cbc:DueDate", "cbc:DocumentCurrencyCode", "cbc:TaxCurrencyCode",
+               "cac:AccountingSupplierParty", "cac:AccountingCustomerParty", "cac:LegalMonetaryTotal")),
+         ("cac:AccountingSupplierParty", ("cac:Party",)),
+         ("cac:LegalMonetaryTotal", ("cbc:LineExtensionAmount", "cbc:TaxExclusiveAmount", "cbc:TaxInclusiveAmount",
+                                     "cbc:AllowanceTotalAmount", "cbc:ChargeTotalAmount", "cbc:PrepaidAmount",
+                                     "cbc:PayableRoundingAmount", "cbc:PayableAmount")),
+         ("cac:TaxTotal", ("cbc:TaxAmount",)),
+         ("cac:TaxTotal/cac:TaxSubtotal", ("cbc:TaxableAmount", "cbc:TaxAmount", "cac:TaxCategory"))]
+_ONCE_LINE = ("cbc:InvoicedQuantity", "cbc:CreditedQuantity", "cbc:LineExtensionAmount", "cac:Item", "cac:Price")
+
+
+def _other_currency(node, cur, tax_cur):
+    """Whether an amount is in another currency than the document. One total of the VAT may be
+    repeated in the currency of the tax authority."""
+    for kid in node.kids:
+        if not kid.tag.startswith(("cbc:", "cac:")):
+            continue
+        said = kid.attrs.get("currencyID")
+        if said is not None and said != cur:
+            return True
+        if kid.tag == "cac:TaxTotal" and tax_cur and _currency(kid) == tax_cur != cur:
+            continue
+        if _other_currency(kid, cur, tax_cur):
+            return True
+    return False
+
+
+def _currency(total):
+    amount = total.one("cbc:TaxAmount")
+    return amount.attrs.get("currencyID") if amount is not None else None
+
+
+def _cents(d):
+    return _show(d if abs(d) >= 10 ** 20 else d.quantize(Decimal("0.01"), ROUND_HALF_UP))
+
+
+def _allowances(node):
+    """(allowances, charges, [(node, signed amount)]) directly under an invoice or a line."""
+    less, more, each = Decimal(0), Decimal(0), []
+    for part in node.all("cac:AllowanceCharge"):
+        amount = _amount(part, "cbc:Amount") or Decimal(0)
+        if part.value("cbc:ChargeIndicator") in ("true", "1"):
+            more += amount
+        else:
+            less, amount = less + amount, -amount
+        each.append((part, amount))
+    return less, more, each
+
+
+def _vat_group(node, path):
+    """What a line or a VAT row falls under: (category, rate), or None when that is not said."""
+    cat, rate = node.value(path + "/cbc:ID"), _amount(node, path + "/cbc:Percent")
+    if cat is None or (rate is None and cat not in NO_TAX):
+        return None
+    return cat, rate or Decimal(0)
+
+
+def _document(root, rec, lines, rows):
+    """What only the document itself shows, and a record no longer: the lines against the totals
+    and against the VAT rows, the price of each line, the currency of each amount, what is
+    missing or there twice. Returns (problems, notes)."""
+    problems = [f"{name}: missing" for name in ("cur", "net", "tax", "payable", "line_sum") if name not in rec]
+    notes, said = [], []
+    for path, names in _ONCE:
+        for node in root.all(path) if path else [root]:
+            problems += [f"document: {name[4:]} is there twice" for name in names if len(node.all(name)) > 1]
+    cur, tax_cur = root.value("cbc:DocumentCurrencyCode"), root.value("cbc:TaxCurrencyCode")
+    if cur and _other_currency(root, cur, tax_cur):
+        problems.append("cur: an amount is in another currency than the document")
+
+    groups, whole, line_sum = {}, True, Decimal(0)
+
+    def book(group, amount):
+        nonlocal whole
+        if group is None or amount is None:
+            whole = False
+        else:
+            groups[group] = groups.get(group, Decimal(0)) + amount
+
+    for i, line in enumerate(lines, 1):
+        if any(len(line.all(name)) > 1 for name in _ONCE_LINE):
+            said.append(f"lines[{i}]: an amount is there twice")
+        net, group = _amount(line, "cbc:LineExtensionAmount"), _vat_group(line, "cac:Item/cac:ClassifiedTaxCategory")
+        book(group, net)
+        if net is None:
+            said.append(f"lines[{i}]: no amount")
+            continue
+        line_sum += net
+        if group is None:
+            said.append(f"lines[{i}]: no VAT category or rate")
+        numbers = [line.value(p) for p in ("cac:Price/cbc:PriceAmount", "cac:Price/cbc:BaseQuantity")]
+        numbers.append(line.value("cbc:InvoicedQuantity") or line.value("cbc:CreditedQuantity"))
+        price, per, qty = [Decimal(n) if n and _DECIMAL.fullmatch(n) else None for n in numbers]
+        if price is None or qty is None or (numbers[1] and not per):
+            said.append(f"lines[{i}]: no quantity or price to compute with")
+            continue
+        less, more, _ = _allowances(line)
+        want = qty * price / (per or 1) - less + more
+        if abs(want - net) > LINE_SLACK:
+            said.append(f"lines[{i}]: quantity and price give {_cents(want)}, not {_show(net)}")
+    if len(said) > MAX_SAID:
+        said[MAX_SAID:] = [f"lines: {len(said) - MAX_SAID} more problems with single lines"]
+    problems += said
+    if not lines:
+        problems.append("lines: none")
+    elif "line_sum" in rec and line_sum != _dec(rec["line_sum"]):
+        problems.append(f"lines: the invoice lines add up to {_show(line_sum)}, not {_show(_dec(rec['line_sum']))}")
+
+    less, more, each = _allowances(root)
+    for name, found in (("allowances", less), ("charges", more)):
+        if found != _dec(rec.get(name, 0)):
+            problems.append(f"{name}: they add up to {_show(found)}, not {_show(_dec(rec.get(name, 0)))}")
+    for part, amount in each:
+        book(_vat_group(part, "cac:TaxCategory"), amount)
+
+    stated = {}
+    for i, row in enumerate(rows, 1):
+        group, base = _vat_group(row, "cac:TaxCategory"), _amount(row, "cbc:TaxableAmount")
+        if group is None or base is None or _amount(row, "cbc:TaxAmount") is None:
+            whole = False
+            problems.append(f"rates[{i}]: a VAT row without its category, rate, base or tax")
+        else:
+            stated[group] = stated.get(group, Decimal(0)) + base
+    if not rows:
+        problems.append("rates: missing")
+    elif whole:
+        for group in sorted(set(groups) | set(stated)):
+            found, base = groups.get(group, Decimal(0)), stated.get(group, Decimal(0))
+            if found != base:
+                (notes if abs(found - base) < 1 and group in stated else problems).append(
+                    f"rates: the lines at {_show(group[1])} % add up to {_show(found)}, the VAT row says {_show(base)}")
+    return problems, notes
 
 
 def read_ubl(data, items=False):
@@ -420,18 +617,22 @@ def read_ubl(data, items=False):
 
     text("nr", "cbc:ID", _IDENT)
     text("date", "cbc:IssueDate", _DATE)
-    pay = root.one("cac:PaymentMeans")
-    due = root.value("cbc:DueDate") or (pay.value("cbc:PaymentDueDate") if pay is not None else None)
+    pays = root.all("cac:PaymentMeans")
+    due = root.value("cbc:DueDate") or root.value("cac:PaymentMeans/cbc:PaymentDueDate")
     put("due", _ident(due, _DATE) if due else None)
     text("cur", "cbc:DocumentCurrencyCode", re.compile(r"[A-Z]{3}"))
     put("seller", _party(root.one("cac:AccountingSupplierParty/cac:Party")))
     put("buyer", _party(root.one("cac:AccountingCustomerParty/cac:Party")))
 
-    totals = [t for t in root.all("cac:TaxTotal") if t.all("cac:TaxSubtotal")] or root.all("cac:TaxTotal")
-    rows = []
+    totals = root.all("cac:TaxTotal")       # a second one may repeat the VAT in the currency of the tax authority
+    totals = [t for t in totals if _currency(t) in (None, root.value("cbc:DocumentCurrencyCode"))] or totals
+    totals = [t for t in totals if t.all("cac:TaxSubtotal")] or totals
+    rows, subs = [], []
     if totals:
-        put("tax", _number(_amount(totals[0], "cbc:TaxAmount") or Decimal(0)))
-        for sub in totals[0].all("cac:TaxSubtotal")[:MAX_ROWS]:
+        tax = _amount(totals[0], "cbc:TaxAmount")
+        put("tax", _number(tax) if tax is not None else None)
+        subs = totals[0].all("cac:TaxSubtotal")
+        for sub in subs[:MAX_ROWS]:
             row = {}
             cat = sub.value("cac:TaxCategory/cbc:ID")
             if cat:
@@ -452,13 +653,20 @@ def read_ubl(data, items=False):
         if d is not None and (d or name in ("net", "total", "payable", "line_sum")):
             rec[name] = _number(d)
 
-    if pay is not None:
-        account = pay.value("cac:PayeeFinancialAccount/cbc:ID")
-        put("iban", _ident(_squeeze(account), _IBAN) if account else None)
-        ref = pay.value("cbc:PaymentID")
-        if ref:
-            rec["ref"] = structured_ref(ref) or (_ident(_squeeze(ref), _RF) if creditor_ref_ok(ref) else _outside(ref))
-    text("note", "cbc:Note")
+    found = list(dict.fromkeys(_squeeze(a.text) for a in root.all("cac:PaymentMeans/cac:PayeeFinancialAccount/cbc:ID")
+                               if a.text))
+    if found:
+        rec["iban"] = _ident(found[0], _IBAN)
+    if len(found) > 1:
+        rec["accounts"] = [_ident(a, _IBAN) for a in found[1:MAX_ROWS]]
+    pays.sort(key=lambda p: not p.value("cac:PayeeFinancialAccount/cbc:ID"))    # first the one with the account
+    ref = next(filter(None, (p.value("cbc:PaymentID") for p in pays)), None)
+    if ref:
+        rec["ref"] = structured_ref(ref) or (_ident(_squeeze(ref), _RF) if creditor_ref_ok(ref) else
+                                             _outside(_clip(ref, MAX_NAME)))
+    note = root.value("cbc:Note")
+    if note:
+        rec["note"] = _outside(_clip(note, MAX_NOTE))
     text("order", "cac:OrderReference/cbc:ID", _IDENT)
 
     lines = root.all("cac:InvoiceLine") + root.all("cac:CreditNoteLine")
@@ -469,20 +677,23 @@ def read_ubl(data, items=False):
             item = {}
             what = line.value("cac:Item/cbc:Name") or line.value("cac:Item/cbc:Description")
             if what:
-                item["text"] = _outside(what)
+                item["text"] = _outside(_clip(what, MAX_NAME))
             for name, path in (("qty", "cbc:InvoicedQuantity"), ("qty", "cbc:CreditedQuantity"),
                                ("net", "cbc:LineExtensionAmount"),
                                ("rate", "cac:Item/cac:ClassifiedTaxCategory/cbc:Percent")):
-                d = _amount(line, path)
-                if d is not None:
-                    item[name] = _number(d)
+                d = line.value(path)
+                if d is not None and _DECIMAL.fullmatch(d):
+                    item[name] = _number(Decimal(d))
             rec["items"].append(item)
     attached = len(root.all("cac:AdditionalDocumentReference/cac:Attachment/cbc:EmbeddedDocumentBinaryObject"))
     if attached:
         rec["attachments"] = attached
     rec["peppol"] = "en16931" in (root.value("cbc:CustomizationID") or "").lower()
     rec["key"], rec["digest"] = key(rec), digest(rec)
-    rec.update(check(rec))
+    found = check(rec)
+    problems, notes = _document(root, rec, lines, subs)
+    problems = list(dict.fromkeys(found["problems"] + problems))
+    rec.update(ok=not problems, problems=problems, notes=found["notes"] + notes)
     return rec
 
 
@@ -507,9 +718,37 @@ def _read_file(inbox, name, items):
         rec = read_ubl(data, items)
     except InvoiceError as e:
         rec = {"ok": False, "problems": [f"unreadable: {e}"], "notes": []}
+    except (ValueError, ArithmeticError, RecursionError):   # one document never stops the others
+        rec = {"ok": False, "problems": ["unreadable: a value in it cannot be computed with"], "notes": []}
     except OSError:
         rec = {"ok": False, "problems": ["unreadable: the file could not be opened"], "notes": []}
     return {"file": name, **rec}
+
+
+def _used_accounts(work):
+    """The accounts on the follow-up list, under the number of their sender and under its name:
+    {("nr", number) | ("name", name) | ("bare", name): accounts}. "bare" is a sender without a
+    number. A disputed invoice does not count, nor one with problems that nobody has checked."""
+    used = {}
+    for item in list(work.items.values()):
+        data = item["data"] if isinstance(item["data"], dict) else {}
+        accounts = _accounts(data)
+        if not accounts or item["state"] in ("disputed", "closed") or (data.get("ok") is False
+                                                                       and item["state"] == work.first):
+            continue
+        number, name = _seller(data)
+        for place in (("nr", number), ("name", name), ("bare", "" if number else name)):
+            if place[1]:
+                used.setdefault(place, set()).update(accounts)
+    return used
+
+
+def _known_accounts(used, record):
+    """The accounts this sender used before. The name decides only when a number is missing."""
+    number, name = _seller(record)
+    if number:
+        return used.get(("nr", number), set()) | used.get(("bare", name), set())
+    return used.get(("name", name), set())
 
 
 def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
@@ -524,52 +763,106 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
     state there), and a document with the number of a known invoice but other amounts, dates or
     account comes back with a problem, because that is how a forged copy looks. Two such
     documents in the inbox at the same time both come back with a problem: which one is the
-    real invoice is for a person to say.
+    real invoice is for a person to say. An invoice with an account that its sender did not use
+    on the list before comes back with a problem too, from every tool: ask the sender, on a
+    number you already had, before anything is paid there.
 
     A file name is never a path: only regular .xml files directly in the inbox, with names of
     letters, digits, dot, dash and underscore, are read. Nothing is moved or deleted."""
     from .bridge import ToolFailure, _AxlValue
+    index = {}      # file -> (what the folder says of it, key, old key, digest, ok): read again when it changed
+
+    def flag(rec, problem):
+        rec["ok"], rec["problems"] = False, rec["problems"] + [problem]
+
+    def new_account(rec, used, answer):
+        known = _known_accounts(used, rec)
+        if known and not _accounts(rec) <= known:
+            flag(answer, "account: another account than this supplier used before")
+
+    def on_list(rec):
+        """(the item with the key of this record or None, whether it has the same contents)"""
+        return found(key(rec), _old_key(rec), digest(rec))
+
+    def found(number, old, content):
+        item = (work.items.get(number) or work.items.get(old)) if work is not None else None
+        return item, item is not None and (item["data"] or {}).get("digest") == content
+
+    def refresh():
+        try:
+            work.refresh()
+        except ValueError as e:
+            raise ToolFailure(str(e)) from None
+
+    def against(rec, answer):
+        """One record that came in a call, held against the accounts on the list."""
+        if work is not None:
+            refresh()
+            if not on_list(rec)[1]:
+                new_account(rec, _used_accounts(work), answer)
+        return answer
 
     def read(a):
         try:
             raw = base64.urlsafe_b64decode(a["xml"] + "=" * (-len(a["xml"]) % 4))
-            return _AxlValue(_axl(read_ubl(raw, a.get("items", False))))
-        except InvoiceError as e:
-            raise ToolFailure(str(e)) from None
         except ValueError:
             raise ToolFailure("xml is not bytes") from None
+        try:
+            rec = read_ubl(raw, a.get("items", False))
+        except InvoiceError as e:
+            raise ToolFailure(str(e)) from None
+        except (ValueError, ArithmeticError, RecursionError):
+            raise ToolFailure("a value in the document cannot be computed with") from None
+        return _AxlValue(_axl(against(rec, rec)))
 
-    def seen(rec):
-        item = work.items.get(rec.get("key")) if work is not None else None
-        if item is not None:
-            if (item["data"] or {}).get("digest") == rec.get("digest"):
-                rec["known"] = item["state"]
-            else:
-                rec["ok"] = False
-                rec["problems"] = rec["problems"] + ["copy: this invoice number is on the follow-up list with other "
-                                                     "amounts, dates or account"]
-        return rec
+    def indexed(name):
+        """(key, old key, digest, ok) of one document, from memory while the file did not change."""
+        try:
+            info = os.lstat(os.path.join(inbox, name))
+            now = (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)
+        except OSError:
+            now = None
+        if now is None or name not in index or index[name][0] != now:
+            rec = _read_file(inbox, name, False)
+            index[name] = (now, rec.get("key"), _old_key(rec), rec.get("digest"), rec["ok"])
+        return index[name][1:]
 
     def listed(a):
-        every = _inbox_names(inbox)[:MAX_SCAN]
-        docs, versions = {}, {}
+        every = _inbox_names(inbox)
+        for gone in set(index) - set(every):
+            index.pop(gone, None)
+        versions = {}
         for name in every:                  # all of them first: two documents may carry one number
-            docs[name] = _read_file(inbox, name, a.get("items", False))
-            if docs[name].get("key"):
-                versions.setdefault(docs[name]["key"], set()).add(docs[name].get("digest"))
+            number, _, content, _ = indexed(name)
+            if number:
+                versions.setdefault(number, set()).add(content)
+        if work is not None:
+            refresh()
+        used = _used_accounts(work) if work is not None else {}
         names = [n for n in every if n > a["after"]] if a.get("after") else every
-        limit, out, last = a.get("limit", 20), [], None
+        limit, only, out, last, reads = a.get("limit", 20), a.get("only"), [], None, 0
         for name in names:
-            if len(out) >= limit:
+            if len(out) >= limit or reads >= MAX_SCAN:
                 break
-            rec, last = seen(docs[name]), name
-            on_list = work is not None and rec.get("key") in work.items     # then the list says which one is known
-            if len(versions.get(rec.get("key"), ())) > 1 and not on_list:
-                rec["ok"] = False
-                rec["problems"] = rec["problems"] + ["copy: another document in the inbox carries this invoice number "
-                                                     "with other amounts, dates or account"]
+            last = name
+            number, old, content, ok = indexed(name)
+            if ok and only in ("clean", "flagged") and found(number, old, content)[1]:
+                continue                    # handled before: a folder that is never emptied stays quick
+            rec, reads = _read_file(inbox, name, a.get("items", False)), reads + 1
+            item, same = on_list(rec) if rec.get("key") else (None, False)
+            if item is not None:
+                rec["key"] = item["key"]    # the one to use for the next step on the list
+            if same:
+                rec["known"] = item["state"]
+            elif item is not None:
+                flag(rec, "copy: this invoice number is on the follow-up list with other amounts, dates or account")
+            elif rec.get("key"):
+                if len(versions.get(rec["key"], set()) | {rec["digest"]}) > 1:
+                    flag(rec, "copy: another document in the inbox carries this invoice number with other amounts, "
+                              "dates or account")
+                new_account(rec, used, rec)
             group = "flagged" if not rec["ok"] else "known" if "known" in rec else "clean"
-            if a.get("only") in (None, group):
+            if only in (None, group):
                 out.append(rec)
         res = {"items": out, "count": len(out), "more": bool(names) and last != names[-1]}
         if last:
@@ -579,7 +872,7 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
     host.add_tool(prefix + "read", "Read one e-invoice (UBL, Peppol BIS 3) and check its sums and check digits.",
                   "{xml: bytes, items?: bool}", read)
     host.add_tool(prefix + "check", "Check an invoice record: sums, VAT number, account, payment reference, dates.",
-                  "map<any>", lambda a: check(a))
+                  "map<any>", lambda a: against(a, check(a)))
     if inbox is not None:
         host.add_tool(prefix + "list", "The e-invoices waiting in the inbox, read and checked. only: clean = without "
                       "problems and not seen before, flagged = with problems, known = already on the follow-up list.",

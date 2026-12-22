@@ -149,7 +149,7 @@ def test_an_embedded_file_is_counted_and_not_read():
 
 def test_long_text_is_cut():
     r = read_ubl(example_ubl(note="x" * 50000))
-    assert len(r["note"]["$untrusted"]) == 2000
+    assert len(r["note"]["$untrusted"]) == 800         # the record then still fits the follow-up list
 
 
 # ---- the check alone: a record that a model read from a scan ---------------------------------------

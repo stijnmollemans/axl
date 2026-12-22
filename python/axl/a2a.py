@@ -509,7 +509,11 @@ class A2aServer:
         if size > self.max_task_bytes:
             user_msg = dict(user_msg, parts=[{"text": f"[message of {size} bytes not kept]"}])
         task = {"id": tid, "contextId": ctx, "history": [user_msg], "artifacts": []}
-        if not any(fnmatch.fnmatchcase(skill, p) for p in allowed) or not isinstance(args, dict):
+        # a plan names other tools: each of them must be on the caller's list too (None: unknown)
+        uses = getattr(self.backend, "uses", None)
+        used = uses(skill, args) if uses else [skill]
+        if not all(isinstance(n, str) and any(fnmatch.fnmatchcase(n, p) for p in allowed) for n in used) \
+                or not isinstance(args, dict):
             state, reply = "TASK_STATE_REJECTED", f"skill {skill!r} is not allowed for this key" \
                 if isinstance(args, dict) else "arguments must be an object"
         elif self.audit and self.audit.broken:
