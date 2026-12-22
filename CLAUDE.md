@@ -35,6 +35,8 @@ not the test.
 
 1. Spec first. A change to the wire format, a verb, a handshake, a token or a binding lands in
    SPEC.md together with code and tests (skill `wire-change`).
+   `python/tests/data/frozen-1.0.json` holds what 1.0 wrote: never write it again. When its test fails,
+   the change breaks devices in use.
 2. A security change needs a test that fails before the fix and passes after it (skill `security-change`).
 3. No new mandatory dependency. No cryptography in assembly.
 4. Every number and claim on the site, in the README or in a guide comes from a test or from

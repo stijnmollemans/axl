@@ -68,9 +68,9 @@ You never write keys or binary; the runtime does. Wait for the answer with the s
 
 ---
 
-# AXL — Agent eXchange Language — Specification v1.0 (release candidate 1)
+# AXL — Agent eXchange Language — Specification v1.0
 
-Originated by **Stijn Mollemans**. Status: release candidate, 2026-12-22. What is fixed from 1.0 on and what is still an experiment is in §10. Nobody outside the project has reviewed it yet. Licensed CC BY 4.0.
+Originated by **Stijn Mollemans**. Status: version 1.0, 2026-12-22. What is fixed from 1.0 on and what is still an experiment is in §10. Nobody outside the project has reviewed it yet. Licensed CC BY 4.0.
 
 AXL is one compact, always-encrypted message language that an AI agent, a server and a
 48 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
@@ -1210,7 +1210,7 @@ it is not specified because Claude, Grok and local models share no vector space.
 ## 10. Versioning
 
 **Fixed from 1.0.** These parts do not change in a way that breaks a peer without a new major
-version:
+version. The reference is tested against bytes that 1.0 wrote (`python/tests/data/frozen-1.0.json`):
 
 | Part | Where | Implementations that agree today |
 | --- | --- | --- |

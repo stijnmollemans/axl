@@ -1,6 +1,6 @@
 # Roadmap
 
-Last reviewed on 2026-12-20; version 1.0 added on 2026-12-22. Every open item was checked against the code, the spec and outside
+Last reviewed on 2026-12-20; version 1.0 done on 2026-12-22. Every open item was checked against the code, the spec and outside
 sources on that day; the result is in the column "Still needed?".
 
 ## Done
@@ -15,7 +15,7 @@ sources on that day; the result is in the column "Still needed?".
 | Hybrid in the C core, a pre-shared key, reopening a channel in 128 bytes, a separate classic door; hybrid in C tested under emulation | v0.6 | SPEC §5.5 and §5.8 |
 | Withdrawing a right, a second signature, budgets and signed receipts, in Python | v0.7 | docs/certainty.md |
 | The same on the chip, in the C core; tested against Python and under emulation | v0.8 | c/README.md |
-| The person as a party: a screen to decide on, deputies, a budget of questions; strict text form; what is fixed from 1.0 on | v1.0 rc1 | docs/person.md, SPEC §7.2 and §10 |
+| The person as a party: a screen to decide on, deputies, a budget of questions; strict text form; what is fixed from 1.0 on | v1.0 | docs/person.md, SPEC §7.2 and §10 |
 
 ## Open, in planned order
 
@@ -29,7 +29,7 @@ The external audit comes last, so that it looks at the finished design.
 | 3 | Certainty in the C core | Done (v0.8.0) | Built. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Budgets per period and approval by several people were added before 1.0 final. |
 | 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented, and the text form over HTTP for a browser on the same computer (SPEC §7.1, docs/office.md); the encrypted channel over a WebSocket is built in Python (SPEC §7.3, docs/websocket.md). The HTTP `POST` binding, serial and Bluetooth are in the spec only. | AXL in the browser, then serial and Bluetooth LE. The `POST` binding when somebody needs it. |
 | 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first costs 128 bytes. The first contact keeps its size: almost all of it is keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
-| 6 | Version 1.0 final | Release candidate 1 | Yes. Nobody has used the decision screen at real work yet. | People try it; what they find is repaired before the format is final. Later: a screen on a telephone. |
+| 6 | Version 1.0 | Done (v1.0.0) | Built. The format is fixed (SPEC §10); the decision screen is still experimental and nobody has used it at real work yet. | People use it and say what is missing. Later: a screen on a telephone. |
 | 7 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
 
 Found in the comparison of 2026-12-20 and not planned in a step yet: one trace id and one cancel

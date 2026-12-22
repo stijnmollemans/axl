@@ -1,8 +1,8 @@
 # The person decides
 
 Nederlands: [persoon.md](persoon.md). Français : [personne.md](personne.md). Specification:
-[SPEC §7.2](../SPEC.md). Why: [intent 0008](intents/0008-the-person-decides/intent.md). Release
-candidate; the audits are internal and AI-assisted. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
+[SPEC §7.2](../SPEC.md). Why: [intent 0008](intents/0008-the-person-decides/intent.md). Experimental
+in 1.0: it may still change. The audits are internal and AI-assisted. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 An assistant may do a lot on its own. For the rest it has to ask you, and the device waits for your
 signature. The question arrives on a page on your own computer.

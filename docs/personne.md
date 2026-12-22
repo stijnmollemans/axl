@@ -2,7 +2,7 @@
 
 English: [person.md](person.md). Nederlands: [persoon.md](persoon.md). Spécification :
 [SPEC §7.2](../SPEC.md). Pourquoi : [intention 0008](intents/0008-the-person-decides/intent.md).
-Version candidate ; les audits sont internes et assistés par IA. À vos propres risques :
+Expérimental en 1.0 : cela peut encore changer. Les audits sont internes et assistés par IA. À vos propres risques :
 [DISCLAIMER.md](../DISCLAIMER.md).
 
 Un assistant peut faire beaucoup de choses seul. Pour le reste il doit vous demander, et l'appareil
