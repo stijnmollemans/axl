@@ -40,6 +40,7 @@ def main(argv=None):
     ap.add_argument("--name", help="how to call the model in the result")
     ap.add_argument("--out", help="write the full result here as JSON")
     ap.add_argument("--cases", help="another file of cases than sdlc/evals/cases.json")
+    ap.add_argument("--correct", action="store_true", help="see run.py: one correction, graded apart")
     ap.add_argument("--min", default="0.8")
     ap.add_argument("--timeout", default="600")
     args = ap.parse_args(argv)
@@ -66,6 +67,7 @@ def main(argv=None):
         cmd = ["--api", f"http://127.0.0.1:{port}/v1", "--model", "local", "--name", args.name or args.model,
                "--via", "local", "--max-tokens", "700", "--note", note, "--min", args.min, "--timeout", args.timeout]
         cmd += ["--out", args.out] if args.out else []
+        cmd += ["--correct"] if args.correct else []
         return run.main(cmd + (["--cases", args.cases] if args.cases else []))
     finally:
         server.terminate()

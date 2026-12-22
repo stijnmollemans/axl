@@ -46,6 +46,21 @@ def test_a_field_axl_does_not_know_moves_to_ext():
     assert r["fixed"] == {"v": 1, "op": "result", "id": 2, "res": {"a": 1}, "ext": {"trace": "x"}}
 
 
+def test_an_option_at_the_top_level_moves_to_meta():
+    r = check({**GOOD, "idem": "k1", "meta": {"dry": True}})
+    assert r["fixed"] == {**GOOD, "meta": {"dry": True, "idem": "k1"}} and "meta" in r["problems"][0]["fix"]
+    # two values for one option: nobody guesses which one was meant, the stray one stays visible in ext
+    r = check({**GOOD, "dry": True, "meta": {"dry": False}})
+    assert r["fixed"]["meta"] == {"dry": False} and r["fixed"]["ext"] == {"dry": True}
+
+
+def test_a_message_that_cannot_be_repaired_gets_a_reason_that_helps():
+    for bad, hint in (({"v": 1, "op": "discover", "id": 1, "cap": {"h": "made-up"}}, 'leave "cap" out'),
+                      ({**GOOD, "args": {"text": "t:rex"}}, '"~" in front')):
+        r = check(bad)
+        assert "fixed" not in r and hint in r["problems"][-1]["fix"]
+
+
 @pytest.mark.parametrize("bad", ['{"v":1,', "[1]", '"call"', '{"v":1,"op":"call","id":1}',
                                  '{"v":1,"op":"dance","id":1}', '{"v":1,"op":"call","id":-1,"to":"x"}'])
 def test_what_cannot_be_repaired_is_not_repaired(bad):

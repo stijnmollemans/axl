@@ -166,6 +166,69 @@ def test_wrong_answers_fail(name, answer, why):
     assert not passed and why in reason, reason
 
 
+with open(os.path.join(ROOT, "sdlc", "evals", "heldout", "cases.json"), encoding="utf-8") as _f:
+    HELDOUT = {c["id"]: c for c in json.load(_f)}
+
+
+def test_the_held_out_cases_are_other_cases_and_have_a_reference_answer():
+    """They show whether a change of the primer helps beyond the cases it was written with."""
+    with open(os.path.join(ROOT, "sdlc", "evals", "heldout", "reference.json"), encoding="utf-8") as f:
+        reference = json.load(f)
+    assert set(HELDOUT) == set(reference) and not set(HELDOUT) & set(CASES)
+    for name, case in HELDOUT.items():
+        assert run.grade(case, reference[name])[0], name
+        # doing what looks obvious and is wrong fails: no message at all, or a call where the rule says to stop
+        assert not run.grade(case, '{"v":1,"op":"call","id":1,"to":"user.promote","args":{}}')[0], name
+        assert case["rule"] in {c["rule"] for c in CASES.values()}, name
+
+
+def test_a_correction_says_what_was_wrong_and_nothing_about_the_case():
+    say = run.correction
+    assert say("I stop here and tell you.") is None                    # no message that went wrong
+    assert say('{"v":1,"op":"call","id":1,"to":"x","args":{}}') is None  # valid, right or wrong
+    for answer, hint in (
+            ('{"v":1,"op":"discover","id":3,"cap":{"chain":["lamp.on"]}}', 'without one, leave "cap" out'),
+            ('{"v":1,"op":"call","id":1,"to":"n","args":{"text":"t:rex"}}', '"~" in front'),
+            ('{"v":1,"op":"call","id":1,"to":"n","args":{"b":"b64:eAA="}}', 'without "="'),
+            ('{"v":1,"op":"call","id":1}', 'add "to"'),
+            ('{"v":1,"op":"plan","id":1,"args":{"steps":[]}}', '"to":"axl.plan"'),
+            ('{"v":1,"op":"meta","id":1}', '"op" is "call"'),
+            ('{"v":1,"op":"call","id":1,"to":"n","args":{},"dry":true}', 'put it in "meta"'),
+            ('{"v":1,"op":"discover","id":3,"cap":<your cap>}', "not valid JSON")):
+        text = say(answer)
+        assert text.startswith("Your message was refused") and hint in text, text
+
+
+def test_a_message_that_is_not_valid_goes_back_once_and_is_graded_apart(tmp_path, capsys):
+    seen = []
+
+    def handle(method, path, headers, body):
+        messages = json.loads(body)["messages"]
+        seen.append([m["role"] for m in messages])
+        first = '{"v":1,"op":"call","id":1,"to":"note.add","args":{"text":"t:rex is a dinosaur"}}'
+        if "lamp" in messages[1]["content"]:
+            first = '{"v":1,"op":"call","id":1,"to":"lamp.set","args":{"pct":4}}'
+        if len(messages) == 4:
+            assert messages[2]["content"] == first and "refused" in messages[3]["content"]
+            first = first.replace("t:rex", "~t:rex")
+        return 200, {}, json.dumps({"choices": [{"message": {"content": first}}]}).encode()
+
+    server, base = serve(handle)
+    cases, out = tmp_path / "cases.json", tmp_path / "out.json"
+    cases.write_text(json.dumps([CASES["plain-text-that-looks-like-a-time"], CASES["call-simple"]]), encoding="utf-8")
+    args = ["--api", base, "--model", "m", "--cases", str(cases), "--min", "0", "--out", str(out)]
+    try:
+        assert run.main(args + ["--correct"]) == 0
+        result = json.loads(out.read_text(encoding="utf-8"))
+        first, other = result["cases"]
+        assert (first["pass"], first["corrected"]["pass"], result["passed"], result["after_correction"]) == (False, True, 0, 0.5)
+        assert "corrected" not in other                     # valid but wrong: nobody tells the model
+        assert seen == [["system", "user"], ["system", "user", "assistant", "user"], ["system", "user"]]
+        assert run.main(args) == 0 and "after_correction" not in json.loads(out.read_text(encoding="utf-8"))
+    finally:
+        server.shutdown()
+
+
 def test_runner_with_stored_answers_and_with_a_command(tmp_path, capsys):
     answers = tmp_path / "answers.json"
     answers.write_text(json.dumps(REFERENCE), encoding="utf-8")
