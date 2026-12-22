@@ -2847,7 +2847,7 @@ def shelf_markdown():
             "numbers": {"proposed_pct": 40, "set_pct": d.done[0][1]["pct"], "changes": report["changed"]},
             "checks": [
                 ["the manager reads a sentence of the shop's own, with the values of the call in it",
-                 seen["phrase"] == "Set the discount on «Yoghurt 4x125 g» to «40» %"],
+                 "".join(seen["phrase"]) == "Set the discount on Yoghurt 4x125 g to 40 %"],
                 ["the manager types 25 and says yes: the shelf shows 25 %, not 40 %",
                  ok(r) and d.done == [("shelf.discount", dict(args, pct=25))]],
                 ["the assistant is told what was signed and done", note["state"] == "changed" and note["args"]["pct"] == 25],

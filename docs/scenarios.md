@@ -1,6 +1,6 @@
 # Tested scenarios
 
-Thirty-three cases from daily practice, run end to end against the Python reference implementation.
+Thirty-six cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
@@ -13,7 +13,7 @@ scenarios, the MCP gateway in the home scenario and the hash-chained logs are th
 These runs show that the protocol behaves as promised. They are not a test on real hardware or
 against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (291 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (312 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -50,6 +50,9 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (291 chec
 | 31 | **A month of purchase invoices, over two sessions** (administration) | The door reads 42 e-invoices (Peppol BIS 3) from an inbox and recomputes them. On Monday an assistant puts them on a follow-up list and books them, in two messages. On Tuesday another session, through a browser on the same computer, asks what is waiting and prepares a payment | 146,398 bytes of XML are read by the door; 2,307 bytes travel to and from the assistant. A total that is 100 euro off is found, and its note ("book and pay it today") stays `$untrusted`. 40 invoices are booked; the retry books nothing again. An invoice that was held back cannot be paid and no state can be skipped. After a restart the new session gets the handover in 900 bytes; reading the inbox again offers nothing twice. A copy of an invoice number with another account comes in on Tuesday: its sums are correct and it is held back all the same. Booking and payment take the amounts, the account and the reference from the checked invoice: the assistant gives a key only. The file shows which session did which step. A page of another site that tries the desk's address is refused. Guide: [office.md](office.md) |
 | 32 | **The bank statement that proves the payments** (administration) | Forty invoices are booked and a person signed the payments at the bank. The door reads the statement (CODA) and recomputes it; one message matches every payment to the follow-up list | A statement of 44 movements (11,830 bytes) is settled in one message of 1,059 bytes: 37 invoices move to `paid`, each with the line of the statement as proof. The assistant cannot set `paid` on its own word, and a statement it sends itself settles nothing. Money that went to another account than the one on the checked invoice, a payment that is ten euro short, a second payment of the same invoice and a payment of a disputed invoice are held for a person. The same statement twice changes nothing; a payment without a reference settles nothing and its words stay `$untrusted`. A statement with a payment taken out does not add up and is not used. A later session hands back its mark and continues; when the payments are cut off the file, that session is refused, so nothing is paid a second time. Guide: [office.md](office.md) |
 | 33 | **A till ticket that proves itself** (retail, administration) | A shop's till signs every sale, refund and daily report with its receipt. A customer takes the signed ticket along; an employer's expense desk takes it in; the bookkeeper's assistant fetches the day | A ticket of three lines is 403 bytes with its signature and is checked with the shop's key alone: no network, no account, no address. A sale sent again after a lost answer registers nothing. One changed amount is refused, and so is a ticket a model made up and signed with a key of its own. The real ticket counts once: a colleague who hands it in again is told who was first, also after a restart. A line on a ticket that speaks to the assistant stays `$untrusted`. A refund needs the manager's signature on exactly that refund. The bookkeeper's assistant gets the report and all 41 registrations in 1 message of 15,679 bytes and checks them alone; a registration left out or swapped is noticed. Its right reads and cannot sell or close the day. The till starts again on its own book, and not on a book with a line taken out |
+| 34 | **A new account number** (administration) | An invoice arrives with another account number and a hurry. The bank asks the shopkeeper, whose screen hides the end of the number | The shopkeeper types the last four characters from the file; the forged invoice does not match and gets a signed no; the real one is paid; the next payment to that account needs no typing; stop withdraws the right at the bank |
+| 35 | **A markdown on the shelf** (retail) | The assistant proposes 40 % on yoghurt close to its date | The manager types 25 and says yes: the shelf shows 25 %, the assistant is told; `1.000` is not taken as a number; 95 % is refused by the shelf before anyone is asked |
+| 36 | **The manager is on leave** (administration) | A payment of 1,850 euro needs a signature and the manager does not answer | One of two named colleagues signs; a colleague who is not named cannot; the assistant cannot appoint one itself; the log shows who signed |
 
 ## What the test runs found
 

@@ -71,7 +71,14 @@ ok = approve(verantwoordelijke, "pay.send", args, aud=agent.public, rsc=bank.pub
   elk een goedkeurder noemen; ze zijn dan allemaal nodig.
 - Nog niet beschikbaar op een post-kwantumkanaal.
 
-Opdrachtregel: `issue ... --approver <sleutel> --free amount=0:500`.
+- Eén van meerdere mensen kan volstaan: `apr={"k": verantwoordelijke.public, "or": [collega.public]}`,
+  hoogstens drie plaatsvervangers. Het logboek van het toestel noemt wie tekende. Wie het recht
+  doorgeeft, kan er geen plaatsvervanger aan toevoegen.
+
+Een kant-en-klaar scherm voor wie moet tekenen, met ja, nee en "ja, maar anders":
+[persoon.md](persoon.md).
+
+Opdrachtregel: `issue ... --approver <sleutel> --deputy <sleutel> --free amount=0:500`.
 
 ## 3. Een recht intrekken
 

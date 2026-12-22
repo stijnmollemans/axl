@@ -1,5 +1,5 @@
 ; Inno Setup 6 script for the AXL app. Run through app/build.py, which passes:
-;   /DAppVersion=0.8.1   /DSourceDir=<the folder PyInstaller made>   /DRootDir=<the repository>
+;   /DAppVersion=1.0.0   /DSourceDir=<the folder PyInstaller made>   /DRootDir=<the repository>
 ;
 ; Installs for the current user without administrator rights (or for everyone, when started
 ; as administrator), in English, Dutch or French. Optional: `axl` on the PATH, a desktop icon.

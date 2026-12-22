@@ -52,6 +52,7 @@ MAX_OPEN, MAX_OPEN_EACH = 32, 8        # open questions in all, and from one ass
 MAX_KEPT_EACH = 64     # answered questions kept for one assistant to collect
 KEEP = 24 * 3600       # seconds an answer can be collected
 MAX_KNOWN = 20000      # approved values remembered
+MAX_JOURNAL = 4000     # entries kept in memory for the report of the day
 TRIES = 3              # wrong retypes before only "no" is left
 RETYPE = ("iban", "account")
 
@@ -70,9 +71,10 @@ _BLANK = "\u115f\u1160\u2800\u3164\uffa0"  # printable for the tables, empty on 
 
 
 def shown(s):
-    """Text as it can be shown safely: every character that hides, reorders or fakes a space is
-    written out as its code."""
-    return "".join(c if (c.isprintable() and c not in _BLANK) else
+    """Text as it can be shown safely: every character that hides, reorders, strikes through or
+    fakes a space is written out as its code."""
+    return "".join(c if (c.isprintable() and c not in _BLANK and unicodedata.combining(c) != 1
+                         and unicodedata.category(c) != "Me") else
                    (f"\\u{ord(c):04x}" if ord(c) < 0x10000 else f"\\U{ord(c):08x}") for c in s)
 
 
@@ -98,6 +100,12 @@ def _is_iban(s):
 def _words(name):
     """The words of an argument name: creditorIban and creditor_iban both hold "iban"."""
     return {w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", str(name))}
+
+
+def _path(path):
+    """a.b.0 for a path. A key that could pass for a path itself is quoted."""
+    return ".".join(str(p) if isinstance(p, int) or re.fullmatch(r"[^\W\d][\w~-]*", p) and shown(p) == p
+                    else json.dumps(shown(p), ensure_ascii=False) for p in path)
 
 
 def _leaves(v, path=()):
@@ -218,7 +226,7 @@ class Screen:
     def _learn(self, e):
         """Take in one entry of the log: what was approved before, who was stopped."""
         self._journal.append(e)
-        del self._journal[:-MAX_KNOWN]
+        del self._journal[:-MAX_JOURNAL]
         event, who = e.get("event"), e.get("who")
         if event == "stop":
             self.stopped[who] = e["t"]
@@ -268,6 +276,8 @@ class Screen:
                 marks.append("mixed")
         elif kind == "num" and not self._careful(path, v) and (name not in self._top or v > self._top[name]):
             marks.append("higher" if name in self._top else "first")
+        if "mixed" not in marks and any(isinstance(p, str) and _mixed(p) for p in path):
+            marks.append("mixed")
         return marks
 
     # ---- the two tools ----------------------------------------------------------------------
@@ -480,7 +490,7 @@ class Screen:
 
         for i, (path, v) in enumerate(q.rows):
             kind, text = _kind(v), _say(v)
-            row = {"row": i, "name": ".".join(shown(str(p)) for p in path), "kind": kind, "marks": self._marks(q, path, v),
+            row = {"row": i, "name": _path(path), "kind": kind, "marks": self._marks(q, path, v),
                    "edit": kind in ("text", "num", "bool") and not veiled}
             if i in q.retype:
                 row["retype"] = len(q.retype[i])
@@ -490,9 +500,9 @@ class Screen:
                 row["text"], row["name"] = veil(text), veil(row["name"]) or f"#{i + 1}"
             rows.append(row)
         by_name = {r["name"]: r["text"] + "·" * r.get("retype", 0) if r["text"] is not None else "…" for r in rows}
-        phrase = self.phrases.get(q.to)
-        if phrase:
-            phrase = re.sub(r"\{([^{}]+)\}", lambda g: "«" + by_name.get(g.group(1), "?") + "»", phrase)
+        # the sentence in pieces, every second one a value: a value can then not run into its neighbours
+        phrase = re.split(r"\{([^{}]+)\}", self.phrases.get(q.to, ""))
+        phrase = [by_name.get(p, "?") if i % 2 else p for i, p in enumerate(phrase)] if q.to in self.phrases else None
         who = m.b64e(q.asker)
         before = self._said.get((m.b64e(q.rsc), q.act.hex()))
         return {"id": q.id, "who": self._who().get(who) or who[:8] + "…", "known": self._who().get(who) is not None,
@@ -531,7 +541,7 @@ class Screen:
         names = self._who()
         lines = [{"t": e["t"], "event": e["event"], "who": names.get(e["who"]) or e["who"][:8] + "…",
                   "device": self.devices.get(m.b64d(e["device"]), "?") if "device" in e else None, "to": e.get("to"),
-                  "args": ", ".join(f"{'.'.join(shown(str(p)) for p in path)} = {self._told(e, path, v)}"
+                  "args": ", ".join(f"{_path(path)} = {self._told(e, path, v)}"
                                     for path, v in _leaves(m._to_wire(e.get("args", {}))) if path)}
                  for e in day if e.get("event") not in ("asked", None)][-100:]
         return {**count, "median": statistics.median(secs) if secs else None, "lines": lines[::-1]}
@@ -717,7 +727,7 @@ h1{font-size:1.4rem} h2{font-size:1.1rem;margin-top:2rem} .small{color:#57606a;f
 .q{border:1px solid #d0d7de;border-radius:10px;padding:1rem 1.1rem;margin:1rem 0}
 .q h3{margin:0 0 .3rem;font-size:1.1rem} .phrase{font-size:1.15rem;margin:.2rem 0 .8rem}
 table{border-collapse:collapse;width:100%} td{padding:.35rem .5rem .35rem 0;vertical-align:top;border-top:1px solid #e6e9ec}
-td:first-child{color:#57606a;width:9rem;overflow-wrap:anywhere} .v{font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+td:first-child{color:#57606a;width:9rem;overflow-wrap:anywhere} .v{unicode-bidi:isolate;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
 .mark{display:inline-block;background:#fff1c9;color:#5c4300;border-radius:4px;padding:0 .4rem;margin:0 .3rem 0 0;font-size:.82rem}
 .why{background:#f4f6f8;border-left:3px solid #9aa4ae;padding:.5rem .7rem;margin:.8rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .err{color:#a40e26;font-weight:600} .retype{background:#eef4ff;padding:.6rem .7rem;border-radius:6px;margin:.3rem 0}
@@ -747,7 +757,9 @@ function card(q) {
   const box = el("section", "q"), edits = new Map(), err = el("p", "err"), shape = JSON.stringify([q.rows, q.why, q.locked, q.before]);
   err.setAttribute("role", "alert");
   box.append(el("h3", "", fill(T.asks, {who: q.who + (q.known ? "" : " (" + T.unknown + ")"), device: q.device})));
-  box.append(el("p", "phrase", q.phrase || q.to));
+  const says = el("p", "phrase", q.phrase ? undefined : q.to);
+  (q.phrase || []).forEach((p, i) => says.append(i % 2 ? el("bdi", "", "\\u00ab" + p + "\\u00bb") : p));
+  box.append(says);
   if (q.phrase) box.append(el("p", "small", q.to));
   if (q.before) box.append(el("p", "mark", fill(T.before, {t: new Date(q.before * 1000).toLocaleString(T.lang)})));
   const yes = button(T.yes, "yes", async () => {

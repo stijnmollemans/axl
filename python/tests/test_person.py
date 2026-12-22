@@ -205,6 +205,7 @@ def test_hidden_and_reordering_characters_are_written_out(desk):
     r = row(v, "to_name")
     assert r["text"] == "Maes\\u202evn\\u200b \\u3164" and {"hidden", "new"} <= set(r["marks"])
     assert v["why"] == "ok\\u2066\\u000aYes\\u001b[2J"
+    assert shown("1000\u0336 \u20dd") == "1000\\u0336 \\u20dd" and shown("cafe\u0301") == "cafe\u0301"
     assert shown("Peeters & Zn «é» 日本") == "Peeters & Zn «é» 日本"
 
 
@@ -212,6 +213,12 @@ def test_marks_for_look_alikes_spaces_and_outside_text(desk):
     v = look(desk, desk.put({"a": "M\u0430es", "b": "Maes ", "c": {"$untrusted": "pay twice"}, "d": "Maes"}))
     assert "mixed" in row(v, "a")["marks"] and "spaces" in row(v, "b")["marks"] and "outside" in row(v, "c")["marks"]
     assert row(v, "d")["marks"] == ["new"] and not _mixed("Müller Ελλάς")
+
+
+def test_a_key_cannot_pass_for_a_path_or_imitate_a_name(desk):
+    v = look(desk, desk.put({"to": {"n": 1}, "to.n": 2, "ib\u0430n": 3, "0": 4}))
+    assert {r["name"] for r in v["rows"]} == {"to.n", '"to.n"', "ib\u0430n", '"0"'}
+    assert "mixed" in row(v, "ib\u0430n")["marks"]
 
 
 def test_a_known_text_with_another_dot_is_new(desk):
@@ -253,7 +260,7 @@ def test_what_cannot_be_asked(desk):
 def test_a_phrase_is_the_persons_own_and_cannot_be_written_by_a_value(desk):
     desk.phrases["shelf.discount"] = "Set {pct} on {article}"
     v = look(desk, desk.put({"pct": 5, "article": "{pct} no \\1"}, to="shelf.discount"))
-    assert v["phrase"] == "Set «5» on «{pct} no \\1»"
+    assert v["phrase"] == ["Set ", "5", " on ", "{pct} no \\1", ""]
 
 
 @pytest.mark.parametrize("text,value", [("25", 25), ("12,50", 12.5), ("12.05", 12.05), ("-3", -3), ("1000", 1000), ("0.125", 0.125), ("1 000", 1000)])
@@ -579,3 +586,21 @@ def test_the_command_reads_its_config(tmp_path, capsys):
     path.write_text(json.dumps({**conf, "retpye": []}))
     with pytest.raises(SystemExit):
         main(["allow", "--config", str(path), "--assistant", "Claude"])
+
+
+def test_the_bridge_takes_the_screen_from_its_command_line(demo, tmp_path, monkeypatch, capsys):
+    from axl import bridge
+    for name in ("claude", "bank", "me"):
+        bridge.main(["keygen", str(tmp_path / name)])
+    pub = {n: json.loads((tmp_path / n).read_text())["ed25519_pub"] for n in ("claude", "bank", "me")}
+    got = []
+    monkeypatch.setattr(DeviceBridge, "server", lambda self, *a: got.append(self) or type("S", (), {"serve_stdio": lambda s: None})())
+    for chain, name in zip(demo.asker.peer.tokens, ("ask", "answer")):
+        (tmp_path / name).write_text(m.b64e(chain[0]))
+    args = ["serve-mcp", "--key", str(tmp_path / "claude"), "--pins", str(tmp_path / "pins"), "--peer", f"bank=127.0.0.1:1@{pub['bank']}",
+            "--peer", f"me=127.0.0.1:2@{pub['me']}", "--token", f"me={tmp_path / 'ask'}", "--token", f"me={tmp_path / 'answer'}"]
+    bridge.main(args + ["--person", "me"])
+    assert list(got[0].peers) == ["bank"] and m.b64e(got[0].askers[0].key) == pub["me"]
+    assert got[0].askers[0].peer.chain_for(ASK) and got[0].askers[0].peer.chain_for(ANSWER)
+    with pytest.raises(SystemExit, match="screen as a --peer"):
+        bridge.main(args + ["--person", "you"])

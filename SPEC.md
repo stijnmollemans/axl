@@ -1,6 +1,6 @@
-# AXL — Agent eXchange Language — Specification v0.8 (draft)
+# AXL — Agent eXchange Language — Specification v1.0 (release candidate 1)
 
-Originated by **Stijn Mollemans**. Status: experimental draft, revised 2026-12-19 after a security review and a re-evaluation (see `docs/re-evaluation-2026-12-19.md`). Licensed CC BY 4.0.
+Originated by **Stijn Mollemans**. Status: release candidate, 2026-12-22. What is fixed from 1.0 on and what is still an experiment is in §10. Nobody outside the project has reviewed it yet. Licensed CC BY 4.0.
 
 AXL is one compact, always-encrypted message language that an AI agent, a server and a
 48 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
@@ -46,7 +46,7 @@ A message is a map. Binary form uses integer keys; text form uses names.
 | 4 | `cap` | map | when required | `{"chain": [token, ...]}` or `{"h": hash}` |
 | 5 | `args` | map | call | Arguments |
 | 6 | `res` | any | result, event | Result |
-| 7 | `err` | map | error | `{"code": text, "msg": text}` |
+| 7 | `err` | map | error | `{"code": text, "msg": text or untrusted text}` |
 | 8 | `meta` | map | no | Trace id, deadline, priority, language, `async`; the workflow keys of §15; `rcpt` (§5.12) |
 | 9 | `ext` | map | no | Named extensions; `apr` carries signed approvals (§5.10) |
 
@@ -67,6 +67,10 @@ Rules:
 
 - Time is whole epoch seconds (1970 to 9999). Sub-second values are sent as plain numbers.
 - Map keys inside values MUST be text. Floats MUST be finite (no NaN or Infinity).
+- The fields that steer a message have one type each. `to` is text or an index, never bytes or a
+  time; `args`, `meta`, `ext`, `err` and `cap` are maps, never untrusted text; the items of
+  `cap.chain` and `cap.h` are bytes; `err.code` is text. A receiver refuses anything else. (Before
+  1.0 both implementations let some of these pass.)
 - In text form, map keys starting with `$` are reserved; only `{"$untrusted": ...}` is defined.
 - Text form MUST NOT contain duplicate keys. Base64url MUST be canonical (no padding, no foreign characters).
 - Conversion binary → text → binary is byte-identical. Text that uses unneeded escapes is normalised.
@@ -687,8 +691,9 @@ it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
 
 ### 5.10 Approval of one action (four eyes)
 
-`apr` is a map with `k`, the Ed25519 key of an approver, and optionally `free`, a map of argument
-bounds like `lim`. Without `free` every call made with the token needs an approval. With `free`
+`apr` is a map with `k`, the Ed25519 key of an approver, and optionally `or` and `free`. `or` is a
+list of one to three other keys, the **deputies**: the signature of any one of these people is
+enough. No key may appear twice. `free` is a map of argument bounds like `lim`. Without `free` every call made with the token needs an approval. With `free`
 a call is free of it only if every argument named there is present, a number, and inside its
 bounds; every other call needs one. Example: `{"k": <key of the manager>, "free": {"amount":
 [0, 500]}}` is "above 500, the manager signs".
@@ -707,7 +712,8 @@ An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
 
 - The caller sends approvals in `ext.apr`, a list of at most 8. A call that needs one and has
   none that fits is answered with error code `approval_required` and
-  `meta.apr = [{"k": key, "act": hash}]`, one entry per approval still missing. Nothing runs and
+  `meta.apr = [{"k": key, "act": hash}]`, one entry per approval still missing, with
+  `"or": [keys]` when deputies may sign instead. Nothing runs and
   a `meta.idem` key stays free. A dry run is answered with a `result` that lists the same under
   `approval`.
 - An approval works once. The device remembers a used approval until it expires. Hosts for
@@ -716,7 +722,9 @@ An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
   example in the sentence form of §15.6). It MUST NOT sign a hash that someone else supplied.
   To approve with a change, the approver signs the changed call and the agent sends that call.
 - As with budgets, the rule of **every** token in a chain applies, so a holder can add an
-  approver for its helper and cannot remove the owner's. One approval per approver key suffices.
+  approver for its helper and cannot remove the owner's or appoint a deputy to it. One approval
+  counts for every rule that names its signer. The log of the device names who signed.
+- `or` came with 1.0. A verifier from before it refuses a token that has it.
 - An approval is bound to the call, the caller and the device, not to a token. An agent that
   holds two rights naming the same approver can spend an approval on either.
 - An approval and a budget are used up together or not at all.
@@ -873,6 +881,58 @@ the peer; nothing in this section changes what a device sends or accepts.
 - This binding is not for a network. Between computers the encrypted bindings of the table
   above apply. Reference: `python/axl/desk.py`.
 
+### 7.2 The person as a party
+
+A device that asks for an approval (§5.10) needs somebody who gives it. That person is an AXL party
+like any other: a host whose Ed25519 identity is the key `k` of the approval rule, with two tools.
+Nothing here is new on the wire. Reference: `python/axl/person.py`.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `person.ask` | `to`, `args`: the call the agent wants to make; `rsc`: key of the device; optional `why` (text) and `open` (seconds the question stays open, 30 to 86400) | `{id, act, until}`, at once |
+| `person.answer` | `id`; optional `wait` (0 to 25 seconds) | `{id, act, rsc, state}` and what belongs to the state |
+
+| `state` | Also in the result | Meaning |
+| --- | --- | --- |
+| `open` | | No decision yet |
+| `yes` | `apr`, `exp` | The signed approval of exactly this call |
+| `changed` | `apr`, `exp`, `to`, `args` | The person signed this other call. The agent sends that one, or nothing |
+| `no` | `note` (optional) | Refused. The agent does not ask the same in another form |
+| `expired` | | Nobody answered. Silence is never a yes |
+
+- **A right to ask.** An agent needs a capability for `person.ask`, issued by the person. Its budget
+  `bud.n` (§5.9) is the number of questions the agent may put to this person: attention is a budget
+  that the receiver sets. Collecting answers is a separate right, so that waiting costs no questions.
+- **The call decides, not the story.** The screen computes `act` from the call it shows (§5.10). It
+  shows every argument in full. A call that is too long to read is refused, not shortened. `why`
+  is outside text: it is shown apart from the call and marked as not checked. Characters that hide,
+  reorder or strike through text are written out as their codes.
+- **New is visible.** The screen marks a value that this person never approved before for this
+  device, tool and argument, and a number higher than any approved before.
+- **A new account number is compared, not copied.** The screen shows it without its last four
+  characters and asks the person to type them from a source of their own. Until then no yes is
+  possible, and `why` and every other value that holds those characters stay hidden. This makes the
+  person look something up; it cannot tell where they looked.
+- **One question, one decision.** The same call asked again is the same question while it is open,
+  while its approval can still be used, and after a `no` until the question would have ended. Only
+  the agent that asked can collect the answer. A yes counts only after the question has been on the
+  screen for a moment (reference: one second).
+- **A refusal is signed too.** An agent that asks with `meta.rcpt` (§5.12) gets the answer signed
+  with the person's key. Whoever checks it MUST check the receipt against the call `person.answer`
+  and its arguments as well as the result: the same key also signs receipts of other calls.
+- **Stop.** The person can refuse every open and later question of an agent, and withdraw (§5.11)
+  the rights they gave it. A withdrawal is delivered until each device has it.
+- **The log comes first.** A decision is written to a hash-chained log before it is given out. When
+  the log cannot be written, nothing is signed.
+- `axl.*` tools cannot be asked for: a person signs the step that needs it, not a plan.
+- The page of the reference is a page on the person's own computer with the rules of §7.1.
+
+Limits. Whoever can read the person's key can sign, so the screen belongs on a device or an account
+that the agent cannot reach. A `no` of one approver does not bind a deputy who is asked afterwards:
+both decisions are in their logs, and an agent that keeps asking around is to be stopped. One
+question is one call; a list of twenty payments is twenty questions or one tool that takes a list.
+Approvals do not exist in the `pq` mode (§5.10).
+
 ### Profiles
 
 | Profile | Target | Must support | Max message |
@@ -984,6 +1044,27 @@ integers (`to: 12` instead of `"lamp.set"`). Raw embedding exchange is reserved 
 it is not specified because Claude, Grok and local models share no vector space.
 
 ## 10. Versioning
+
+**Fixed from 1.0.** These parts do not change in a way that breaks a peer without a new major
+version:
+
+| Part | Where | Implementations that agree today |
+| --- | --- | --- |
+| Message format, both forms, verbs `discover`, `describe`, `call`, `result`, `error`, `hello` | §3, §4, §6 | Python, C |
+| Channel in `classic` and `hybrid`, reopening | §5.1, §5.3, §5.5, §5.8 | Python, C |
+| Capability tokens, budgets, approvals with deputies, withdrawals, receipts | §5.2, §5.9 to §5.12 | Python, C |
+| Error codes; `meta.idem`, `dry`, `pick`, plans | §13, §15 | Python; the C core has the error codes |
+| TCP binding | §7 | Python, C |
+
+**Experimental in 1.0.** These may still change in a minor version: the `pq` mode (§5.5.2, §5.6; Python
+only), Pico (§5.7), the page on the same computer and the person's tools (§7.1, §7.2), sound and the
+translator (§8), the dictionary of §9, the verbs `sub`, `event`, `cancel` and `delegate`, every
+binding of §7 other than TCP, and the numbers marked *(provisional)*.
+
+**New fields.** A minor version may add a field to a token or to a signed statement. A verifier that
+does not know the field refuses the token. So a new field can never make a right wider than an older
+device understands: the older device does less, not more. For messages the rule of §3 holds: keys 0
+to 23 must be understood, keys from 24 may be ignored.
 
 - `v` changes only for a new cipher suite or a breaking change. A receiver that does not know `v`
   answers `error` with code `version` and its supported versions.
@@ -1162,7 +1243,6 @@ characters escaped.
 ## 16. Open questions
 
 - Validate the Nano limits on real hardware (ESP32, RP2040). The flash target was raised from 32 kB to 48 kB on 2026-12-19 after the C core measured 38 kB; with the checks of the audits and the pre-shared key patterns it is 40.1 kB on Cortex-M4 and 49.3 kB on Cortex-M0 (v0.6.0), 1.3 kB above the target on the M0.
-- Tighten the text-form rules: today `to` may be a byte string or time, `cap.chain` items may be text, and `args`/`meta`/`ext` may be an untrusted-text tag instead of a map (both implementations accept this).
 - Register a CBOR tag for untrusted text with IANA.
 - Sound (§8): tests on real loudspeakers, microphones and rooms; a narrow-band profile for telephone lines; a C example on ESP32 and RP2040; a test against a running Gibberlink agent (the translator follows the published demo source).
 - Budgets, approvals, withdrawals and receipts (§5.9 to §5.12). In the Python reference since
@@ -1174,8 +1254,11 @@ characters escaped.
   post-quantum signatures on approvals, withdrawals and receipts; "everything this issuer signed
   before time T is withdrawn" in one record (needs an issue time in tokens); telling every holder
   along a chain about a withdrawal instead of at its next call; budgets per period (per day)
-  inside one long-lived token; approval by k of n people; a signed refusal next to the signed
-  receipt.
+  inside one long-lived token; approval by two or more people out of a group (one of several is
+  possible since 1.0).
+- The person's screen (§7.2): a refusal that binds every deputy; a list of calls read and signed as
+  one; a screen on a telephone; a key that needs a fingerprint or a hardware token for every yes;
+  a test with people on whether marks and retyping do stop a hurried yes.
 - From the comparison of 2026-12-20 (`docs/landscape-2026-12-20.md`), things other protocols have
   or the IETF asks for and AXL lacks: one trace id and one `cancel` that run through every hop and
   through the MCP and A2A bridges; payloads larger than one message (documents, firmware) as a

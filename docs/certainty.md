@@ -69,7 +69,14 @@ ok = approve(manager, "pay.send", args, aud=agent.public, rsc=bank.public, exp=n
   approver; all of them are needed.
 - Not available on a post-quantum channel yet.
 
-Command line: `issue ... --approver <key> --free amount=0:500`.
+- One of several people may be enough: `apr={"k": manager.public, "or": [deputy.public]}`, at most
+  three deputies. The log of the device names who signed. A holder that passes the right on cannot
+  add a deputy to it.
+
+A ready-made screen for the person who signs, with yes, no and "yes, but changed":
+[person.md](person.md).
+
+Command line: `issue ... --approver <key> --deputy <key> --free amount=0:500`.
 
 ## 3. Withdrawing a right
 

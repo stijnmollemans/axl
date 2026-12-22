@@ -40,8 +40,12 @@ def git(*args):
 
 
 def version():
+    """("1.0.0", "1.0.0rc1"): the three numbers, and the version as it is written. Installers and
+    the copies that look for a newer version know three numbers only; a release candidate and its
+    release differ in the time of their build."""
     with open(os.path.join(ROOT, "python", "axl", "__init__.py"), encoding="utf-8") as f:
-        return re.search(r'^__version__ = "(\d+\.\d+\.\d+)"', f.read(), re.M).group(1)
+        full = re.search(r'^__version__ = "(\d+\.\d+\.\d+(?:rc\d+)?)"', f.read(), re.M).group(1)
+    return full.split("rc")[0], full
 
 
 def build_info():
@@ -49,7 +53,8 @@ def build_info():
     building the same commit twice gives the same answer."""
     commit = git("rev-parse", "HEAD")
     when = datetime.fromtimestamp(int(git("show", "-s", "--format=%ct", "HEAD")), timezone.utc)
-    return {"version": version(), "commit": commit, "built": when.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    numbers, full = version()
+    return {"version": numbers, "release": full, "commit": commit, "built": when.strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def collect_licenses(folder):

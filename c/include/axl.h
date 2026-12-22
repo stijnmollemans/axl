@@ -31,7 +31,7 @@ extern "C" {
 #  define AXL_API
 #endif
 
-#define AXL_LIB_VERSION "0.8.1"
+#define AXL_LIB_VERSION "1.0.0rc1"
 #define AXL_PROTOCOL_VERSION 1
 
 /* ---- limits --------------------------------------------------------------- */

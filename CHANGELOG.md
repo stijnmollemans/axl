@@ -4,7 +4,29 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [1.0.0rc1] - 2026-12-22
+
+Release candidate of 1.0: the person decides, the device enforces. SPEC §10 now says which parts are
+fixed from 1.0 on and which are experiments. A right or message made for 0.8 still works, apart from
+the malformed messages named under Changed.
+
 ### Added
+- **The person as a party** ([docs/person.md](docs/person.md), Dutch [persoon.md](docs/persoon.md),
+  French [personne.md](docs/personne.md); SPEC §7.2, intent 0008).
+  - `axl.person`: a screen on which someone reads the exact call and answers yes, no, or yes to
+    another value. Tools `person.ask` and `person.answer`; the budget of the right to ask is the
+    number of questions. New values, higher amounts, hidden characters and mixed alphabets are
+    marked. The end of a new account number is hidden until the person types it. A no can be signed
+    too. Stop refuses an assistant's questions and withdraws its rights at the devices.
+  - The command `axl person`: `demo`, `run` and `allow`.
+  - `bridge serve-mcp --person <alias>`: the bridge asks the person when a device wants a signature.
+    The model makes one ordinary call and never holds a signature.
+  - `ToolHost.add_tool(..., raw=True)` gives a tool its arguments as they were sent.
+  - Scenarios 34 to 36: a new account number, a markdown changed from 40 to 25 %, a manager on leave.
+- **Deputies**: `apr` may hold `"or"`, up to three other people of whom one signature is enough (SPEC
+  §5.10; Python and C; `bridge issue --deputy`). The log names who signed. A verifier from before 1.0
+  refuses such a right. In C, `axl_guard_report` has a new field `others`, so applications must be
+  compiled again.
 - **A till ticket that proves itself** ([docs/till.md](docs/till.md), Dutch
   [kassa.md](docs/kassa.md), French [caisse.md](docs/caisse.md); intent 0007). No byte on the wire,
   no verb, no token and nothing in the C core changes.
@@ -102,6 +124,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   serves nobody.
 
 ### Changed
+- The text form and the binary form refuse messages whose steering fields have the wrong type: `to`
+  as bytes or a time, `args`, `meta`, `ext`, `err` or `cap` as untrusted text, a token in
+  `cap.chain` or `cap.h` that is not bytes, an `err.code` that is not text (SPEC §3; Python and C).
+  Both implementations let these pass before, which left it to each application to notice.
+- The local page guards of the desk are a class of their own, `axl.desk.LocalPage`.
 - The site, the README and the guides no longer say that any model can learn AXL from the
   primer. They say how well differs per model, and link to what was measured. Grok and Gemini
   are named as not measured yet.
@@ -117,6 +144,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   second signature, withdrawals and receipts run in Python and in the C core.
 
 ### Security
+- Own round of attacks on the decision screen before it was published. Found and closed: the number
+  that must be typed could be read in the assistant's reason, in another value or in the report of
+  the day; an edit could skip the reading of what was hidden; a plan on the screen could return a
+  made-up "yes" under a real signature of the person, so the asking side checks the receipt against
+  the call; right-to-left text could run into the next value; an argument name with a dot could
+  pass for a nested one; and a withdrawal that had not reached its device was forgotten when the
+  assistant was allowed to ask again. Not an external audit.
 - Two documents with one invoice number and different contents in the inbox at the same time
   were both offered as clean by `inv.list`, so whichever sorted first could be booked. Both are
   now held back until the number is on the follow-up list (intent 0006).

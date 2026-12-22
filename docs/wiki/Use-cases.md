@@ -35,9 +35,12 @@ AXL is built for repetitive work where speed and certainty matter.
 | Administration | A month of purchase invoices, over two sessions and through a browser | The door reads and recomputes the e-invoices; nothing is booked or paid twice; a later session picks up where the earlier one stopped |
 | Administration | The bank statement that proves the payments | The door reads the statement (CODA); an invoice is paid only from a line of it, never on the assistant's word; a double payment and money to another account are held for a person |
 | Retail, administration | A shop's till signs every ticket and the daily report | The customer takes the signed ticket without an account; an employer refuses a made-up or twice-claimed ticket; the bookkeeper checks the day alone and can only read |
+| Administration | An invoice with a new account number | The shopkeeper types the end of the number from the file; the forged one does not pass; a signed no; one button withdraws the right |
+| Retail | An assistant proposes a markdown | The manager types 25 instead of 40: the shelf shows 25, the assistant is told |
+| Administration | The manager is on leave | One of two named colleagues signs instead; the log shows who |
 
-Thirty-three scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Thirty-six scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
 Budgets, second signatures, withdrawals and receipts, also on small chips: [certainty.md](../certainty.md). How AXL compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md). Cases the others do not have: [more-use-cases-2026-12-20.md](../more-use-cases-2026-12-20.md).
-Invoices, follow-up and the browser: [office.md](../office.md). A till ticket that proves itself: [till.md](../till.md). Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
+The screen of the person who decides: [person.md](../person.md). Invoices, follow-up and the browser: [office.md](../office.md). A till ticket that proves itself: [till.md](../till.md). Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
 
 These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-axl.md](../why-axl.md) ([Nederlands](../waarom-axl.md)).

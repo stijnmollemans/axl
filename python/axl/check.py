@@ -167,19 +167,23 @@ def json_schema():
             "chain": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^b64:"}}}},
         {"type": "object", "additionalProperties": False, "required": ["h"], "properties": {
             "h": {"type": "string", "pattern": "^b64:"}}}]}
+    plain, a_map = "^(?!b64:|t:)", {"type": "object", "not": {"required": ["$untrusted"]}}
     props = {
         "v": {"const": m.VERSION, "description": "always 1"},
         "op": {"enum": list(m.OPS)},
         "id": {"type": "integer", "minimum": 0, "maximum": 2 ** 64 - 1,
                "description": "a number the sender chooses; the answer carries the same id"},
-        "to": {"type": ["string", "integer"], "minimum": 0, "description": "tool, resource or topic"},
+        "to": {"type": ["string", "integer"], "minimum": 0, "pattern": plain, "description": "tool, resource or topic"},
         "cap": dict(cap, description="the capability: the whole chain the first time, its hash after that"),
-        "args": {"type": "object", "description": "arguments of a call"},
+        "args": {**a_map, "description": "arguments of a call"},
         "res": {"description": "the result (in result and event)"},
-        "err": {"type": "object", "required": ["code", "msg"], "properties": {
-            "code": {"type": "string"}, "msg": {"type": ["string", "object"]}}},
-        "meta": {"type": "object", "description": "dry, idem, pick, rcpt (SPEC §15, §5.12)"},
-        "ext": {"type": "object", "description": "extensions, for example apr (SPEC §5.10)"},
+        "err": {**a_map, "required": ["code", "msg"], "properties": {
+            "code": {"type": "string", "pattern": plain},
+            "msg": {"anyOf": [{"type": "string", "pattern": plain},
+                              {"type": "object", "additionalProperties": False, "required": ["$untrusted"],
+                               "properties": {"$untrusted": {"type": "string"}}}]}}},
+        "meta": {**a_map, "description": "dry, idem, pick, rcpt (SPEC §15, §5.12)"},
+        "ext": {**a_map, "description": "extensions, for example apr (SPEC §5.10)"},
     }
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
