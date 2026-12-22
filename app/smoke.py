@@ -3,14 +3,14 @@
 
     python app/smoke.py <folder that holds axl and axl-app> [version.json of the build]
 
-Checks the command (version, demo, check, primer) and the window (its self-test opens every
-tab in three languages and plays the demo). Run from the repository: the answers are compared
+Checks the command (version, demo, check, primer) and the window (its self-test walks through
+every view in three languages, in a browser without a screen). The window needs Edge, Chrome or
+Chromium; AXL_WINDOW=optional accepts a machine that has none. Run from the repository: the answers are compared
 with the source. With a version.json it also checks that the copy says it is that build.
 """
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,12 +50,7 @@ def main(argv):
         print("command: ok")
 
         result_file = os.path.join(away, "selftest.json")
-        cmd = [gui, "--selftest", result_file]
-        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
-            if not shutil.which("xvfb-run"):
-                sys.exit("no screen and no xvfb-run: cannot open the window")
-            cmd = ["xvfb-run", "-a"] + cmd
-        done = subprocess.run(cmd, cwd=away, env=env, timeout=300)
+        done = subprocess.run([gui, "--selftest", result_file], cwd=away, env=env, timeout=300)
         with open(result_file, encoding="utf-8") as f:
             result = json.load(f)
         print(json.dumps(result, indent=1))
@@ -63,7 +58,9 @@ def main(argv):
         assert result["version"] == version
         if expected:
             assert result["build"] == expected, ("this copy is another build", result["build"], expected)
-        print("window: ok")
+        if not result["window"]:
+            assert os.environ.get("AXL_WINDOW") == "optional", "no browser on this machine to show the window"
+        print("window: ok" if result["window"] else "window: not shown, this machine has no browser for it")
     return 0
 
 

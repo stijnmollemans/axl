@@ -12,17 +12,28 @@ https://stijnmollemans.github.io/axl/#download
 
 ## What you get
 
-- **The app**, a window in English, Dutch or French: the demo (a lamp and an assistant on your
-  machine), a checker for one message, the primer to paste into an assistant, what each refusal
-  means, and a page that says which build you have.
+- **The app**, a window in English, Dutch or French, light or dark. Three examples show AXL at
+  work: questions you decide, an inbox of invoices, and a lamp that keeps an assistant within
+  your limit. It checks a message, recomputes your own e-invoices (Peppol, UBL), and holds the
+  primer to paste into an assistant.
 - **The command `axl`** for a terminal, the same one `pip install` gives: `axl demo`,
   `axl check`, `axl bridge` and the rest ([quickstart](../docs/quickstart.md)).
 
-The app is a way to see AXL and to try a message. Connecting an assistant to a real device still
+The devices, the invoices and the bank in the examples are stand-ins. Connecting an assistant to a real device still
 goes through the bridge and takes some technical knowledge ([first steps](../docs/first-steps.md)).
 
 Not packed: the sound binding (it needs the ggwave library) and pyserial for a car adapter on a
 serial port. For those, use the Python package.
+
+## The window
+
+The app shows its window with a browser that is already on your computer: Edge (part of Windows),
+Chrome or Chromium, without an address bar and with a profile of its own. Without one of those it
+opens a tab in the browser you normally use. The page exists on your computer only, behind an
+address that is new at every start ([SPEC §7.1](../SPEC.md)). AXL stops when you close the window.
+
+Your choice of language and colours, and that browser profile, are kept in `%LOCALAPPDATA%\AXL`,
+`~/Library/Application Support/AXL` or `~/.local/share/axl`.
 
 ## What to expect at the first start
 
@@ -39,27 +50,31 @@ To be sure a file is the one this repository built, compare it with `SHA256SUMS`
 of the release too, `axl-app.intoto.jsonl` (build provenance, signed through Sigstore with the
 identity of the workflow run): add `--bundle axl-app.intoto.jsonl` to check against that file.
 
-The app contacts the internet only when you press "Look for a newer version" on the About tab.
-It then reads one small file from GitHub and shows what it says; it never downloads or starts
-anything by itself. The demo runs on your own machine (127.0.0.1) and nowhere else.
+AXL contacts the internet only when you press "Look for a newer version" under *About and
+settings*. It then reads one small file from GitHub and shows what it says; it never downloads or
+starts anything by itself. The examples and your own invoices stay on your machine (127.0.0.1).
+The browser that shows the window is its maker's program and may look for its own updates.
 
 ## Removing it
 
-- Windows: *Settings*, *Apps*, AXL, *Uninstall*. The files, the shortcuts and the PATH entry go.
-- macOS: drag AXL from Applications to the bin.
+- Windows: *Settings*, *Apps*, AXL, *Uninstall*. The files, the shortcuts, the PATH entry
+  and the settings go.
+- macOS: drag AXL from Applications to the bin; the settings are in the folder named above.
 - Debian, Ubuntu: `sudo apt remove axl-app`.
 
 ## How it is built
 
 [`.github/workflows/app.yml`](../.github/workflows/app.yml) runs on every change of
 `python/axl` or of this folder. It builds each installer, installs it on a clean machine the way
-a user would, runs the command and the window's self-test, removes it again, and only then, on
+a user would, runs the command and walks through every view of the window in three languages,
+removes it again, and only then, on
 `main`, replaces the files of the release `app`. So the download links always give the newest
 build that passed.
 
 | File | What |
 | --- | --- |
-| [`../python/axl/app.py`](../python/axl/app.py) | the window (tkinter, standard library); `python -m axl app` starts it from source |
+| [`../python/axl/app.py`](../python/axl/app.py) | the window; `python -m axl app` starts it from source |
+| [`../python/axl/app.html`](../python/axl/app.html), [`apptext.py`](../python/axl/apptext.py) | the page in it, and its words in three languages |
 | `build.py` | runs PyInstaller with `axl.spec`, then makes the installer of the system it runs on |
 | `windows/axl.iss` | the Windows installer (Inno Setup 6) |
 | `linux/axl.desktop` | the menu entry on Linux |
@@ -71,6 +86,7 @@ To build on your own machine: `pip install --require-hashes -r .github/requireme
 then `python app/build.py`. The version comes from `python/axl/__init__.py`.
 
 Tested by the workflow: Windows Server 2025 (x64), Windows 11 on ARM (the x64 installer),
-macOS on Apple silicon, Ubuntu on x64 and ARM64. Not tested: other Linux distributions, Intel
+macOS on Apple silicon, Ubuntu on x64, and on ARM64 without the window (that machine has no
+browser). Not tested: other Linux distributions, Intel
 Macs (no build), and the warnings of Windows and macOS described above, which a build machine
 does not show.

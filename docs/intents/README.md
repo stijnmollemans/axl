@@ -49,3 +49,4 @@ What nobody has decided yet.
 | 0009 | [More models get it right](0009-more-models-get-it-right/intent.md) | built |
 | 0010 | [A budget per period, and rules that ask for several signatures](0010-budget-per-period-and-several-signatures/intent.md) | built |
 | 0011 | [The encrypted channel over a WebSocket](0011-websocket/intent.md) | built |
+| 0012 | [An app that is pleasant to look at and easy to oversee](0012-clear-app/intent.md) | built |

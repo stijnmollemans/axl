@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=AXL
-Comment=A language between AI assistants and devices: demo, message checker, primer
-Comment[nl]=Een taal tussen AI-assistenten en toestellen: demo, berichten nakijken, primer
-Comment[fr]=Un langage entre assistants IA et appareils : démo, vérification de messages, primer
+Comment=A language between AI assistants and devices: see it work, check messages and e-invoices
+Comment[nl]=Een taal tussen AI-assistenten en toestellen: zie het werken, kijk berichten en e-facturen na
+Comment[fr]=Un langage entre assistants IA et appareils : voyez-le travailler, vérifiez messages et factures
 Exec=/opt/axl/axl-app
 Icon=axl
 Terminal=false

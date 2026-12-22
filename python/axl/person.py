@@ -726,38 +726,12 @@ T = {
                    "bad_edit": "Cette valeur n'est pas possible.", "log": "Le journal des décisions ne peut pas être écrit. Rien n'a été signé."}},
 }
 
-_PAGE = """<!doctype html>
-<html lang="@LANG@"><head><meta charset="utf-8"><title>@TITLE@</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style nonce="@NONCE@">
-body{font:16px/1.5 system-ui,sans-serif;margin:1.5rem auto;max-width:44rem;padding:0 1rem;color:#1b1f24;background:#fff}
-h1{font-size:1.4rem} h2{font-size:1.1rem;margin-top:2rem} .small{color:#57606a;font-size:.88rem}
-.q{border:1px solid #d0d7de;border-radius:10px;padding:1rem 1.1rem;margin:1rem 0}
-.q h3{margin:0 0 .3rem;font-size:1.1rem} .phrase{font-size:1.15rem;margin:.2rem 0 .8rem}
-table{border-collapse:collapse;width:100%} td{padding:.35rem .5rem .35rem 0;vertical-align:top;border-top:1px solid #e6e9ec}
-td:first-child{color:#57606a;width:9rem;overflow-wrap:anywhere} .v{unicode-bidi:isolate;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
-.mark{display:inline-block;background:#fff1c9;color:#5c4300;border-radius:4px;padding:0 .4rem;margin:0 .3rem 0 0;font-size:.82rem}
-.why{background:#f4f6f8;border-left:3px solid #9aa4ae;padding:.5rem .7rem;margin:.8rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.err{color:#a40e26;font-weight:600} .retype{background:#eef4ff;padding:.6rem .7rem;border-radius:6px;margin:.3rem 0}
-button{font:inherit;padding:.5rem 1.1rem;border-radius:8px;border:1px solid #b6bec7;background:#f6f8fa;color:inherit;cursor:pointer;margin:.2rem .4rem .2rem 0}
-button.yes{background:#1f6f43;border-color:#1f6f43;color:#fff} button:disabled{opacity:.45;cursor:default} button.link{padding:.1rem .5rem;font-size:.85rem}
-button:focus-visible,input:focus-visible{outline:3px solid #2f6feb;outline-offset:2px}
-input{font:inherit;padding:.35rem .5rem;border:1px solid #b6bec7;border-radius:6px;background:inherit;color:inherit;max-width:100%;box-sizing:border-box}
-li{overflow-wrap:anywhere}
-@media (prefers-color-scheme:dark){body{background:#14171a;color:#e6e9ec} .q{border-color:#30363d} td{border-color:#262b31} .small,td:first-child{color:#9aa4ae}
-.why{background:#1f2428} .mark{background:#3a3000;color:#f2d98a} .retype{background:#1a2436} button{background:#22272d;border-color:#444c56} .err{color:#ff8f98}}
-</style></head><body>
-<h1 id="title">@TITLE@</h1><p class="small">@LOCAL@</p>
-<p id="none" hidden>@NONE@</p><div id="open" aria-live="polite"></div>
-<h2>@TODAY@</h2><p id="count"></p><p id="speed" class="small"></p><ul id="lines"></ul>
-<h2>@ASSISTANTS@</h2><div id="who"></div>
-<script nonce="@NONCE@">
-"use strict";
-const T = @TEXTS@, cards = new Map();
+# The script of the questions, on its own: the window of the app (app.html) shows the same cards.
+_CARDS = """const cards = new Map();
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function fill(s, o) { return s.replace(/\\{(\\w+)\\}/g, (_, k) => o[k]); }
 async function post(path, body) {
-  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const r = await fetch((T.path || "") + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
   return r.json();
 }
 function button(text, cls, act) { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", act); return b; }
@@ -844,7 +818,37 @@ async function refresh() {
     }));
   }
 }
-refresh(); setInterval(refresh, 1500);
+"""
+
+_PAGE = """<!doctype html>
+<html lang="@LANG@"><head><meta charset="utf-8"><title>@TITLE@</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style nonce="@NONCE@">
+body{font:16px/1.5 system-ui,sans-serif;margin:1.5rem auto;max-width:44rem;padding:0 1rem;color:#1b1f24;background:#fff}
+h1{font-size:1.4rem} h2{font-size:1.1rem;margin-top:2rem} .small{color:#57606a;font-size:.88rem}
+.q{border:1px solid #d0d7de;border-radius:10px;padding:1rem 1.1rem;margin:1rem 0}
+.q h3{margin:0 0 .3rem;font-size:1.1rem} .phrase{font-size:1.15rem;margin:.2rem 0 .8rem}
+table{border-collapse:collapse;width:100%} td{padding:.35rem .5rem .35rem 0;vertical-align:top;border-top:1px solid #e6e9ec}
+td:first-child{color:#57606a;width:9rem;overflow-wrap:anywhere} .v{unicode-bidi:isolate;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.mark{display:inline-block;background:#fff1c9;color:#5c4300;border-radius:4px;padding:0 .4rem;margin:0 .3rem 0 0;font-size:.82rem}
+.why{background:#f4f6f8;border-left:3px solid #9aa4ae;padding:.5rem .7rem;margin:.8rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.err{color:#a40e26;font-weight:600} .retype{background:#eef4ff;padding:.6rem .7rem;border-radius:6px;margin:.3rem 0}
+button{font:inherit;padding:.5rem 1.1rem;border-radius:8px;border:1px solid #b6bec7;background:#f6f8fa;color:inherit;cursor:pointer;margin:.2rem .4rem .2rem 0}
+button.yes{background:#1f6f43;border-color:#1f6f43;color:#fff} button:disabled{opacity:.45;cursor:default} button.link{padding:.1rem .5rem;font-size:.85rem}
+button:focus-visible,input:focus-visible{outline:3px solid #2f6feb;outline-offset:2px}
+input{font:inherit;padding:.35rem .5rem;border:1px solid #b6bec7;border-radius:6px;background:inherit;color:inherit;max-width:100%;box-sizing:border-box}
+li{overflow-wrap:anywhere}
+@media (prefers-color-scheme:dark){body{background:#14171a;color:#e6e9ec} .q{border-color:#30363d} td{border-color:#262b31} .small,td:first-child{color:#9aa4ae}
+.why{background:#1f2428} .mark{background:#3a3000;color:#f2d98a} .retype{background:#1a2436} button{background:#22272d;border-color:#444c56} .err{color:#ff8f98}}
+</style></head><body>
+<h1 id="title">@TITLE@</h1><p class="small">@LOCAL@</p>
+<p id="none" hidden>@NONE@</p><div id="open" aria-live="polite"></div>
+<h2>@TODAY@</h2><p id="count"></p><p id="speed" class="small"></p><ul id="lines"></ul>
+<h2>@ASSISTANTS@</h2><div id="who"></div>
+<script nonce="@NONCE@">
+"use strict";
+const T = @TEXTS@;
+@CARDS@refresh(); setInterval(refresh, 1500);
 </script></body></html>
 """
 
@@ -854,13 +858,18 @@ class PersonPage(LocalPage):
 
     def __init__(self, screen, port=0, lang="en"):
         self.screen, self.lang = screen, lang if lang in T else "en"
-        self.posts = {"state": lambda b: (200, screen.state()),
-                      "yes": self._do(lambda a: screen.yes(a["id"], self._edits(a.get("edits")))),
-                      "no": self._do(lambda a: screen.no(a["id"], a.get("note", ""))),
-                      "check": self._do(lambda a: screen.check(a["id"], a["row"], str(a["typed"])[:200])),
-                      "stop": self._do(lambda a: screen.stop(a["who"])),
-                      "resume": self._do(lambda a: screen.resume(a["who"]))}
+        self.posts = self.actions(screen)
         super().__init__(port)
+
+    @classmethod
+    def actions(cls, screen):
+        """What the script of the questions may ask, for this page and for the window of the app."""
+        return {"state": lambda b: (200, screen.state()),
+                "yes": cls._do(lambda a: screen.yes(a["id"], cls._edits(a.get("edits")))),
+                "no": cls._do(lambda a: screen.no(a["id"], a.get("note", ""))),
+                "check": cls._do(lambda a: screen.check(a["id"], a["row"], str(a["typed"])[:200])),
+                "stop": cls._do(lambda a: screen.stop(a["who"])),
+                "resume": cls._do(lambda a: screen.resume(a["who"]))}
 
     @staticmethod
     def _edits(raw):
@@ -883,7 +892,7 @@ class PersonPage(LocalPage):
 
     def page(self):
         nonce, t = secrets.token_urlsafe(16), dict(T[self.lang], lang=self.lang)
-        out = _PAGE.replace("@NONCE@", nonce).replace("@LANG@", self.lang)
+        out = _PAGE.replace("@CARDS@", _CARDS).replace("@NONCE@", nonce).replace("@LANG@", self.lang)
         for k in ("title", "local", "none", "today", "assistants"):
             out = out.replace(f"@{k.upper()}@", _html(t[k]))
         return out.replace("@TEXTS@", json.dumps(t).replace("<", "\\u003c")), nonce

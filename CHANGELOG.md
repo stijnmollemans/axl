@@ -5,6 +5,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A new window for the app** (intent 0012): an overview, the questions you decide, an inbox of example
+  invoices with a bank statement, a lamp with a limit you set, the message checker and the primer. Light and
+  dark, in three languages. It also recomputes your own e-invoices (UBL, Peppol) on your computer. The
+  window is shown by Edge, Chrome or Chromium, else by the default browser; tkinter is no longer used.
 - **Budgets per period** (SPEC §5.9, intent 0010; Python and C): `bud.per` is a number of seconds or
   `"month"`. "500 euro a day" fits in a right that lasts a year. `over_budget` carries `meta.again` when
   the call fits later. `bridge issue --per day|week|month|SECONDS`. Scenario 37.
