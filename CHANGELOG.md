@@ -4,8 +4,6 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [Unreleased]
-
 ### Fixed
 Found by a random search after the release candidate, each with a test that failed first.
 - A tool that ran and answered with half a character (a lone surrogate, which JSON can write and UTF-8
