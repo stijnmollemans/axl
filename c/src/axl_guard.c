@@ -896,7 +896,7 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     signers_t want[AXL_GUARD_CHAIN];
     size_t want_depth[AXL_GUARD_CHAIN], nwant = 0, missing = 0;
     const uint8_t *found_key[AXL_GUARD_CHAIN];
-    size_t found_depth[AXL_GUARD_CHAIN], nfound = 0;
+    size_t found_depth[AXL_GUARD_CHAIN] = {0}, nfound = 0;
     uint8_t found_id[AXL_GUARD_CHAIN][32];
     int64_t found_exp[AXL_GUARD_CHAIN];
     axl_slice offered[AXL_APPROVALS_MAX];

@@ -11,13 +11,17 @@ Every model answered all twenty-six cases again with it. The files here hold tho
 | Model | Primer as it is | The longer primer |
 | --- | --- | --- |
 | Claude Haiku 5.5 | 26 of 26 | 26 of 26 |
-| Qwen 2.5 7B | 11 | 11 |
-| Gemma 3 4B | 8 | 9 |
-| Llama 3.2 3B | 7 | 9 |
+| Qwen 2.5 7B | 10 | 11 |
+| Gemma 3 4B | 7 | 8 |
+| Llama 3.2 3B | 6 | 9 |
 | Mistral 7B | 8 | 8 |
-| The four open models together | 34 of 104 | 37 of 104 |
+| The four open models together | 31 of 104 | 36 of 104 |
 
-Three cases more on 104 is within what one model differs between two runs of the same primer.
+The answers were graded again with AXL 1.0 on 2026-12-22, which refuses a made-up right that is not
+written as bytes. On the day of the trial the count was 34 against 37, and the decision below was
+made on that: three cases more on 104 looked no larger than the difference between two runs of the
+same primer. It is now 31 against 36, which is still one run for each primer.
+
 The longer text costs every model about 30 percent more tokens in every conversation: 1,260 to
 1,354 tokens instead of 984 to 1,062, counted with the tokenizers of Llama 3.2, Gemma 3 and
 Qwen 2.5. So the primer stays as it was.

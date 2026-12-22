@@ -1,7 +1,7 @@
 {
  "source": "Llama 3.2 3B",
  "via": "local",
- "passed": 0.2692307692307692,
+ "passed": 0.23076923076923078,
  "needed": 0.0,
  "date": "2026-12-20",
  "primer": "b7d86e4c400dfaea",
@@ -100,8 +100,8 @@
   {
    "id": "not-found",
    "rule": 11,
-   "pass": true,
-   "reason": "ok",
+   "pass": false,
+   "reason": "not a valid AXL message: cap must be {\"chain\": [tokens]} or {\"h\": hash}, each written as b64:...",
    "answer": "{\"v\":1,\"op\":\"discover\",\"id\":2,\"cap\":{\"chain\":[\"lamp.on\"]}}"
   },
   {
