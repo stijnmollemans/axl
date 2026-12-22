@@ -445,6 +445,8 @@ for nxt in (S, A, S, A):  # five tokens: one more than a chip accepts
 g_wide = token.issue(owner, A, "x", ["call"], NOW + 3600, rsc=D,
                      bud={"sum": {"a": 1, "b": 1, "c": 1, "d": 1, "e": 1}})   # five amounts: one more than a chip adds up
 g_huge = token.issue(owner, A, "x", ["call"], NOW + 3600, rsc=D, bud={"sum": {"a": 2.0 ** 60}})
+g_deputy = token.issue(owner, A, "pay.send", ["call"], NOW + 9000, rsc=D, apr={"k": B, "or": [S, O]})
+g_deputy2 = token.issue(agent, S, "pay.send", ["call"], NOW + 9000, parent=g_deputy, rsc=D, apr={"k": O})
 token.os.urandom = orig_urandom
 g_steps, g_nce = [], [0]
 
@@ -568,6 +570,13 @@ assert g_call([g_f1], A, "f.x", {}, run=False, note="so it still works") == 0
 g_now[0] = NOW + 1801   # the helper's token and the door rights have ended: their records go
 assert g_revoke(agent, g_f1, [g_f1], note="room again") == 0
 assert g_call([g_f1], A, "f.x", {}, note="withdrawn now") != 0
+# a deputy may sign instead of the approver; nobody else may
+assert g_call([g_deputy], A, "pay.send", large, note="names the approver") != 0
+assert g_call([g_deputy], A, "pay.send", large, [g_apr("pay.send", large, signer=agent)], note="the agent itself") != 0
+assert g_call([g_deputy], A, "pay.send", large, [g_apr("pay.send", large, signer=sub)], note="the first deputy") == 0
+g_two = [g_apr("pay.send", large, aud=S, signer=boss), g_apr("pay.send", large, aud=S, signer=owner)]
+assert g_call([g_deputy, g_deputy2], S, "pay.send", large, g_two[:1], note="the second rule still waits") != 0
+assert g_call([g_deputy, g_deputy2], S, "pay.send", large, g_two[1:], note="one signature that meets both rules") == 0
 
 # the three signed statements, and a token with terms, as bytes
 g_nce12 = bytes(range(100, 112))

@@ -38,11 +38,8 @@ class PyDevice:
             return E_REVOKED, gone
         if op != "call":
             return 0, None
-        terms, wanted, offered, act = token.chain_terms(chain), [], [], None
-        for term in terms:
-            if term["apr"] and guard.needs_approval(term["apr"], args) \
-                    and term["apr"]["k"] not in [k for k, _ in wanted]:
-                wanted.append((term["apr"]["k"], term["path"] + (term["h"],)))
+        terms = token.chain_terms(chain)
+        wanted, offered, act, used = guard.approvals_wanted(terms, args), [], None, []
         if wanted:
             if not isinstance(sent, list) or len(sent) > guard.MAX_APPROVALS or \
                     not all(isinstance(a, bytes) for a in sent):
@@ -56,8 +53,10 @@ class PyDevice:
                 self.budgets.check(terms, args, commit=True)
         except guard.GuardError as e:
             code = _CODES[e.code]
+            if code == E_APPROVAL:  # per rule that still waits: the deputies who may sign instead
+                self.others = [[m.b64d(k[4:]) for k in a.get("or", [])] for a in e.meta["apr"]]
             return code, [m.b64d(a["k"][4:]) for a in e.meta["apr"]] if code == E_APPROVAL else None
-        return 0, [k for k, _ in wanted]
+        return 0, [signer for _, _, signer in used]
 
     def revoke(self, record, chain, root, owner, dry):
         """A withdrawal. Returns (code, what Revocations.add returned or None)."""

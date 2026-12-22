@@ -309,6 +309,51 @@ def test_every_approval_rule_in_a_chain_counts(bank):
     assert len(bank.host.approvals._d) == 2
 
 
+def test_a_deputy_may_sign_instead(bank):
+    """The owner names who may sign: the CFO, or one of the deputies while the CFO is away."""
+    deputy, second, stranger = Signer(), Signer(), Signer()
+    tok = bank.token(apr={"k": bank.cfo.public, "or": [deputy.public, second.public], "free": {"amount": [0, 500]}})
+    big = dict(PAY, amount=1800)
+    r = bank.ask(tok, "pay.send", big)
+    assert r["meta"]["apr"] == [{"k": b64(bank.cfo.public), "act": b64(act_hash("pay.send", big)),
+                                 "or": [b64(deputy.public), b64(second.public)]}]
+    for who in (stranger, bank.agent, bank.owner):   # nobody else: not the agent, not even the owner
+        r = bank.ask(tok, "pay.send", big, ext={"apr": [b64(approval(bank, big, by=who))]})
+        assert r["err"]["code"] == "approval_required"
+    for n, who in enumerate((second, bank.cfo, deputy), 1):
+        ap = b64(approval(bank, big, by=who))
+        assert bank.ask(tok, "pay.send", big, ext={"apr": [ap]})["op"] == "result" and len(bank.paid) == n
+        last = [json.loads(line) for line in open(bank.audit.path)][-1]
+        assert last["approved_by"] == [b64(who.public)]   # the log names who signed, not who could have
+        assert bank.ask(tok, "pay.send", big, ext={"apr": [ap]})["err"]["code"] == "approval_required"
+
+
+def test_a_deputy_rule_and_the_other_rules_of_a_chain(bank):
+    deputy = Signer()
+    lead = bank.token(apr={"k": bank.cfo.public, "or": [deputy.public]})
+    helper = lambda **apr: issue(bank.agent, bank.helper.public, "pay.send", ["call"], bank.exp, parent=lead, apr=apr)  # noqa: E731
+    ask = lambda sub, *by: bank.ask([lead, sub], "pay.send", PAY, who=bank.helper, ext={  # noqa: E731
+        "apr": [b64(approval(bank, PAY, by=s, aud=bank.helper)) for s in by]})
+    # the helper's right asks for the deputy in person: the CFO alone is not enough, the deputy alone is
+    strict = helper(k=deputy.public)
+    r = ask(strict, bank.cfo)
+    assert [a["k"] for a in r["meta"]["apr"]] == [b64(deputy.public)] and "or" not in r["meta"]["apr"][0]
+    used = len(bank.host.approvals._d)
+    assert ask(strict, deputy)["op"] == "result" and len(bank.host.approvals._d) == used + 1
+    # a holder that names itself as a deputy in the helper's right does not get around the owner's rule
+    own = helper(k=deputy.public, **{"or": [bank.agent.public]})
+    r = ask(own, bank.agent)
+    assert r["err"]["code"] == "approval_required" and r["meta"]["apr"][0]["k"] == b64(bank.cfo.public)
+
+
+def test_malformed_deputies_are_refused(bank):
+    k = bank.cfo.public
+    for bad in ([], [k] * 4, [k[:31]], k, [1], {"a": k}):
+        with pytest.raises((TokenError, TypeError, ValueError)):
+            tok = bank.token(apr={"k": k, "or": bad})
+            verify_chain([tok], bank.owner.public, bank.agent.public, "call", "pay.send", PAY, terms=True)
+
+
 def test_dry_run_says_which_approval_to_ask_for_and_uses_nothing(bank):
     tok = bank.token(apr={"k": bank.cfo.public, "free": {"amount": [0, 500]}})
     big = dict(PAY, amount=900)
@@ -372,7 +417,7 @@ def test_used_approvals_are_forgotten_when_they_expire():
     now = [1000.0]
     used, cfo = UsedApprovals(clock=lambda: now[0]), Signer()
     ap = approve(cfo, "t", {}, b"a" * 32, b"d" * 32, 1300)
-    want = [(cfo.public, (b"t" * 32,))]
+    want = [((cfo.public,), (b"t" * 32,))]
     used.use(used.find(want, [ap], act_hash("t", {}), b"a" * 32, b"d" * 32))
     assert len(used._d) == 1
     now[0] = 1300.0

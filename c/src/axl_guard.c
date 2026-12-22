@@ -14,6 +14,7 @@
 #define TWO64 18446744073709551616.0
 #define BUDGET_MAX_CALLS 4294967296ull /* 2^32, as the reference */
 #define BUDGET_MAX_ARGS 8u             /* arguments a budget may name at all (SPEC 5.9) */
+#define APR_KEYS 4u                    /* who may sign for one rule: the approver and 3 deputies */
 
 /* each kind of signed statement starts its signed bytes with a label of its own */
 #define LABEL(s) {(const uint8_t *)(s), sizeof(s) - 1}
@@ -71,6 +72,14 @@ static int terms_shape(const axl_tok *t)
             if (key_is(&k, "k")) {
                 if (v.type != AXL_T_BYTES || v.len != 32) return AXL_E_TOKEN;
                 has_k = 1;
+            } else if (key_is(&k, "or")) { /* deputies: 1 to 3 keys */
+                axl_reader a;
+                axl_item d;
+                if (v.type != AXL_T_ARRAY || v.u < 1 || v.u > APR_KEYS - 1) return AXL_E_TOKEN;
+                axl_r_init(&a, raw.p, raw.n);
+                axl_r_next(&a, &d);
+                for (uint64_t j = 0; j < v.u; j++)
+                    if (axl_r_next(&a, &d) || d.type != AXL_T_BYTES || d.len != 32) return AXL_E_TOKEN;
             } else if (key_is(&k, "free")) {
                 if (axl_i_bounds(raw) || v.u == 0) return AXL_E_TOKEN; /* at least one argument */
             } else {
@@ -145,15 +154,40 @@ static int whole(const axl_item *v, uint64_t *out)
     return 0;
 }
 
+/* Who may sign for an approval rule: the approver first, then the deputies. The keys and the raw
+ * list of deputies point into the token. */
+typedef struct {
+    const uint8_t *key[APR_KEYS];
+    size_t n;
+    axl_slice others;
+} signers_t;
+
+static int may_sign(const signers_t *s, const uint8_t *key)
+{
+    for (size_t i = 0; i < s->n; i++)
+        if (axl_ct_equal(s->key[i], key, 32)) return 1;
+    return 0;
+}
+
+/* Whoever may sign for `a` may sign for `b` too: an approval for `a` covers `b`. */
+static int covers(const signers_t *a, const signers_t *b)
+{
+    for (size_t i = 0; i < a->n; i++)
+        if (!may_sign(b, a->key[i])) return 0;
+    return 1;
+}
+
 /* Does the rule `apr` ask for an approval of a call with `args`? Without "free" every call
  * does. With it a call is free only if every named argument is present, a number, and inside
- * its bounds. *k gets the approver's key. (python: needs_approval) */
-static int needs_approval(axl_slice apr, axl_slice args, const uint8_t **key)
+ * its bounds. *who gets the keys that may sign. (python: needs_approval, approvers) */
+static int needs_approval(axl_slice apr, axl_slice args, signers_t *who)
 {
     axl_reader r;
     axl_item m, k, v, b, lo, hi, a;
     axl_slice raw, free_map = {0, 0};
     axl_num nlo, nhi, nv;
+    memset(who, 0, sizeof *who);
+    who->n = 1;
     axl_r_init(&r, apr.p, apr.n);
     axl_r_next(&r, &m);
     for (uint64_t i = 0; i < m.u; i++) {
@@ -161,7 +195,16 @@ static int needs_approval(axl_slice apr, axl_slice args, const uint8_t **key)
         axl_r_skip(&r, &raw);
         if (key_is(&k, "k")) {
             axl_item_of(raw, &v);
-            *key = v.s;
+            who->key[0] = v.s;
+        } else if (key_is(&k, "or")) {
+            axl_reader d;
+            who->others = raw;
+            axl_r_init(&d, raw.p, raw.n);
+            axl_r_next(&d, &a);
+            for (uint64_t j = a.u; j > 0 && who->n < APR_KEYS; j--) { /* 1 to 3: terms_shape checked it */
+                axl_r_next(&d, &v);
+                who->key[who->n++] = v.s;
+            }
         } else {
             free_map = raw;
         }
@@ -812,15 +855,15 @@ static int offered_of(axl_slice ext, axl_slice *offered, size_t *count)
     return AXL_OK;
 }
 
-/* Is this approval good for the call, now, and not used yet? */
-static int approval_fits(const axl_guard *g, axl_slice raw, const uint8_t *key, const uint8_t act[32],
-                         const uint8_t holder[32], int64_t now, uint8_t id[32], int64_t *exp)
+/* Is this approval, by one of `who`, good for the call, now, and not used yet? *key gets the signer. */
+static int approval_fits(const axl_guard *g, axl_slice raw, const signers_t *who, const uint8_t **key,
+                         const uint8_t act[32], const uint8_t holder[32], int64_t now, uint8_t id[32], int64_t *exp)
 {
     axl_item v[RECORD_FIELDS_MAX];
     record_t rec;
     uint64_t e;
     if (record_open(raw, APPROVAL, 6, v, &rec)) return 0;
-    if (!axl_ct_equal(v[A_K].s, key, 32)) return 0;
+    if (!may_sign(who, v[A_K].s)) return 0;
     if (!axl_ct_equal(v[A_ACT].s, act, 32)) return 0;       /* for another call */
     if (!axl_ct_equal(v[A_AUD].s, holder, 32)) return 0;    /* given to another agent */
     if (!axl_ct_equal(v[A_RSC].s, g->device, 32)) return 0; /* for another device */
@@ -830,7 +873,8 @@ static int approval_fits(const axl_guard *g, axl_slice raw, const uint8_t *key, 
     if (now + AXL_APPROVAL_MAX_LIFE < 0 || e > (uint64_t)(now + AXL_APPROVAL_MAX_LIFE)) return 0; /* runs too long */
     axl_blake2s(id, raw.p, raw.n);
     if (row_find(g->approvals, id)) return 0;               /* used already */
-    if (record_sig(&rec, CTX_APPROVAL, key)) return 0;      /* the costly check last */
+    if (record_sig(&rec, CTX_APPROVAL, v[A_K].s)) return 0; /* the costly check last */
+    *key = v[A_K].s;
     *exp = (int64_t)e;
     return 1;
 }
@@ -848,9 +892,11 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     uint64_t new_n[AXL_GUARD_CHAIN], new_sum[AXL_GUARD_CHAIN][AXL_GUARD_SUMS];
     int has_bud[AXL_GUARD_CHAIN], no_row[AXL_GUARD_CHAIN];
     size_t fresh_before = 0, fresh_delegated = 0;
-    /* approvals: the keys asked for, and what was found for each */
-    const uint8_t *want_key[AXL_GUARD_CHAIN];
+    /* approvals: who may sign for each rule that asks, and the approvals that were found */
+    signers_t want[AXL_GUARD_CHAIN];
     size_t want_depth[AXL_GUARD_CHAIN], nwant = 0, missing = 0;
+    const uint8_t *found_key[AXL_GUARD_CHAIN];
+    size_t found_depth[AXL_GUARD_CHAIN], nfound = 0;
     uint8_t found_id[AXL_GUARD_CHAIN][32];
     int64_t found_exp[AXL_GUARD_CHAIN];
     axl_slice offered[AXL_APPROVALS_MAX];
@@ -897,15 +943,13 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     }
     if (op != AXL_OP_CALL) return AXL_OK; /* budgets and approvals are about calls */
 
-    /* the approval rule of every token in the chain; one approval per approver suffices */
+    /* the approval rule of every token in the chain, without those an earlier one covers */
     for (size_t i = 0; i < n; i++) {
-        const uint8_t *key = 0;
         size_t j;
-        if (!toks[i].apr.n || !needs_approval(toks[i].apr, args, &key)) continue;
+        if (!toks[i].apr.n || !needs_approval(toks[i].apr, args, &want[nwant])) continue;
         for (j = 0; j < nwant; j++)
-            if (axl_ct_equal(want_key[j], key, 32)) break;
+            if (covers(&want[j], &want[nwant])) break;
         if (j < nwant) continue;
-        want_key[nwant] = key;
         want_depth[nwant++] = i + 1; /* the tokens down to and with the one whose rule asks */
     }
     if (nwant) {
@@ -955,34 +999,43 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
         if (i > 0) fresh_delegated++;
     }
 
-    /* approvals: one that fits for every key asked */
+    /* approvals: one that fits for every rule; it counts for every rule that names its signer */
     if (nwant) {
         for (size_t j = 0; j < nwant; j++) {
             size_t o;
+            for (o = 0; o < nfound; o++)
+                if (may_sign(&want[j], found_key[o])) break;
+            if (o < nfound) continue;
             for (o = 0; o < noffered; o++)
-                if (approval_fits(g, offered[o], want_key[j], act, holder, now, found_id[j], &found_exp[j])) break;
-            if (o == noffered) {
-                if (rep) memcpy(rep->approver[missing], want_key[j], 32);
-                missing++;
+                if (approval_fits(g, offered[o], &want[j], &found_key[nfound], act, holder, now, found_id[nfound],
+                                  &found_exp[nfound])) break;
+            if (o < noffered) {
+                found_depth[nfound++] = want_depth[j];
+                continue;
             }
+            if (rep) {
+                memcpy(rep->approver[missing], want[j].key[0], 32);
+                rep->others[missing] = want[j].others;
+            }
+            missing++;
         }
         if (missing) {
             if (rep) rep->approvers = missing;
             return AXL_E_APPROVAL;
         }
-        for (size_t j = 0; j < nwant; j++) { /* room to remember each as used */
+        for (size_t j = 0; j < nfound; j++) { /* room to remember each as used */
             size_t extra[AXL_GUARD_CHAIN];
-            for (size_t d = 0; d < want_depth[j]; d++) {
+            for (size_t d = 0; d < found_depth[j]; d++) {
                 extra[d] = 0;
                 for (size_t e = 0; e < j; e++)
-                    if (want_depth[e] > d) extra[d]++;
+                    if (found_depth[e] > d) extra[d]++;
             }
-            if (path_full(g->approvals, hash, want_depth[j], extra, now) >= 0
+            if (path_full(g->approvals, hash, found_depth[j], extra, now) >= 0
                 || rows_used(g->approvals, now) + j >= g->approvals->size) return AXL_E_FULL;
         }
         if (rep) {
-            rep->approvers = nwant;
-            for (size_t j = 0; j < nwant; j++) memcpy(rep->approver[j], want_key[j], 32);
+            rep->approvers = nfound;
+            for (size_t j = 0; j < nfound; j++) memcpy(rep->approver[j], found_key[j], 32);
         }
     }
     if (mode != AXL_GUARD_RUN) return AXL_OK;
@@ -990,10 +1043,10 @@ int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const 
     /* The call goes ahead: an approval and a budget are used up together. The room for every new
      * row was counted above, and a row found above is one whose time has not passed, so no place
      * that is given away here is one this call still reads. */
-    for (size_t j = 0; j < nwant; j++) {
+    for (size_t j = 0; j < nfound; j++) {
         axl_row *place = row_free(g->approvals, now);
         if (!place) return AXL_E_FULL; /* cannot happen */
-        row_set(g->approvals, place, found_id[j], hash, want_depth[j], found_exp[j], 0);
+        row_set(g->approvals, place, found_id[j], hash, found_depth[j], found_exp[j], 0);
     }
     for (size_t i = 0; i < n; i++) {
         axl_budget_row *row;

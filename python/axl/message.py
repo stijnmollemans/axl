@@ -164,6 +164,15 @@ def _to_text(v):
 
 # ---- validation -------------------------------------------------------------
 
+def _plain_text(v):
+    """Is v text, and still text in binary form? "b64:..." would become bytes and "t:..." a time."""
+    return isinstance(v, str) and not v.startswith(("b64:", "t:"))
+
+
+def _untrusted(v):
+    return isinstance(v, dict) and set(v) == {"$untrusted"}
+
+
 def validate(msg):
     """Validate a text-form message. Returns it unchanged or raises AXLError."""
     if not isinstance(msg, dict):
@@ -181,21 +190,21 @@ def validate(msg):
     for f in REQUIRED.get(op, ()):
         if f not in msg:
             raise AXLError(f"op '{op}' requires field '{f}'")
-    if "to" in msg and not (isinstance(msg["to"], str) or (_is_int(msg["to"]) and msg["to"] >= 0)):
-        raise AXLError("to must be text (or a non-negative integer from the agreed dictionary)")
+    if "to" in msg and not (_plain_text(msg["to"]) or (_is_int(msg["to"]) and msg["to"] >= 0)):
+        raise AXLError("to must be text, not bytes or a time (or a non-negative integer from the agreed dictionary)")
     for f in ("args", "meta", "ext", "err", "cap"):
-        if f in msg and not isinstance(msg[f], dict):
-            raise AXLError(f"{f} must be an object")
+        if f in msg and (not isinstance(msg[f], dict) or _untrusted(msg[f])):
+            raise AXLError(f"{f} must be an object" + (", not untrusted text" if isinstance(msg[f], dict) else ""))
     if "err" in msg:
         e = msg["err"]
-        if not (isinstance(e.get("code"), str) and isinstance(e.get("msg"), (str, dict))):
-            raise AXLError("err needs text 'code' and 'msg'")
+        if not (_plain_text(e.get("code")) and (_plain_text(e.get("msg")) or _untrusted(e.get("msg")))):
+            raise AXLError("err needs text 'code' and 'msg' (msg may be untrusted text)")
     if "cap" in msg:
         c = msg["cap"]
         if not ((set(c) == {"chain"} and isinstance(c["chain"], list) and c["chain"]
-                 and all(isinstance(t, str) for t in c["chain"]))
-                or (set(c) == {"h"} and isinstance(c["h"], str))):
-            raise AXLError("cap must be {\"chain\": [tokens]} or {\"h\": hash}")
+                 and all(isinstance(t, str) and t.startswith("b64:") for t in c["chain"]))
+                or (set(c) == {"h"} and isinstance(c["h"], str) and c["h"].startswith("b64:"))):
+            raise AXLError("cap must be {\"chain\": [tokens]} or {\"h\": hash}, each written as b64:...")
     return msg
 
 

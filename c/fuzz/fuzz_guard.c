@@ -38,9 +38,9 @@
 #define APR 3
 
 typedef struct {
-    uint8_t raw[440], hash[32];
+    uint8_t raw[480], hash[32];
     size_t n;
-    int used, parent, aud, depth, rsc_other, apr, apr_always;
+    int used, parent, aud, depth, rsc_other, apr, apr_always, deputy;
     uint64_t max_n, max_ml; /* 0 = not limited */
     uint64_t ran, ml;       /* what went through, by the harness's own count */
     int withdrawn;
@@ -130,7 +130,7 @@ static int pick(void)
 static void ev_issue(void)
 {
     uint8_t bp = take(), ba = take(), bb = take(), bm = take(), bk = take(), be = take(), br = take();
-    uint8_t bud[40], apr[80], nce[12] = {0};
+    uint8_t bud[40], apr[120], nce[12] = {0};
     axl_writer w;
     axl_slice sb = {0, 0}, sa = {0, 0}, none = {0, 0}, par;
     tok_t *t = 0;
@@ -154,6 +154,7 @@ static void ev_issue(void)
     t->rsc_other = (br & 3) == 3;
     t->apr = (bk & 4) ? 1 + (bk & 3) : -1;
     t->apr_always = t->apr >= 0 && !(bk & 8);
+    t->deputy = t->apr >= 0 && (br & 4) ? 1 + (br >> 3 & 3) : -1; /* a second person who may sign instead */
     if (t->max_n || t->max_ml) {
         axl_w_init(&w, bud, sizeof bud);
         axl_w_map(&w, (t->max_n != 0) + (t->max_ml != 0));
@@ -167,8 +168,9 @@ static void ev_issue(void)
     }
     if (t->apr >= 0) {
         axl_w_init(&w, apr, sizeof apr);
-        axl_w_map(&w, t->apr_always ? 1 : 2);
+        axl_w_map(&w, 1 + (size_t)(t->deputy >= 0) + (size_t)!t->apr_always);
         axl_w_str(&w, "k"); axl_w_bytes(&w, PK[t->apr], 32);
+        if (t->deputy >= 0) { axl_w_str(&w, "or"); axl_w_array(&w, 1); axl_w_bytes(&w, PK[t->deputy], 32); }
         if (!t->apr_always) {
             axl_w_str(&w, "free"); axl_w_map(&w, 1); axl_w_str(&w, "ml");
             axl_w_array(&w, 2); axl_w_uint(&w, 0); axl_w_uint(&w, bk >> 4);
@@ -197,7 +199,7 @@ static void ev_call(void)
     const uint8_t *holder;
     const char *target = (bf & 4) ? "x.y" : "pump.dose";
     int op = (bf & 2) ? AXL_OP_SUB : AXL_OP_CALL, mode = (bf & 1) ? AXL_GUARD_RUN : AXL_GUARD_DRY;
-    int whole = (bf & 0x30) != 0x30, rc, has_terms = 0;
+    int whole = (bf & 0x30) != 0x30, rc, has_terms = 0, deputies = 0;
     size_t n, on;
     uint8_t ak[2], ae[2], af[2];
     for (int a = 0; a < na; a++) { ak[a] = take(); ae[a] = take(); af[a] = take(); }
@@ -244,7 +246,14 @@ static void ev_call(void)
     for (size_t i = 0; i < n; i++) {
         tok_t *t = &pool[idx[i]];
         uint64_t calls = 0, sums[AXL_GUARD_SUMS] = {0};
-        if (t->apr_always) assert(rep.approvers >= 1);
+        if (t->apr_always) { /* one of the people this rule names has signed */
+            int by = 0;
+            for (size_t k = 0; k < rep.approvers; k++)
+                if (memcmp(rep.approver[k], PK[t->apr], 32) == 0
+                    || (t->deputy >= 0 && memcmp(rep.approver[k], PK[t->deputy], 32) == 0)) by = 1;
+            assert(by);
+        }
+        if (t->deputy >= 0) deputies = 1;
         if (!t->max_n && !t->max_ml) continue;
         assert(whole || !t->max_ml);
         if (mode == AXL_GUARD_RUN) { t->ran++; t->ml += bv; }
@@ -255,8 +264,9 @@ static void ev_call(void)
             assert(calls == t->ran && (!t->max_ml || sums[0] == t->ml));
         }
     }
-    /* the same call again, on the same approvals (two approvals by one person are two uses) */
-    if (mode == AXL_GUARD_RUN && rep.approvers && !(na == 2 && ak[0] % KEYS == ak[1] % KEYS)) {
+    /* the same call again, on the same approvals (two approvals by one person, or by a person and
+     * a deputy, are two uses) */
+    if (mode == AXL_GUARD_RUN && rep.approvers && !(na == 2 && (deputies || ak[0] % KEYS == ak[1] % KEYS))) {
         snapshot();
         assert(axl_guard_check(&guard, chain, n, holder, op, target, strlen(target), sargs, sext, now, mode, NULL) != AXL_OK);
         assert_untouched();

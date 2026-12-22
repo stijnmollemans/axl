@@ -16,8 +16,9 @@ A token is a deterministic CBOR map:
                 {"n": 10} at most 10 calls; {"sum": {"amount": 2000}} the amounts of all calls
                 together stay at or below 2000
     apr  map    optional approval rule (SPEC §5.10): {"k": key} every call needs a signed approval
-                of that exact call by the holder of key; with "free": {"amount": [0, 500]} only the
-                calls outside those bounds need one
+                of that exact call by the holder of key; with "or": [keys] a signature by any one of
+                them will do instead; with "free": {"amount": [0, 500]} only the calls outside those
+                bounds need one
     sig  bytes  Ed25519 signature by iss over the map without sig
 
 bud and apr are not narrowed by delegation: a verifier applies the budget and the approval rule of
@@ -136,7 +137,8 @@ def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, 
     post-quantum signature; give both or neither.
 
     bud: a budget, {"n": calls} and/or {"sum": {argument: maximum}}.
-    apr: an approval rule, {"k": approver's Ed25519 key} with optional "free": {argument: [lo, hi]}."""
+    apr: an approval rule, {"k": approver's Ed25519 key} with optional "or": [keys of deputies, any
+    one signature is enough] and "free": {argument: [lo, hi]}."""
     if (pq is None) != (aud_pq is None):
         raise TokenError("a post-quantum token needs both pq (our PQSigner) and aud_pq (the holder's pq id)")
     body = {"iss": signer.public, "aud": aud, "to": to, "ops": sorted(ops), "exp": int(exp)}
@@ -153,7 +155,8 @@ def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, 
     if bud is not None:
         body["bud"] = {k: (dict(v) if k == "sum" else v) for k, v in bud.items()}
     if apr is not None:
-        body["apr"] = {k: ({a: list(b) for a, b in v.items()} if k == "free" else v) for k, v in apr.items()}
+        body["apr"] = {k: ({a: list(b) for a, b in v.items()} if k == "free" else list(v) if k == "or" else v)
+                       for k, v in apr.items()}
     if bud is not None or apr is not None:
         _check_terms(body)  # never sign a rule that no verifier would accept
     if pq is not None:
@@ -168,6 +171,7 @@ def issue(signer, aud, to, ops, exp, lim=None, nbf=None, parent=None, rsc=None, 
 _PQ_FIELDS = ("pqk", "apq", "pqs")
 _FIELDS = {"iss", "aud", "to", "ops", "lim", "nbf", "exp", "prf", "rsc", "nce", "bud", "apr", "sig", *_PQ_FIELDS}
 BUDGET_MAX_ARGS = 8       # arguments one budget can add up
+MAX_DEPUTIES = 3          # keys in the "or" of one approval rule
 BUDGET_MAX_CALLS = 2 ** 32
 
 
@@ -237,9 +241,12 @@ def _check_terms(tok):
                     raise TokenError(f"bud sum '{k}' must be a number from 0 to below 2^64")
     if "apr" in tok:
         apr = tok["apr"]
-        if not (isinstance(apr, dict) and set(apr) <= {"k", "free"}
+        if not (isinstance(apr, dict) and set(apr) <= {"k", "or", "free"}
                 and isinstance(apr.get("k"), bytes) and len(apr["k"]) == 32):
-            raise TokenError("apr must be a map with k (a 32-byte key) and optionally free")
+            raise TokenError("apr must be a map with k (a 32-byte key) and optionally or and free")
+        if "or" in apr and not (isinstance(apr["or"], list) and 1 <= len(apr["or"]) <= MAX_DEPUTIES
+                                and all(isinstance(k, bytes) and len(k) == 32 for k in apr["or"])):
+            raise TokenError(f"apr or must be a list of 1 to {MAX_DEPUTIES} 32-byte keys")
         if "free" in apr:
             _bounds(apr["free"], "apr free")
             if not apr["free"]:
