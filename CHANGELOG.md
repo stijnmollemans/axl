@@ -4,6 +4,18 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Fixed
+Found by a random search after the release candidate, each with a test that failed first.
+- A tool that ran and answered with half a character (a lone surrogate, which JSON can write and UTF-8
+  cannot) closed the channel, so the caller never learned that a payment was made. The answer now
+  arrives, with U+FFFD in that place. The text form refuses such text in a message (SPEC §3).
+- The bridge dropped a healthy channel when a model's own arguments could not be written as a message,
+  and called the device unreachable. It now says that the call cannot be sent.
+- `axl check` failed with a Python error on a JSON-RPC message whose `method` is not text.
+- A test looked for four digits in a log that also holds the clock, and failed when the time held them.
+
 ## [1.0.0rc1] - 2026-12-22
 
 Release candidate of 1.0: the person decides, the device enforces. SPEC §10 now says which parts are

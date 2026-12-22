@@ -66,6 +66,9 @@ Rules:
 | literal map key starting with `$` or `~` | text key | same key prefixed with `~` |
 
 - Time is whole epoch seconds (1970 to 9999). Sub-second values are sent as plain numbers.
+- Text is Unicode text. JSON can write half a character (a lone surrogate, `"\ud800"`); the text form
+  refuses it, because the binary form cannot carry it. A device whose tool answers with one puts
+  U+FFFD in its place, so that the answer to a call that ran still arrives.
 - Map keys inside values MUST be text. Floats MUST be finite (no NaN or Infinity).
 - The fields that steer a message have one type each. `to` is text or an index, never bytes or a
   time; `args`, `meta`, `ext`, `err` and `cap` are maps, never untrusted text; the items of
