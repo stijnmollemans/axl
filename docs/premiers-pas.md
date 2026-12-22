@@ -49,7 +49,8 @@ données : tout tourne sur vos propres appareils.
 ## Voyez par vous-même, en cinq minutes
 
 Le plus simple est l'application : [téléchargez-la](https://stijnmollemans.github.io/axl/?lang=fr#download) pour Windows, macOS ou
-Linux, installez-la comme n'importe quel programme et appuyez sur « Lancer la démo ». Les fichiers
+Linux, installez-la comme n'importe quel programme et choisissez une des 14 tâches du
+quotidien. Les fichiers
 ne sont pas signés avec un certificat payant, Windows et macOS avertissent donc au premier
 lancement ; la page de téléchargement indique quoi choisir.
 

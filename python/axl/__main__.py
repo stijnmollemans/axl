@@ -1,7 +1,7 @@
 """One command for everything AXL can do from a terminal.
 
     python -m axl demo [--lang nl|fr]      a lamp and an assistant on this machine, in plain words
-    python -m axl app                      the same and more in a window (needs tkinter)
+    python -m axl app                      the same and more in a window
     python -m axl desk --demo [--lang nl]  a door for the browser: invoices and follow-up, on this machine
     python -m axl person demo [--lang nl]  a screen on which you say yes, no or something else to an assistant
     python -m axl ticket demo [--lang nl]  a till signs a ticket; an expense desk and a bookkeeper check it

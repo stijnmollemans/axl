@@ -147,10 +147,13 @@ def _error(code, text):
 class LocalPage:
     """One page for the browser on this computer, and the few requests its script may make.
 
-    A subclass gives page() -> (html, nonce) and posts: {name: function(body) -> (status, reply)}.
+    A subclass gives page() -> (html, nonce) and posts: {name: function(body) -> (status, reply)};
+    a reply is a value, or JSON that is already written as bytes.
     Everything that keeps other sites and other computers out is here, once (see the top)."""
 
     posts = {}
+    limits = {}   # {name: bytes} for a post that may be larger than MAX_BODY
+    images = ""   # what the page may show as a picture, in the words of a content policy
 
     def __init__(self, port=0):
         self.secret = secrets.token_urlsafe(32)
@@ -214,19 +217,25 @@ class LocalPage:
                 policy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
                 if nonce:
                     policy += f"; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'"
+                    if door.images:
+                        policy += f"; img-src {door.images}"
                 self.send_header("Content-Security-Policy", policy)
                 self.end_headers()
                 self.wfile.write(body)
 
-            def _where(self):
-                """The part of the path after the secret, or None when this request is not ours."""
+            def _own(self):
+                """Whether this request came from this computer's own page or address bar."""
                 own = (f"127.0.0.1:{door.port}", f"localhost:{door.port}")
                 if self.headers.get("Host") not in own:
-                    return None  # a name that someone pointed at 127.0.0.1 (DNS rebinding)
+                    return False  # a name that someone pointed at 127.0.0.1 (DNS rebinding)
                 origin = self.headers.get("Origin")
                 if origin is not None and origin not in tuple("http://" + o for o in own):
-                    return None
-                if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                    return False
+                return self.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none")
+
+            def _where(self):
+                """The part of the path after the secret, or None when this request is not ours."""
+                if not self._own():
                     return None
                 parts = self.path.split("?", 1)[0].split("/")
                 if len(parts) != 3 or parts[0] != "" or not hmac.compare_digest(parts[1].encode(), door.secret.encode()):
@@ -247,7 +256,7 @@ class LocalPage:
                 length = self.headers.get("Content-Length", "")
                 if kind != "application/json" or self.headers.get("Transfer-Encoding"):
                     return self._refuse(415)
-                if not length.isdigit() or int(length) > MAX_BODY:
+                if not length.isdigit() or int(length) > door.limits.get(where, MAX_BODY):
                     return self._refuse(413)
                 try:
                     body = self.rfile.read(int(length))
@@ -261,7 +270,7 @@ class LocalPage:
                     status, reply = door.posts[where](body)
                 except Exception:  # whatever went wrong here is not the page's to read
                     return self._refuse(500)
-                self._send(status, m.dump_text(reply).encode(), "application/json")
+                self._send(status, reply if isinstance(reply, bytes) else m.dump_text(reply).encode(), "application/json")
 
             def _no(self):
                 self._refuse(403)

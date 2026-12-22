@@ -3,8 +3,8 @@
 ## The app, without Python
 
 [Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS (Apple silicon)
-or Linux. It installs a window with the demo, a message checker and the primer, and the command
-`axl`. The files are not signed with a paid certificate, so Windows and macOS warn at the first
+or Linux. It installs a window with 14 jobs from daily work to try, a checker for messages
+and your own e-invoices, the primer, and the command `axl`. The files are not signed with a paid certificate, so Windows and macOS warn at the first
 start: [what to expect](https://github.com/stijnmollemans/axl/blob/main/app/README.md).
 
 ## See it work, with Python

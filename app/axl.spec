@@ -15,7 +15,7 @@ licenses = os.environ["AXL_LICENSES"]  # a folder that app/build.py filled
 hidden = collect_submodules("axl")  # `axl bridge`, `axl demo` and the others are loaded by name
 datas = collect_data_files("axl") + [(licenses, "licenses")]
 # optional extras of the reference that the app does not ship, and tools that happen to be installed
-excludes = ["mcp", "noiseprotocol", "pytest", "PIL", "numpy", "obd", "pymodbus", "serial", "pip", "setuptools"]
+excludes = ["tkinter", "mcp", "noiseprotocol", "pytest", "PIL", "numpy", "obd", "pymodbus", "serial", "pip", "setuptools"]
 icon = {"win32": os.path.join(here, "axl.ico"), "darwin": os.environ.get("AXL_ICNS")}.get(sys.platform)
 
 
@@ -34,4 +34,5 @@ folder = COLLECT(gui_exe, cli_exe, gui.binaries + cli.binaries, gui.datas + cli.
 if sys.platform == "darwin":
     BUNDLE(folder, name="AXL.app", icon=icon, bundle_identifier="io.github.stijnmollemans.axl", version=version,
            info_plist={"CFBundleDisplayName": "AXL", "NSHighResolutionCapable": True,
+                       "LSUIElement": True,  # the window belongs to the browser that shows it, so no second icon
                        "NSHumanReadableCopyright": "Copyright 2026 Stijn Mollemans. Apache License 2.0."})

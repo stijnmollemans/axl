@@ -57,14 +57,13 @@ jobs:
           - { name: linux-x86_64, os: ubuntu-22.04 }
           - { name: linux-aarch64, os: ubuntu-22.04-arm }
     runs-on: ${{ matrix.os }}
+    env:
+      AXL_WINDOW: ${{ (startsWith(matrix.os, 'ubuntu') && endsWith(matrix.os, '-arm')) && 'optional' || 'required' }}   # no browser on that machine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - name: Window toolkit and a virtual screen
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libtk8.6 xvfb
       - name: Install the packing tool
         run: pip install --require-hashes -r .github/requirements/app.txt
       - name: Build the app and its installer
@@ -77,26 +76,35 @@ jobs:
             *)     folder=app/build/out/axl ;;
           esac
           python app/smoke.py "$folder" app/dist/version.json
-      - name: A picture of the window, with the demo played
+      - name: Open the window the way a user does, take a picture, close it
         if: runner.os == 'Windows'
-        continue-on-error: true   # a picture is welcome, not required
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
           Add-Type 'using System; using System.Runtime.InteropServices; public class Win { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
-          $app = Start-Process -FilePath app\build\out\axl\axl-app.exe -ArgumentList '--lang', 'en', '--demo' -PassThru
-          Start-Sleep -Seconds 15
-          $app.Refresh()
-          [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+          $app = Start-Process -FilePath app\build\out\axl\axl-app.exe -ArgumentList '--lang', 'en' -PassThru
+          $window = $null
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 1
+            $window = Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match '^(\(\d+\) )?AXL' } | Select-Object -First 1
+            if ($window) { break }
+          }
+          if (-not $window) { throw 'the window did not open' }
+          Start-Sleep -Seconds 5
+          [Win]::SetForegroundWindow($window.MainWindowHandle) | Out-Null
           Start-Sleep -Seconds 1
           $r = New-Object Win+RECT
-          if (-not [Win]::GetWindowRect($app.MainWindowHandle, [ref]$r)) { throw 'no window found' }
+          [Win]::GetWindowRect($window.MainWindowHandle, [ref]$r) | Out-Null
           $w = $r.R - $r.L; $h = $r.B - $r.T
-          $bmp = New-Object System.Drawing.Bitmap $w, $h
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
-          $bmp.Save("$PWD\app\dist\screenshot-windows.png")
-          Stop-Process -Id $app.Id
-          Write-Host "picture: $w x $h"
+          try {
+            $bmp = New-Object System.Drawing.Bitmap $w, $h
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
+            $bmp.Save("$PWD\app\dist\screenshot-windows.png")
+          } catch { Write-Host "::warning::no picture: $_" }   # welcome, not required
+          Write-Host "window: $($window.ProcessName), '$($window.MainWindowTitle)', $w x $h"
+          $window.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(60000)) { throw 'the app went on after its window was closed' }
+          Write-Host "closed; the app ended with $($app.ExitCode)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-${{ matrix.name }}
@@ -117,6 +125,8 @@ jobs:
           - { name: Ubuntu x64, os: ubuntu-latest, artifact: app-linux-x86_64 }
           - { name: Ubuntu ARM, os: ubuntu-24.04-arm, artifact: app-linux-aarch64 }
     runs-on: ${{ matrix.os }}
+    env:
+      AXL_WINDOW: ${{ (startsWith(matrix.os, 'ubuntu') && endsWith(matrix.os, '-arm')) && 'optional' || 'required' }}   # no browser on that machine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -159,7 +169,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb ./dist/axl-app_*.deb
+          sudo apt-get install -y ./dist/axl-app_*.deb
           test -f /usr/share/applications/axl.desktop
           python app/smoke.py /usr/bin dist/version.json
           sudo apt-get remove -y axl-app
