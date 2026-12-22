@@ -19,6 +19,7 @@ import base64
 import binascii
 import json
 import math
+import re
 from datetime import datetime, timezone
 
 from .cbor import CBORError, Tag, decode, encode
@@ -85,12 +86,20 @@ def _time_to_text(epoch):
     return "t:" + datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_TIME = re.compile(r"[0-9]{4}(?:-[0-9]{2}){2}T[0-9]{2}(?::[0-9]{2}){2}Z")
+
+
 def _text_to_time(s):
     try:
+        if not _TIME.fullmatch(s):  # strptime also takes 2026-1-2T3:4:5Z: two texts for one time
+            raise ValueError("another form")
         dt = datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError as e:
         raise AXLError("time must look like t:2026-12-19T00:00:00Z (UTC, whole seconds)") from e
-    return int(dt.timestamp())
+    epoch = int(dt.timestamp())
+    if epoch < 0:
+        raise AXLError("time must be between 1970 and 9999")
+    return epoch
 
 
 def _check_float(x):
@@ -110,8 +119,13 @@ def _text(s):
     return s
 
 
-def _to_wire(v, depth=0):
-    if depth > 12:
+MAX_NESTING = 16  # levels below the message map, as in the CBOR decoders (cbor.py, c/src/axl_cbor.c)
+
+
+def _to_wire(v, depth=1):
+    """Text form to wire form. depth: the level of v; the value of a field is at level 1. What this
+    accepts, both decoders accept, and the other way round (SPEC §3)."""
+    if depth > MAX_NESTING:
         raise AXLError("value nested too deep")
     if isinstance(v, str):
         _text(v)
@@ -120,6 +134,8 @@ def _to_wire(v, depth=0):
         if v.startswith("b64:"):
             return b64d(v[4:])
         if v.startswith("t:"):
+            if depth == MAX_NESTING:  # the number in a tag is one level further down
+                raise AXLError("value nested too deep")
             return Tag(1, _text_to_time(v[2:]))
         return v
     if isinstance(v, float):
@@ -133,6 +149,8 @@ def _to_wire(v, depth=0):
         if len(v) == 1 and "$untrusted" in v:
             if not isinstance(v["$untrusted"], str):
                 raise AXLError("$untrusted must hold text")
+            if depth == MAX_NESTING:
+                raise AXLError("value nested too deep")
             return Tag(UNTRUSTED_TAG, _text(v["$untrusted"]))
         out = {}
         for k, x in v.items():
@@ -140,7 +158,10 @@ def _to_wire(v, depth=0):
                 raise AXLError("map keys must be text")
             if k.startswith("$"):
                 raise AXLError(f"map key {k!r} is reserved; write '~{k}' for a literal key")
-            out[_text(k[1:] if k.startswith("~") else k)] = _to_wire(x, depth + 1)
+            key = _text(k[1:] if k.startswith("~") else k)
+            if key in out:  # "a" and "~a": the last one would win without a word
+                raise AXLError(f"key {key!r} is written twice, once with '~'")
+            out[key] = _to_wire(x, depth + 1)
         return out
     raise AXLError(f"unsupported value type {type(v).__name__}")
 

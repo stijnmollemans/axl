@@ -79,6 +79,48 @@ def test_H1_an_approval_is_judged_by_one_reading_of_the_clock():
     assert d.paid == [5]
 
 
+def test_H18_a_clock_that_ran_ahead_for_a_moment_forgets_nothing(tmp_path, monkeypatch):
+    from axl import guard
+    d = Desk(state=str(tmp_path))
+    boss, now = Signer(), [time.time()]
+    for t in (d.host.budgets, d.host.approvals, d.host.revoked):
+        t.clock = lambda: now[0]
+    once = d.right(bud={"n": 1})
+    signed = d.right(apr={"k": boss.public})
+    gone = d.right(lim={"amount": [0, 7]})
+    other = d.right(bud={"n": 100}, exp=d.exp + 90000)
+    ok = {"apr": [b64(approve(boss, "pay", {"amount": 5}, d.agent.public, d.device.public, int(now[0]) + 60))]}
+    assert d.call("pay", {"amount": 1}, [once])["op"] == "result"
+    assert d.call("pay", {"amount": 5}, [signed], ext=ok)["op"] == "result"
+    d.call("axl.revoke", revoke_args(revoke(d.owner, gone), [gone]))
+    now[0] += 7200  # the clock jumps, other calls come in, and it is set right again
+    for _ in range(3):
+        assert d.call("pay", {"amount": 1}, [other])["op"] == "result"
+        d.host.approvals._purge(), d.host.revoked._purge()
+    now[0] -= 7200
+    codes = lambda: [d.call("pay", {"amount": 1}, [once])["err"]["code"],  # noqa: E731
+                     d.call("pay", {"amount": 5}, [signed], ext=ok)["err"]["code"],
+                     d.call("pay", {"amount": 1}, [gone])["err"]["code"]]
+    assert codes() == ["over_budget", "approval_required", "revoked"]
+    assert len(Budgets(path=str(tmp_path / "budgets.json"))._d) == 2  # and the file holds them too
+    # after an hour of real time they are forgotten, so the tables stay small
+    now[0] += 7200
+    d.host.budgets._purge()
+    later = time.monotonic() + guard.KEEP_ENDED + 1
+    monkeypatch.setattr(guard.time, "monotonic", lambda: later)
+    d.host.budgets._purge()
+    assert len(d.host.budgets._d) == 1
+
+
+def test_H18_ended_rows_take_no_room():
+    now = [0]
+    b = Budgets(size=4, clock=lambda: now[0])
+    for n in range(40):
+        now[0] = n * 10
+        b.check([{"h": bytes([n]) * 32, "path": (), "exp": now[0] + 5, "bud": {"n": 1}, "apr": None}], {}, commit=True)
+    assert len(b._d) <= 2 * b.size
+
+
 def test_H2_a_plan_with_a_reference_to_nothing_is_refused_before_it_runs():
     d = Desk()
     pay = {"to": "pay", "args": {"amount": 100}, "as": "p"}

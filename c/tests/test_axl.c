@@ -748,12 +748,13 @@ static void test_audit_round2(void)
         CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, args, 1000, NULL, NULL) == AXL_E_TOKEN);
         CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, none, 1000, NULL, NULL) == AXL_OK);
         CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "lamp.set", 8, none, -1, NULL, NULL) == AXL_E_TOKEN);
-        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, NULL, 0, none, 1000, NULL, NULL) == AXL_E_TOKEN);
-        /* a "*" token and a NULL target of length 0: defined behaviour, and allowed as before */
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "", 0, none, 1000, NULL, NULL) == AXL_E_TOKEN);
+        /* a "*" token covers the empty target; no target at all (NULL) is a mistake of the caller */
         CHECK(axl_token_issue(osk, hpk, "*", 1u << AXL_OP_CALL, 2000, AXL_NO_NBF, NULL, NULL, none, NULL,
                               tok, sizeof tok, &tn) == AXL_OK);
         chain.n = tn;
-        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, NULL, 0, none, 1000, NULL, NULL) == AXL_OK);
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, "", 0, none, 1000, NULL, NULL) == AXL_OK);
+        CHECK(axl_token_verify(&chain, 1, opk, hpk, AXL_OP_CALL, NULL, 0, none, 1000, NULL, NULL) == AXL_E_ARG);
     }
 
     /* R-C7: meta.seq helper for one-way reports */
@@ -1610,6 +1611,241 @@ static void test_guard(void)
     test_guard_story();
 }
 
+/* ---- audit of 1.0.0rc1, 22 December 2026: the findings in this library (C-1 to C-5, W-3, W-12) ---- */
+
+#include "monocypher-ed25519.h"
+
+/* An Ed25519 signature by the holder of sk whose R was moved by the point of order 2, (0, -1): then R
+ * is (-x, -y), so y becomes p - y and the sign of x turns over. moved = 0: an ordinary signature. */
+static void sign_moved(uint8_t sig[64], const uint8_t sk[64], const uint8_t *msg, size_t n, int moved)
+{
+    uint8_t hash[64], a[32], r[32], h[32];
+    crypto_sha512_ctx c;
+    crypto_sha512(hash, sk, 32);
+    crypto_eddsa_trim_scalar(a, hash);
+    crypto_sha512_init(&c);
+    crypto_sha512_update(&c, hash + 32, 32);
+    crypto_sha512_update(&c, msg, n);
+    crypto_sha512_final(&c, hash);
+    crypto_eddsa_reduce(r, hash);
+    crypto_eddsa_scalarbase(sig, r);
+    if (moved) {
+        int sign = sig[31] >> 7, borrow = 0;
+        sig[31] &= 0x7f;
+        for (int i = 0; i < 32; i++) {
+            int d = (i == 0 ? 0xed : i == 31 ? 0x7f : 0xff) - sig[i] - borrow;
+            borrow = d < 0;
+            sig[i] = (uint8_t)d;
+        }
+        sig[31] |= (uint8_t)((1 - sign) << 7);
+    }
+    crypto_sha512_init(&c);
+    crypto_sha512_update(&c, sig, 32);
+    crypto_sha512_update(&c, sk + 32, 32);
+    crypto_sha512_update(&c, msg, n);
+    crypto_sha512_final(&c, hash);
+    crypto_eddsa_reduce(h, hash);
+    crypto_eddsa_mul_add(sig + 32, h, a, r);
+}
+
+/* Sign a statement or a token (a map of less than 24 entries with "sig") again, in place. */
+static void sign_again(uint8_t *rec, size_t n, const char *label, const uint8_t sk[64], int moved)
+{
+    static const uint8_t SIG[6] = {0x63, 's', 'i', 'g', 0x58, 0x40};
+    uint8_t body[600];
+    size_t at = 0, l = strlen(label);
+    while (at + 70 < n && memcmp(rec + at, SIG, 6)) at++;
+    memcpy(body, label, l);
+    memcpy(body + l, rec, at);
+    body[l]--; /* one entry less in the map */
+    memcpy(body + l + at, rec + at + 70, n - at - 70);
+    sign_moved(rec + at + 6, sk, body, l + n - 70, moved);
+}
+
+static axl_slice token22(uint8_t *out, const uint8_t sk[64], const uint8_t aud[32], const char *to, uint32_t verbs,
+                         int64_t exp, uint8_t nonce, axl_slice apr, const axl_slice *parent)
+{
+    uint8_t nce[12] = {0};
+    axl_slice none = {0, 0}, t = {0, 0};
+    nce[0] = nonce;
+    t.p = out;
+    CHECK(axl_token_issue_terms(sk, aud, to, verbs, exp, AXL_NO_NBF, NULL, nce, none, none, apr, parent, out, 400,
+                                &t.n) == AXL_OK);
+    return t;
+}
+
+static void test_audit_2026_12_22(void)
+{
+    static axl_row rrows[4], arows[4];
+    static uint8_t t1[400], t2[400], many[4][400], rec[AXL_RECORD_MAX];
+    static const uint8_t ARGS[5] = {0xa1, 0x62, 'm', 'l', 0x05}, OTHER[6] = {0xa1, 0x62, 'm', 'l', 0x18, 0x32};
+    static const uint8_t TRUE_[1] = {0xf5};
+    const uint32_t call = 1u << AXL_OP_CALL, both = call | 1u << AXL_OP_DELEGATE;
+    uint8_t sk[4][64], pk[4][32], seed[32], sig[64], nce[12] = {0}, aprb[200];
+    const uint8_t *owner = pk[0], *agent = pk[1], *device = pk[2], *boss = pk[3];
+    const uint16_t shares[4] = {4, 4, 4, 4};
+    axl_slice none = {0, 0}, args, other, res, chain[2], apr, s;
+    axl_revoke_result rr;
+    axl_table revoked, used;
+    axl_guard g;
+    axl_writer w;
+    size_t n;
+    for (int i = 0; i < 4; i++) {
+        memset(seed, 0x40 + i, 32);
+        axl_ed25519_keypair(sk[i], pk[i], seed);
+    }
+    args.p = ARGS; args.n = sizeof ARGS;
+    other.p = OTHER; other.n = sizeof OTHER;
+    res.p = TRUE_; res.n = 1;
+    memset(&g, 0, sizeof g);
+    g.root = owner; g.device = device; g.revoked = &revoked; g.approvals = &used;
+    CHECK(axl_table_init(&revoked, AXL_TABLE_REVOKED, rrows, 4, shares, 0) == AXL_OK);
+    CHECK(axl_table_init(&used, AXL_TABLE_APPROVALS, arows, 4, shares, 0) == AXL_OK);
+    axl_w_init(&w, aprb, sizeof aprb);
+    axl_w_map(&w, 1); axl_w_str(&w, "k"); axl_w_bytes(&w, boss, 32);
+    apr.p = aprb; apr.n = w.len;
+#define GUARDED(ch, len, ar, ex, when) \
+    axl_guard_check(&g, (ch), (len), agent, AXL_OP_CALL, "pay", 3, (ar), (ex), (when), AXL_GUARD_RUN, NULL)
+
+    /* C-1: a signature that OpenSSL, and so the Python reference, refuses is refused here too. Its
+     * maker holds the key; what it could do is have a chip accept what every host then denies. */
+    sign_moved(sig, sk[2], ARGS, sizeof ARGS, 0);
+    CHECK(axl_ed25519_verify(sig, device, ARGS, sizeof ARGS) == AXL_OK);
+    axl_ed25519_sign(buf, sk[2], ARGS, sizeof ARGS);
+    CHECK(memcmp(sig, buf, 64) == 0);
+    sign_moved(sig, sk[2], ARGS, sizeof ARGS, 1);
+    CHECK(crypto_ed25519_check(sig, device, ARGS, sizeof ARGS) == 0); /* the kind that is meant */
+    CHECK(axl_ed25519_verify(sig, device, ARGS, sizeof ARGS) == AXL_E_DECRYPT);
+    for (int moved = 0; moved < 2; moved++) {
+        int want = moved ? AXL_E_TOKEN : AXL_OK;
+        CHECK(axl_receipt_make(sk[2], agent, "pay", 3, args, res, 100, nce, NULL, rec, sizeof rec, &n) == AXL_OK);
+        sign_again(rec, n, "AXL/1 receipt", sk[2], moved);
+        s.p = rec; s.n = n;
+        CHECK(axl_receipt_verify(s, device, "pay", 3, args, res, agent, NULL) == want);
+        /* a right that was passed on: the owner's token is fine, the one beneath it is not */
+        chain[0] = token22(t1, sk[0], boss, "pa*", both, 2000, 1, none, NULL);
+        chain[1] = token22(t2, sk[3], agent, "pay", call, 2000, 2, none, chain);
+        sign_again(t2, chain[1].n, "", sk[3], moved);
+        CHECK(axl_token_verify(chain, 2, owner, agent, AXL_OP_CALL, "pay", 3, args, 100, NULL, NULL) == want);
+        CHECK(GUARDED(chain, 2, args, none, 100) == want);
+        CHECK(axl_revoke_make(sk[3], chain[0], rec, sizeof rec, &n) == AXL_OK);
+        sign_again(rec, n, "AXL/1 revoke", sk[3], moved);
+        s.n = n;
+        CHECK(axl_revoke_add(&revoked, s, chain, 1, owner, device, 1, 100, 1, &rr) == want);
+        chain[0] = token22(t1, sk[0], agent, "pay", call, 2000, 3, apr, NULL);
+        nce[0] = (uint8_t)moved;
+        CHECK(axl_approval_make(sk[3], "pay", 3, args, agent, device, 500, nce, rec, sizeof rec, &n) == AXL_OK);
+        sign_again(rec, n, "AXL/1 approval", sk[3], moved);
+        axl_w_init(&w, buf, sizeof buf);
+        axl_w_map(&w, 1); axl_w_str(&w, "apr"); axl_w_array(&w, 1); axl_w_bytes(&w, rec, n);
+        s.p = buf; s.n = w.len;
+        CHECK(GUARDED(chain, 1, args, s, 100) == (moved ? AXL_E_APPROVAL : AXL_OK));
+    }
+
+    /* C-2: a message is never encoded over what it is made of */
+    {
+        axl_msg m, f;
+        uint8_t copy[64];
+        size_t len;
+        axl_msg_init(&m, AXL_OP_CALL, 7);
+        axl_msg_to(&m, "t");
+        m.args = args; m.fields |= AXL_F_ARGS;
+        CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, 512) == AXL_OK && n < sizeof copy);
+        memcpy(copy, buf, n);
+        CHECK(axl_msg_decode(&f, buf, n, 512) == AXL_OK);
+        f.id = 1000; /* passed on under another number: everything behind it moves two bytes */
+        CHECK(axl_msg_encode(&f, buf, sizeof buf, &len, 512) == AXL_E_ARG && memcmp(buf, copy, n) == 0);
+        axl_msg_init(&f, AXL_OP_CALL, 1000);
+        f.to_text.p = buf + 6; f.to_text.n = 1; f.fields |= AXL_F_TO; /* the tool's name alone lies there */
+        CHECK(axl_msg_encode(&f, buf, sizeof buf, &len, 512) == AXL_E_ARG && memcmp(buf, copy, n) == 0);
+        CHECK(axl_msg_encode(&f, buf + 7, sizeof buf - 7, &len, 512) == AXL_OK); /* right behind it: fine */
+    }
+
+    /* C-3: the clock ran ahead, places were given away, and it was set right */
+    chain[0] = token22(t1, sk[0], agent, "pay", call, 2000, 4, none, NULL);
+    CHECK(axl_revoke_make(sk[0], chain[0], rec, sizeof rec, &n) == AXL_OK);
+    s.p = rec; s.n = n;
+    CHECK(axl_revoke_add(&revoked, s, chain, 1, owner, device, 1, 1000, 0, &rr) == AXL_OK && rr.stored);
+    CHECK(GUARDED(chain, 1, args, none, 1000) == AXL_E_REVOKED);
+    for (int i = 0; i < 4; i++) { /* four more, at 2500 by a wrong clock: the first row is overwritten */
+        axl_slice t = token22(many[i], sk[0], boss, "x", call, 9000, (uint8_t)(10 + i), none, NULL);
+        CHECK(axl_revoke_make(sk[0], t, rec, sizeof rec, &n) == AXL_OK);
+        s.n = n;
+        CHECK(axl_revoke_add(&revoked, s, &t, 1, owner, device, 1, 2500, 0, &rr) == AXL_OK && rr.stored);
+    }
+    CHECK(GUARDED(chain, 1, args, none, 1100) == AXL_E_FULL);          /* was AXL_OK: alive again */
+    CHECK(axl_revoke_hit(&revoked, chain, 1, 1100, NULL) == AXL_E_FULL);
+    CHECK(axl_revoke_hit(&revoked, chain, 1, 2000, NULL) == AXL_OK);   /* ended by now, so nothing is unknown */
+    CHECK(axl_table_init(&revoked, AXL_TABLE_REVOKED, rrows, 4, shares, 0) == AXL_OK);
+    CHECK(axl_table_init(&used, AXL_TABLE_APPROVALS, arows, 4, shares, 0) == AXL_OK);
+    chain[0] = token22(t1, sk[0], agent, "pay", call, 90000, 5, apr, NULL);
+    /* a used approval did not come back before either: there is no room to use it a second time */
+    for (int i = 0; i < 7; i++) { /* used, offered again, four others while the clock is ahead, the first again */
+        static const int64_t WHEN[7] = {1000, 1001, 2000, 2000, 2000, 2000, 1100};
+        nce[0] = (uint8_t)(i == 1 || i == 6 ? 0 : i);
+        CHECK(axl_approval_make(sk[3], "pay", 3, args, agent, device, i > 1 && i < 6 ? 3000 : 1500, nce, rec, sizeof rec,
+                                &n) == AXL_OK);
+        axl_w_init(&w, buf, sizeof buf);
+        axl_w_map(&w, 1); axl_w_str(&w, "apr"); axl_w_array(&w, 1); axl_w_bytes(&w, rec, n);
+        s.p = buf; s.n = w.len;
+        CHECK(GUARDED(chain, 1, args, s, WHEN[i]) == (i == 1 ? AXL_E_APPROVAL : i == 6 ? AXL_E_FULL : AXL_OK));
+    }
+
+    /* C-5: a check that was asked for and cannot be made is an error, not a yes */
+    CHECK(axl_receipt_make(sk[2], agent, "pay", 3, args, res, 100, nce, NULL, rec, sizeof rec, &n) == AXL_OK);
+    s.p = rec; s.n = n;
+    CHECK(axl_receipt_verify(s, device, NULL, 0, none, none, NULL, NULL) == AXL_OK);
+    CHECK(axl_receipt_verify(s, device, NULL, 0, other, res, agent, NULL) == AXL_E_ARG);
+    CHECK(axl_receipt_verify(s, device, "pay", 3, other, res, agent, NULL) == AXL_E_TOKEN);
+    res.n = 0;
+    CHECK(axl_receipt_verify(s, device, "pay", 3, args, res, agent, NULL) == AXL_E_ARG);
+    {   /* a tool named by a number has no text: a right to everything must not cover it by accident */
+        static const uint8_t BY_NUMBER[9] = {0xa4, 0, 1, 1, 3, 2, 1, 3, 7};
+        axl_msg m;
+        CHECK(axl_msg_decode(&m, BY_NUMBER, sizeof BY_NUMBER, 512) == AXL_OK && m.to_is_index && m.to_index == 7);
+        chain[0] = token22(t1, sk[0], agent, "*", call, 2000, 6, none, NULL);
+        CHECK(axl_token_verify(chain, 1, owner, agent, AXL_OP_CALL, (const char *)m.to_text.p, m.to_text.n, none, 100,
+                               device, NULL) == AXL_E_ARG);
+        CHECK(axl_guard_check(&g, chain, 1, agent, AXL_OP_CALL, (const char *)m.to_text.p, m.to_text.n, none, none, 100,
+                              AXL_GUARD_RUN, NULL) == AXL_E_ARG);
+    }
+    for (int same = 0; same < 3; same++) { /* one key twice in an approval rule: {k, or: [a, b]} */
+        axl_w_init(&w, aprb, sizeof aprb);
+        axl_w_map(&w, 2); axl_w_str(&w, "k"); axl_w_bytes(&w, boss, 32);
+        axl_w_str(&w, "or"); axl_w_array(&w, 2);
+        axl_w_bytes(&w, owner, 32); axl_w_bytes(&w, same == 0 ? device : same == 1 ? owner : boss, 32);
+        apr.n = w.len;
+        CHECK(axl_token_issue_terms(sk[0], agent, "pay", call, 2000, AXL_NO_NBF, NULL, nce, none, none, apr, NULL, t1,
+                                    sizeof t1, &n) == (same ? AXL_E_ARG : AXL_OK));
+    }
+
+    /* W-3: only the last star of a pattern is a wildcard */
+    {
+        static const struct { const char *parent, *child; int want; } P[6] = {
+            {"**", "*", AXL_E_TOKEN}, {"pa**", "pa*", AXL_E_TOKEN}, {"pa*", "p*", AXL_E_TOKEN},
+            {"pa*", "pa*", AXL_OK}, {"p*", "pa*", AXL_OK}, {"*", "**", AXL_E_TOKEN /* "pay" has no star */}};
+        for (int i = 0; i < 6; i++) {
+            chain[0] = token22(t1, sk[0], boss, P[i].parent, both, 2000, 7, none, NULL);
+            chain[1] = token22(t2, sk[3], agent, P[i].child, call, 2000, 8, none, chain);
+            CHECK(axl_token_verify(chain, 2, owner, agent, AXL_OP_CALL, "pay", 3, args, 100, NULL, NULL) == P[i].want);
+        }
+        CHECK(axl_token_verify(chain, 2, owner, agent, AXL_OP_CALL, "*pay", 4, args, 100, NULL, NULL) == AXL_OK);
+    }
+
+    /* W-12: 16 levels below the message map, the same count as in the Python reference's text form */
+    for (size_t levels = 13; levels < 17; levels++) {
+        axl_msg m;
+        axl_w_init(&w, buf, sizeof buf);
+        axl_w_map(&w, 1); axl_w_str(&w, "x");
+        for (size_t i = 0; i < levels; i++) axl_w_array(&w, 1);
+        axl_w_uint(&w, 1);
+        axl_msg_init(&m, AXL_OP_CALL, 1);
+        axl_msg_to(&m, "pay");
+        m.args.p = buf; m.args.n = w.len; m.fields |= AXL_F_ARGS;
+        CHECK((axl_msg_encode(&m, rec, sizeof rec, &n, 512) == AXL_OK) == (levels <= 14));
+    }
+}
+
 int main(void)
 {
     printf("AXL C core %s, hot paths: %s\n", AXL_LIB_VERSION, axl_asm_backend());
@@ -1632,6 +1868,7 @@ int main(void)
     test_pico();
     test_guard();
     test_guard_review();
+    test_audit_2026_12_22();
     printf("%d checks, %d failed (%u message, %u noise, %u token vectors from the Python reference)\n",
            checks, fails, (unsigned)N(MSGS), (unsigned)N(NOISE), (unsigned)N(TOKENS));
     return fails ? 1 : 0;

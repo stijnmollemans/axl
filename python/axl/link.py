@@ -183,7 +183,7 @@ class Tickets:
             while len(d) > self.max_tickets:
                 # first those of peers that never showed a right: an identity costs nothing, so a
                 # stranger must not be able to push out the tickets of known peers
-                idle = next((k for k, t in d.items() if not t.carry and k != key), None)
+                idle = next((k for k, t in d.items() if not t.carry.get("caps") and k != key), None)
                 if idle is None:
                     d.popitem(last=False)
                 else:
@@ -438,6 +438,14 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     if expect_peer_pq is not None and require_pq is None:
         require_pq = True
     name = (host, port)
+    # `timeout` covers everything below: a peer that sends one byte now and then cannot hold us
+    deadline = None if timeout is None else time.monotonic() + timeout
+
+    def dial():
+        left = None if deadline is None else deadline - time.monotonic()
+        if left is not None and left <= 0:
+            raise LinkError("timed out")
+        return socket.create_connection((host, port), timeout=left)
 
     def usable(t):  # anything else on our side than when the ticket was made: the full handshake decides
         return (t.fits(signer, pq_signer, pattern, profile, psk, remote_static, require_pq, static)
@@ -445,7 +453,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
 
     ticket = tickets._take(tickets._by_name, name, usable) if tickets is not None else None
     try:
-        sock = socket.create_connection((host, port), timeout=timeout)
+        sock = dial()
     except BaseException:
         if ticket is not None:  # nothing was sent: the ticket is still good
             tickets._put(tickets._by_name, name, ticket)
@@ -453,21 +461,22 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
     try:
         if ticket is not None:
             try:
-                done = _resume(sock, ticket, signer, pq_signer, time.monotonic() + timeout)
+                done = _resume(sock, ticket, signer, pq_signer, deadline)
             except (LinkError, NoiseError, OSError):
                 # a peer that does not know reopening closes the connection; a wrong answer is
                 # treated the same way: start again with the full handshake, which proves everything anew
                 sock.close()
-                sock, done = socket.create_connection((host, port), timeout=timeout), None
+                sock, done = dial(), None
             if done is not None:
                 tickets._put(tickets._by_name, name, done[1])
+                sock.settimeout(timeout)
                 return done[0]
         static = static or (KemKeyPair() if mode == "pq" else KeyPair())
         hs = Handshake(pattern, True, s=None if base == "NN" else static,
                        rs=remote_static if base != "NN" else None, psk=psk,  # for XX a given key is a pin
                        resume=tickets is not None)
         try:
-            result = _handshake(sock, hs)
+            result = _handshake(sock, hs, deadline)
         except (LinkError, NoiseError) as e:
             better = _explain_handshake(e, pattern)
             if better is e:
@@ -476,7 +485,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
         sess = Session(result, signer, profile, pq_signer=pq_signer, require_pq=require_pq)
         conn = Connection(sock, sess)
         conn.send(sess.hello({"resume": 1} if tickets is not None else None))
-        reply = conn.recv()
+        reply = conn.recv(deadline)
         key = sess.accept_hello(reply)
         if expect_peer is not None and key != expect_peer:
             raise LinkError("peer identity does not match the pinned key")
@@ -489,6 +498,7 @@ def connect(host, port, signer, static=None, pattern="XX", remote_static=None,
             if new is not None:
                 conn.carry = new.carry
                 tickets._put(tickets._by_name, name, new)
+        sock.settimeout(timeout)
         return conn
     except BaseException:
         sock.close()
@@ -548,12 +558,12 @@ def accept(sock, signer, static, pattern="XX", remote_static=None, profile="full
 
 def serve_connection(sock, signer, static, handler, pattern="XX", profile="full", on_error=None,
                      idle_timeout=IDLE_TIMEOUT, pq_signer=None, require_pq=None, psk=None, tickets=None,
-                     door=None):
+                     door=None, remote_static=None):
     """Handle one client until it disconnects. handler(conn, msg) returns a reply or None.
 
     idle_timeout: seconds without a message before the connection is closed (None = never)."""
     try:
-        conn = accept(sock, signer, static, pattern, profile=profile, pq_signer=pq_signer,
+        conn = accept(sock, signer, static, pattern, remote_static, profile, pq_signer=pq_signer,
                       require_pq=require_pq, psk=psk, tickets=tickets, door=door)
     except Exception as e:  # whatever went wrong before the peer was known: close, never leave it open
         sock.close()
@@ -599,11 +609,14 @@ class Server:
     (max_connections), a share per IP address (max_per_address), and idle_timeout, after which
     a silent connection is closed (None = never; clients reconnect on their next request).
     Many senders can still fill the total: put a firewall or allow-list in front of a host
-    that must stay reachable."""
+    that must stay reachable.
+
+    remote_static: the static key of the one peer this server is for. KK needs it; with XX and IK
+    it is a pin, and any other key is refused."""
 
     def __init__(self, host, port, signer, static, handler, pattern="XX", profile="full",
                  max_connections=MAX_CONNECTIONS, idle_timeout=IDLE_TIMEOUT, security=None, pq_signer=None,
-                 require_pq=None, max_per_address=None, psk=None, tickets=None):
+                 require_pq=None, max_per_address=None, psk=None, tickets=None, remote_static=None):
         _check_psk(psk)
         pattern = resolve_pattern(pattern, security, psk)
         if tickets is not None and not isinstance(tickets, Tickets):
@@ -614,11 +627,13 @@ class Server:
         if base_of(pattern) != "NN" and not isinstance(static, KemKeyPair if mode == "pq" else KeyPair):
             raise LinkError("the post-quantum mode needs an ML-KEM static key (KemKeyPair)" if mode == "pq"
                             else f"pattern {pattern} needs an X25519 static key (KeyPair)")
+        if base_of(pattern) == "KK" and remote_static is None:
+            raise LinkError(f"pattern {pattern} needs remote_static (the static key of the one peer it serves)")
         self.pattern, self.mode = pattern, mode
         # door: tickets made at this listener reopen at this listener only, also when another
         # server (another mode, other rules) shares the store
         self._pq = {"pq_signer": pq_signer, "require_pq": require_pq, "psk": psk, "tickets": tickets,
-                    "door": os.urandom(8)}
+                    "door": os.urandom(8), "remote_static": remote_static}
         self.tickets = tickets
         self._slots = threading.BoundedSemaphore(max_connections)
         self.idle_timeout = idle_timeout
@@ -639,7 +654,10 @@ class Server:
             try:
                 client, addr = self.sock.accept()
             except OSError:
-                return
+                if self._closed or self.sock.fileno() < 0:
+                    return
+                time.sleep(0.1)  # e.g. no file descriptors left: that passes, so keep listening
+                continue
             if self._closed:  # close() does not wake a thread that waits in accept() on every system
                 client.close()
                 return
@@ -655,7 +673,12 @@ class Server:
                 self._leave(ip)
                 client.close()
                 continue
-            threading.Thread(target=self._serve, args=(client, ip), daemon=True).start()
+            try:
+                threading.Thread(target=self._serve, args=(client, ip), daemon=True).start()
+            except RuntimeError:  # the system gives no more threads: refuse this one, keep listening
+                self._slots.release()
+                self._leave(ip)
+                client.close()
 
     def _leave(self, ip):
         with self._count_lock:

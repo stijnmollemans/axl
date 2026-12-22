@@ -143,6 +143,11 @@ int axl_msg_encode(const axl_msg *m, uint8_t *out, size_t cap, size_t *out_len, 
     if (!m || !out || !out_len || m->op > 9) return AXL_E_ARG;
     opt[0] = &m->cap; opt[1] = &m->args; opt[2] = &m->res;
     opt[3] = &m->err; opt[4] = &m->meta; opt[5] = &m->ext;
+    /* what is copied may not lie where it is written, or the message that goes out is another one */
+    if ((m->fields & AXL_F_TO) && !m->to_is_index && axl_i_overlaps(m->to_text.p, m->to_text.n, out, cap))
+        return AXL_E_ARG;
+    for (int f = 4; f <= 9; f++)
+        if ((m->fields & (1u << f)) && axl_i_overlaps(opt[f - 4]->p, opt[f - 4]->n, out, cap)) return AXL_E_ARG;
     for (int f = 3; f <= 9; f++) if (m->fields & (1u << f)) count++;
     axl_w_init(&w, out, cap);
     axl_w_map(&w, count);

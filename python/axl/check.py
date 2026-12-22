@@ -38,6 +38,11 @@ def _problem(what, fix):
     return {"what": what, "fix": fix}
 
 
+def _is_id(v):
+    """Is v a number written as text, one that fits an id?"""
+    return isinstance(v, str) and v.isascii() and v.isdigit() and len(v) <= 20
+
+
 def _from_jsonrpc(obj, problems):
     """An MCP-style JSON-RPC request, rewritten as the AXL message that means the same."""
     method, params = obj.get("method"), obj.get("params")
@@ -50,7 +55,7 @@ def _from_jsonrpc(obj, problems):
     out = {"v": 1, "op": op, "id": obj.get("id", 1)}
     if type(out["id"]) is not int:
         problems.append(_problem(f"the JSON-RPC id is {out['id']!r}", "an AXL id is a number you choose"))
-        out["id"] = int(out["id"]) if isinstance(out["id"], str) and out["id"].isdigit() else 1
+        out["id"] = int(out["id"]) if _is_id(out["id"]) else 1
     if op == "call":
         out["to"] = params.get("name")
         out["args"] = params.get("arguments", {})
@@ -82,7 +87,7 @@ def _repair(obj, problems):
     elif op is None and "to" in out:
         out["op"] = "call"
         problems.append(_problem("field 'op' is missing", "add \"op\": \"call\" to run a tool"))
-    if isinstance(out.get("id"), str) and out["id"].isdigit():
+    if _is_id(out.get("id")):
         problems.append(_problem(f"'id' is text ({out['id']!r})", "write it as a number"))
         out["id"] = int(out["id"])
     elif "id" not in out:
@@ -92,7 +97,7 @@ def _repair(obj, problems):
     if isinstance(out.get("args"), str):
         try:
             parsed = json.loads(out["args"])
-        except ValueError:
+        except (ValueError, RecursionError):
             parsed = None
         if isinstance(parsed, dict):
             problems.append(_problem("'args' is a JSON string", "write the object itself, without quotes"))
@@ -118,6 +123,8 @@ def check(source, lang="en"):
     if isinstance(source, (str, bytes)):
         try:
             obj = json.loads(source)
+        except RecursionError:
+            return {"ok": False, "problems": [_problem("the JSON is nested too deep", "send one flat JSON object")]}
         except ValueError as e:
             return {"ok": False, "problems": [_problem(f"not valid JSON: {e}",
                                                        "send one JSON object: double quotes, no trailing comma")]}

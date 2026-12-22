@@ -49,16 +49,6 @@ static const char PROLOGUE[] = "AXL/1";
 static const char SUITE[] = "_25519_ChaChaPoly_BLAKE2s";
 static const char SUITE_HFS[] = "_25519+MLKEM768_ChaChaPoly_BLAKE2s";
 
-/* Do [a, a+an) and [b, b+bn) share a byte? Compared as integers, so a huge
- * length cannot wrap a pointer (audit round 2, R-C3). */
-static int overlaps(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
-{
-    uintptr_t x = (uintptr_t)a, y = (uintptr_t)b;
-    if (!a || !b || !an || !bn) return 0;
-    if (x <= y) return y - x < an;
-    return x - y < bn;
-}
-
 /* ---- symmetric state ---------------------------------------------------------- */
 
 static void mix_hash(axl_handshake *hs, const uint8_t *d, size_t n)
@@ -452,7 +442,7 @@ int axl_hs_write(axl_handshake *hs, const uint8_t *payload, size_t plen,
     /* before any size arithmetic (R-C3); every message starts with at least 32 bytes of keys,
      * so this also keeps plen + 16 from wrapping where size_t has 16 bits */
     if (plen > AXL_MAX_NOISE_MSG - 32u) return AXL_E_LIMIT;
-    if (overlaps(payload, plen, out, cap)) return AXL_E_ARG;
+    if (axl_i_overlaps(payload, plen, out, cap)) return AXL_E_ARG;
     rc = hs_write(hs, payload, plen, out, cap, out_len);
     if (rc) hs_fail(hs);
     return rc;
@@ -559,7 +549,7 @@ int axl_hs_read(axl_handshake *hs, const uint8_t *msg, size_t n,
     if (!payload) { payload = &dummy; cap = 0; }
     if (!msg) msg = &dummy; /* empty message: keep pointer arithmetic defined (R-C10) */
     if (n > AXL_MAX_NOISE_MSG) { hs_fail(hs); return AXL_E_LIMIT; }
-    if (payload != msg && overlaps(msg, n, payload, cap)) return AXL_E_ARG;
+    if (payload != msg && axl_i_overlaps(msg, n, payload, cap)) return AXL_E_ARG;
     rc = hs_read(hs, msg, n, payload, cap, plen);
     if (rc) hs_fail(hs);
     return rc;
@@ -601,7 +591,7 @@ int axl_tr_encrypt(axl_transport *t, const uint8_t *pt, size_t n, uint8_t *out, 
     if (n > AXL_MAX_NOISE_MSG - 16) return AXL_E_LIMIT;
     if (cap < n + 16) return AXL_E_SPACE;
     if (t->send.n >= MAX_NONCE) return AXL_E_NOISE;
-    if (pt != out && overlaps(pt, n, out, n + 16)) return AXL_E_ARG;
+    if (pt != out && axl_i_overlaps(pt, n, out, n + 16)) return AXL_E_ARG;
     axl_aead_encrypt(t->send.k, t->send.n, 0, 0, pt, n, out);
     t->send.n++;
     *out_len = n + 16;
@@ -619,7 +609,7 @@ int axl_tr_decrypt(axl_transport *t, const uint8_t *ct, size_t n, uint8_t *out, 
     if (n < 16) return AXL_E_DECRYPT;
     if (cap < n - 16 || (!out && n > 16)) return AXL_E_SPACE;
     if (t->recv.n >= MAX_NONCE) return AXL_E_NOISE;
-    if (out != ct && overlaps(ct, n, out, n - 16)) return AXL_E_ARG;
+    if (out != ct && axl_i_overlaps(ct, n, out, n - 16)) return AXL_E_ARG;
     rc = axl_aead_decrypt(t->recv.k, t->recv.n, 0, 0, ct, n, out);
     if (rc) return rc;
     t->recv.n++;
@@ -658,7 +648,7 @@ int axl_dg_encrypt(axl_datagram *d, const uint8_t *pt, size_t n, uint8_t *out, s
     if (d->send_n >= MAX_NONCE) return AXL_E_NOISE;
     if (n > AXL_MAX_NOISE_MSG - 24) return AXL_E_LIMIT;
     if (cap < n + 24) return AXL_E_SPACE;
-    if (overlaps(pt, n, out, n + 24)) return AXL_E_ARG;
+    if (axl_i_overlaps(pt, n, out, n + 24)) return AXL_E_ARG;
     c = d->send_n++;
     for (int i = 0; i < 8; i++) out[i] = (uint8_t)(c >> (56 - 8 * i));
     axl_aead_encrypt(d->t->send.k, c, 0, 0, pt, n, out + 8);
@@ -675,7 +665,7 @@ int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n, uint8_t *out, 
     if (d->t->one_way && d->t->initiator) return AXL_E_STATE;
     if (n < 24 || n > AXL_MAX_NOISE_MSG) return AXL_E_LIMIT;
     if (cap < n - 24 || (!out && n > 24)) return AXL_E_SPACE; /* audit C2: no NULL write */
-    if (overlaps(pkt, n, out, n - 24)) return AXL_E_ARG;
+    if (axl_i_overlaps(pkt, n, out, n - 24)) return AXL_E_ARG;
     for (int i = 0; i < 8; i++) c = c << 8 | pkt[i];
     if (c >= MAX_NONCE) return AXL_E_REPLAY;
     if (d->has_max && c <= d->max &&

@@ -26,13 +26,21 @@ someone cut lines off or put an older file back. The mark travels with the calle
 itself is not signed. Standard library only. AXL was conceived by Stijn Mollemans. See NOTICE.
 """
 import base64
+import contextlib
 import datetime
+import errno
 import hashlib
 import json
 import os
 import re
 import threading
 import time
+
+try:
+    import fcntl
+except ImportError:         # Windows
+    fcntl = None
+    import msvcrt
 
 MAX_ITEMS = 50000       # items in one list, open and closed together
 MAX_STEPS = 64          # steps of one item
@@ -47,10 +55,13 @@ _PROOF = re.compile(r"[A-Za-z0-9][A-Za-z0-9./:_+-]{0,63}")
 _MARK = re.compile(r"(0|[1-9][0-9]{0,11})-[0-9a-f]{16}")
 
 DEFAULT_FLOW = {"open": ("done",), "done": ()}
-# A purchase invoice. "disputed" can be reached from every open state and leads back to "checked".
-INVOICE_FLOW = {"new": ("checked", "disputed"), "checked": ("booked", "disputed"),
-                "booked": ("paid", "disputed"), "disputed": ("checked", "closed"),
-                "paid": (), "closed": ()}
+# A purchase invoice. "disputed" can be reached from every state but the last and leads back to
+# "checked": also from "paid", for a payment that the bank sent back. An item that only "disputed"
+# can follow is done: it is not waiting and not in todo.open.
+DISPUTED = "disputed"
+INVOICE_FLOW = {"new": ("checked", DISPUTED), "checked": ("booked", DISPUTED),
+                "booked": ("paid", DISPUTED), DISPUTED: ("checked", "closed"),
+                "paid": (DISPUTED,), "closed": ()}
 
 
 class FollowupError(ValueError):
@@ -105,7 +116,141 @@ def _marked(v):
     return v
 
 
-class Worklist:
+def _lock_file(f):
+    """Wait until this process alone may write the file; closing it lets go. On a file system
+    without locks the size check of LineFile is what remains."""
+    try:
+        if fcntl:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        else:                               # a byte no file reaches, so readers are never blocked
+            f.seek(0x7FFFFFFE)
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+    except OSError as e:
+        if e.errno not in (errno.ENOLCK, errno.ENOSYS, errno.EOPNOTSUPP, errno.EINVAL):
+            raise
+
+
+class LineFile:
+    """A file that only grows by whole lines, shared safely by every process that has it open.
+
+    A change is made while the file is locked, and starts by reading the lines another process
+    added since. So two doors on one file see each other's work and never write over it. When the
+    file was cut back, replaced or removed meanwhile, nothing is written: a person must look.
+
+    A subclass gives _take(line), which checks one line and applies it, error (the exception) and
+    words (what the file is called, what a refused write means)."""
+
+    error, words = ValueError, ("the file", "nothing was changed")
+
+    def _start(self, path):
+        self.path, self.broken = path, False
+        self._size, self._last = 0, b""     # bytes that were read or written, and the last line of them
+        self._file = None
+        if path and os.path.exists(path):
+            with open(path, "rb") as f:
+                self._read(f)
+
+    def _read(self, f):
+        """Take in the lines after the ones we know. What follows the last newline was cut off by a
+        crash, or is being written: it was never answered."""
+        f.seek(self._size - len(self._last))
+        raw = f.read()
+        if not raw.startswith(self._last):
+            self.broken = True
+            raise self.error(f"{self.words[0]} was cut back or replaced by something else; {self.words[1]}. "
+                             "A person must look at it")
+        raw = raw[len(self._last):]
+        for line in raw[:raw.rfind(b"\n") + 1].split(b"\n")[:-1]:
+            try:
+                self._take(line.rstrip(b"\r"))
+            except self.error:
+                self.broken = True
+                raise
+            self._last = line + b"\n"
+            self._size += len(self._last)
+
+    def _fail(self):
+        self.broken = True
+        raise self.error(f"{self.words[0]} could not be written; {self.words[1]}") from None
+
+    @contextlib.contextmanager
+    def _held(self):
+        """The file, locked and read up to its end, while a change is judged and written."""
+        if not self.path or self.broken:
+            yield
+            return
+        try:
+            f = self._file = open(self.path, "r+b", buffering=0)
+        except FileNotFoundError:
+            if self._size:
+                self._fail()
+            yield                           # the first line makes the file
+            return
+        except OSError:
+            self._fail()
+        try:
+            try:
+                _lock_file(f)
+                self._read(f)
+            except OSError:
+                self._fail()
+            yield
+        finally:
+            self._file = None
+            self._let_go(f)
+
+    @staticmethod
+    def _let_go(f):
+        try:
+            if not fcntl:
+                f.seek(0x7FFFFFFE)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        f.close()
+
+    def _append(self, line):
+        """Write one line (without its newline) inside _held(). On disk before this returns."""
+        if self.broken:
+            raise self.error(f"{self.words[0]} could not be written earlier; a person must look at it")
+        if not self.path:
+            return
+        f, line = self._file, line + b"\n"
+        try:
+            if f is None:
+                f = os.fdopen(os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600), "r+b",
+                              buffering=0)
+                _lock_file(f)
+                if os.fstat(f.fileno()).st_size:
+                    raise self.error(f"another program made {self.words[0]} at this moment; {self.words[1]}: ask again")
+            f.truncate(self._size)
+            f.seek(self._size)
+            if f.write(line) != len(line):
+                raise OSError(errno.ENOSPC, "not all of the line was written")
+            os.fsync(f.fileno())
+        except OSError:
+            self._fail()
+        finally:
+            if f is not None and f is not self._file:
+                self._let_go(f)
+        self._size, self._last = self._size + len(line), line
+
+    def _catch_up(self):
+        """Before reading: take in what another process wrote. A file that cannot be opened now
+        leaves what is in memory."""
+        if not self.path or self.broken:
+            return
+        try:
+            if os.stat(self.path).st_size == self._size:
+                return
+            f = open(self.path, "rb")
+        except OSError:
+            return
+        with f:
+            self._read(f)
+
+
+class Worklist(LineFile):
     """Items by key, each in one state of a flow, kept in a hash-chained file.
 
     flow: {state: (states that may follow)}. The first state is where a new item starts; a
@@ -115,7 +260,10 @@ class Worklist:
           a state without proof is refused, so a caller of todo.step cannot reach it.
 
     A file whose chain does not hold raises FollowupError here: the door does not start on it.
-    When a line cannot be written, the change is not made and every later call is refused."""
+    When a line cannot be written, the change is not made and every later call is refused. Two
+    processes may use one file (LineFile)."""
+
+    error, words = FollowupError, ("the follow-up file", "nothing was changed")
 
     def __init__(self, path=None, flow=None, max_items=MAX_ITEMS, clock=time.time, proven=()):
         flow = dict(flow or DEFAULT_FLOW)
@@ -127,59 +275,45 @@ class Worklist:
         self.proven = frozenset(proven)
         if not self.proven <= set(self.flow) or self.first in self.proven:
             raise FollowupError("a proven state is a state of the flow, and not the first one")
-        self.path, self.max_items, self.clock = path, max_items, clock
-        self.items, self.broken = {}, False
+        self.max_items, self.clock = max_items, clock
+        self.items = {}
         self._lock = threading.Lock()
-        self._n, self._prev, self._size = 0, "0" * 64, 0
+        self._n, self._prev = 0, "0" * 64
         self._heads = bytearray()       # eight bytes of every line's hash, to recognise a mark
-        if path and os.path.exists(path):
-            self._load()
+        self._start(path)
 
     # ---- the file ---------------------------------------------------------------------------
 
-    def _load(self):
-        with open(self.path, "rb") as f:
-            raw = f.read()
-        end = raw.rfind(b"\n") + 1          # a last line cut off by a crash was never answered
-        for number, line in enumerate(raw[:end].splitlines(), 1):
-            try:
-                entry = json.loads(line)
-                h = entry.pop("h")
-                if entry["n"] != self._n + 1 or entry["prev"] != self._prev or _hash(entry) != h:
-                    raise ValueError
-                if entry["op"] == "add" and entry["key"] in self.items:
-                    raise ValueError
-                if entry["op"] == "step" and entry["state"] not in self.flow[self.items[entry["key"]]["state"]]:
-                    raise ValueError
-                self._apply(entry)
-                self._heads += bytes.fromhex(h[:16])
-            except (ValueError, KeyError, TypeError, AttributeError):
-                raise FollowupError(f"the follow-up file {self.path} does not hold at line {number}") from None
-            self._n, self._prev = entry["n"], h
-        self._size = end
+    def _take(self, line):
+        """Check one line of the file and apply it."""
+        try:
+            entry = json.loads(line)
+            h = entry.pop("h")
+            if entry["n"] != self._n + 1 or entry["prev"] != self._prev or _hash(entry) != h:
+                raise ValueError
+            if entry["op"] == "add" and entry["key"] in self.items:
+                raise ValueError
+            if entry["op"] == "step" and entry["state"] not in self.flow[self.items[entry["key"]]["state"]]:
+                raise ValueError
+            self._apply(entry)
+            self._heads += bytes.fromhex(h[:16])
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            raise FollowupError(f"the follow-up file {self.path} does not hold at line {self._n + 1}") from None
+        self._n, self._prev = entry["n"], h
 
     def _write(self, entry):
         """Put one change in the file, then in memory. Nothing is answered before it is on disk."""
-        if self.broken:
-            raise FollowupError("the follow-up file could not be written earlier; a person must look at it")
         entry = {"n": self._n + 1, "t": int(self.clock()), **entry, "prev": self._prev}
         h = _hash(entry)
-        if self.path:
-            try:
-                fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
-                with os.fdopen(fd, "r+b") as f:
-                    f.truncate(self._size)
-                    f.seek(self._size)
-                    f.write(_canon(dict(entry, h=h)) + b"\n")
-                    f.flush()
-                    os.fsync(f.fileno())
-                    self._size = f.tell()
-            except OSError:
-                self.broken = True
-                raise FollowupError("the follow-up file could not be written; nothing was changed") from None
+        self._append(_canon(dict(entry, h=h)))
         self._apply(entry)
         self._heads += bytes.fromhex(h[:16])
         self._n, self._prev = entry["n"], h
+
+    def refresh(self):
+        """Take in what another process added to the file."""
+        with self._lock:
+            self._catch_up()
 
     def _apply(self, e):
         if e["op"] == "add":
@@ -192,13 +326,15 @@ class Worklist:
             if e.get("due"):
                 item["due"] = e["due"]
             item["steps"].append({k: e[k] for k in ("t", "state", "who", "note", "proof") if e.get(k) is not None})
+            item.pop("proof", None)         # it belonged to the state that is left; the step keeps it
             if e.get("proof") is not None:
                 item["proof"] = e["proof"]
 
     # ---- changes ----------------------------------------------------------------------------
 
     def _is_open(self, item):
-        return bool(self.flow.get(item["state"]))
+        """Done is a state that nothing follows, or only a dispute afterwards."""
+        return any(s != DISPUTED for s in self.flow.get(item["state"], ()))
 
     def _view(self, item):
         return {"key": item["key"], "state": item["state"], "next": list(self.flow.get(item["state"], ()))}
@@ -216,7 +352,7 @@ class Worklist:
             _check_data(data)
             if len(_canon(data)) > MAX_DATA:
                 raise FollowupError(f"data is larger than {MAX_DATA} bytes")
-        with self._lock:
+        with self._lock, self._held():
             item = self.items.get(key)
             if item is not None:
                 old, new = item["data"] or {}, data or {}
@@ -239,7 +375,7 @@ class Worklist:
         if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
             raise FollowupError(f"a note is a text of at most {MAX_NOTE} characters")
         _check_date(due, "due")
-        with self._lock:
+        with self._lock, self._held():
             item = self.items.get(key) if isinstance(key, str) else None
             if item is None:
                 raise FollowupError("there is no item with this key")
@@ -265,6 +401,7 @@ class Worklist:
     def mark(self):
         """Where the list stands: the number of its last line and the start of that line's hash."""
         with self._lock:
+            self._catch_up()
             return self._mark()
 
     def _mark(self):
@@ -281,13 +418,17 @@ class Worklist:
 
     def index(self, field):
         """{value: [items]} over the items whose data holds a plain text under `field`. The
-        items are copies: key, state, data and, when it has one, proof."""
+        items are copies: key, state, data and, when it has one, proof; proofs lists every proof
+        it ever had, the latest last."""
         with self._lock:
+            self._catch_up()
             out = {}
             for i in self.items.values():
                 v = (i["data"] or {}).get(field)
                 if isinstance(v, str):
-                    out.setdefault(v, []).append({k: i[k] for k in ("key", "state", "data", "proof") if k in i})
+                    row = {k: i[k] for k in ("key", "state", "data", "proof") if k in i}
+                    row["proofs"] = [s["proof"] for s in i["steps"] if s.get("proof")]
+                    out.setdefault(v, []).append(row)
             return out
 
     def open(self, before=None, state=None, limit=50, skip=0, data=False, since=None):
@@ -295,6 +436,7 @@ class Worklist:
         earlier answer; refused when the file no longer holds that place."""
         _check_date(before, "before")
         with self._lock:
+            self._catch_up()
             if since is not None and not self._holds(since):
                 raise FollowupError("the list does not hold the place of your mark: lines were cut off or an older "
                                     "file was put back. A person must look at it")
@@ -320,6 +462,7 @@ class Worklist:
     def get(self, key):
         """One item with its history: who did what, and when."""
         with self._lock:
+            self._catch_up()
             item = self.items.get(key) if isinstance(key, str) else None
             if item is None:
                 raise FollowupError("there is no item with this key")

@@ -157,7 +157,9 @@ the reference refuses, counts more or stops it (tested both ways, see below):
 - **At most 4 counted arguments per budget** (`AXL_GUARD_SUMS`; the reference: 8). A right that
   asks for more is refused: a device never honours a right whose terms it cannot enforce.
 - **A row is not wiped when its time has passed.** It stops taking room and its place is given
-  away last. A clock that runs ahead for a moment therefore loses no withdrawal and no count.
+  away last. When a clock ran ahead and is set right after the place of a withdrawal was given
+  away, the device answers `unavailable` until the time of that row has passed. It remembers this in
+  memory only.
 
 Things to know before you build on it:
 
@@ -264,5 +266,7 @@ examples/pico_freezer.c  Pico device (8-bit chip, installed key) + host demo
 tools/avr_measure.c      what the cryptography costs on an 8-bit AVR (make avr-measure)
 tools/avr_pico.c         the Pico example as AVR firmware, measured against the Python packets (make avr-pico)
 bench/bench.c            benchmarks
+vendor/axl_monocypher.c  Monocypher as one file, with a signature check as strict as the one of the
+                         Python reference; build it in place of third_party/monocypher/monocypher.c
 third_party/             Monocypher 4, BLAKE2 reference code and mlkem-native (see third_party/README.md)
 ```

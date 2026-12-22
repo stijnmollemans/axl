@@ -206,7 +206,9 @@ typedef struct {
 
 AXL_API void axl_msg_init(axl_msg *m, int op, uint64_t id);
 AXL_API void axl_msg_to(axl_msg *m, const char *target);
-/* Encode to binary form. limit = profile limit (AXL_NANO_MAX or AXL_MAX_PLAINTEXT). */
+/* Encode to binary form. limit = profile limit (AXL_NANO_MAX or AXL_MAX_PLAINTEXT). What m points at
+ * may not lie in out: a message that is passed on, or an answer that repeats part of the request,
+ * needs a second buffer (AXL_E_ARG). */
 AXL_API int axl_msg_encode(const axl_msg *m, uint8_t *out, size_t cap, size_t *out_len, size_t limit);
 /* Decode and fully validate. Slices in m point into buf. */
 AXL_API int axl_msg_decode(axl_msg *m, const uint8_t *buf, size_t n, size_t limit);
@@ -408,6 +410,8 @@ AXL_API int axl_dg_decrypt(axl_datagram *d, const uint8_t *pkt, size_t n,
 /* Verify chain[0..n) (root first) for `op` on `target` with arguments `args`
  * (raw CBOR map item, or empty slice; anything else that is not a canonical AXL
  * value is refused). verifier: our own Ed25519 key or NULL.
+ * target may not be NULL (AXL_E_ARG): a message whose `to` is a number (to_is_index) has no text, so
+ * look the name up in the agreed dictionary first; pass "" for a verb without a target.
  * On success *leaf (optional) is set to the leaf token. */
 AXL_API int axl_token_verify(const axl_slice *chain, size_t n,
                              const uint8_t root[32], const uint8_t holder[32],
@@ -458,9 +462,13 @@ AXL_API void axl_token_hash(uint8_t out[32], axl_slice token);
  * The clock. Every row is kept until the right it belongs to has ended, and `now` decides when
  * that is. Give these functions a clock that does not go backward: keep the highest time you
  * have seen with the tables, and when the clock is behind it (an empty battery, a reset), use
- * the stored time or refuse until the time is known again. A clock that runs AHEAD for a moment
- * does no lasting harm: a row is not wiped when its time has passed, it only stops taking room,
- * and its place is given away last, to the row that needs one.
+ * the stored time or refuse until the time is known again. A clock that runs AHEAD for a moment:
+ * a row is not wiped when its time has passed, it only stops taking room, and its place is given
+ * away last, to a row that needs one. If that happens and the clock is then set right, no call is
+ * run on what was lost: a count or a used approval finds no room to start again (AXL_E_FULL), and
+ * the list of withdrawals answers AXL_E_FULL for every right that is not on it, until the lost row's
+ * time has passed. The list knows this in memory only (`given`), not after a restart, so do not take
+ * a time from the network that jumps further than you can check.
  *
  * Room. Every token may have a number of rows beneath it (its share); when that is used up, a
  * new withdrawal beneath it withdraws that token itself in their place (axl_revoke_result:
@@ -524,6 +532,7 @@ typedef struct {
     uint16_t share[4];   /* rows beneath one token, by its depth: owner-issued, delegated, ... */
     int kind;
     int dirty;           /* set by every change; the application clears it after saving */
+    int64_t given;       /* the latest end of a row whose place was given away (see "The clock") */
 } axl_table;
 
 /* Attach `size` rows (1 to 65535) to a table. load = 0: start empty. load = 1: `rows` holds what
@@ -570,7 +579,7 @@ typedef struct {
 /* Check a capability chain for one message, with everything SPEC 5.9 to 5.11 asks:
  *  1. the chain itself, as axl_token_verify does (AXL_E_TOKEN);
  *  2. no token in it was withdrawn (AXL_E_REVOKED; only a peer whose chain is otherwise in order
- *     learns this);
+ *     learns this. AXL_E_FULL if the list lost a withdrawal, see "The clock");
  *  3. a right with a budget or an approval rule is refused (AXL_E_TOKEN) for a verb other than
  *     call, discover and describe, and for every verb if the table it needs is NULL;
  *  and for op == AXL_OP_CALL:
@@ -582,7 +591,7 @@ typedef struct {
  *     answer carries as meta.apr = [{"k": key, "act": hash}], with "or": rep->others if any.
  * With AXL_GUARD_RUN the call is counted and the approvals are used up, all or nothing, and only
  * when the answer is AXL_OK. Call it once per run: not for an answer repeated for meta.idem.
- * rep may be NULL. */
+ * rep may be NULL; target may not, as in axl_token_verify. */
 AXL_API int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n, const uint8_t holder[32],
                             int op, const char *target, size_t target_len, axl_slice args, axl_slice ext,
                             int64_t now, int mode, axl_guard_report *rep);
@@ -639,6 +648,7 @@ AXL_API int axl_revoke_add(axl_table *t, axl_slice record, const axl_slice *chai
 /* AXL_E_REVOKED (and the token's hash, if `token` is given) if a token of the chain is on the list.
  * AXL_E_TOKEN for a chain of more than AXL_GUARD_CHAIN tokens: this device can neither store nor
  * find a withdrawal that deep, so it must not accept such a chain from axl_token_verify either.
+ * AXL_E_FULL if a withdrawal was lost because the clock went back (see "The clock").
  * axl_guard_check does all of this; use this function only to look at the list. */
 AXL_API int axl_revoke_hit(axl_table *t, const axl_slice *chain, size_t n, int64_t now, uint8_t *token);
 
@@ -659,7 +669,8 @@ AXL_API int axl_receipt_make(const uint8_t device_sk[64], const uint8_t caller[3
                              const uint8_t *log32, uint8_t *out, size_t cap, size_t *out_len);
 /* Check a receipt with nothing but the device's public key, and, where given, against the call
  * (to non-NULL: `to` and `args` together), the whole result (res non-empty) and the caller
- * (non-NULL). AXL_E_TOKEN if it does not hold. out (optional) points into `receipt`. */
+ * (non-NULL). AXL_E_TOKEN if it does not hold; AXL_E_ARG for arguments without `to` and for a result
+ * that points somewhere and has no bytes. out (optional) points into `receipt`. */
 AXL_API int axl_receipt_verify(axl_slice receipt, const uint8_t device[32], const char *to, size_t to_len,
                                axl_slice args, axl_slice res, const uint8_t *caller, axl_receipt *out);
 

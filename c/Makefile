@@ -15,7 +15,7 @@ BUILD   ?= build
 
 SRC  := src/axl_cbor.c src/axl_msg.c src/axl_noise.c src/axl_token.c \
         src/axl_session.c src/axl_crypto.c src/axl_util.c src/axl_pico.c src/axl_guard.c
-TP   := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
+TP   := vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c \
         third_party/blake2/axl_blake2s.c
 ifeq ($(HYBRID),1)
   TP     += third_party/mlkem-native/axl_mlkem.c
@@ -55,11 +55,17 @@ $(BUILD)/third_party/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -std=c99 $(DEFS) $(INC) -c $< -o $@
 
+# Monocypher, included by a file of AXL that adds the strict signature check
+$(BUILD)/vendor/%.o: vendor/%.c third_party/monocypher/monocypher.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=c99 $(DEFS) $(INC) -c $< -o $@
+
 $(BUILD)/asm/%.o: asm/%.S
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/libaxl.a: $(OBJ)
+	@rm -f $@
 	$(AR) rcs $@ $^
 
 $(BUILD)/test_axl$(EXE): tests/test_axl.c tests/vectors.h $(BUILD)/libaxl.a
@@ -153,7 +159,7 @@ avr-measure:
 	@mkdir -p $(BUILD)
 	avr-gcc -Os -std=gnu99 -mmcu=$(AVR_MCU) -DF_CPU=16000000UL -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS \
 	  -ffunction-sections -fdata-sections -Wl,--gc-sections $(INC) tools/avr_measure.c \
-	  third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c \
+	  vendor/axl_monocypher.c third_party/monocypher/monocypher-ed25519.c \
 	  third_party/blake2/axl_blake2s.c src/axl_crypto.c src/axl_util.c -o $(BUILD)/avr_measure.elf
 	avr-size $(BUILD)/avr_measure.elf
 	simavr -m $(AVR_MCU) -f 16000000 $(BUILD)/avr_measure.elf
@@ -165,7 +171,7 @@ PICO_MCU ?= atmega328p
 PICO_TEST_MCU ?= atmega1284p
 AVR_PICO := avr-gcc -Os -std=gnu99 -DF_CPU=16000000UL -DAXL_NO_OS_RNG -DAXL_NO_TEST_HOOKS -DAXL_NO_FLOAT \
 	  -ffunction-sections -fdata-sections -Wl,--gc-sections $(INC) tools/avr_pico.c \
-	  src/axl_pico.c src/axl_cbor.c src/axl_msg.c src/axl_util.c src/axl_crypto.c third_party/monocypher/monocypher.c
+	  src/axl_pico.c src/axl_cbor.c src/axl_msg.c src/axl_util.c src/axl_crypto.c vendor/axl_monocypher.c
 avr-pico:
 	@mkdir -p $(BUILD)
 	$(AVR_PICO) -mmcu=$(PICO_MCU) -DAVR_PICO_FIRMWARE -o $(BUILD)/avr_pico_firmware.elf

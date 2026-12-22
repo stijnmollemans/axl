@@ -37,8 +37,11 @@ het winkelrek zijn nagebootst; de sleutels, het kanaal en uw handtekening zijn e
   over uit uw eigen dossier of contract, niet uit het bericht. In het scenario valt de vervalste
   factuur daar door de mand.
 - **U bepaalt het aantal vragen.** Het recht om te vragen is een budget: 40 vragen, daarna stopt het.
-- **Stop** weigert elke vraag van een assistent en trekt de rechten in die u hem gaf, op de
-  toestellen zelf.
+  Een assistent kan het niet doorgeven aan een andere.
+- **Stop** weigert elke vraag van een assistent, houdt een ja tegen dat hij nog niet had opgehaald,
+  en trekt de rechten in die u hem gaf, op de toestellen zelf.
+- **Eén klik beantwoordt één vraag.** Sluit een vraag en schuift de volgende op, dan wachten haar
+  knoppen een seconde.
 - **De dag in één oogopslag**: wat er gevraagd werd, wat u antwoordde en hoe snel uw ja kwam.
 
 ## Uw eigen scherm
@@ -74,6 +77,7 @@ In Python doet `axl.person.signed_call` hetzelfde voor uw eigen agent.
 - **Het beschermt geen computer die iemand anders in handen heeft.** Wie `ik.key` kan lezen, kan
   tekenen. Zet het scherm op een computer of een account waar de assistent niet bij kan.
 - Het ziet niet waar u het nummer opzocht. Neemt u het over uit dezelfde valse mail, dan klopt het.
+  Een assistent kan ook een hint zetten in een waarde die u wel ziet ("eindigt op 67, dan 69").
 - Een nee van u bindt uw plaatsvervanger niet. Beide antwoorden staan in de logboeken.
 - Eén vraag is één actie. Er is nog geen app voor de telefoon en geen melding buiten de pagina.
 - Het logboek op uw computer bevat wat u goedkeurde, met namen en bedragen. Behandel het zo.

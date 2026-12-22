@@ -117,7 +117,8 @@ class AuditLog:
                     if "msg" in body:   # a refusal can quote the refused value
                         body["msg_h"] = _blake(body.pop("msg"))
                 h = _blake(body)
-                with open(self.path, "ab") as f:
+                # for the owner only: a log holds names, accounts and amounts
+                with open(self.path, "ab", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
                     f.write(self._gap + _enc(_canon_json(dict(body, h=h))) + b"\n")
                 self._gap = b""
             except Exception:

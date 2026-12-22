@@ -395,7 +395,7 @@ class SoundPeer:
             self._flight = flight
             self._queue(flight)
         if hs.complete and self.session is None:
-            self.session = Session(hs.result.datagram(window=64), self.signer, self.profile)
+            self.session = Session(hs.result.datagram(), self.signer, self.profile)
             if not self._use_hello:
                 self.ready = True
                 return [("ready", None)]

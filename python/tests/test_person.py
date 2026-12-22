@@ -241,7 +241,7 @@ def test_nothing_is_left_out_and_what_does_not_fit_is_not_asked(desk):
     deep = {"a": [{"b": {}}, None, True], "c": [], "t": "t:2026-12-22T10:00:00Z", "x": "b64:AAEC", "e": "~b64:no"}
     v = look(desk, desk.put(deep))
     assert {r["name"]: r["text"] for r in v["rows"]} == {
-        "a.0.b": "{}", "a.1": "null", "a.2": "true", "c": "[]", "t": "2026-12-22T10:00:00Z", "x": "AAEC", "e": "b64:no"}
+        "a.0.b": "{}", "a.1": "null", "a.2": "true", "c": "[]", "t": "2026-12-22T10:00:00Z", "x": "b64:AAEC", "e": "b64:no"}
     long = "x" * 2000
     assert row(look(desk, desk.put({"note": long})), "note")["text"] == long
     for args in ({"note": long + "x"}, {"n": list(range(MAX_ROWS + 1))}, {"k" * 201: 1}):
