@@ -227,7 +227,7 @@ async function home() {
 $("p-today").textContent = Person.T.today; $("p-who").textContent = Person.T.assistants;
 { const h = $("decide-hint"); h.append(icon("info"), el("div", "", t.decide_hint)); }
 async function ask(k) {
-  const r = await api("ask", k ? {which: k} : {}); if (r.state !== "asked") toast(r.state === "open" ? t.decide_open : t.decide_full);
+  const r = await api("ask", k ? {which: k} : {}); if (r.state !== "asked") toast(t["decide_" + r.state]);
   setTimeout(beat, 300);
 }
 $("picks").append(el("span", "small", t.decide_ask)); for (const [k, text] of Object.entries(D.asks)) $("picks").append(job(text, "", "", () => ask(k)));

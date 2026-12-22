@@ -13,6 +13,7 @@ import pytest
 
 from axl import app
 from axl.__main__ import ERRORS, main
+from axl.appcases import ASKS, DEVICES, FIELDS, LIMITS, STORY, WORK, say
 
 GOOD = {"version": "0.8.1", "commit": "c9a9b1f" + "0" * 33, "built": "2026-12-20T15:00:00Z"}
 
@@ -83,30 +84,112 @@ def test_the_page_holds_every_refusal_the_primer_and_no_loose_ends(page):
 
 
 def test_the_lamp_keeps_to_the_right():
-    lamp = app.Lamp()
+    lamp = app.Limit("lamp")
     try:
-        lamp.ask({"on": True, "pct": 40})
-        assert lamp.view() == {"on": False, "pct": 0, "talk": [], "right": None}  # no right, no call
+        lamp.ask("p40")
+        v = lamp.view()
+        assert (v["on"], v["pct"], v["talk"], v["right"]) == (False, 0, [], None)  # no right, no call
         lamp.give(60)
-        lamp.ask({"on": True, "pct": 40})
-        lamp.ask({"on": True, "pct": 90})
-        lamp.ask({"on": True, "pct": 50}, dry=True)
-        lamp.ask({"on": True, "pct": 5}, who="stranger")
+        lamp.ask("p40")
+        lamp.ask("p90")
+        lamp.ask("p60", dry=True)
+        lamp.ask("p20", who="stranger")
         assert lamp.state == {"on": True, "pct": 40}
-        lamp.ask({"on": True, "pct": 20}, proof=True)
+        lamp.ask("p20", proof=True)
         v = lamp.view()
         assert [t["key"] for t in v["talk"]] == ["a_gave", "a_done", "a_limit", "a_dry", "a_stranger", "a_done"]
         assert v["talk"][-1]["proof"] > 100 and v["right"]["left"] == 3 and v["right"]["live"]
         for _ in range(4):
-            lamp.ask({"on": True, "pct": 10})
+            lamp.ask("off")
         v = lamp.view()
-        assert v["talk"][-1]["key"] == "a_budget" and v["right"]["left"] == 0 and not v["right"]["live"]
+        assert [t["key"] for t in v["talk"][-2:]] == ["a_off", "a_budget"] and v["right"]["left"] == 0 and not v["right"]["live"]
         lamp.give(100)
         lamp.withdraw()
-        lamp.ask({"on": True, "pct": 90})
-        assert lamp.view()["talk"][-1]["key"] == "a_revoked" and lamp.state["pct"] == 10
+        lamp.ask("p90")
+        assert lamp.view()["talk"][-1]["key"] == "a_revoked" and lamp.state == {"on": False, "pct": 20}
     finally:
         lamp.close()
+
+
+def test_purchases_stay_under_the_limit_one_by_one_and_together():
+    buy = app.Limit("buy", "nl")
+    try:
+        buy.give(75)
+        for item in ("chair", "toner", "paper", "paper", "coffee"):
+            buy.ask(item)
+        v = buy.view()
+        assert [t["key"] for t in v["talk"]] == ["a_gave", "a_limit", "a_done", "a_done", "a_done", "a_sum"]  # 149 + 24.90 > 150
+        assert v["right"]["spent"] == 149 and v["right"]["left"] == 2 and [a["what"] for a in buy.done] == ["Toner", "Printerpapier", "Printerpapier"]
+        buy.give(100000)
+        assert buy.right["max"] == 250  # the slider ends there, also for a request that skips the slider
+    finally:
+        buy.close()
+
+
+def test_the_right_to_read_one_file_is_no_right_to_another_or_to_mail_it():
+    file = app.Limit("file")
+    try:
+        with pytest.raises(ValueError):
+            file.give(18)
+        file.give(17)
+        for item in ("read17", "read23", "send17"):
+            file.ask(item)
+        assert [t["key"] for t in file.view()["talk"]] == ["a_gave", "a_done", "a_limit", "a_tool"] and file.done == [{"nr": 17}]
+    finally:
+        file.close()
+
+
+def test_every_job_of_the_overview_can_be_tried_and_the_texts_count_them_right():
+    jobs = [j for _, group in WORK for j in group]
+    assert sorted(jobs) == sorted([*ASKS, *LIMITS, "books"]) and set(STORY) == set(ASKS)
+    for lang in app.T:
+        assert all(group in app.T[lang] for group, _ in WORK) and all("job_" + j in app.T[lang] for j in jobs if j not in ASKS)
+        for case in LIMITS:
+            assert {f"{k}_{case}" for k in ("case", "q", "try", "a_done")} <= set(app.T[lang])
+        for device, tool, _, args, *words in ASKS.values():
+            assert device in DEVICES and tool.startswith(device + ".") and all(len(w) == 3 and all(w) for w in words)
+            assert set(args(lang)) <= set(FIELDS)
+            for i in (1, 3):  # the question and what was done, with every value filled in
+                assert "{" not in say(words[i][list(app.LANGS).index(lang)], args(lang), lang)
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    for name in ("README.md", "app/README.md", "CHANGELOG.md", "site/index.html", "site/llms.txt", "docs/first-steps.md", "docs/eerste-stappen.md",
+                 "docs/premiers-pas.md"):
+        assert f"{len(jobs)} " in open(os.path.join(root, name), encoding="utf-8").read(), name
+
+
+def test_each_question_reaches_its_device_only_after_a_yes(monkeypatch):
+    monkeypatch.setattr("axl.person.MIN_LOOK", 0)
+    p = app.Practice("fr")
+    try:
+        screen = p.demo.screen
+        screen.min_look = 0
+        assert p.more("remind") == "open"  # already waiting: asked once
+        with pytest.raises(ValueError):
+            p.more("rm -rf")
+        jobs = sorted(ASKS, key=lambda k: k == "wipe")
+        assert [p.more(which) for which in jobs].count("asked") == 6 and p.more("wipe") == "many"  # two were open; eight at most
+        for _ in range(200):
+            if len(screen.questions) == 8:
+                break
+            time.sleep(0.02)
+        view = {q["phrase"][0]: q for q in screen.state()["questions"]}
+        assert len(view) >= 7 and not p.demo.done
+        leave = next(q for q in screen.questions.values() if q.to == "staff.leave")
+        order = next(q for q in screen.questions.values() if q.to == "shop.order")
+        row = next(r for r in screen.view(order)["rows"] if r["name"] == "pieces")
+        screen.yes(leave.id)
+        screen.state()  # the page looks again; a question may not be answered before it was shown
+        screen.yes(order.id, {row["row"]: "90"})
+        for _ in range(200):
+            if len(p.answers) == 2:
+                break
+            time.sleep(0.02)
+        assert sorted(t for t, _ in p.demo.done) == ["shop.order", "staff.leave"]
+        said = {a["what"]: a["text"] for a in p.answers}
+        assert said == {"leave": "Le congé de Noor est dans le calendrier.", "order": "Commandé : 90 pièces de Cava brut 75 cl."}
+        assert p.more("wipe") == "asked"
+    finally:
+        p.close()
 
 
 def test_the_invoices_wait_for_a_person_when_something_is_wrong():
@@ -181,8 +264,8 @@ def test_the_questions_are_those_of_the_person_screen(page):
         if got:
             break
         time.sleep(0.05)
-    assert got[0]["to"] == "bank.pay" and got[0]["ok"] is False and "#" not in got[0]["text"]
-    assert post(page.url, "ask")[1] == {"done": True}  # the next question does not wait for the one that is still open
+    assert got[0]["what"] == "pay" and got[0]["ok"] is False and got[0]["text"] == app.T["en"]["ans_no"]
+    assert post(page.url, "ask")[1] == {"state": "asked"}  # the next question does not wait for the one that is still open
     for _ in range(40):
         s = post(page.url, "person-state")[1]
         if len(s["questions"]) == 2:

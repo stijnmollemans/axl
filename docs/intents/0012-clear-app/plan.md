@@ -7,7 +7,7 @@ From [spec.md](spec.md).
 | File | Change |
 | --- | --- |
 | `python/axl/app.py` | the page, the examples, the browser window, the self-test |
-| `python/axl/app.html`, `python/axl/apptext.py` | new: the page, and its words in three languages |
+| `python/axl/app.html`, `python/axl/apptext.py`, `python/axl/appcases.py` | new: the page, its words, and the jobs to try |
 | `python/axl/person.py` | the script of the questions and its actions can be used by another page |
 | `python/axl/desk.py` | a page may allow larger requests by name, a picture, and answers that are already JSON |
 | `python/tests/test_app.py` | tests |
@@ -16,7 +16,7 @@ From [spec.md](spec.md).
 
 ## Steps
 
-1. The examples as plain classes with tests: lamp, invoices, questions.
+1. The examples as plain classes with tests: limits, invoices, questions.
 2. The page, looked at in light and dark, wide and narrow.
 3. The browser window: start code, own profile, when to stop.
 4. The installers and the walk through every view on each system.

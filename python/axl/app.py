@@ -443,7 +443,9 @@ class Practice:
         self.more(STORY[1])
 
     def more(self, which=None):
-        """The assistant asks a question: "asked", "open" when it is already waiting, or "full"."""
+        """The assistant asks a question: "asked", "open" when it is already waiting, "many" when too many
+        wait (a rule of the screen), or "full" when it has none left."""
+        from .person import MAX_OPEN_EACH
         with self.lock:
             if which is None:
                 which = next((s for s in STORY[self.n % len(STORY):] + STORY if s not in self.open), STORY[0])
@@ -451,6 +453,8 @@ class Practice:
                 raise ValueError("no such example")
             if which in self.open:
                 return "open"
+            if len(self.open) >= MAX_OPEN_EACH:
+                return "many"
             if self.n >= self.ASKS:
                 return "full"
             self.n += 1

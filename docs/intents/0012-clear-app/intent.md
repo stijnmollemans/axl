@@ -1,6 +1,7 @@
 # An app that is pleasant to look at and easy to oversee
 
-Author: Stijn Mollemans (asked on 2026-12-22: "make the application, visually attractive and clear"; this text by Claude)
+Author: Stijn Mollemans (asked on 2026-12-22: "make the application, visually attractive and clear"; this text by Claude; on the same day:
+"rework the application to more human language and give more practical examples", and the logo as a faint watermark)
 Status: built
 
 ## Problem

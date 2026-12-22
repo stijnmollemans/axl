@@ -12,9 +12,10 @@ https://stijnmollemans.github.io/axl/#download
 
 ## What you get
 
-- **The app**, a window in English, Dutch or French, light or dark. Three examples show AXL at
-  work: questions you decide, an inbox of invoices, and a lamp that keeps an assistant within
-  your limit. It checks a message, recomputes your own e-invoices (Peppol, UBL), and holds the
+- **The app**, a window in English, Dutch or French, light or dark. You try 14 jobs
+  from daily work: questions you answer with yes or no (a reminder, a payment, the VAT return, a
+  contract), an inbox of invoices, and things the assistant may do alone up to your limit (small
+  purchases, refunds, one customer file, a lamp). It checks a message, recomputes your own e-invoices (Peppol, UBL), and holds the
   primer to paste into an assistant.
 - **The command `axl`** for a terminal, the same one `pip install` gives: `axl demo`,
   `axl check`, `axl bridge` and the rest ([quickstart](../docs/quickstart.md)).
@@ -50,8 +51,8 @@ To be sure a file is the one this repository built, compare it with `SHA256SUMS`
 of the release too, `axl-app.intoto.jsonl` (build provenance, signed through Sigstore with the
 identity of the workflow run): add `--bundle axl-app.intoto.jsonl` to check against that file.
 
-AXL contacts the internet only when you press "Look for a newer version" under *About and
-settings*. It then reads one small file from GitHub and shows what it says; it never downloads or
+AXL contacts the internet only when you press "Look for a newer version" under
+*Settings*. It then reads one small file from GitHub and shows what it says; it never downloads or
 starts anything by itself. The examples and your own invoices stay on your machine (127.0.0.1).
 The browser that shows the window is its maker's program and may look for its own updates.
 
@@ -75,6 +76,7 @@ build that passed.
 | --- | --- |
 | [`../python/axl/app.py`](../python/axl/app.py) | the window; `python -m axl app` starts it from source |
 | [`../python/axl/app.html`](../python/axl/app.html), [`apptext.py`](../python/axl/apptext.py) | the page in it, and its words in three languages |
+| [`../python/axl/appcases.py`](../python/axl/appcases.py) | the 14 jobs, with their stand-in devices |
 | `build.py` | runs PyInstaller with `axl.spec`, then makes the installer of the system it runs on |
 | `windows/axl.iss` | the Windows installer (Inno Setup 6) |
 | `linux/axl.desktop` | the menu entry on Linux |

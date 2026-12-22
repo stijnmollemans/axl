@@ -5,17 +5,20 @@ the rest of that spec holds.
 
 ## What it shows
 
-1. A menu with seven views: overview, decide, invoices, lamp, check a message, for your assistant,
-   about and settings. Every text exists in English, Dutch and French; colours follow the system or
+1. A menu with seven views: overview, decide, invoices, limits, check a message, teach your
+   assistant, settings. The overview lists 14 jobs from daily work, and each one opens where it can be tried. Every text exists in English, Dutch and French; colours follow the system or
    your choice.
 2. *Decide* is the screen of `axl.person`, with the same script and the same rules, and an assistant
-   that practises with an example bank and shelf.
+   that practises with stand-in devices of a small office (`appcases.ASKS`, nine jobs).
 3. *Invoices* is the example door of `axl.desk`. The assistant books what adds up; what does not waits
    for a person, who books or disputes it. Only the bank statement can say "paid". What a sender wrote
    is shown as text and marked as such.
 4. *Your own e-invoices*: UBL files are read by `invoice.read_ubl` and `check`. Nothing is stored or sent.
-5. *Lamp*: you choose the limit; the lamp checks each call, a trial run, a receipt, a stranger with a
-   copy of the right, and the withdrawal.
+5. *Limits*: small purchases, refunds, one customer file or a lamp (`appcases.LIMITS`). You choose the
+   limit; the device checks each call, a trial run, a receipt, a stranger with a copy of the right, and
+   the withdrawal. Amounts also have a limit for all calls together.
+   The logo stands over every view as a watermark of 7 % (8 % in dark) that takes no clicks. The lowest
+   text contrast stays above 4.5.
 
 ## How the window works
 
@@ -27,7 +30,7 @@ the rest of that spec holds.
    would send its text away. Links open in the default browser, and only the named ones.
 9. The app stops a few seconds after its window closes, and after a long silence when no goodbye came.
 10. `axl app --selftest FILE` walks through every view in three languages in a browser without a screen,
-    uses the lamp, the invoices and the checker, and writes the result as JSON.
+    uses the limits, the invoices and the checker, and writes the result as JSON.
 
 ## Out of scope
 
