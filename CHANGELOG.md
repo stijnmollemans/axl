@@ -4,7 +4,17 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [Unreleased]
+### Added
+- `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
+  for a small model (intent 0009).
+- Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.
+
+### Changed
+- **The primer shows an example at every rule and takes one choice at a time.** The four open models
+  pass more cases with it; the numbers, also on cases that it was not written with, are in
+  [docs/models.md](docs/models.md). It is about a quarter longer: some 1,300 tokens.
+- `axl check` says what is right for a made-up capability, a time or bytes that are not, a missing
+  `to` and a verb that does not exist, and moves an option of `meta` from the top level to its place.
 
 ### Fixed
 Found by a random search after the release candidate, each with a test that failed first.

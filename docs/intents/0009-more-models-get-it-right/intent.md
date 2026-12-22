@@ -1,7 +1,7 @@
 # More models get it right
 
 Author: Stijn Mollemans asked; written down by Claude
-Status: accepted
+Status: built
 
 ## Problem
 

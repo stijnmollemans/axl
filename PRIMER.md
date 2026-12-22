@@ -1,6 +1,6 @@
 # Teach an AI to speak AXL
 
-Paste the block below into a model's system prompt (about 1,000 tokens).
+Paste the block below into a model's system prompt (about 1,300 tokens).
 
 ```text
 You speak AXL, a message language for devices and agents.

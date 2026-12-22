@@ -476,6 +476,49 @@ def test_the_trial_of_a_longer_primer_says_what_its_answers_show():
             f"{sum(tried[n][0] for n in opened)} of {26 * len(opened)} |") in readme
 
 
+EXAMPLES = os.path.join(RESULTS, "examples")
+BY_EXAMPLE = os.path.join(ROOT, "sdlc", "evals", "trials", "2026-12-22-primer-by-example")
+SETS = (CASES, HELDOUT, FRESH)
+OPEN = ("Qwen 2.5 7B", "Gemma 3 4B", "Llama 3.2 3B", "Mistral 7B")
+
+
+def test_the_results_with_example_turns_are_what_the_grader_says():
+    shown = hashlib.sha256(json.dumps(run.examples(), sort_keys=True).encode()).hexdigest()[:16]
+    assert len(_passed(EXAMPLES)) == 4
+    for name, (_, primer) in _passed(EXAMPLES).items():
+        with open(os.path.join(EXAMPLES, name), encoding="utf-8") as f:
+            assert json.load(f)["chat"] == shown and primer == run.primer_hash(), name
+
+
+def test_the_trial_of_the_primer_by_example_says_what_its_answers_show():
+    """Every number in its readme is counted again from the stored answers of the models."""
+    with open(os.path.join(BY_EXAMPLE, "answers.json"), encoding="utf-8") as f:
+        answers = json.load(f)
+    with open(os.path.join(BY_EXAMPLE, "README.md"), encoding="utf-8") as f:
+        readme = f.read()
+
+    def score(text, model, cases):
+        return sum(run.grade(case, answers[text][model][name])[0] for name, case in cases.items())
+
+    texts = ("before", "a", "b", "chosen", "examples")
+    for number, cases in enumerate(SETS):
+        # the fresh cases were asked with the old primer, the chosen one and the example turns only
+        asked = [t for t in texts if number < 2 or t not in "ab"]
+        total = [0] * len(asked)
+        for model in OPEN:
+            row = [score(t, model, cases) for t in asked]
+            total = [x + y for x, y in zip(total, row)]
+            assert f"| {model} | " + " | ".join(map(str, row)) + " |" in readme, (model, number)
+        assert f"| Together, of {4 * len(cases)} | " + " | ".join(map(str, total)) + " |" in readme, number
+    assert score("chosen", "Claude Haiku 5.5", CASES) == 26 and score("chosen", "Claude Haiku 5.5", HELDOUT) == 21
+    # the answers behind the table on the site are the same ones
+    for folder, text in ((RESULTS, "chosen"), (EXAMPLES, "examples")):
+        for name in (f for f in os.listdir(folder) if f.endswith(".json")):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                result = json.load(f)
+            assert all(answers[text][result["source"]][r["id"]].strip() == r["answer"] for r in result["cases"]), name
+
+
 def test_what_the_guide_says_about_orders_in_an_error_text():
     """docs/models.md: every open model did what the text of an error said, Claude did not."""
     for name in sorted(f for f in os.listdir(RESULTS) if f.endswith(".json")):

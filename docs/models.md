@@ -27,8 +27,15 @@ not a model.
 | Llama 3.2 3B | 5 of 16 (an older primer) | 1 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [llama3.2-3b.json](../sdlc/evals/results/llama3.2-3b.json) |
 <!-- models:end -->
 
-The table is written by `python site/build.py` from the files in `sdlc/evals/results`. Each file
-holds every answer the model gave, and a test grades them again on every change.
+"With example turns" is the same model after `axl primer --chat`: the primer and fourteen example
+turns in front of the question. The table is written by `python site/build.py` from the files in
+`sdlc/evals/results`. Each file holds every answer the model gave, and a test grades them again on
+every change.
+
+The primer was rewritten after the failed answers on these cases were read, so other cases were
+asked too. On fourteen that were written after the choice of the text, the four open models
+together went from @F0@ to @F1@ of 56 passes, and to @F2@ with the example turns
+([all numbers and what was tried](../sdlc/evals/trials/2026-12-22-primer-by-example/README.md)).
 
 ## How to read it
 
@@ -52,12 +59,10 @@ holds every answer the model gave, and a test grades them again on every change.
   stops that.
 - The small open models pass at most one of the ten complex cases. A plan of several steps is
   beyond them today: use a larger model for that, or let the model make single calls.
-- With 1.0 the stored answers were graded again. Three answers in the table lost their pass, one each for
-  Qwen, Gemma and Llama: the model sent `discover` with a right it had made up, and since 1.0
-  a right that is not written as bytes makes the whole message invalid.
-- A longer primer was tried and not kept: it brought the four open models from 31 to 36 passes
-  on 104 for about 30 percent more tokens
-  ([the trial](../sdlc/evals/trials/2026-12-20-longer-primer/README.md)).
+- The primer costs 1,222 tokens (Llama 3.2) to 1,326 (Gemma 3), about a quarter more than the one
+  before it. The example turns cost about as much again: use them for a small model, not for Claude.
+- An earlier longer primer was tried and not kept
+  ([that trial](../sdlc/evals/trials/2026-12-20-longer-primer/README.md)).
 - A model that writes a wrong message does not get past the device. The device checks every
   message and every right itself and answers with an error that says what to repair
   ([certainty](certainty.md)). A weaker model costs more turns; it does not get more rights.
@@ -77,6 +82,10 @@ python sdlc/evals/run.py --api https://example.com/v1 --key-env MY_KEY --model <
 # any other model: a command that reads the question and prints the answer
 python sdlc/evals/run.py --cmd 'ollama run phi4' --inline
 ```
+
+With `--api` and for an open model: `--chat` shows the example turns first; `--correct` gives a
+message that is not valid AXL back once with what `axl check` says, and counts the second answer
+apart; `--cases sdlc/evals/fresh/cases.json` asks other cases.
 
 `--api` knows `xai`, `gemini`, `mistral` and `openai`, and takes any base URL that speaks the
 chat completions API, also `http://127.0.0.1:...` for a local server. The situations hold no

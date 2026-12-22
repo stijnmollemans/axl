@@ -91,7 +91,7 @@ A model writes the JSON text form; your code converts and encrypts. Four files a
 
 | File | What it is |
 | --- | --- |
-| `axl primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | about 1,000 tokens for the system prompt; all a model needs to speak AXL |
+| `axl primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak AXL |
 | `axl schema`, or [axl.schema.json](https://stijnmollemans.github.io/axl/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
 | `axl errors --json`, or [errors.json](https://stijnmollemans.github.io/axl/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
 | [llms.txt](https://stijnmollemans.github.io/axl/llms.txt) | the summary and the links, for a model that reads the site |

@@ -51,6 +51,8 @@ not the test.
 - `bench/run.py` without the tokenizer overwrites `bench/results.json` with estimates: restore it.
 - A plan's sentence form contains an arrow that crashes a Windows console: reconfigure stdout
   with `errors="replace"` in anything that prints it.
+- The rules for a message changed and stored model answers or fuzz seeds broke: run
+  `python -m pytest -q sdlc/tests` and `python c/fuzz/gen_seeds.py` as well.
 - `| head` in a CI step fails under pipefail.
 - CI installs Python packages from pinned files with hashes: add a package to
   `.github/requirements/src` and run `.github/requirements/compile.sh`, never a bare `pip install`.
