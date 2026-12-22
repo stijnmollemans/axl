@@ -632,9 +632,13 @@ def signed_call(request, msg, rsc, askers, wait=50, why=None):
     asked when more than one may sign. note is None, or a dict: {"state": "open"|"no"|"expired"|
     "used"|"changed", "by": key, ...}. "used": this person's yes for this call was spent before. After "changed" the reply is that of the call the person signed.
 
+    When a rule wants the signatures of several people, they are asked one after the other, each for
+    at most `wait` seconds, and the approvals are sent together. A change by one of them is another
+    call, so the others are asked again.
+
     A no ends it: this function does not look for another signer after a refusal."""
     msg, note, aprs, signed = dict(msg), None, [], set()
-    for _ in range(6):
+    for _ in range(12):
         reply = request(dict(msg, ext={**msg.get("ext", {}), "apr": aprs}) if aprs else msg)
         if reply["op"] != "error" or reply["err"].get("code") != "approval_required":
             return reply, note

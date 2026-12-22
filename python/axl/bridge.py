@@ -1442,20 +1442,41 @@ def _cmd_issue(a):
     for spec in a.max_sum or []:
         k, _, top = spec.partition("=")
         bud.setdefault("sum", {})[k] = num(top)
+    nbf = None
+    if a.per:
+        if not bud:
+            sys.exit("--per needs --max-calls or --max-sum")
+        bud["per"], nbf = _period(a.per)
     apr = None
     if a.approver:
         apr = {"k": m.b64d(a.approver)}
         if a.deputy:
             apr["or"] = [m.b64d(k) for k in a.deputy]
+        if a.signatures > 1:
+            apr["n"] = a.signatures
         for spec in a.free or []:
             k, _, rng = spec.partition("=")
             lo, _, hi = rng.partition(":")
             apr.setdefault("free", {})[k] = [num(lo), num(hi)]
-    elif a.free or a.deputy:
-        sys.exit("--free and --deputy need --approver")
+    elif a.free or a.deputy or a.signatures > 1:
+        sys.exit("--free, --deputy and --signatures need --approver")
     tok = issue(signer, m.b64d(a.holder), a.target, a.ops.split(","), time.time() + a.hours * 3600,
-                lim=lim or None, rsc=m.b64d(a.rsc) if a.rsc else None, bud=bud or None, apr=apr, **pq)
+                lim=lim or None, nbf=nbf, rsc=m.b64d(a.rsc) if a.rsc else None, bud=bud or None, apr=apr, **pq)
     print(m.b64e(tok))
+
+
+def _period(spec, now=None):
+    """--per as (per, nbf) of a token (SPEC §5.9). Days and weeks begin at midnight on this computer."""
+    if spec == "month":
+        return "month", None
+    if spec not in ("day", "week"):
+        if not spec.isdecimal():
+            sys.exit("--per takes day, week, month or a number of seconds")
+        return int(spec), None
+    t = time.localtime(now)
+    back = t.tm_wday if spec == "week" else 0
+    midnight = time.mktime((t.tm_year, t.tm_mon, t.tm_mday - back, 0, 0, 0, 0, 0, -1))
+    return 86400 * (7 if spec == "week" else 1), int(midnight)
 
 
 def _cmd_revoke(a):
@@ -1728,9 +1749,14 @@ def main(argv=None):
     s.add_argument("--max-calls", type=int, help="budget: at most this many calls over the token's life")
     s.add_argument("--max-sum", action="append", metavar="ARG=MAX",
                    help="budget: this argument, added up over all calls, stays at or below MAX (repeatable)")
+    s.add_argument("--per", metavar="PERIOD",
+                   help="the budget starts again every day, week (both at midnight here), month (UTC) or this many "
+                        "seconds, instead of once for the token's life")
     s.add_argument("--approver", help="Ed25519 public key of a second person who must sign each call (four eyes)")
     s.add_argument("--deputy", action="append", metavar="KEY",
                    help="with --approver: this person may sign instead (repeatable, at most 3)")
+    s.add_argument("--signatures", type=int, default=1, metavar="N",
+                   help="with --approver and --deputy: N different people of them must sign (default 1)")
     s.add_argument("--free", action="append", metavar="ARG=LO:HI",
                    help="with --approver: calls with this argument inside the bounds need no approval (repeatable)")
     s.set_defaults(fn=_cmd_issue)

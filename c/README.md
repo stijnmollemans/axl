@@ -120,7 +120,7 @@ enforces them itself and no gateway has to be trusted with them:
 | | What the device does | Bytes |
 | --- | --- | --- |
 | Budget (`bud`) | counts calls and amounts per right, for every right in the chain | a row of 216 B per counted right |
-| Approval (`apr`, `ext.apr`) | checks a second person's signature on this exact call, or that of a deputy (`apr.or`, at most three; `others` in the report), and remembers that it was used | approval 247 B, a row of 176 B |
+| Approval (`apr`, `ext.apr`) | checks a second person's signature on this exact call, or that of a deputy (`apr.or`, at most three), or those of several people (`apr.n`; who is still missing is in `wanted` in the report), and remembers that it was used | approval 247 B, a row of 176 B |
 | Withdrawal (`axl.revoke`) | takes in a signed record and refuses the right and all passed on from it | record 147 B, a row of 176 B |
 | Receipt (`meta.rcpt`) | signs what it ran, for whom, with what result and when | 246 B (284 B with a log entry) |
 

@@ -3,9 +3,9 @@
 Four things that practice asks for and that a signed right with limits does not give by itself:
 
 * a budget    (token field bud): "at most 10 calls" or "at most 2,000 euro in total". The device
-              counts, per token, for the token's whole life.
+              counts, per token, for the token's whole life or for every day, week or month of it.
 * an approval (token field apr): "a call above 500 euro needs the signature of this second
-              person, on exactly this call, usable once" (four eyes).
+              person, on exactly this call, usable once" (four eyes), or of two out of three.
 * a withdrawal: a signed statement "the right with hash H is withdrawn". Everything delegated
               from it stops too. Sent to the reserved tool "axl.revoke".
 * a receipt   (meta.rcpt): a statement signed by the device, "I ran exactly this call for this
@@ -17,6 +17,7 @@ kind can never pass for another or for a token.
 
 AXL was conceived by Stijn Mollemans. See NOTICE.
 """
+import calendar
 import hashlib
 import json
 import math
@@ -129,20 +130,26 @@ def open_approval(raw):
 
 
 def approvers(apr):
-    """The keys of an approval rule, any one of which may sign: the approver, then the deputies."""
+    """The keys of an approval rule that may sign: the approver, then the deputies."""
     return (apr["k"], *apr.get("or", ()))
+
+
+def signatures(apr):
+    """How many different people of approvers(apr) must sign."""
+    return apr.get("n", 1)
 
 
 def approvals_wanted(terms, args):
     """The approval rules in `terms` (from chain_terms) that a call with `args` must meet:
-    [(keys that may sign, path)]. A rule that an earlier one already covers is left out: whoever
-    may sign for the earlier one may sign for it too."""
+    [(keys that may sign, how many of them must, path)]. A rule that an earlier one already covers
+    is left out: whoever may sign for the earlier one may sign for it too, and it asks for at
+    least as many."""
     wanted = []
     for term in terms:
         if term["apr"] and needs_approval(term["apr"], args):
-            keys = approvers(term["apr"])
-            if not any(set(earlier) <= set(keys) for earlier, _ in wanted):
-                wanted.append((keys, term["path"] + (term["h"],)))
+            keys, need = approvers(term["apr"]), signatures(term["apr"])
+            if not any(set(earlier) <= set(keys) and n >= need for earlier, n, _ in wanted):
+                wanted.append((keys, need, term["path"] + (term["h"],)))
     return wanted
 
 
@@ -399,12 +406,33 @@ def _exact(v):
     return Fraction(v) if type(v) is int else Fraction(repr(v))
 
 
+def _until(later):
+    return time.strftime("; it starts again at %Y-%m-%dT%H:%M:%SZ", time.gmtime(later["again"])) if later else ""
+
+
 def _show(q):
     return str(q.numerator) if q.denominator == 1 else repr(float(q))
 
 
+def period(per, nbf, now):
+    """The period of a budget that `now` falls in: (its first second, the first second after it).
+    per: seconds, counted from nbf (the token's start, or 0 = 1970-01-01T00:00Z when it has none),
+    or "month": a calendar month in UTC."""
+    now = math.floor(now)
+    if per == "month":
+        y, mon = time.gmtime(now)[:2]
+        after = (y + 1, 1) if mon == 12 else (y, mon + 1)
+        return calendar.timegm((y, mon, 1, 0, 0, 0)), calendar.timegm((*after, 1, 0, 0, 0))
+    start = nbf + (now - nbf) // per * per
+    return start, start + per
+
+
 class Budgets(_Table):
-    """What has been used of each token's budget: token hash -> calls, sums, end, path.
+    """What has been used of each token's budget: token hash -> calls, sums, end, path, and for a
+    budget per period the first second of the period that was counted last ("w").
+
+    A period that has started never comes back: with a clock that was set back, the device goes on
+    counting in the latest period it has seen, so nothing that was used is given out twice.
 
     Counting happens on the device that checks the token, so a budget holds per device; bind the
     token to one device (rsc) when it must hold overall. A call counts from the moment its tool
@@ -424,7 +452,8 @@ class Budgets(_Table):
         return dict(_Table._row_out(r), sums={k: str(v) for k, v in r["sums"].items()})
 
     def used(self, token_h):
-        """(calls, {argument: sum}) used so far of the token with this hash."""
+        """(calls, {argument: sum}) used so far of the token with this hash; of a budget per period,
+        in the period in which it was used last."""
         with self._lock:
             r = self._d.get(token_h)
             return (r["n"], {k: (int(v) if v.denominator == 1 else float(v)) for k, v in r["sums"].items()}) \
@@ -442,8 +471,18 @@ class Budgets(_Table):
                 if not bud:
                     continue
                 r = (scratch or {}).get(t["h"]) or self._d.get(t["h"]) or {"n": 0, "sums": {}}
+                w = again = None
+                if "per" in bud:
+                    w, again = period(bud["per"], t["nbf"], self.clock())
+                    if r.get("w", w) < w:
+                        r = {"n": 0, "sums": {}}  # a new period
+                    elif r.get("w", w) > w:  # the clock was set back: go on in the period that was reached
+                        w, again = period(bud["per"], t["nbf"], r["w"])
+                # when a call that does not fit now may be tried again, if ever
+                later = {"again": again} if again is not None and again < t["exp"] else None
                 if "n" in bud and r["n"] + 1 > bud["n"]:
-                    raise GuardError("over_budget", f"the budget of {bud['n']} call(s) of this right is used up")
+                    raise GuardError("over_budget", f"the budget of {bud['n']} call(s) of this right is used up"
+                                                    + _until(later), later)
                 sums = dict(r["sums"])
                 for k, top in bud.get("sum", {}).items():
                     v = args.get(k) if isinstance(args, dict) else None
@@ -453,9 +492,13 @@ class Budgets(_Table):
                     had = sums.get(k, Fraction(0))
                     sums[k] = had + _exact(v)
                     if sums[k] > _exact(top):
+                        if _exact(v) > _exact(top):
+                            later = None  # it does not fit in an unused period either
                         raise GuardError("over_budget", f"'{k}' = {v} does not fit the budget of this right: "
-                                                        f"{_show(_exact(top) - had)} of {_show(_exact(top))} is left")
-                todo.append((t["h"], {"n": r["n"] + 1, "sums": sums, "exp": t["exp"], "path": t["path"]}))
+                                                        f"{_show(_exact(top) - had)} of {_show(_exact(top))} is left"
+                                                        + _until(later), later)
+                row = {"n": r["n"] + 1, "sums": sums, "exp": t["exp"], "path": t["path"]}
+                todo.append((t["h"], row if w is None else dict(row, w=w)))
             # room for the rows that do not exist yet, beneath every token above them
             fresh = [row["path"] for h, row in todo if h not in self._d]
             for n, path in enumerate(fresh):
@@ -482,27 +525,27 @@ class UsedApprovals(_Table):
         super().__init__(size, shares, path, clock)
 
     def find(self, wanted, offered, act, caller, device):
-        """wanted: [(keys that may sign, path)] from approvals_wanted, path being the hashes of the
-        tokens down to and with the one whose rule asks for the approval. For every rule, find
-        among `offered` (approval bytes) one by any of its keys that is valid for this call now;
-        an approval that was found counts for every rule that names its signer. Returns
-        [(approval, path, signer)] to use up; raises GuardError("approval_required") naming the
-        keys that can still sign."""
+        """wanted: [(keys that may sign, how many must, path)] from approvals_wanted, path being the
+        hashes of the tokens down to and with the one whose rule asks for the approval. For every
+        rule, find among `offered` (approval bytes) enough by different keys of the rule that are
+        valid for this call now; an approval that was found counts for every rule that names its
+        signer. Returns [(approval, path, signer)] to use up; raises
+        GuardError("approval_required") naming the keys that can still sign."""
         now = self.clock()
         chosen, missing, why = [], [], {}
         with self._lock:
             self._purge()
-            for keys, path in wanted:
-                if any(signer in keys for _, _, signer in chosen):
-                    continue
-                hit = None
+            for keys, need, path in wanted:
+                have = {signer for _, _, signer in chosen if signer in keys}
                 for raw in offered:
+                    if len(have) >= need:
+                        break
                     try:
                         a = open_approval(raw)
                     except GuardError as e:
                         why.setdefault(keys, str(e))
                         continue
-                    if a["k"] not in keys:
+                    if a["k"] not in keys or a["k"] in have:  # two signatures by one person count once
                         continue
                     reason = ("it is for another call" if a["act"] != act else
                               "it was given to another agent" if a["aud"] != caller else
@@ -511,13 +554,12 @@ class UsedApprovals(_Table):
                               "it is valid for longer than a day" if a["exp"] > now + APPROVAL_MAX_LIFE else
                               "it was used already" if hashlib.blake2s(raw).digest() in self._d else None)
                     if reason is None:
-                        hit = (raw, tuple(path), a["k"])
-                        break
-                    why[keys] = reason
-                if hit is None:
-                    missing.append(keys)
-                else:
-                    chosen.append(hit)
+                        chosen.append((raw, tuple(path), a["k"]))
+                        have.add(a["k"])
+                    else:
+                        why[keys] = reason
+                if len(have) < need:
+                    missing.append((keys, [k for k in dict.fromkeys(keys) if k not in have], need - len(have)))
             if not missing:
                 paths = [p for _, p, _ in chosen]
                 for n, path in enumerate(paths):
@@ -526,14 +568,18 @@ class UsedApprovals(_Table):
                                                         "right; nothing was run")
         if missing:
             from .message import b64e
-            text = "this call needs a signed approval"
-            if why:
-                text += " (an approval was sent, but " + "; ".join(sorted(set(why[k] for k in missing if k in why))) + ")"
+            count = sum(n for _, _, n in missing)
+            text = "this call needs a signed approval" if count == 1 else f"this call needs {count} more signed approvals"
+            told = sorted({why[keys] for keys, _, _ in missing if keys in why})
+            if told:
+                text += " (an approval was sent, but " + "; ".join(told) + ")"
             asked = []
-            for keys in missing:
-                entry = {"k": "b64:" + b64e(keys[0]), "act": "b64:" + b64e(act)}
-                if len(keys) > 1:
-                    entry["or"] = ["b64:" + b64e(k) for k in keys[1:]]
+            for _, left, n in missing:  # the people who have not signed yet, and how many of them must
+                entry = {"k": "b64:" + b64e(left[0]), "act": "b64:" + b64e(act)}
+                if len(left) > 1:
+                    entry["or"] = ["b64:" + b64e(k) for k in left[1:]]
+                if n > 1:
+                    entry["n"] = n
                 asked.append(entry)
             raise GuardError("approval_required", text, {"apr": asked})
         return chosen

@@ -661,7 +661,23 @@ A limit (`lim`) bounds one call. A budget bounds all calls together: a right to 
 
 `bud` is a map with `n` (a whole number from 1: at most that many calls), `sum` (a map from
 argument name to a maximum: the values of that argument in all calls together stay at or below
-it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
+it), or both, and optionally `per`. Example: `{"n": 6, "sum": {"ml": 200}}`.
+
+**Per period.** With `per` the maxima hold for every period and not for the whole life of the
+token: `{"sum": {"amount": 500}, "per": 86400}` is "500 euro a day" in a right that lasts a year.
+`per` is a number of seconds from 1 to 31,622,400 (366 days), or the text `"month"`.
+
+- Periods of seconds follow each other without a gap from `nbf`, or from 1970-01-01T00:00Z when the
+  token has none. An issuer that wants days that begin at local midnight sets `nbf` to a local
+  midnight; such a day is off by an hour while summer time differs from it. `"month"` is a calendar
+  month in UTC, whatever `nbf` is. `nbf` MUST NOT be negative in a token with `per`.
+- The count starts at zero in each period. What was left over is not carried along. Two periods meet
+  at their border, so a holder can use up one budget just before it and the next just after it.
+- A period that was reached never comes back. A device whose clock is set back goes on counting in the
+  latest period it has seen, so it may refuse more for a while, never less.
+- An `over_budget` answer to a call that would fit an unused period carries `meta.again`: the epoch
+  second at which the next period starts, if the token is still valid then.
+- `per` came with 1.0 *(after rc1)*. A verifier from before it refuses a token that has it.
 
 - The device that verifies the token counts, per token hash, until the token expires. The count
   therefore holds per device. A budget that must hold overall belongs on a token that is bound
@@ -691,9 +707,12 @@ it), or both. Example: `{"n": 6, "sum": {"ml": 200}}`.
 
 ### 5.10 Approval of one action (four eyes)
 
-`apr` is a map with `k`, the Ed25519 key of an approver, and optionally `or` and `free`. `or` is a
+`apr` is a map with `k`, the Ed25519 key of an approver, and optionally `or`, `n` and `free`. `or` is a
 list of one to three other keys, the **deputies**: the signature of any one of these people is
-enough. No key may appear twice. `free` is a map of argument bounds like `lim`. Without `free` every call made with the token needs an approval. With `free`
+enough. No key may appear twice. `n` asks for more than one: a whole number from 2 to the number of
+keys in `k` and `or`, and that many **different** people must each sign the call.
+`{"k": A, "or": [B, C], "n": 2}` is "two of these three", and with `n` = 3 all of them must release it
+(lock-out before maintenance). `free` is a map of argument bounds like `lim`. Without `free` every call made with the token needs an approval. With `free`
 a call is free of it only if every argument named there is present, a number, and inside its
 bounds; every other call needs one. Example: `{"k": <key of the manager>, "free": {"amount":
 [0, 500]}}` is "above 500, the manager signs".
@@ -712,8 +731,9 @@ An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
 
 - The caller sends approvals in `ext.apr`, a list of at most 8. A call that needs one and has
   none that fits is answered with error code `approval_required` and
-  `meta.apr = [{"k": key, "act": hash}]`, one entry per approval still missing, with
-  `"or": [keys]` when deputies may sign instead. Nothing runs and
+  `meta.apr = [{"k": key, "act": hash}]`, one entry per rule still waiting, with
+  `"or": [keys]` when others may sign instead and `"n"` when more than one of them still must. The
+  entry names only people whose valid signature did not come with this call. Nothing runs and
   a `meta.idem` key stays free. A dry run is answered with a `result` that lists the same under
   `approval`.
 - An approval works once. The device remembers a used approval until it expires. Hosts for
@@ -724,7 +744,11 @@ An **approval** is a deterministic CBOR map `{k, act, aud, rsc, exp, nce, sig}`:
 - As with budgets, the rule of **every** token in a chain applies, so a holder can add an
   approver for its helper and cannot remove the owner's or appoint a deputy to it. One approval
   counts for every rule that names its signer. The log of the device names who signed.
-- `or` came with 1.0. A verifier from before it refuses a token that has it.
+- Two approvals by one key count once for `n`. The device sees keys, not people: whoever holds two
+  of the keys can sign twice, so each key belongs to one person and stays with that person.
+- Approvals are not kept by the device while others are missing. The agent collects them and sends
+  them together, so all of them must still be valid at that moment.
+- `or` came with 1.0 and `n` after its rc1. A verifier from before it refuses a token that has it.
 - An approval is bound to the call, the caller and the device, not to a token. An agent that
   holds two rights naming the same approver can spend an approval on either.
 - An approval and a budget are used up together or not at all.
@@ -1253,9 +1277,7 @@ characters escaped.
   token has ended, where the C core keeps it until the place is needed (§5.11). Open for both:
   post-quantum signatures on approvals, withdrawals and receipts; "everything this issuer signed
   before time T is withdrawn" in one record (needs an issue time in tokens); telling every holder
-  along a chain about a withdrawal instead of at its next call; budgets per period (per day)
-  inside one long-lived token; approval by two or more people out of a group (one of several is
-  possible since 1.0).
+  along a chain about a withdrawal instead of at its next call; a budget that spans several devices.
 - The person's screen (§7.2): a refusal that binds every deputy; a list of calls read and signed as
   one; a screen on a telephone; a key that needs a fingerprint or a hardware token for every yes;
   a test with people on whether marks and retyping do stop a hurried yes.
