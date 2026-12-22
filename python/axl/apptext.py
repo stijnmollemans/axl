@@ -10,9 +10,10 @@ T = {
         "gone_more": "You can close this window. Start AXL again to go on.",
         "examples": "Try:", "details": "Details", "again": "Start over", "failed": "That did not work: {err}",
 
-        "home_title": "Your assistant works. You stay in charge.",
-        "home_sub": "AXL lets an AI assistant use devices and programs, within the rights you give. Try it here: the "
-                    "devices, invoices and bank are stand-ins; the keys, the encrypted channel and the checks are real.",
+        "home_title": "Welcome to AXL",
+        "home_sub": "With AXL an AI assistant can use your devices and programs, but only the way you allow "
+                    "it. You can try it below. The bank, the invoices and the lamp are stand-ins. The keys, "
+                    "the encryption and the checks are real.",
         "tile_decide": "Decide", "tile_decide_0": "Nothing is waiting for you.",
         "tile_decide_1": "question waits for your yes or no.", "tile_decide_n": "questions wait for your yes or no.",
         "tile_books": "Invoices", "tile_books_n": "need your eye. {clean} of {all} are in order.",
@@ -24,26 +25,27 @@ T = {
         "how1": "You give a right", "how1d": "With limits: how much, how often, how long.",
         "how2": "The assistant asks", "how2d": "Over an encrypted channel, in its own name.",
         "how3": "The device decides", "how3d": "It checks the right itself and refuses the rest.",
-        "how4": "You get proof", "how4d": "A signed receipt, and you can withdraw the right.",
+        "how4": "You get proof", "how4d": "The device signs a receipt. You can withdraw the right at any time.",
         "happened": "What just happened", "happened_0": "Nothing yet. Open one of the examples above.",
 
         "decide_title": "Decide",
-        "decide_sub": "Some calls need your signature. You read exactly what will happen, and nothing happens until "
-                      "you say yes.",
+        "decide_sub": "Some jobs need your signature first. Here you read exactly what the assistant wants to "
+                    "do. Nothing happens until you say yes.",
         "decide_hint": "Practice: your own file says the account of Drukkerij Maes ends in 6769.",
         "decide_none": "Nothing is waiting for you.", "decide_ask": "Let the assistant ask something",
         "decide_done": "What the devices answered", "decide_done_0": "No answer yet.",
         "decide_full": "The assistant used up its questions. Start over to go on practising.",
 
         "books_title": "Invoices",
-        "books_sub": "The assistant reads e-invoices and books what adds up. What looks wrong waits for a person.",
+        "books_sub": "The assistant reads the e-invoices and books the ones that add up. The others wait for "
+                    "you.",
         "books_work": "Let the assistant work", "books_bank": "Read the bank statement",
         "sum_all": "in the inbox", "sum_look": "for you", "sum_booked": "booked", "sum_paid": "paid",
         "st_clean": "in order", "st_look": "look at this", "st_checked": "checked", "st_booked": "booked",
         "st_paid": "paid", "st_disputed": "disputed", "st_copy": "not booked", "st_new": "new", "st_closed": "closed",
         "due": "due {d}", "supplier": "Supplier", "number": "Number", "date": "Date", "vat": "VAT number", "net": "Net",
         "tax": "VAT", "total": "Total", "account": "Account", "ref": "Reference", "entry": "Ledger entry",
-        "sender_says": "Text from the sender, passed on as text and never as an order",
+        "sender_says": "The sender wrote this. The assistant gets it as text and does not act on it",
         "approve": "I checked it, book it", "dispute": "Dispute it",
         "copy_hint": "Same number, another account: call the supplier on a number you already had. In this example your "
                      "own file says the account ends in 7034.",
@@ -62,7 +64,8 @@ T = {
         "own_note": "Only a computation. It does not say whether you ordered or received this.",
 
         "lamp_title": "Lamp",
-        "lamp_sub": "Give the assistant a limit, then let it try to go over it. The lamp decides by itself.",
+        "lamp_sub": "Say how bright the lamp may get and let the assistant ask for more. The lamp itself refuses what "
+                    "you did not allow.",
         "lamp_on": "on", "lamp_off": "off", "lamp_limit": "Your limit",
         "right_title": "1. Your right", "right_none": "How bright may the assistant make the lamp?",
         "right_give": "Give this right", "right_more": "for ten minutes, five times at most",
@@ -85,8 +88,8 @@ T = {
         "bytes": "{a} bytes asked, {b} bytes answered",
 
         "check_title": "Check a message",
-        "check_sub": "Paste one message as JSON. You read whether it is valid AXL and what it means. A wrong shape is "
-                     "repaired; the content is never guessed.",
+        "check_sub": "Paste one message as JSON. You read whether it is valid AXL and what it means. If the "
+                    "shape is wrong, AXL repairs it. It never guesses the content.",
         "check_go": "Check", "check_clear": "Clear", "ex_shape": "Wrong shape", "ex_good": "Valid", "ex_no": "A refusal",
         "ex_guess": "Unknown verb", "check_wait": "The result appears here.",
         "valid": "Valid AXL", "repaired": "Repaired", "invalid": "Not valid AXL", "means": "It means",
@@ -130,10 +133,10 @@ T = {
         "gone_more": "U kunt dit venster sluiten. Start AXL opnieuw om verder te gaan.",
         "examples": "Probeer:", "details": "Details", "again": "Opnieuw beginnen", "failed": "Dat lukte niet: {err}",
 
-        "home_title": "Uw assistent werkt. U houdt de regie.",
-        "home_sub": "Met AXL gebruikt een AI-assistent toestellen en programma's, binnen de rechten die u geeft. Probeer "
-                    "het hier: de toestellen, facturen en bank zijn nagebootst; de sleutels, het versleutelde kanaal en "
-                    "de controles zijn echt.",
+        "home_title": "Welkom bij AXL",
+        "home_sub": "Met AXL kan een AI-assistent uw toestellen en programma's gebruiken, maar alleen zoals u "
+                    "het toelaat. Hieronder kunt u het uitproberen. De bank, de facturen en de lamp zijn "
+                    "nagebootst. De sleutels, de versleuteling en de controles zijn echt.",
         "tile_decide": "Beslissen", "tile_decide_0": "Er wacht niets op u.",
         "tile_decide_1": "vraag wacht op uw ja of nee.", "tile_decide_n": "vragen wachten op uw ja of nee.",
         "tile_books": "Facturen", "tile_books_n": "vragen uw aandacht. {clean} van de {all} zijn in orde.",
@@ -145,19 +148,19 @@ T = {
         "how1": "U geeft een recht", "how1d": "Met grenzen: hoeveel, hoe vaak, hoe lang.",
         "how2": "De assistent vraagt", "how2d": "Over een versleuteld kanaal, in eigen naam.",
         "how3": "Het toestel beslist", "how3d": "Het kijkt het recht zelf na en weigert de rest.",
-        "how4": "U krijgt een bewijs", "how4d": "Ondertekend door het toestel. Intrekken kan altijd.",
+        "how4": "U krijgt een bewijs", "how4d": "Het toestel ondertekent een bewijs. Het recht intrekken kan altijd.",
         "happened": "Wat er net gebeurde", "happened_0": "Nog niets. Open een van de voorbeelden hierboven.",
 
         "decide_title": "Beslissen",
-        "decide_sub": "Sommige opdrachten vragen uw handtekening. U leest precies wat er zal gebeuren, en er gebeurt "
-                      "niets zolang u geen ja zegt.",
+        "decide_sub": "Voor sommige opdrachten is eerst uw handtekening nodig. Hier leest u precies wat de "
+                    "assistent wil doen. Er gebeurt niets zolang u geen ja zegt.",
         "decide_hint": "Oefening: volgens uw eigen dossier eindigt de rekening van Drukkerij Maes op 6769.",
         "decide_none": "Er wacht niets op u.", "decide_ask": "Laat de assistent iets vragen",
         "decide_done": "Wat de toestellen antwoordden", "decide_done_0": "Nog geen antwoord.",
         "decide_full": "De assistent heeft al zijn vragen gebruikt. Begin opnieuw om verder te oefenen.",
 
         "books_title": "Facturen",
-        "books_sub": "De assistent leest e-facturen en boekt wat klopt. Wat er verkeerd uitziet, wacht op een mens.",
+        "books_sub": "De assistent leest de e-facturen en boekt wat klopt. De rest wacht op u.",
         "books_work": "Laat de assistent werken", "books_bank": "Lees het rekeningafschrift",
         "sum_all": "in de inbox", "sum_look": "voor u", "sum_booked": "geboekt", "sum_paid": "betaald",
         "st_clean": "in orde", "st_look": "kijk dit na", "st_checked": "nagekeken", "st_booked": "geboekt",
@@ -166,7 +169,7 @@ T = {
         "due": "vervalt {d}", "supplier": "Leverancier", "number": "Nummer", "date": "Datum", "vat": "Btw-nummer",
         "net": "Netto", "tax": "Btw", "total": "Totaal", "account": "Rekening", "ref": "Mededeling",
         "entry": "Boekstuk",
-        "sender_says": "Tekst van de afzender, doorgegeven als tekst en nooit als opdracht",
+        "sender_says": "Dit schreef de afzender. De assistent krijgt het als tekst en voert het niet uit",
         "approve": "Ik heb dit nagekeken, boek het", "dispute": "Betwist",
         "copy_hint": "Zelfde nummer, andere rekening: bel de leverancier op een nummer dat u al had. In dit voorbeeld "
                      "eindigt de rekening volgens uw eigen dossier op 7034.",
@@ -185,7 +188,8 @@ T = {
         "own_note": "Alleen een berekening. Ze zegt niet of u dit besteld of ontvangen hebt.",
 
         "lamp_title": "Lamp",
-        "lamp_sub": "Geef de assistent een grens en laat hem proberen erover te gaan. De lamp beslist zelf.",
+        "lamp_sub": "Zeg hoe fel de lamp mag branden en laat de assistent meer vragen. De lamp weigert zelf wat u "
+                    "niet toeliet.",
         "lamp_on": "aan", "lamp_off": "uit", "lamp_limit": "Uw grens",
         "right_title": "1. Uw recht", "right_none": "Hoe fel mag de assistent de lamp zetten?",
         "right_give": "Geef dit recht", "right_more": "tien minuten lang, hooguit vijf keer",
@@ -208,8 +212,8 @@ T = {
         "bytes": "{a} bytes gevraagd, {b} bytes geantwoord",
 
         "check_title": "Bericht nakijken",
-        "check_sub": "Plak één bericht als JSON. U leest of het geldig AXL is en wat het betekent. Een verkeerde vorm "
-                     "wordt hersteld; de inhoud wordt nooit geraden.",
+        "check_sub": "Plak één bericht als JSON. U leest of het geldig AXL is en wat het betekent. Klopt de "
+                    "vorm niet, dan herstelt AXL die. De inhoud raadt het nooit.",
         "check_go": "Nakijken", "check_clear": "Wissen", "ex_shape": "Verkeerde vorm", "ex_good": "Geldig",
         "ex_no": "Een weigering", "ex_guess": "Onbekend werkwoord", "check_wait": "Het resultaat verschijnt hier.",
         "valid": "Geldig AXL", "repaired": "Hersteld", "invalid": "Geen geldig AXL", "means": "Het betekent",
@@ -254,10 +258,10 @@ T = {
         "gone_more": "Vous pouvez fermer cette fenêtre. Relancez AXL pour continuer.",
         "examples": "Essayez :", "details": "Détails", "again": "Recommencer", "failed": "Cela n'a pas marché : {err}",
 
-        "home_title": "Votre assistant travaille. Vous gardez la main.",
-        "home_sub": "Avec AXL, un assistant IA utilise des appareils et des programmes, dans les limites des droits que "
-                    "vous donnez. Essayez ici : les appareils, les factures et la banque sont simulés ; les clés, le "
-                    "canal chiffré et les contrôles sont réels.",
+        "home_title": "Bienvenue dans AXL",
+        "home_sub": "Avec AXL, un assistant IA peut utiliser vos appareils et vos programmes, mais seulement "
+                    "comme vous le permettez. Vous pouvez l'essayer ci-dessous. La banque, les factures et la "
+                    "lampe sont simulées. Les clés, le chiffrement et les contrôles sont réels.",
         "tile_decide": "Décider", "tile_decide_0": "Rien ne vous attend.",
         "tile_decide_1": "question attend votre oui ou votre non.", "tile_decide_n": "questions attendent votre oui ou votre non.",
         "tile_books": "Factures", "tile_books_n": "demandent votre attention. {clean} sur {all} sont en ordre.",
@@ -269,20 +273,20 @@ T = {
         "how1": "Vous donnez un droit", "how1d": "Avec des limites : combien, combien de fois, combien de temps.",
         "how2": "L'assistant demande", "how2d": "Par un canal chiffré, en son propre nom.",
         "how3": "L'appareil décide", "how3d": "Il vérifie le droit lui-même et refuse le reste.",
-        "how4": "Vous avez une preuve", "how4d": "Un reçu signé, et vous pouvez retirer le droit.",
+        "how4": "Vous avez une preuve", "how4d": "L'appareil signe un reçu. Vous pouvez retirer le droit à tout moment.",
         "happened": "Ce qui vient de se passer", "happened_0": "Encore rien. Ouvrez un des exemples ci-dessus.",
 
         "decide_title": "Décider",
-        "decide_sub": "Certains appels demandent votre signature. Vous lisez exactement ce qui va se passer, et rien ne "
-                      "se passe tant que vous ne dites pas oui.",
+        "decide_sub": "Certaines tâches demandent d'abord votre signature. Vous lisez ici exactement ce que "
+                    "l'assistant veut faire. Rien ne se passe tant que vous ne dites pas oui.",
         "decide_hint": "Exercice : selon votre propre dossier, le compte de Drukkerij Maes se termine par 6769.",
         "decide_none": "Rien ne vous attend.", "decide_ask": "Faire poser une question à l'assistant",
         "decide_done": "Ce que les appareils ont répondu", "decide_done_0": "Pas encore de réponse.",
         "decide_full": "L'assistant a utilisé toutes ses questions. Recommencez pour continuer l'exercice.",
 
         "books_title": "Factures",
-        "books_sub": "L'assistant lit les factures électroniques et comptabilise ce qui est juste. Ce qui semble faux "
-                     "attend une personne.",
+        "books_sub": "L'assistant lit les factures électroniques et comptabilise celles qui sont justes. Les "
+                    "autres vous attendent.",
         "books_work": "Laisser travailler l'assistant", "books_bank": "Lire l'extrait de compte",
         "sum_all": "dans la boîte", "sum_look": "pour vous", "sum_booked": "comptabilisées", "sum_paid": "payées",
         "st_clean": "en ordre", "st_look": "à regarder", "st_checked": "vérifiée", "st_booked": "comptabilisée",
@@ -291,7 +295,7 @@ T = {
         "due": "échéance {d}", "supplier": "Fournisseur", "number": "Numéro", "date": "Date", "vat": "Numéro de TVA",
         "net": "Net", "tax": "TVA", "total": "Total", "account": "Compte", "ref": "Communication",
         "entry": "Écriture",
-        "sender_says": "Texte de l'expéditeur, transmis comme texte et jamais comme un ordre",
+        "sender_says": "L'expéditeur a écrit ceci. L'assistant le reçoit comme texte et ne l'exécute pas",
         "approve": "J'ai vérifié, comptabiliser", "dispute": "Contester",
         "copy_hint": "Même numéro, autre compte : appelez le fournisseur à un numéro que vous aviez déjà. Dans cet "
                      "exemple, selon votre propre dossier, le compte se termine par 7034.",
@@ -310,7 +314,8 @@ T = {
         "own_note": "Un calcul seulement. Il ne dit pas si vous avez commandé ou reçu ceci.",
 
         "lamp_title": "Lampe",
-        "lamp_sub": "Donnez une limite à l'assistant, puis laissez-le essayer de la dépasser. La lampe décide elle-même.",
+        "lamp_sub": "Dites jusqu'où la lampe peut éclairer et laissez l'assistant demander plus. La lampe refuse "
+                    "elle-même ce que vous n'avez pas permis.",
         "lamp_on": "allumée", "lamp_off": "éteinte", "lamp_limit": "Votre limite",
         "right_title": "1. Votre droit", "right_none": "Jusqu'à quelle luminosité l'assistant peut-il aller ?",
         "right_give": "Donner ce droit", "right_more": "pendant dix minutes, cinq fois au plus",
@@ -333,8 +338,8 @@ T = {
         "bytes": "{a} octets demandés, {b} octets répondus",
 
         "check_title": "Vérifier un message",
-        "check_sub": "Collez un message en JSON. Vous lisez s'il est valide en AXL et ce qu'il signifie. Une forme "
-                     "incorrecte est réparée ; le contenu n'est jamais deviné.",
+        "check_sub": "Collez un message en JSON. Vous lisez s'il est valide en AXL et ce qu'il signifie. Si la "
+                    "forme est fausse, AXL la répare. Il ne devine jamais le contenu.",
         "check_go": "Vérifier", "check_clear": "Effacer", "ex_shape": "Forme incorrecte", "ex_good": "Valide",
         "ex_no": "Un refus", "ex_guess": "Verbe inconnu", "check_wait": "Le résultat apparaît ici.",
         "valid": "AXL valide", "repaired": "Réparé", "invalid": "Pas de l'AXL valide", "means": "Cela signifie",
