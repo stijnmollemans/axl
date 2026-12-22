@@ -309,6 +309,51 @@ def test_every_approval_rule_in_a_chain_counts(bank):
     assert len(bank.host.approvals._d) == 2
 
 
+def test_a_deputy_may_sign_instead(bank):
+    """The owner names who may sign: the CFO, or one of the deputies while the CFO is away."""
+    deputy, second, stranger = Signer(), Signer(), Signer()
+    tok = bank.token(apr={"k": bank.cfo.public, "or": [deputy.public, second.public], "free": {"amount": [0, 500]}})
+    big = dict(PAY, amount=1800)
+    r = bank.ask(tok, "pay.send", big)
+    assert r["meta"]["apr"] == [{"k": b64(bank.cfo.public), "act": b64(act_hash("pay.send", big)),
+                                 "or": [b64(deputy.public), b64(second.public)]}]
+    for who in (stranger, bank.agent, bank.owner):   # nobody else: not the agent, not even the owner
+        r = bank.ask(tok, "pay.send", big, ext={"apr": [b64(approval(bank, big, by=who))]})
+        assert r["err"]["code"] == "approval_required"
+    for n, who in enumerate((second, bank.cfo, deputy), 1):
+        ap = b64(approval(bank, big, by=who))
+        assert bank.ask(tok, "pay.send", big, ext={"apr": [ap]})["op"] == "result" and len(bank.paid) == n
+        last = [json.loads(line) for line in open(bank.audit.path)][-1]
+        assert last["approved_by"] == [b64(who.public)]   # the log names who signed, not who could have
+        assert bank.ask(tok, "pay.send", big, ext={"apr": [ap]})["err"]["code"] == "approval_required"
+
+
+def test_a_deputy_rule_and_the_other_rules_of_a_chain(bank):
+    deputy = Signer()
+    lead = bank.token(apr={"k": bank.cfo.public, "or": [deputy.public]})
+    helper = lambda **apr: issue(bank.agent, bank.helper.public, "pay.send", ["call"], bank.exp, parent=lead, apr=apr)  # noqa: E731
+    ask = lambda sub, *by: bank.ask([lead, sub], "pay.send", PAY, who=bank.helper, ext={  # noqa: E731
+        "apr": [b64(approval(bank, PAY, by=s, aud=bank.helper)) for s in by]})
+    # the helper's right asks for the deputy in person: the CFO alone is not enough, the deputy alone is
+    strict = helper(k=deputy.public)
+    r = ask(strict, bank.cfo)
+    assert [a["k"] for a in r["meta"]["apr"]] == [b64(deputy.public)] and "or" not in r["meta"]["apr"][0]
+    used = len(bank.host.approvals._d)
+    assert ask(strict, deputy)["op"] == "result" and len(bank.host.approvals._d) == used + 1
+    # a holder that names itself as a deputy in the helper's right does not get around the owner's rule
+    own = helper(k=deputy.public, **{"or": [bank.agent.public]})
+    r = ask(own, bank.agent)
+    assert r["err"]["code"] == "approval_required" and r["meta"]["apr"][0]["k"] == b64(bank.cfo.public)
+
+
+def test_malformed_deputies_are_refused(bank):
+    k = bank.cfo.public
+    for bad in ([], [k] * 4, [k[:31]], k, [1], {"a": k}):
+        with pytest.raises((TokenError, TypeError, ValueError)):
+            tok = bank.token(apr={"k": k, "or": bad})
+            verify_chain([tok], bank.owner.public, bank.agent.public, "call", "pay.send", PAY, terms=True)
+
+
 def test_dry_run_says_which_approval_to_ask_for_and_uses_nothing(bank):
     tok = bank.token(apr={"k": bank.cfo.public, "free": {"amount": [0, 500]}})
     big = dict(PAY, amount=900)
@@ -372,7 +417,7 @@ def test_used_approvals_are_forgotten_when_they_expire():
     now = [1000.0]
     used, cfo = UsedApprovals(clock=lambda: now[0]), Signer()
     ap = approve(cfo, "t", {}, b"a" * 32, b"d" * 32, 1300)
-    want = [(cfo.public, (b"t" * 32,))]
+    want = [((cfo.public,), (b"t" * 32,))]
     used.use(used.find(want, [ap], act_hash("t", {}), b"a" * 32, b"d" * 32))
     assert len(used._d) == 1
     now[0] = 1300.0
@@ -615,6 +660,64 @@ def test_receipt_without_a_log(bank):
     for junk in (b"", b"\xa0", b"\xff" * 80, encode({"by": 1}), b"x" * 600):
         with pytest.raises(GuardError):
             verify_receipt(junk, bank.device.public)
+
+
+def test_a_tool_can_keep_the_receipt_of_its_own_run(bank):
+    """add_tool(seal=True): the receipt the tool stored is the one the caller gets, and the only one."""
+    kept = []
+
+    def register(a, caller, seal):
+        res = {"nr": len(kept) + 1, "sum": a["sum"]}
+        kept.append((caller, seal(res)))
+        return {"ignored": "the sealed result is what is sent"}
+
+    bank.host.add_tool("pay.note", "Note a sum.", "{sum: int<0..>}", register, seal=True)
+    tok = bank.token()
+    r = bank.ask(tok, "pay.note", {"sum": 5}, meta={"rcpt": True})
+    raw = m.b64d(r["meta"]["rcpt"][4:])
+    assert r["res"] == {"nr": 1, "sum": 5} and kept == [(bank.agent.public, raw)]
+    got = verify_receipt(raw, bank.device.public, "pay.note", {"sum": 5}, r["res"], bank.agent.public)
+    assert "log" not in got and abs(got["t"] - time.time()) < 5      # this call's log entry does not exist yet
+    # the same statement as an ordinary receipt: same fields, same length without the log
+    plain = m.b64d(bank.ask(tok, "pay.send", PAY, meta={"rcpt": True})["meta"]["rcpt"][4:])
+    assert set(decode(raw)) == set(decode(plain)) - {"log"}
+    # not asked for: signed and kept all the same, and not sent
+    quiet = bank.ask(tok, "pay.note", {"sum": 6})
+    assert "meta" not in quiet and len(kept) == 2 and verify_receipt(kept[1][1], bank.device.public, res=quiet["res"])
+    # with an exactly-once key a retry brings the kept receipt and runs nothing
+    first = bank.ask(tok, "pay.note", {"sum": 7}, meta={"rcpt": True, "idem": "n7"})
+    again = bank.ask(tok, "pay.note", {"sum": 7}, meta={"rcpt": True, "idem": "n7"})
+    assert m.b64d(first["meta"]["rcpt"][4:]) == kept[2][1] and again["meta"]["rcpt"] == first["meta"]["rcpt"]
+    assert len(kept) == 3 and "rcpt" not in bank.ask(tok, "pay.note", {"sum": 7}, meta={"idem": "n7"})["meta"]
+    # a dry run reaches no handler; a plan step is sealed for the step's own call
+    assert bank.ask(tok, "pay.note", {"sum": 8}, meta={"dry": True, "rcpt": True})["res"]["dry"] and len(kept) == 3
+    plan = {"steps": [{"to": "pay.note", "args": {"sum": 9}, "as": "n"}], "return": {"nr": "@n.nr"}}
+    whole = bank.ask(tok, "axl.plan", plan, meta={"rcpt": True})
+    verify_receipt(kept[3][1], bank.device.public, "pay.note", {"sum": 9}, {"nr": 4, "sum": 9})
+    verify_receipt(m.b64d(whole["meta"]["rcpt"][4:]), bank.device.public, "axl.plan", plan, {"nr": 4})
+
+
+def test_a_sealed_tool_signs_once_and_only_for_a_caller_with_a_key(bank):
+    seen = []
+
+    def twice(a, caller, seal):
+        seal({"n": 1})
+        try:
+            seal({"n": 2})
+        except RuntimeError as e:
+            seen.append(str(e))
+        return None
+
+    bank.host.add_tool("pay.twice", "Seal twice.", "{}", twice, seal=True)
+    bank.host.add_tool("pay.none", "Seal nothing.", "{}", lambda a, caller, seal: {"plain": True}, seal=True)
+    tok = bank.token()
+    assert bank.ask(tok, "pay.twice", {}, meta={"rcpt": True})["res"] == {"n": 1} and seen == ["one run, one receipt"]
+    # a handler that seals nothing answers like any tool, with the host's own receipt when asked
+    r = bank.ask(tok, "pay.none", {}, meta={"rcpt": True})
+    assert "log" in verify_receipt(m.b64d(r["meta"]["rcpt"][4:]), bank.device.public, "pay.none", {}, {"plain": True})
+    # no key, no signature: the tool is told, the caller gets tool_error
+    nobody = bank.host.handle(FakeConn(None), call("pay.twice", {}, chain(tok)))
+    assert nobody["op"] == "error"
 
 
 # ---- command line ---------------------------------------------------------------------------

@@ -29,7 +29,7 @@ def main(argv):
     expected = None
     if len(argv) > 1:
         with open(argv[1], encoding="ascii") as f:
-            expected = json.load(f)
+            expected = {k: v for k, v in json.load(f).items() if k != "release"}  # that is for the release notes
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     for name in ("PYTHONPATH", "PYTHONHOME"):  # the copy must run on what it carries
         env.pop(name, None)

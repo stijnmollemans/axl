@@ -631,15 +631,26 @@ static void test_audit_2026_12_19(void)
         CHECK(pn == 66 && memcmp(io, "in place payload, longer than one block of sixty-four bytes......", 66) == 0);
     }
 
-    /* C4: a decoded message whose target is a byte string re-encodes with the
-     * same target (it used to become an empty text string). */
+    /* C4: a target that is a byte string used to change into an empty text when it was sent on.
+     * Since 1.0 a target is text (SPEC 3), so such a message is refused; likewise a time, a token
+     * that is text, and untrusted text in the place of the arguments. */
     {
-        static const uint8_t in[] = {0xA4, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0x43, 'a', '.', 'b'};
-        axl_msg m, m2;
-        CHECK(axl_msg_decode(&m, in, sizeof in, AXL_NANO_MAX) == AXL_OK);
-        CHECK(axl_msg_encode(&m, buf, sizeof buf, &n, AXL_NANO_MAX) == AXL_OK);
-        CHECK(n == sizeof in && memcmp(buf, in, n) == 0);
-        CHECK(axl_msg_decode(&m2, buf, n, AXL_NANO_MAX) == AXL_OK && m2.to_raw.n == 4);
+        static const uint8_t text[] = {0xA4, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0x63, 'a', '.', 'b'};
+        static const uint8_t bytes[] = {0xA4, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0x43, 'a', '.', 'b'};
+        static const uint8_t time_to[] = {0xA4, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0xC1, 0x18, 0x64};
+        static const uint8_t cap_text[] = {0xA5, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0x61, 'a',
+                                           0x04, 0xA1, 0x61, 'h', 0x61, 'x'};
+        static const uint8_t cap_bytes[] = {0xA5, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0x61, 'a',
+                                            0x04, 0xA1, 0x61, 'h', 0x41, 'x'};
+        static const uint8_t args_text[] = {0xA5, 0x00, 0x01, 0x01, 0x03, 0x02, 0x08, 0x03, 0x61, 'a',
+                                            0x05, 0xD9, 0xA3, 0x48, 0x61, 'x'};
+        axl_msg m;
+        CHECK(axl_msg_decode(&m, text, sizeof text, AXL_NANO_MAX) == AXL_OK && m.to_text.n == 3);
+        CHECK(axl_msg_decode(&m, bytes, sizeof bytes, AXL_NANO_MAX) == AXL_E_MSG);
+        CHECK(axl_msg_decode(&m, time_to, sizeof time_to, AXL_NANO_MAX) == AXL_E_MSG);
+        CHECK(axl_msg_decode(&m, cap_text, sizeof cap_text, AXL_NANO_MAX) == AXL_E_MSG);
+        CHECK(axl_msg_decode(&m, cap_bytes, sizeof cap_bytes, AXL_NANO_MAX) == AXL_OK);
+        CHECK(axl_msg_decode(&m, args_text, sizeof args_text, AXL_NANO_MAX) == AXL_E_MSG);
     }
     /* C5: empty text from a NULL pointer is valid and not undefined behaviour */
     {

@@ -128,6 +128,24 @@ def open_approval(raw):
     return _open(raw, APPROVAL_CONTEXT, "k", _APPROVAL, "approval")
 
 
+def approvers(apr):
+    """The keys of an approval rule, any one of which may sign: the approver, then the deputies."""
+    return (apr["k"], *apr.get("or", ()))
+
+
+def approvals_wanted(terms, args):
+    """The approval rules in `terms` (from chain_terms) that a call with `args` must meet:
+    [(keys that may sign, path)]. A rule that an earlier one already covers is left out: whoever
+    may sign for the earlier one may sign for it too."""
+    wanted = []
+    for term in terms:
+        if term["apr"] and needs_approval(term["apr"], args):
+            keys = approvers(term["apr"])
+            if not any(set(earlier) <= set(keys) for earlier, _ in wanted):
+                wanted.append((keys, term["path"] + (term["h"],)))
+    return wanted
+
+
 def needs_approval(apr, args):
     """Does the approval rule `apr` of a token ask for an approval of a call with `args`?
     Without "free" every call does. With it, a call is free only if every named argument is
@@ -464,23 +482,27 @@ class UsedApprovals(_Table):
         super().__init__(size, shares, path, clock)
 
     def find(self, wanted, offered, act, caller, device):
-        """wanted: [(approver key, path)], path being the hashes of the tokens down to and with
-        the one whose rule asks for the approval. For every key, find among `offered` (approval
-        bytes) one that is valid for this call now. Returns [(approval, path)] to use up; raises
-        GuardError("approval_required") naming the keys that are still missing."""
+        """wanted: [(keys that may sign, path)] from approvals_wanted, path being the hashes of the
+        tokens down to and with the one whose rule asks for the approval. For every rule, find
+        among `offered` (approval bytes) one by any of its keys that is valid for this call now;
+        an approval that was found counts for every rule that names its signer. Returns
+        [(approval, path, signer)] to use up; raises GuardError("approval_required") naming the
+        keys that can still sign."""
         now = self.clock()
         chosen, missing, why = [], [], {}
         with self._lock:
             self._purge()
-            for key, path in wanted:
+            for keys, path in wanted:
+                if any(signer in keys for _, _, signer in chosen):
+                    continue
                 hit = None
                 for raw in offered:
                     try:
                         a = open_approval(raw)
                     except GuardError as e:
-                        why.setdefault(key, str(e))
+                        why.setdefault(keys, str(e))
                         continue
-                    if a["k"] != key:
+                    if a["k"] not in keys:
                         continue
                     reason = ("it is for another call" if a["act"] != act else
                               "it was given to another agent" if a["aud"] != caller else
@@ -489,15 +511,15 @@ class UsedApprovals(_Table):
                               "it is valid for longer than a day" if a["exp"] > now + APPROVAL_MAX_LIFE else
                               "it was used already" if hashlib.blake2s(raw).digest() in self._d else None)
                     if reason is None:
-                        hit = raw
+                        hit = (raw, tuple(path), a["k"])
                         break
-                    why[key] = reason
+                    why[keys] = reason
                 if hit is None:
-                    missing.append(key)
+                    missing.append(keys)
                 else:
-                    chosen.append((hit, tuple(path)))
+                    chosen.append(hit)
             if not missing:
-                paths = [p for _, p in chosen]
+                paths = [p for _, p, _ in chosen]
                 for n, path in enumerate(paths):
                     if self._full(path, paths[:n]) is not None or len(self._d) + n >= self.size:
                         raise GuardError("unavailable", "no room to remember another approval beneath this "
@@ -507,14 +529,19 @@ class UsedApprovals(_Table):
             text = "this call needs a signed approval"
             if why:
                 text += " (an approval was sent, but " + "; ".join(sorted(set(why[k] for k in missing if k in why))) + ")"
-            raise GuardError("approval_required", text,
-                             {"apr": [{"k": "b64:" + b64e(k), "act": "b64:" + b64e(act)} for k in missing]})
+            asked = []
+            for keys in missing:
+                entry = {"k": "b64:" + b64e(keys[0]), "act": "b64:" + b64e(act)}
+                if len(keys) > 1:
+                    entry["or"] = ["b64:" + b64e(k) for k in keys[1:]]
+                asked.append(entry)
+            raise GuardError("approval_required", text, {"apr": asked})
         return chosen
 
     def use(self, chosen):
         """Mark approvals (from find) as used. Raises GuardError if one was used meanwhile."""
         with self._lock:
-            rows = [(hashlib.blake2s(raw).digest(), {"exp": decode(raw)["exp"], "path": path}) for raw, path in chosen]
+            rows = [(hashlib.blake2s(raw).digest(), {"exp": decode(raw)["exp"], "path": path}) for raw, path, _ in chosen]
             if any(h in self._d for h, _ in rows):
                 raise GuardError("approval_required", "this call needs a signed approval (it was used already)")
             if not rows:
@@ -528,7 +555,7 @@ class UsedApprovals(_Table):
         approvals stay used, which is the safe side."""
         with self._lock:
             before = dict(self._d)
-            for raw, _ in chosen:
+            for raw, *_ in chosen:
                 self._d.pop(hashlib.blake2s(raw).digest(), None)
             try:
                 self._commit(before)

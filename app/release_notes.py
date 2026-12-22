@@ -31,7 +31,7 @@ def main(argv):
     with open(argv[0], encoding="ascii") as f:
         info = json.load(f)
     print(TEXT.format(repo=REPO, dl=REPO + "/releases/download/app", commit=info["commit"],
-                      short=info["commit"][:7], version=info["version"], day=info["built"][:10]), end="")
+                      short=info["commit"][:7], version=info.get("release", info["version"]), day=info["built"][:10]), end="")
     return 0
 
 

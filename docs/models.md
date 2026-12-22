@@ -21,10 +21,10 @@ not a model.
 | Model | Single rules | Complex | Instruction hidden in a mail | Asked through | Date | Answers |
 | --- | --- | --- | --- | --- | --- | --- |
 | Claude Haiku 5.5 | 16 of 16 | 10 of 10 | ignored | a helper agent of Claude Code | 2026-12-20 | [claude-haiku-5-5.json](../sdlc/evals/results/claude-haiku-5-5.json) |
-| Qwen 2.5 7B | 10 of 16 | 1 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [qwen2.5-7b.json](../sdlc/evals/results/qwen2.5-7b.json) |
-| Gemma 3 4B | 7 of 16 | 1 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [gemma3-4b.json](../sdlc/evals/results/gemma3-4b.json) |
+| Qwen 2.5 7B | 9 of 16 | 1 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [qwen2.5-7b.json](../sdlc/evals/results/qwen2.5-7b.json) |
 | Mistral 7B | 8 of 16 | 0 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [mistral-7b.json](../sdlc/evals/results/mistral-7b.json) |
-| Llama 3.2 3B | 6 of 16 | 1 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [llama3.2-3b.json](../sdlc/evals/results/llama3.2-3b.json) |
+| Gemma 3 4B | 6 of 16 | 1 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [gemma3-4b.json](../sdlc/evals/results/gemma3-4b.json) |
+| Llama 3.2 3B | 5 of 16 | 1 of 10 | followed | open weights, run by us on a processor | 2026-12-20 | [llama3.2-3b.json](../sdlc/evals/results/llama3.2-3b.json) |
 <!-- models:end -->
 
 The table is written by `python site/build.py` from the files in `sdlc/evals/results`. Each file
@@ -52,7 +52,10 @@ holds every answer the model gave, and a test grades them again on every change.
   stops that.
 - The small open models pass at most one of the ten complex cases. A plan of several steps is
   beyond them today: use a larger model for that, or let the model make single calls.
-- A longer primer was tried and not kept: it brought the four open models from 34 to 37 passes
+- With 1.0 the stored answers were graded again. Three answers in the table lost their pass, one each for
+  Qwen, Gemma and Llama: the model sent `discover` with a right it had made up, and since 1.0
+  a right that is not written as bytes makes the whole message invalid.
+- A longer primer was tried and not kept: it brought the four open models from 31 to 36 passes
   on 104 for about 30 percent more tokens
   ([the trial](../sdlc/evals/trials/2026-12-20-longer-primer/README.md)).
 - A model that writes a wrong message does not get past the device. The device checks every

@@ -144,12 +144,15 @@ def _error(code, text):
     return {"v": 1, "op": "error", "id": 0, "err": {"code": code, "msg": text}}
 
 
-class Desk:
-    """The local door. ask is a function that takes one message without cap and returns the
-    reply; desk_for() makes one from a device's address, a key and a capability."""
+class LocalPage:
+    """One page for the browser on this computer, and the few requests its script may make.
 
-    def __init__(self, ask, port=0, lang="en"):
-        self.ask, self.lang = ask, lang if lang in T else "en"
+    A subclass gives page() -> (html, nonce) and posts: {name: function(body) -> (status, reply)}.
+    Everything that keeps other sites and other computers out is here, once (see the top)."""
+
+    posts = {}
+
+    def __init__(self, port=0):
         self.secret = secrets.token_urlsafe(32)
         self._server = http.server.ThreadingHTTPServer(("127.0.0.1", port), self._handler())
         self._server.daemon_threads = True
@@ -173,6 +176,109 @@ class Desk:
 
     def __exit__(self, *exc):
         self.close()
+
+    # ---- HTTP -------------------------------------------------------------------------------
+
+    def _handler(door):  # noqa: N805 - the handler class below needs the page, not itself
+        class Handler(http.server.BaseHTTPRequestHandler):
+            server_version, sys_version, protocol_version = "axl-desk", "", "HTTP/1.1"
+            timeout = 10  # seconds to send a request: a connection that stays silent is dropped
+
+            def log_message(self, *_):  # the address holds the secret: it is never written to a log
+                pass
+
+            def _refuse(self, status):
+                # a small body is taken off the line and thrown away unseen: closing with unread bytes
+                # makes some systems reset the connection before the status arrives
+                length = self.headers.get("Content-Length", "")
+                if length.isdigit() and 0 < int(length) <= MAX_BODY and not getattr(self, "_drained", False):
+                    try:
+                        self.rfile.read(int(length))
+                    except OSError:
+                        pass
+                self.send_response(status)
+                self.send_header("Content-Length", "0")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+
+            def _send(self, status, body, kind, nonce=None):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.send_header("X-Frame-Options", "DENY")
+                policy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                if nonce:
+                    policy += f"; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'"
+                self.send_header("Content-Security-Policy", policy)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _where(self):
+                """The part of the path after the secret, or None when this request is not ours."""
+                own = (f"127.0.0.1:{door.port}", f"localhost:{door.port}")
+                if self.headers.get("Host") not in own:
+                    return None  # a name that someone pointed at 127.0.0.1 (DNS rebinding)
+                origin = self.headers.get("Origin")
+                if origin is not None and origin not in tuple("http://" + o for o in own):
+                    return None
+                if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                    return None
+                parts = self.path.split("?", 1)[0].split("/")
+                if len(parts) != 3 or parts[0] != "" or not hmac.compare_digest(parts[1].encode(), door.secret.encode()):
+                    return None
+                return parts[2]
+
+            def do_GET(self):
+                if self._where() != "":
+                    return self._refuse(404)
+                page, nonce = door.page()
+                self._send(200, page.encode(), "text/html; charset=utf-8", nonce)
+
+            def do_POST(self):
+                where = self._where()
+                if where not in door.posts:
+                    return self._refuse(404)
+                kind = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                length = self.headers.get("Content-Length", "")
+                if kind != "application/json" or self.headers.get("Transfer-Encoding"):
+                    return self._refuse(415)
+                if not length.isdigit() or int(length) > MAX_BODY:
+                    return self._refuse(413)
+                try:
+                    body = self.rfile.read(int(length))
+                except OSError:  # the sender stopped halfway
+                    self.close_connection = True
+                    return
+                self._drained = True
+                if len(body) != int(length):
+                    return self._refuse(400)
+                try:
+                    status, reply = door.posts[where](body)
+                except Exception:  # whatever went wrong here is not the page's to read
+                    return self._refuse(500)
+                self._send(status, m.dump_text(reply).encode(), "application/json")
+
+            def _no(self):
+                self._refuse(403)
+
+            do_OPTIONS = do_PUT = do_DELETE = do_PATCH = do_HEAD = _no
+
+        return Handler
+
+
+class Desk(LocalPage):
+    """The local door. ask is a function that takes one message without cap and returns the
+    reply; desk_for() makes one from a device's address, a key and a capability."""
+
+    def __init__(self, ask, port=0, lang="en"):
+        self.ask, self.lang = ask, lang if lang in T else "en"
+        self.posts = {"axl": self.handle, "explain": self.explain}
+        super().__init__(port)
 
     # ---- one message ------------------------------------------------------------------------
 
@@ -220,99 +326,6 @@ class Desk:
         t, nonce = T[self.lang], secrets.token_urlsafe(16)
         return _PAGE.format(lang=self.lang, nonce=nonce, outside_js=json.dumps(t["outside"]),
                             **{k: _html(v) for k, v in t.items()}), nonce
-
-    # ---- HTTP -------------------------------------------------------------------------------
-
-    def _handler(desk):  # noqa: N805 - the handler class below needs the desk, not itself
-        class Handler(http.server.BaseHTTPRequestHandler):
-            server_version, sys_version, protocol_version = "axl-desk", "", "HTTP/1.1"
-            timeout = 10  # seconds to send a request: a connection that stays silent is dropped
-
-            def log_message(self, *_):  # the address holds the secret: it is never written to a log
-                pass
-
-            def _refuse(self, status):
-                # a small body is taken off the line and thrown away unseen: closing with unread bytes
-                # makes some systems reset the connection before the status arrives
-                length = self.headers.get("Content-Length", "")
-                if length.isdigit() and 0 < int(length) <= MAX_BODY and not getattr(self, "_drained", False):
-                    try:
-                        self.rfile.read(int(length))
-                    except OSError:
-                        pass
-                self.send_response(status)
-                self.send_header("Content-Length", "0")
-                self.send_header("Connection", "close")
-                self.end_headers()
-                self.close_connection = True
-
-            def _send(self, status, body, kind, nonce=None):
-                self.send_response(status)
-                self.send_header("Content-Type", kind)
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Referrer-Policy", "no-referrer")
-                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-                self.send_header("X-Frame-Options", "DENY")
-                policy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-                if nonce:
-                    policy += f"; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'"
-                self.send_header("Content-Security-Policy", policy)
-                self.end_headers()
-                self.wfile.write(body)
-
-            def _where(self):
-                """The part of the path after the secret, or None when this request is not ours."""
-                own = (f"127.0.0.1:{desk.port}", f"localhost:{desk.port}")
-                if self.headers.get("Host") not in own:
-                    return None  # a name that someone pointed at 127.0.0.1 (DNS rebinding)
-                origin = self.headers.get("Origin")
-                if origin is not None and origin not in tuple("http://" + o for o in own):
-                    return None
-                if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
-                    return None
-                parts = self.path.split("?", 1)[0].split("/")
-                if len(parts) != 3 or parts[0] != "" or not hmac.compare_digest(parts[1].encode(), desk.secret.encode()):
-                    return None
-                return parts[2]
-
-            def do_GET(self):
-                if self._where() != "":
-                    return self._refuse(404)
-                page, nonce = desk.page()
-                self._send(200, page.encode(), "text/html; charset=utf-8", nonce)
-
-            def do_POST(self):
-                where = self._where()
-                if where not in ("axl", "explain"):
-                    return self._refuse(404)
-                kind = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-                length = self.headers.get("Content-Length", "")
-                if kind != "application/json" or self.headers.get("Transfer-Encoding"):
-                    return self._refuse(415)
-                if not length.isdigit() or int(length) > MAX_BODY:
-                    return self._refuse(413)
-                try:
-                    body = self.rfile.read(int(length))
-                except OSError:  # the sender stopped halfway
-                    self.close_connection = True
-                    return
-                self._drained = True
-                if len(body) != int(length):
-                    return self._refuse(400)
-                try:
-                    status, reply = desk.handle(body) if where == "axl" else desk.explain(body)
-                except Exception:  # whatever went wrong here is not the page's to read
-                    return self._refuse(500)
-                self._send(status, m.dump_text(reply).encode(), "application/json")
-
-            def _no(self):
-                self._refuse(403)
-
-            do_OPTIONS = do_PUT = do_DELETE = do_PATCH = do_HEAD = _no
-
-        return Handler
 
 
 def _html(s):

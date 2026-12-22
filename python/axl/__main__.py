@@ -3,6 +3,8 @@
     python -m axl demo [--lang nl|fr]      a lamp and an assistant on this machine, in plain words
     python -m axl app                      the same and more in a window (needs tkinter)
     python -m axl desk --demo [--lang nl]  a door for the browser: invoices and follow-up, on this machine
+    python -m axl person demo [--lang nl]  a screen on which you say yes, no or something else to an assistant
+    python -m axl ticket demo [--lang nl]  a till signs a ticket; an expense desk and a bookkeeper check it
     python -m axl check '<json>'           is this a valid message? if not: what is wrong, and the repair
     python -m axl explain '<json>'         the sentence a person reads (--lang nl|fr)
     python -m axl encode '<json>'          the binary form, as hex
@@ -61,8 +63,8 @@ ERRORS = {
                  "do": "report it; retry only with the same meta.idem key", "retry": True},
 }
 
-_FORWARD = {"bridge": "bridge", "security": "security", "gibberlink": "gibberlink", "car": "car",
-            "demo": "demo", "app": "app", "desk": "desk"}
+_FORWARD = {"bridge": "bridge", "security": "security", "gibberlink": "gibberlink", "car": "car", "ticket": "till",
+            "demo": "demo", "app": "app", "desk": "desk", "person": "person"}
 
 
 def _source(args):

@@ -38,7 +38,7 @@ from .mcp import McpClient, McpError, McpServer, error_result
 from .schema import ANNOTATIONS, SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
 from .token import Signer, TokenError, chain_terms, issue, token_hash, verify_chain
 from .guard import (MAX_APPROVALS, REVOKE_TOOL, Budgets, GuardError, Revocations, UsedApprovals, act_hash,
-                    make_receipt, needs_approval)
+                    approvals_wanted, make_receipt)
 
 __all__ = ["AuditLog", "verify_audit", "Pins", "ToolHost", "McpGateway", "DeviceBridge", "Peer",
            "describe_hash", "main"]
@@ -289,9 +289,11 @@ def _audit_write(audit, **entry):
 
 
 class _Tool:
-    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None, public=False, caller=False):
+    def __init__(self, name, doc, json_schema, handler, untrusted_doc, blocked=None, public=False, caller=False,
+                 seal=False, raw=False):
         self.name, self.doc, self.json_schema, self.handler = name, doc, json_schema, handler
-        self.untrusted_doc, self.public, self.caller = untrusted_doc, public, caller
+        self.untrusted_doc, self.public, self.caller, self.seal = untrusted_doc, public, caller, seal
+        self.raw = raw
         self.mini, self.exact = to_mini(json_schema)
         self.hash = describe_hash(name, doc, json_schema)
         self.blocked = blocked
@@ -350,12 +352,24 @@ class ToolHost:
         self.approvals = UsedApprovals(path=where("approvals.json"))
         self._guard = threading.Lock()  # budgets and approvals are counted together, all or nothing
 
-    def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False, caller=False):
+    def add_tool(self, name, doc, schema, handler, untrusted_doc=False, public=False, caller=False, seal=False,
+                 raw=False):
         """caller=True: the handler is called as handler(args, key) with the Ed25519 key of the peer
-        that sent the call (None when the peer has none), so a tool can record who did what."""
+        that sent the call (None when the peer has none), so a tool can record who did what.
+
+        seal=True: the handler is called as handler(args, key, seal). seal(result) signs the receipt
+        of this run for that result (SPEC §5.12) and returns it, so the tool can write what it did
+        and the proof of it in one step, before anything is answered. The sealed result is the one
+        that is sent, with that receipt and no other: one run, one receipt. seal works once, and
+        only for a caller with a key (ToolFailure otherwise). The receipt has no log field, because
+        the log entry of this call does not exist yet.
+
+        raw=True: the handler gets the arguments in AXL text form, exactly as they were sent (b64:,
+        t: and $untrusted included), for a tool whose argument is itself a call."""
         js = parse(schema) if isinstance(schema, str) else schema
         with self._lock:
-            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public, caller=caller)
+            self.tools[name] = _Tool(name, doc, js, handler, untrusted_doc, public=public, caller=caller,
+                                     seal=seal, raw=raw)
 
     SEE_OPS = ("call", "discover", "describe")
 
@@ -542,7 +556,8 @@ class ToolHost:
                 return _error(mid, "invalid_args", str(e))
         if idem is None or dry:
             reply = self._run(conn, msg, dry, {"ran": False})
-            return self._picked(self._receipt(conn, msg, reply) if rcpt and not dry else reply, paths)
+            return self._picked(self._shown(self._receipt(conn, msg, reply) if rcpt and not dry else reply, rcpt),
+                                paths)
         # A replayed result is still a call: the capability must be valid now (audit P2c).
         code, denied, principal = self._may_call(conn, msg)
         if denied:
@@ -610,6 +625,8 @@ class ToolHost:
         """Add a signed receipt to a result (SPEC §5.12). An error gets none. The receipt covers
         the whole result, also when meta.pick returns only part of it."""
         if reply is None or reply["op"] != "result" or not conn.peer_key:
+            return reply
+        if "rcpt" in reply.get("meta", {}):  # the tool sealed this run itself (add_tool, seal=True)
             return reply
         try:
             raw = make_receipt(self.signer, conn.peer_key, msg.get("to"), msg.get("args", {}), reply["res"],
@@ -766,10 +783,7 @@ class ToolHost:
         terms = chain_terms(chain) if schema else []
         wanted, offered, act = [], [], None
         try:
-            for term in terms:
-                if term["apr"] and needs_approval(term["apr"], plain) \
-                        and term["apr"]["k"] not in [k for k, _ in wanted]:
-                    wanted.append((term["apr"]["k"], term["path"] + (term["h"],)))
+            wanted = approvals_wanted(terms, plain)
             if wanted:
                 if getattr(conn, "require_pq", False):
                     # an approval is an Ed25519 signature, which is what this mode does not rely on
@@ -808,12 +822,25 @@ class ToolHost:
         except GuardError as e:
             return deny(e.code, str(e), e.meta)
         if wanted:
-            log["approved_by"] = [_b64(k) for k, _ in wanted]
+            log["approved_by"] = [_b64(signer) for _, _, signer in used]
         if state is not None:
             state["ran"] = True  # from here on the outcome belongs to the call's meta.idem key
+        sealed = {}
+
+        def seal(result):
+            if sealed:
+                raise RuntimeError("one run, one receipt")
+            if not peer:
+                raise ToolFailure("this tool signs its answer for a caller with a key")
+            result = result if _is_axl_value(result) else json_to_axl(result)
+            raw = make_receipt(self.signer, peer, name, args, result)
+            sealed["res"], sealed["raw"] = result, raw
+            return raw
+
         try:
-            out = t.handler(plain, peer) if t.caller else t.handler(plain)
-            res = out if _is_axl_value(out) else json_to_axl(out)
+            given = args if t.raw else plain
+            out = t.handler(given, peer, seal) if t.seal else t.handler(given, peer) if t.caller else t.handler(given)
+            res = sealed["res"] if sealed else out if _is_axl_value(out) else json_to_axl(out)
         except ToolFailure as e:
             return deny("tool_error", {"$untrusted": str(e)} if e.untrusted else str(e))
         except McpError as e:  # the server's own words are outside text (R-P7)
@@ -821,6 +848,8 @@ class ToolHost:
         except Exception as e:  # a broken backend must not take the host down
             return deny("tool_error", f"{type(e).__name__}")
         self._record(**log, outcome="ok", result=res)
+        if sealed:
+            return {"v": 1, "op": "result", "id": mid, "res": res, "meta": {"rcpt": _b64(sealed["raw"])}}
         return {"v": 1, "op": "result", "id": mid, "res": res}
 
     def _chain(self, conn, cap):
@@ -1000,8 +1029,9 @@ class Peer:
     tokens:  list of capability chains (each a list of token bytes, root first).
     """
 
-    def __init__(self, alias, connect, tokens=()):
+    def __init__(self, alias, connect, tokens=(), key=None):
         self.alias, self._connect, self.tokens = alias, connect, [list(c) for c in tokens]
+        self.key = key  # the device's Ed25519 key when it is pinned: an approval names it
         self.conn = None
         self.sent_full = set()
         self.lock = threading.Lock()
@@ -1056,11 +1086,15 @@ class DeviceBridge:
     """Expose AXL tools as MCP tools named <alias>__<tool> (MCP and Claude-safe names).
 
     allow: glob patterns over "<alias>.<tool>"; only matching tools are exposed.
+    askers: axl.person.Asker for each person who may sign (SPEC §7.2). When a device wants a
+    signature, the bridge asks that person and waits `patience` seconds; the model only sees
+    the outcome and has nothing to sign or pass on itself.
     """
 
-    def __init__(self, peers, allow=("*",), pins=None, audit=None, cache_ttl=60):
+    def __init__(self, peers, allow=("*",), pins=None, audit=None, cache_ttl=60, askers=(), patience=50):
         self.peers = {p.alias: p for p in peers}
         self.allow, self.pins, self.audit, self.cache_ttl = list(allow), pins or Pins(), audit, cache_ttl
+        self.askers, self.patience = list(askers), patience
         self._map = {}
         self._fetched = 0
 
@@ -1201,17 +1235,40 @@ class DeviceBridge:
         h = token_hash(chain[-1])
         msg = {"v": 1, "op": "call", "id": 0, "to": target, "args": json_to_axl(args, e["schema"])}
         msg["cap"] = {"chain": [_b64(t) for t in chain]}
+        note = None
         try:
-            reply = self._ask(peer, msg, chain)
+            if self.askers and peer.key:
+                from .person import signed_call
+                reply, note = signed_call(lambda x: self._ask(peer, x, chain), msg, peer.key, self.askers, self.patience)
+            else:
+                reply = self._ask(peer, msg, chain)
+        except GuardError as err:  # nothing ran: the device refused, and the person could not be asked
+            return error_result(f"needs a person's approval, and the question was refused: {err}")
         except Exception as err:
             return _lost(peer, err)
-        _audit_write(self.audit, direction="mcp->axl", peer=peer.alias, tool=target, args=args,
+        more = {"person": {k: v for k, v in note.items() if k != "args"}} if note else {}
+        sent = axl_to_json(note["args"]) if note and "args" in note else args
+        _audit_write(self.audit, direction="mcp->axl", peer=peer.alias, tool=target, args=sent,
                      outcome="ok" if reply["op"] == "result" else reply["err"].get("code"),
-                     result=reply.get("res"))
+                     result=reply.get("res"), **more)
+        if note and note["state"] != "changed":
+            return error_result(self.PERSON[note["state"]] + (f" Their reason: {note['note']}" if note.get("note") else ""))
         if reply["op"] == "error":
             return _remote_error(reply)
         peer.sent_full.add(h)
-        return _remote_result(axl_to_json(reply.get("res")))
+        out = _remote_result(axl_to_json(reply.get("res")))
+        if note:  # the model must not report what it asked for, but what was signed and done
+            out["content"].append({"type": "text", "text": "The person changed this call before approving it. What ran: "
+                                                           + json.dumps(sent, ensure_ascii=True)})
+        return out
+
+    PERSON = {
+        "open": "Not done yet: a person must approve this call and has not decided. Tell the user it is waiting. "
+                "To continue later, make the same call with exactly the same arguments.",
+        "no": "Not done: the person who decides said no. Do not try again in another form; tell the user.",
+        "used": "Not done again: a person approved this call once and it was carried out. Tell the user; the same "
+                "question can be asked again ten minutes after that approval.",
+        "expired": "Not done: nobody answered in time. Tell the user."}
 
     @staticmethod
     def _ask(peer, msg, chain):
@@ -1388,12 +1445,14 @@ def _cmd_issue(a):
     apr = None
     if a.approver:
         apr = {"k": m.b64d(a.approver)}
+        if a.deputy:
+            apr["or"] = [m.b64d(k) for k in a.deputy]
         for spec in a.free or []:
             k, _, rng = spec.partition("=")
             lo, _, hi = rng.partition(":")
             apr.setdefault("free", {})[k] = [num(lo), num(hi)]
-    elif a.free:
-        sys.exit("--free needs --approver")
+    elif a.free or a.deputy:
+        sys.exit("--free and --deputy need --approver")
     tok = issue(signer, m.b64d(a.holder), a.target, a.ops.split(","), time.time() + a.hours * 3600,
                 lim=lim or None, rsc=m.b64d(a.rsc) if a.rsc else None, bud=bud or None, apr=apr, **pq)
     print(m.b64e(tok))
@@ -1519,13 +1578,21 @@ def _peers_from_args(a):
         if expect is None:  # audit P11: without a pin anyone on the path can pose as the device
             print(f"axl-bridge: WARNING: peer {alias} is not pinned; its identity is not checked", file=sys.stderr)
         peers.append(Peer(alias, lambda h=host, p=port, e=expect, q=expect_pq: connect(
-            h, p, signer, static, pattern=pat, expect_peer=e, expect_peer_pq=q, **kw), tokens.get(alias, [])))
+            h, p, signer, static, pattern=pat, expect_peer=e, expect_peer_pq=q, **kw), tokens.get(alias, []), key=expect))
     return peers
 
 
 def _cmd_serve_mcp(a):
-    bridge = DeviceBridge(_peers_from_args(a), allow=a.allow or ["*"], pins=Pins(a.pins, tofu=a.tofu),
-                          audit=AuditLog(a.audit) if a.audit else None)
+    peers, askers = _peers_from_args(a), []
+    for name in a.person or []:
+        from .person import Asker
+        peer = next((p for p in peers if p.alias == name), None)
+        if peer is None or peer.key is None:
+            sys.exit(f"--person {name}: give that person's screen as a --peer with its key, and its two --token files")
+        peers.remove(peer)  # the bridge asks; the model gets no tool to ask with
+        askers.append(Asker(peer, peer.key))
+    bridge = DeviceBridge(peers, allow=a.allow or ["*"], pins=Pins(a.pins, tofu=a.tofu),
+                          audit=AuditLog(a.audit) if a.audit else None, askers=askers)
     bridge.server().serve_stdio()
 
 
@@ -1606,7 +1673,7 @@ def _cmd_audit(a):
 
 
 _KEY_OPTIONS = ("--holder", "--holder-pq", "--rsc", "--owner-pub", "--owner-pq", "--classic-owner-pub",
-                "--approver", "--token", "--receipt", "--device")
+                "--approver", "--deputy", "--token", "--receipt", "--device")
 
 
 def _join_key_options(argv):
@@ -1662,6 +1729,8 @@ def main(argv=None):
     s.add_argument("--max-sum", action="append", metavar="ARG=MAX",
                    help="budget: this argument, added up over all calls, stays at or below MAX (repeatable)")
     s.add_argument("--approver", help="Ed25519 public key of a second person who must sign each call (four eyes)")
+    s.add_argument("--deputy", action="append", metavar="KEY",
+                   help="with --approver: this person may sign instead (repeatable, at most 3)")
     s.add_argument("--free", action="append", metavar="ARG=LO:HI",
                    help="with --approver: calls with this argument inside the bounds need no approval (repeatable)")
     s.set_defaults(fn=_cmd_issue)
@@ -1713,6 +1782,9 @@ def main(argv=None):
     s.add_argument("--pattern", default="XX", choices=["XX", "XXhfs", "pqXX"],
                    help="handshake with the devices; see --security")
     s.add_argument("--token", action="append", help="alias=token_file[,delegated_token_file...]")
+    s.add_argument("--person", action="append", metavar="ALIAS",
+                   help="this --peer is the screen of a person who approves calls (axl person): when a device wants "
+                        "a signature the bridge asks there (repeatable: in this order when more than one may sign)")
     s.add_argument("--allow", action="append", help='glob over "alias.tool", e.g. "arm.*"')
     s.add_argument("--pins", default="axl-pins.json", help="approved tools (see: approve)")
     s.add_argument("--tofu", action="store_true",

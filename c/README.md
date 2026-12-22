@@ -120,7 +120,7 @@ enforces them itself and no gateway has to be trusted with them:
 | | What the device does | Bytes |
 | --- | --- | --- |
 | Budget (`bud`) | counts calls and amounts per right, for every right in the chain | a row of 216 B per counted right |
-| Approval (`apr`, `ext.apr`) | checks a second person's signature on this exact call and remembers that it was used | approval 247 B, a row of 176 B |
+| Approval (`apr`, `ext.apr`) | checks a second person's signature on this exact call, or that of a deputy (`apr.or`, at most three; `others` in the report), and remembers that it was used | approval 247 B, a row of 176 B |
 | Withdrawal (`axl.revoke`) | takes in a signed record and refuses the right and all passed on from it | record 147 B, a row of 176 B |
 | Receipt (`meta.rcpt`) | signs what it ran, for whom, with what result and when | 246 B (284 B with a log entry) |
 
@@ -140,8 +140,8 @@ example added; the CI job "microcontrollers" prints the current figures):
 
 | Target | Flash for the guard and the pump's handler | Stack in `axl_guard_check` (two rights, two budgets, one approval) | Stack for a withdrawal | Stack for a receipt |
 | --- | --- | --- | --- | --- |
-| Cortex-M4 | 9.5 kB | 4.9 kB | 4.2 kB | 2.3 kB |
-| Cortex-M0 | 10.4 kB | 5.1 kB | 4.4 kB | 2.5 kB |
+| Cortex-M4 | 9.9 kB | 5.0 kB | 4.2 kB | 2.3 kB |
+| Cortex-M0 | 10.9 kB | 5.2 kB | 4.4 kB | 2.5 kB |
 
 RAM is what you give the tables: 8 budgets and 8 withdrawals are 3.1 kB. `make stack` measures
 the stack on the host.

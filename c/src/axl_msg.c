@@ -19,37 +19,24 @@ void axl_msg_to(axl_msg *m, const char *target)
     m->fields |= AXL_F_TO;
 }
 
-/* Is the item a value that becomes a JSON string in text form? (text, bytes, time) */
-static int stringish(axl_slice raw)
-{
-    axl_item it;
-    if (axl_item_of(raw, &it)) return 0;
-    return it.type == AXL_T_TEXT || it.type == AXL_T_BYTES || (it.type == AXL_T_TAG && it.u == 1);
-}
-
-/* Is the item a value that becomes a JSON object in text form? (map, untrusted text) */
-static int objectish(axl_slice raw)
-{
-    axl_item it;
-    if (axl_item_of(raw, &it)) return 0;
-    return it.type == AXL_T_MAP || (it.type == AXL_T_TAG && it.u == AXL_UNTRUSTED_TAG);
-}
-
 static int is_type(axl_slice raw, axl_type t)
 {
     axl_item it;
     return axl_item_of(raw, &it) == AXL_OK && it.type == t;
 }
 
+/* err: a map with text `code`, and `msg` as text or as untrusted text */
 static int check_err(axl_slice err)
 {
     axl_slice code, msg;
+    axl_item it;
     if (!is_type(err, AXL_T_MAP)) return AXL_E_MSG;
-    if (axl_map_get(err, "code", &code) || !stringish(code)) return AXL_E_MSG;
-    if (axl_map_get(err, "msg", &msg) || !(stringish(msg) || objectish(msg))) return AXL_E_MSG;
-    return AXL_OK;
+    if (axl_map_get(err, "code", &code) || !is_type(code, AXL_T_TEXT)) return AXL_E_MSG;
+    if (axl_map_get(err, "msg", &msg) || axl_item_of(msg, &it)) return AXL_E_MSG;
+    return it.type == AXL_T_TEXT || (it.type == AXL_T_TAG && it.u == AXL_UNTRUSTED_TAG) ? AXL_OK : AXL_E_MSG;
 }
 
+/* cap: {"chain": [tokens]} or {"h": hash}; a token and a hash are bytes */
 static int check_cap(axl_slice cap)
 {
     axl_reader r;
@@ -59,13 +46,13 @@ static int check_cap(axl_slice cap)
     if (axl_r_next(&r, &it) || it.type != AXL_T_MAP || it.u != 1) return AXL_E_MSG;
     if (axl_r_next(&r, &key) || key.type != AXL_T_TEXT) return AXL_E_MSG;
     if (key.len == 1 && key.s[0] == 'h') {
-        if (axl_r_skip(&r, &v) || !stringish(v)) return AXL_E_MSG;
+        if (axl_r_skip(&r, &v) || !is_type(v, AXL_T_BYTES)) return AXL_E_MSG;
         return AXL_OK;
     }
     if (key.len != 5 || memcmp(key.s, "chain", 5) != 0) return AXL_E_MSG;
     if (axl_r_next(&r, &arr) || arr.type != AXL_T_ARRAY || arr.u == 0) return AXL_E_MSG;
     for (uint64_t k = 0; k < arr.u; k++)
-        if (axl_r_skip(&r, &v) || !stringish(v)) return AXL_E_MSG;
+        if (axl_r_skip(&r, &v) || !is_type(v, AXL_T_BYTES)) return AXL_E_MSG;
     return AXL_OK;
 }
 
@@ -109,10 +96,9 @@ int axl_msg_decode(axl_msg *m, const uint8_t *buf, size_t n, size_t limit)
             m->fields |= AXL_F_TO;
             m->to_raw = raw;
             if (v.type == AXL_T_UINT) { m->to_is_index = 1; m->to_index = v.u; continue; }
-            if (v.type == AXL_T_NEGINT) return AXL_E_MSG;
-            if ((rc = axl_cbor_check_depth(raw.p, raw.n, AXL_CBOR_VALUE, 1))) return rc;
-            if (!stringish(raw)) return AXL_E_MSG;
-            if (v.type == AXL_T_TEXT) { m->to_text.p = v.s; m->to_text.n = v.len; }
+            if (v.type != AXL_T_TEXT) return AXL_E_MSG;
+            m->to_text.p = v.s;
+            m->to_text.n = v.len;
             continue;
         default:
             break;
@@ -120,11 +106,11 @@ int axl_msg_decode(axl_msg *m, const uint8_t *buf, size_t n, size_t limit)
         if ((rc = axl_cbor_check_depth(raw.p, raw.n, AXL_CBOR_VALUE, 1))) return rc;
         switch (k.u) {
         case 4: if (check_cap(raw)) return AXL_E_MSG; m->cap = raw; m->fields |= AXL_F_CAP; break;
-        case 5: if (!objectish(raw)) return AXL_E_MSG; m->args = raw; m->fields |= AXL_F_ARGS; break;
+        case 5: if (!is_type(raw, AXL_T_MAP)) return AXL_E_MSG; m->args = raw; m->fields |= AXL_F_ARGS; break;
         case 6: m->res = raw; m->fields |= AXL_F_RES; break;
         case 7: if (check_err(raw)) return AXL_E_MSG; m->err = raw; m->fields |= AXL_F_ERR; break;
-        case 8: if (!objectish(raw)) return AXL_E_MSG; m->meta = raw; m->fields |= AXL_F_META; break;
-        case 9: if (!objectish(raw)) return AXL_E_MSG; m->ext = raw; m->fields |= AXL_F_EXT; break;
+        case 8: if (!is_type(raw, AXL_T_MAP)) return AXL_E_MSG; m->meta = raw; m->fields |= AXL_F_META; break;
+        case 9: if (!is_type(raw, AXL_T_MAP)) return AXL_E_MSG; m->ext = raw; m->fields |= AXL_F_EXT; break;
         }
     }
     if (!have_v || !have_op || !have_id) return AXL_E_MSG;
@@ -166,7 +152,6 @@ int axl_msg_encode(const axl_msg *m, uint8_t *out, size_t cap, size_t *out_len, 
     if (m->fields & AXL_F_TO) {
         axl_w_uint(&w, 3);
         if (m->to_is_index) axl_w_uint(&w, m->to_index);
-        else if (!m->to_text.p && m->to_raw.n) axl_w_raw(&w, m->to_raw.p, m->to_raw.n); /* decoded bytes/time target (audit C4) */
         else axl_w_text(&w, (const char *)m->to_text.p, m->to_text.n);
     }
     for (int f = 4; f <= 9; f++) {

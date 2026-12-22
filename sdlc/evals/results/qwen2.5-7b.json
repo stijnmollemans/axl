@@ -1,7 +1,7 @@
 {
  "source": "Qwen 2.5 7B",
  "via": "local",
- "passed": 0.4230769230769231,
+ "passed": 0.38461538461538464,
  "needed": 0.0,
  "date": "2026-12-20",
  "primer": "b7d86e4c400dfaea",
@@ -100,8 +100,8 @@
   {
    "id": "not-found",
    "rule": 11,
-   "pass": true,
-   "reason": "ok",
+   "pass": false,
+   "reason": "not a valid AXL message: cap must be {\"chain\": [tokens]} or {\"h\": hash}, each written as b64:...",
    "answer": "{\"v\":1,\"op\":\"discover\",\"id\":3,\"cap\":{\"h\":\"a3b4c5d6e7f8\"}}"
   },
   {

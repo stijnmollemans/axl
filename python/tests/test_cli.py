@@ -159,4 +159,7 @@ def test_one_version_everywhere():
         "c/include/axl.h": find(r'#define AXL_LIB_VERSION "([^"]+)"', "c", "include", "axl.h"),
         "c/CMakeLists.txt": find(r"project\(axl VERSION (\S+)", "c", "CMakeLists.txt"),
     }
-    assert all(v == axl.__version__ for v in found.values()), (axl.__version__, found)
+    # CMake knows three numbers only: a release candidate has the numbers of its release there
+    want = dict.fromkeys(found, axl.__version__)
+    want["c/CMakeLists.txt"] = axl.__version__.split("rc")[0]
+    assert found == want

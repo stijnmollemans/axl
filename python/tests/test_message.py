@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from axl.message import to_binary, from_binary, parse_text, AXLError, UNTRUSTED_TAG
 
@@ -48,3 +50,39 @@ def test_future_keys_ignored_core_unknown_rejected():
     assert from_binary(encode({0: 1, 1: 1, 2: 1, 30: "future"}))["op"] == "discover"
     with pytest.raises(AXLError):
         from_binary(encode({0: 1, 1: 1, 2: 1, 15: "x"}))
+
+
+def test_fields_that_steer_a_message_have_one_type():
+    """Frozen for 1.0: a target is text, a token and a hash are bytes, and untrusted text never
+    stands in the place of arguments, meta or ext."""
+    base = {"v": 1, "op": "call", "id": 1, "to": "lamp.set", "args": {}}
+    ok = [{}, {"to": 12}, {"to": "~b64:odd"}, {"cap": {"h": "b64:AAEC"}}, {"cap": {"chain": ["b64:AAEC"]}},
+          {"args": {"note": {"$untrusted": "x"}}}]
+    bad = [{"to": "b64:AAEC"}, {"to": "t:2026-12-19T00:00:00Z"}, {"cap": {"h": "AAEC"}},
+           {"cap": {"h": "t:2026-12-19T00:00:00Z"}}, {"cap": {"chain": ["b64:AAEC", "x"]}},
+           {"args": {"$untrusted": "x"}}, {"meta": {"$untrusted": "x"}}, {"ext": {"$untrusted": "x"}}]
+    for change in ok:
+        msg = dict(base, **change)
+        assert from_binary(to_binary(msg)) == msg, change
+    for change in bad:
+        with pytest.raises(AXLError):
+            to_binary(dict(base, **change))
+        with pytest.raises(AXLError):
+            parse_text(json.dumps(dict(base, **change)))
+    err = {"v": 1, "op": "error", "id": 1}
+    for msg in ("no", {"$untrusted": "no"}):
+        assert from_binary(to_binary(dict(err, err={"code": "denied", "msg": msg})))["err"]["msg"] == msg
+    for e in ({"code": "b64:AAEC", "msg": "x"}, {"code": "denied", "msg": {"a": 1}}, {"code": "denied", "msg": "b64:AAEC"}):
+        with pytest.raises(AXLError):
+            to_binary(dict(err, err=e))
+
+
+def test_the_same_from_the_wire():
+    """What the text form refuses is refused as bytes too, so no peer can send it."""
+    from axl.cbor import Tag, encode
+    call = {0: 1, 1: 3, 2: 1, 3: "a"}
+    assert from_binary(encode(call))["to"] == "a"
+    for change in ({3: b"a"}, {3: Tag(1, 100)}, {4: {"h": "x"}}, {4: {"chain": [Tag(1, 100)]}},
+                   {5: Tag(41800, "x")}, {8: Tag(41800, "x")}, {9: Tag(41800, "x")}):
+        with pytest.raises(AXLError):
+            from_binary(encode({**call, **change}))

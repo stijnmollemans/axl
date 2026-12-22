@@ -9,7 +9,7 @@ authors:
 type: software
 license: Apache-2.0
 repository-code: "https://github.com/stijnmollemans/axl"
-version: 0.8.1
+version: 1.0.0rc1
 date-released: 2026-12-20
 keywords:
   - ai-agents

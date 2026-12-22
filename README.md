@@ -9,7 +9,7 @@ A compact, always-encrypted language that lets AI agents (Claude, Grok, local an
 talk to computers, servers, websites, IoT devices and each other, without loss and without
 man-in-the-middle attacks. Conceived by Stijn Mollemans.
 
-> Status: v0.8, experimental. Reviewed in six internal, AI-assisted audits ([reports](docs/audits)); no independent external audit. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v1.0, release candidate 1. [What is fixed and what is still an experiment](SPEC.md#10-versioning). Reviewed in six internal, AI-assisted audits ([reports](docs/audits)); no independent external audit. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
 
@@ -34,6 +34,22 @@ python -m axl demo          # --lang nl or --lang fr
 A lamp carries out what an assistant's right allows, refuses the rest, signs a receipt and stops
 when the right is withdrawn. The lamp is a stand-in; the keys, the encrypted channel and the
 checks are real.
+
+## The person decides, the device enforces
+
+An assistant may do a lot on its own. For the rest the device waits for your signature on that exact
+action, and the question arrives on a page on your own computer: yes, no, or yes to something else.
+
+```sh
+python -m axl person demo   # --lang nl or --lang fr
+```
+
+![A payment waits for a decision; the end of the new account number is hidden](docs/img/person-en.png)
+
+You set how many questions an assistant may ask. A new account number is compared with your own
+records before you can say yes. One button stops an assistant and withdraws its rights. It works for
+Claude and other MCP clients through the bridge: [the guide](docs/person.md)
+([Nederlands](docs/persoon.md), [français](docs/personne.md)).
 
 ## Choose your security mode: post-quantum or hybrid
 
@@ -81,21 +97,23 @@ Method and limits: [bench/README.md](bench/README.md). More: [docs/why-axl.md](d
 
 | Path | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Specification v0.8 |
+| [SPEC.md](SPEC.md) | Specification v1.0, release candidate 1 |
 | [PRIMER.md](PRIMER.md) | Text that teaches a language model to speak AXL; [which models learned it](docs/models.md) |
 | `python/axl/` | Reference implementation: deterministic CBOR, messages, Noise, signed rights, sessions |
-| `python/axl/__main__.py` | The command `axl`: `demo`, `desk`, `check`, `explain`, `encode`, `decode`, `primer`, `schema`, `errors`, `bridge`, `security` |
+| `python/axl/__main__.py` | The command `axl`: `demo`, `person`, `desk`, `ticket`, `check`, `explain`, `encode`, `decode`, `primer`, `schema`, `errors`, `bridge`, `security` |
 | `python/axl/noise.py`, `token.py`, `security.py` | The three security modes, the pre-shared key, reopening in 128 bytes, the classic door (SPEC §5.5 to §5.8) |
 | `python/axl/plan.py`, `explain.py` | Plans, dry runs, exactly-once calls (SPEC §15); the sentence form in English, Dutch and French |
 | `python/axl/guard.py`, `c/src/axl_guard.c` | Budget, second signature, withdrawing a right, signed receipt (SPEC §5.9 to §5.12, [guide](docs/certainty.md)) |
+| `python/axl/person.py` | [The person decides](docs/person.md): the screen on which someone reads a question and signs yes, no or another value (SPEC §7.2) |
 | `python/axl/bridge.py`, `mcp.py`, `a2a.py` | [MCP bridge](docs/mcp-bridge.md) and [A2A bridge](docs/a2a-bridge.md), tested against the official SDKs |
 | `python/axl/invoice.py`, `bank.py`, `followup.py`, `desk.py` | [Office work](docs/office.md): e-invoices read and recomputed, bank statements (CODA) that prove a payment, a follow-up list that a later session picks up, a local door for a browser (SPEC §7.1) |
+| `python/axl/till.py` | [A till ticket that proves itself](docs/till.md): the till signs every sale, refund and daily report; a customer, an employer and a bookkeeper each check them alone |
 | `python/axl/sound.py`, `gibberlink.py` | [AXL over sound](docs/sound.md) and a Gibberlink translator; tested on audio in memory, not on real loudspeakers |
 | `python/axl/legacy.py`, `car.py` | Adapters for [old equipment](docs/old-devices.md) (Modbus, serial) and [cars](docs/cars.md) (OBD-II) |
 | `python/axl/pico.py`, `c/src/axl_pico.c` | [Pico form](docs/pico.md) for 8-bit chips: an installed key instead of a handshake; gives up forward secrecy |
 | [`c/`](c/README.md) | C core for chips: C99, no malloc, byte-compatible with Python; Fortran binding; assembly hot paths |
 | [`interop/clatter/`](interop/clatter/src/main.rs) | A Rust peer on an independent library; CI checks the post-quantum patterns byte for byte |
-| `python/tests/`, `python/examples/` | Over 500 tests; examples from a lamp to bookkeeping through the bridges |
+| `python/tests/`, `python/examples/` | Over 800 tests; examples from a lamp to bookkeeping through the bridges |
 | [`bench/`](bench/README.md), [`site/`](site/index.html) | The benchmark with its charts; the website with `llms.txt` |
 | [`docs/landscape-2026-12-20.md`](docs/landscape-2026-12-20.md) | What else exists, what it lacks and where others are ahead |
 
@@ -107,7 +125,7 @@ pip install -e ".[test]"            # Python 3.10 or newer; adds the command `ax
 axl demo                            # a lamp, an assistant and a right, in plain words
 axl check '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}'   # names what is wrong and repairs it
 python examples/quickstart.py       # a device, a right and an agent in forty lines
-python examples/scenarios.py        # thirty-two cases from daily practice
+python examples/scenarios.py        # thirty-six cases from daily practice
 python -m pytest -q
 cd ../c && make test                # the C core; cross builds and Windows: c/README.md
 ```
@@ -117,10 +135,10 @@ in front of each command (PowerShell: `$env:PYTHONPATH="."`) and write `python -
 
 ## Tested scenarios
 
-Thirty-two cases run end to end in the test suite, from bank reconciliation and a payment run with a
+Thirty-six cases run end to end in the test suite, from bank reconciliation and a payment run with a
 poisoned invoice to a Home Assistant routine, field sensors over LoRa, a care home, a stolen
-laptop, car dashboards, a hotel room, a month of purchase invoices and the bank statement that proves they
-were paid: [description](docs/scenarios.md),
+laptop, car dashboards, a hotel room, a month of purchase invoices, the bank statement that proves they
+were paid and a shop's till, an invoice with a false account number and a manager on leave: [description](docs/scenarios.md),
 [code](python/examples/scenarios.py). The backends are simulated; the messages, rights,
 encryption and logs are real.
 

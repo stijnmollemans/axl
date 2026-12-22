@@ -31,7 +31,7 @@ extern "C" {
 #  define AXL_API
 #endif
 
-#define AXL_LIB_VERSION "0.8.1"
+#define AXL_LIB_VERSION "1.0.0rc1"
 #define AXL_PROTOCOL_VERSION 1
 
 /* ---- limits --------------------------------------------------------------- */
@@ -559,7 +559,9 @@ typedef struct {
     uint8_t act[32];       /* the hash that names this exact call (set when an approval rule applies) */
     uint8_t token[32];     /* AXL_E_REVOKED: the hash of the withdrawn token */
     size_t approvers;      /* AXL_E_APPROVAL: approvals still missing; AXL_OK: approvals used */
-    uint8_t approver[AXL_GUARD_CHAIN][32]; /* their keys */
+    uint8_t approver[AXL_GUARD_CHAIN][32]; /* the approver each rule names, or who signed */
+    axl_slice others[AXL_GUARD_CHAIN]; /* AXL_E_APPROVAL: the deputies who may sign instead, as the
+                            * raw CBOR list of the rule (it lies in the chain), or empty */
 } axl_guard_report;
 
 #define AXL_GUARD_DRY 0 /* check everything, change nothing (meta.dry) */
@@ -577,7 +579,7 @@ typedef struct {
  *  5. the approval rule of every token: `ext` is the message's ext field (or empty), whose
  *     "apr" list holds the approvals sent along. AXL_E_MSG if that list is malformed,
  *     AXL_E_APPROVAL if one is missing: rep->act and rep->approver say what to ask for, which the
- *     answer carries as meta.apr = [{"k": key, "act": hash}].
+ *     answer carries as meta.apr = [{"k": key, "act": hash}], with "or": rep->others if any.
  * With AXL_GUARD_RUN the call is counted and the approvals are used up, all or nothing, and only
  * when the answer is AXL_OK. Call it once per run: not for an answer repeated for meta.idem.
  * rep may be NULL. */
@@ -590,8 +592,8 @@ AXL_API int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n
 AXL_API int axl_budget_used(const axl_table *t, const uint8_t token_hash[32], uint64_t *calls, uint64_t *sums);
 
 /* Issue a token with a budget and/or an approval rule, byte-identical to python/axl/token.py.
- * bud: raw CBOR map {"n": calls, "sum": {"name": max}}; apr: raw CBOR map {"k": key, "free":
- * {"name": [lo, hi]}}; either may be empty. Otherwise as axl_token_issue. */
+ * bud: raw CBOR map {"n": calls, "sum": {"name": max}}; apr: raw CBOR map {"k": key, "or": [keys],
+ * "free": {"name": [lo, hi]}}; either may be empty. Otherwise as axl_token_issue. */
 AXL_API int axl_token_issue_terms(const uint8_t issuer_sk[64], const uint8_t aud[32],
                                   const char *to, uint32_t ops_mask, int64_t exp, int64_t nbf,
                                   const uint8_t *rsc, const uint8_t *nonce12, axl_slice lim,

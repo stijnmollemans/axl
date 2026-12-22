@@ -40,6 +40,7 @@
     "integer"
    ],
    "minimum": 0,
+   "pattern": "^(?!b64:|t:)",
    "description": "tool, resource or topic"
   },
   "cap": {
@@ -79,6 +80,11 @@
   },
   "args": {
    "type": "object",
+   "not": {
+    "required": [
+     "$untrusted"
+    ]
+   },
    "description": "arguments of a call"
   },
   "res": {
@@ -86,28 +92,58 @@
   },
   "err": {
    "type": "object",
+   "not": {
+    "required": [
+     "$untrusted"
+    ]
+   },
    "required": [
     "code",
     "msg"
    ],
    "properties": {
     "code": {
-     "type": "string"
+     "type": "string",
+     "pattern": "^(?!b64:|t:)"
     },
     "msg": {
-     "type": [
-      "string",
-      "object"
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^(?!b64:|t:)"
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "$untrusted"
+       ],
+       "properties": {
+        "$untrusted": {
+         "type": "string"
+        }
+       }
+      }
      ]
     }
    }
   },
   "meta": {
    "type": "object",
+   "not": {
+    "required": [
+     "$untrusted"
+    ]
+   },
    "description": "dry, idem, pick, rcpt (SPEC \u00a715, \u00a75.12)"
   },
   "ext": {
    "type": "object",
+   "not": {
+    "required": [
+     "$untrusted"
+    ]
+   },
    "description": "extensions, for example apr (SPEC \u00a75.10)"
   }
  },

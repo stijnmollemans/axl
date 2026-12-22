@@ -28,7 +28,7 @@ msgs = [
      "meta": {"idem": "k1", "dry": True}},
     {"v": 1, "op": "result", "id": 7, "res": {"ok": True, "items": [1, -2, 3.25, None, "t"]}},
     {"v": 1, "op": "error", "id": 7, "err": {"code": "denied", "msg": "no"}},
-    {"v": 1, "op": "delegate", "id": 9, "cap": {"h": "abc"}},
+    {"v": 1, "op": "delegate", "id": 9, "cap": {"h": "b64:" + b64e(b"\x03" * 16)}},
 ]
 for i, m in enumerate(msgs):
     b = to_binary(m)
