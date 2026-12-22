@@ -210,8 +210,8 @@ dan kan een assistent die niet wijzigen (scenario 31 doet het zo).
   voorbeeldbestanden geprobeerd, niet op bestanden van een echte bank.
 - Geen fiscaal of juridisch advies. De controles zijn rekenkunde; of een factuur aanvaard of
   afgetrokken mag worden, beslist u.
-- Het bureau werkt alleen op dezelfde computer. Een versleutelde HTTP- en WebSocket-binding naar
-  een website, en AXL in de pagina zelf, staan op de [roadmap](wiki/Roadmap.md) (stap 4).
+- Het bureau werkt alleen op dezelfde computer. AXL in de pagina zelf staat op de
+  [roadmap](wiki/Roadmap.md) (stap 4). Programma's bereiken een server via een [WebSocket](websocket.md) (Engels).
 - Bestaande websites zonder AXL-deur vragen nog altijd klikken.
 - Het opvolgbestand is niet ondertekend. Een sessie die haar `mark` teruggeeft, merkt een lijst
   die werd ingekort; een sessie zonder `mark` merkt dat niet.

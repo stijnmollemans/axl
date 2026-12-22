@@ -48,8 +48,9 @@ ERRORS = {
     "conflict": {"means": "this meta.idem key was already used for a different call",
                  "do": "use a new key for a new action; never reuse a key with other arguments", "retry": False},
     "over_budget": {"means": "the right's budget (number of calls, or a sum) is used up",
-                    "do": "final; tell the user, who can issue a new right", "retry": False},
-    "approval_required": {"means": "a person must sign this exact call first",
+                    "do": "tell the user, who can issue a new right; if meta.again is there, the next period "
+                          "starts at that epoch second and the call fits again then", "retry": False},
+    "approval_required": {"means": "a person (or several, see meta.apr) must sign this exact call first",
                           "do": "show the call to the user unchanged; send it again with ext.apr",
                           "retry": False},
     "revoked": {"means": "the right, or one it was passed on from, was withdrawn",

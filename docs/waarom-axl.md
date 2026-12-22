@@ -121,9 +121,9 @@ ook hybride. Hoe u kiest: [beveiligingsmodi.md](beveiligingsmodi.md).
 Vier gevallen komen in elk kantoor en elke werkplaats terug, en een vergelijking met de andere
 protocollen ([landschap-2026-12-20.md](landschap-2026-12-20.md)) toonde dat bijna geen enkel ze op
 het toestel zelf oplost. AXL doet dat, in de Python-referentie sinds 0.7 en op kleine chips (de
-C-kern) sinds 0.8, waar het ongeveer 10 kB programmageheugen kost:
+C-kern) sinds 0.8, waar het ongeveer 13 kB programmageheugen kost:
 
-- **Een budget over veel aanroepen**: hooguit 5.000 euro vandaag, hooguit 200 ml op deze opdracht.
+- **Een budget over veel aanroepen**: hooguit 500 euro per dag in een recht voor een jaar, hooguit 200 ml op deze opdracht.
   Het toestel telt zelf, ook na een herstart, en hulpagents delen hetzelfde budget.
 - **Een tweede handtekening**: boven een drempel tekent een tweede persoon voor één exacte
   handeling. De handtekening (247 bytes) past op niets anders en werkt één keer.

@@ -36,11 +36,17 @@ day = issue(owner, agent.public, "pay.send", ["call"], exp=tonight, rsc=bank.pub
   right counts against yours. You can give the helper a smaller budget of its own.
 - A call counts from the moment the tool starts, whatever the outcome. A refused call, a dry
   run and a repeated answer (`meta.idem`) count for nothing.
-- A budget per day is a right per day. Issue a new one each morning.
+- **Per day, week or month**: add `"per"`. `bud={"sum": {"amount": 500}, "per": 86400}` is 500 euro a
+  day in a right that can last a year. `per` is a number of seconds or `"month"` (a calendar month in
+  UTC). What was left over is not carried along. The refusal says when the call fits again
+  (`meta.again`). A clock that is set back opens no period twice; one that ran months ahead leaves the
+  right with a single budget until that date, so give the device a clock it can trust.
+- A day starts at `nbf`, so set that to your local midnight; the command line does it for you. While
+  summer time differs from it, that day is an hour off.
 - Use whole numbers where you can (cents, millilitres). Decimal amounts are added exactly.
 - A call that does not fit gets `over_budget` and the text says what is left.
 
-Command line: `python -m axl.bridge issue ... --max-calls 40 --max-sum amount=5000`.
+Command line: `python -m axl.bridge issue ... --max-calls 40 --max-sum amount=5000 --per day`.
 
 ## 2. A second signature on one action (four eyes)
 
@@ -72,11 +78,15 @@ ok = approve(manager, "pay.send", args, aud=agent.public, rsc=bank.public, exp=n
 - One of several people may be enough: `apr={"k": manager.public, "or": [deputy.public]}`, at most
   three deputies. The log of the device names who signed. A holder that passes the right on cannot
   add a deputy to it.
+- Or ask for several: `apr={"k": anna.public, "or": [bram.public, chris.public], "n": 2}` is "two of
+  these three". With `n` = 3 every one of them must release, as with locks on a machine in
+  maintenance. The device sees keys, not people: whoever holds two keys can sign twice. The signatures
+  go along in one call, so all must still be valid at that moment.
 
 A ready-made screen for the person who signs, with yes, no and "yes, but changed":
 [person.md](person.md).
 
-Command line: `issue ... --approver <key> --deputy <key> --free amount=0:500`.
+Command line: `issue ... --approver <key> --deputy <key> --signatures 2 --free amount=0:500`.
 
 ## 3. Withdrawing a right
 
@@ -140,7 +150,7 @@ Since AXL 0.8 the C core does the same on the chip itself, with no computer behi
 [c/README.md](../c/README.md)). A dosing pump with a few kilobytes of memory counts its own
 millilitres, asks for the second signature, obeys a withdrawal and signs its own receipt.
 
-- **Cost.** About 10 kB of program memory, 5 kB of stack while a call is checked, and 3.9 kB of
+- **Cost.** About 13 kB of program memory, 5 kB of stack while a call is checked, and 3.9 kB of
   memory for two tables of 8 rows and one receipt. Measured with the compiler and under an
   emulator, not yet on a real chip.
 - **You own the storage.** The tables are plain rows that your program writes to flash. The
@@ -150,18 +160,19 @@ millilitres, asks for the second signature, obeys a withdrawal and signs its own
   numbers only (millilitres, cents; a fraction is refused), and it sums at most 4 arguments
   per right.
 - **The clock must not go backward.** Keep the highest time you have seen. A clock that runs
-  ahead for a moment loses nothing.
+  ahead for a moment loses nothing, but a budget per period that was used at that moment stays in that
+  later period.
 - **Room is small.** With 8 rows, the fourth withdrawal beneath one right withdraws that right
   itself, and the answer says so. Give rights that end soon, or make the tables larger.
 - A message of 512 bytes holds one right with a budget, not a chain of two.
 
 ## Tested
 
-Every build of the C core replays 60 recorded steps from the Python reference, random calls go
+Every build of the C core replays 80 recorded steps from the Python reference, random calls go
 through both and must get the same answer, and a fuzzer drives the chip's code with its own
 books beside it.
 
-Four scenarios run in the test suite on every change ([scenarios.md](scenarios.md), 18 to 21):
-payments with four eyes and a day budget, a stolen laptop, proof of a filing, and a dosing pump
-that counts millilitres. The backends are stand-ins in memory; the rights, signatures, counts
+Six scenarios run in the test suite on every change ([scenarios.md](scenarios.md), 18 to 21, 37 and
+38): payments with four eyes and a day budget, a stolen laptop, proof of a filing, a dosing pump
+that counts millilitres, a year of orders with a budget per day, and two of three partners who sign. The backends are stand-ins in memory; the rights, signatures, counts
 and logs are the real ones.

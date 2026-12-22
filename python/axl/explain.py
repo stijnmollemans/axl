@@ -181,9 +181,15 @@ def explain(msg, lang="en"):
     if op == "call" and isinstance(apr, list) and apr:
         notes.append(t["apr"].format(n=len(apr)))
     if op == "error" and isinstance(meta.get("apr"), list) and meta["apr"]:
-        notes.append(t["apr_need"].format(n=len(meta["apr"])))
+        notes.append(t["apr_need"].format(n=sum(_need(a) for a in meta["apr"])))
     tail = f" ({'; '.join(notes)})" if notes else ""
     return f"{text}{tail} (#{_q(msg.get('id'))})."
+
+
+def _need(entry):
+    """How many people one entry of meta.apr still waits for."""
+    n = entry.get("n", 1) if isinstance(entry, dict) else 1
+    return n if type(n) is int and 1 <= n <= 4 else 1
 
 
 def catalog_text(items, lang="en"):

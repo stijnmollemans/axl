@@ -96,7 +96,7 @@ Nano firmware (the lamp example's device side: KK responder, hello, token verifi
 | Cortex-M0 | 49.3 kB | 2.7 kB | ~4 kB |
 
 (Without the guard of the next section. A device that also counts budgets, takes withdrawals and
-signs receipts needs about 10 kB more flash and its tables in RAM.)
+signs receipts needs about 13 kB more flash and its tables in RAM.)
 
 Measured by the CI job "microcontrollers" for v0.6.0 (GCC 14.2, built with
 `-DAXL_NO_TEST_HOOKS`, without the hybrid handshakes); it prints the current figures on every push.
@@ -119,8 +119,8 @@ enforces them itself and no gateway has to be trusted with them:
 
 | | What the device does | Bytes |
 | --- | --- | --- |
-| Budget (`bud`) | counts calls and amounts per right, for every right in the chain | a row of 216 B per counted right |
-| Approval (`apr`, `ext.apr`) | checks a second person's signature on this exact call, or that of a deputy (`apr.or`, at most three; `others` in the report), and remembers that it was used | approval 247 B, a row of 176 B |
+| Budget (`bud`) | counts calls and amounts per right, for every right in the chain, in all or per period (`bud.per`) | a row of 224 B per counted right |
+| Approval (`apr`, `ext.apr`) | checks a second person's signature on this exact call, or that of a deputy (`apr.or`, at most three), or those of several people (`apr.n`; who is still missing is in `wanted` in the report), and remembers that it was used | approval 247 B, a row of 176 B |
 | Withdrawal (`axl.revoke`) | takes in a signed record and refuses the right and all passed on from it | record 147 B, a row of 176 B |
 | Receipt (`meta.rcpt`) | signs what it ran, for whom, with what result and when | 246 B (284 B with a log entry) |
 
@@ -140,10 +140,10 @@ example added; the CI job "microcontrollers" prints the current figures):
 
 | Target | Flash for the guard and the pump's handler | Stack in `axl_guard_check` (two rights, two budgets, one approval) | Stack for a withdrawal | Stack for a receipt |
 | --- | --- | --- | --- | --- |
-| Cortex-M4 | 9.9 kB | 5.0 kB | 4.2 kB | 2.3 kB |
-| Cortex-M0 | 10.9 kB | 5.2 kB | 4.4 kB | 2.5 kB |
+| Cortex-M4 | 12.6 kB | 5.2 kB | 4.2 kB | 2.3 kB |
+| Cortex-M0 | 13.6 kB | 5.4 kB | 4.4 kB | 2.5 kB |
 
-RAM is what you give the tables: 8 budgets and 8 withdrawals are 3.1 kB. `make stack` measures
+RAM is what you give the tables: 8 budgets and 8 withdrawals are 3.2 kB. `make stack` measures
 the stack on the host.
 
 What a chip does differently from the Python reference, on purpose. In each case the chip may
@@ -157,7 +157,10 @@ the reference refuses, counts more or stops it (tested both ways, see below):
 - **At most 4 counted arguments per budget** (`AXL_GUARD_SUMS`; the reference: 8). A right that
   asks for more is refused: a device never honours a right whose terms it cannot enforce.
 - **A row is not wiped when its time has passed.** It stops taking room and its place is given
-  away last. A clock that runs ahead for a moment therefore loses no withdrawal and no count.
+  away last. A clock that runs ahead for a moment therefore loses no withdrawal and no count. A budget
+  per period that was used at that moment goes on in the later period.
+- **Rows stored by 0.8.** A budget row got a field `start`. Copy the old fields and leave it 0; the rows of
+  withdrawals and approvals did not change.
 
 Things to know before you build on it:
 
@@ -178,7 +181,7 @@ Things to know before you build on it:
 - Approvals, withdrawals and receipts are Ed25519 signatures. They are not in the hybrid or
   post-quantum family; the reference refuses approvals on a post-quantum channel.
 
-Tested: every build replays a story of 60 steps recorded from the Python reference (budgets,
+Tested: every build replays a story of 80 steps recorded from the Python reference (budgets,
 approvals, withdrawals, a restart), on the host, big-endian targets and Cortex-M under QEMU;
 `tests/test_differential.py` sends random calls through C and Python and asks for the same answer
 and the same counts, and, with everything only the reference accepts, that the chip is never the

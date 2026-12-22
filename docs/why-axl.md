@@ -115,9 +115,9 @@ choose: [security-modes.md](security-modes.md).
 Four cases come back in every office and workshop, and a comparison with the other protocols
 ([landscape-2026-12-20.md](landscape-2026-12-20.md)) showed that almost none of them solves these
 on the device itself. AXL does, in the Python reference since 0.7 and on small chips (the C core)
-since 0.8, where it costs about 10 kB of program memory:
+since 0.8, where it costs about 13 kB of program memory:
 
-- **A budget over many calls**: at most 5,000 euro today, at most 200 ml on this order. The device
+- **A budget over many calls**: at most 500 euro a day in a right for a year, at most 200 ml on this order. The device
   counts, also after a restart, and helpers share the same budget.
 - **A second signature**: above a threshold a second person signs one exact action. The signature
   (247 bytes) fits nothing else and works once.

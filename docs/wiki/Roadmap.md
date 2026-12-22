@@ -26,10 +26,10 @@ The external audit comes last, so that it looks at the finished design.
 | --- | --- | --- | --- | --- |
 | 1 | Sound: real hardware | Planned | Yes. The sound binding has only been tested with audio passed in memory. | Test through real loudspeakers and microphones, test against a running Gibberlink agent, a C example for ESP32 and RP2040. Needs hardware from the owner. |
 | 2 | Hybrid protection in the C core | Done (v0.6.0) | Built. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
-| 3 | Certainty in the C core | Done (v0.8.0) | Built. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Later: budgets per period, approval by k of n people. |
-| 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented, and the text form over HTTP for a browser on the same computer (SPEC §7.1, docs/office.md); the encrypted WebSocket and HTTP bindings, serial and Bluetooth are in the spec only. | Encrypted WebSocket and HTTP binding first, then AXL in the browser, then serial and Bluetooth LE. |
+| 3 | Certainty in the C core | Done (v0.8.0) | Built. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Budgets per period and approval by several people were added before 1.0 final. |
+| 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented, and the text form over HTTP for a browser on the same computer (SPEC §7.1, docs/office.md); the encrypted channel over a WebSocket is built in Python (SPEC §7.3, docs/websocket.md). The HTTP `POST` binding, serial and Bluetooth are in the spec only. | AXL in the browser, then serial and Bluetooth LE. The `POST` binding when somebody needs it. |
 | 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first costs 128 bytes. The first contact keeps its size: almost all of it is keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
-| 6 | Version 1.0 final | Release candidate 1 | Yes. Nobody has used the decision screen at real work yet. | People try it; what they find is repaired before the format is final. Later: a screen on a telephone, approval by two people out of a group. |
+| 6 | Version 1.0 final | Release candidate 1 | Yes. Nobody has used the decision screen at real work yet. | People try it; what they find is repaired before the format is final. Later: a screen on a telephone. |
 | 7 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
 
 Found in the comparison of 2026-12-20 and not planned in a step yet: one trace id and one cancel
@@ -45,7 +45,7 @@ hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
 
 | Port | Android phone or tablet | iPhone or iPad | Mac | AXL binding | State |
 | --- | --- | --- | --- | --- | --- |
-| Wi-Fi and mobile data | yes | yes | yes | TCP, WebSocket, HTTP | TCP done; a local desk for the browser done (§7.1); encrypted WebSocket and HTTP planned (4a) |
+| Wi-Fi and mobile data | yes | yes | yes | TCP, WebSocket, HTTP | TCP done; a local desk for the browser done (§7.1); encrypted WebSocket done in Python (§7.3); HTTP `POST` planned (4a) |
 | Speaker and microphone | yes | yes | yes | Sound (ggwave) | Done in Python; real hardware is step 1 |
 | Bluetooth LE | yes | apps only | yes | Serial framing over a GATT service | Planned (4d); needs spec text for service and packet size |
 | USB-C | yes | limited | yes | Serial (COBS + CRC-16) | Planned (4c) |
@@ -55,8 +55,8 @@ hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
 
 Order of work:
 
-- **4a. WebSocket and HTTP binding** in the Python reference. This reaches every device that has a
-  network connection, and it is the base for 4b.
+- **4a. WebSocket and HTTP binding** in the Python reference. The WebSocket is done (SPEC §7.3) and is
+  the base for 4b; the `POST` binding is open.
 - **4b. AXL in the browser** (the C core compiled to WebAssembly, or a small JavaScript
   implementation). One build then runs on Android, iPhone, iPad, Mac and Windows without an
   install: WebSocket and sound work in every current browser. Browser access to Bluetooth, serial

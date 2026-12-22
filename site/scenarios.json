@@ -1685,8 +1685,84 @@
      true
     ]
    ]
+  },
+  {
+   "id": "daybudget",
+   "numbers": {
+    "a_day_eur": 500,
+    "days_with_the_same_right": 32,
+    "right_bytes": 272
+   },
+   "checks": [
+    [
+     "the first order fits; the second would pass 500 euro and is refused",
+     true
+    ],
+    [
+     "the refusal says when the order fits again: the next midnight, as the right was made to start at one",
+     true
+    ],
+    [
+     "an order that fits no day at all gets no such promise",
+     true
+    ],
+    [
+     "a helper's order counts against its own day and the shop's: 320 and 180 make 500, and 15 more is refused",
+     true
+    ],
+    [
+     "the next day the same right works again, also after a restart",
+     true
+    ],
+    [
+     "a clock that is set back gives no day twice",
+     true
+    ],
+    [
+     "thirty more days run on the one right, each up to 500 euro",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "partners",
+   "numbers": {
+    "partners": 3,
+    "must_sign": 2,
+    "paid_eur": 4280
+   },
+   "checks": [
+    [
+     "80 euro is paid without a signature; 4,200 euro asks for two of the three partners",
+     true
+    ],
+    [
+     "with one signature nothing is paid, and the bank names the two who can still sign",
+     true
+    ],
+    [
+     "the same partner twice counts once",
+     true
+    ],
+    [
+     "somebody who is no partner does not count",
+     true
+    ],
+    [
+     "a signature under another amount does not count",
+     true
+    ],
+    [
+     "with two partners it is paid once; a signature that was used does not work a second time",
+     true
+    ],
+    [
+     "the log shows which two signed",
+     true
+    ]
+   ]
   }
  ],
- "checks": 312,
- "passed": 312
+ "checks": 326,
+ "passed": 326
 }

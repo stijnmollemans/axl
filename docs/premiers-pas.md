@@ -92,7 +92,7 @@ du [pont MCP](mcp-bridge.md) (en anglais) ; donnez-le à la personne qui l'insta
 | --- | --- | --- |
 | refusé (`denied`) | La demande sort du droit : un montant trop élevé, un autre appareil, ou le droit a expiré. | Rien, si c'était voulu. Sinon, donnez un droit plus large ou un nouveau droit. |
 | approbation nécessaire (`approval_required`) | Une deuxième personne doit signer cette demande précise. | Relisez la phrase et faites signer la personne indiquée. |
-| budget épuisé (`over_budget`) | Le plafond du nombre ou du montant est atteint. | Attendez le renouvellement du droit, ou donnez-en un nouveau. |
+| budget épuisé (`over_budget`) | Le plafond du nombre ou du montant est atteint. | Attendez le jour ou le mois suivant si le droit a un budget par période, ou donnez un nouveau droit. |
 | retiré (`revoked`) | Le droit a été arrêté. | Donnez un nouveau droit si l'assistant peut continuer. |
 | modifié (`changed`) | Une action ne ressemble plus à ce que vous aviez approuvé. | Regardez ce qui a changé et approuvez de nouveau, ou non. |
 | indisponible (`unavailable`) | L'appareil n'a pas répondu ou n'a pas pu enregistrer son compte. L'issue est inconnue. | Laissez l'assistant réessayer : grâce à la clé « une seule fois au plus », rien ne se fait en double. |

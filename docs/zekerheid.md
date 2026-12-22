@@ -36,12 +36,19 @@ dag = issue(eigenaar, agent.public, "pay.send", ["call"], exp=vanavond, rsc=bank
   recht uitgeeft, telt mee op het uwe. U kunt de helper een kleiner eigen budget geven.
 - Een aanroep telt vanaf het moment dat de tool start, wat de afloop ook is. Een geweigerde
   aanroep, een proefrun en een herhaald antwoord (`meta.idem`) tellen niet.
-- Een budget per dag is een recht per dag. Geef elke ochtend een nieuw uit.
+- **Per dag, week of maand**: voeg `"per"` toe. `bud={"sum": {"amount": 500}, "per": 86400}` is 500 euro
+  per dag in een recht dat een jaar kan lopen. `per` is een aantal seconden of `"month"` (een
+  kalendermaand in UTC). Wat over is, gaat niet mee naar de volgende periode. De weigering zegt wanneer de
+  aanroep weer past (`meta.again`). Een klok die teruggezet wordt, opent geen periode twee keer. Liep ze
+  maanden voor, dan heeft het recht tot die datum nog één budget. Geef het toestel dus een klok die
+  te vertrouwen is.
+- Een dag begint bij `nbf`; zet die op middernacht bij u. De opdrachtregel doet dat zelf. Zolang het
+  zomeruur verschilt, begint die dag een uur vroeger of later.
 - Gebruik gehele getallen waar het kan (centen, milliliter). Decimale bedragen worden exact
   opgeteld.
 - Een aanroep die niet past, krijgt `over_budget`, en de tekst zegt wat er nog over is.
 
-Opdrachtregel: `python -m axl.bridge issue ... --max-calls 40 --max-sum amount=5000`.
+Opdrachtregel: `python -m axl.bridge issue ... --max-calls 40 --max-sum amount=5000 --per day`.
 
 ## 2. Een tweede handtekening op één handeling (vier ogen)
 
@@ -74,11 +81,15 @@ ok = approve(verantwoordelijke, "pay.send", args, aud=agent.public, rsc=bank.pub
 - Eén van meerdere mensen kan volstaan: `apr={"k": verantwoordelijke.public, "or": [collega.public]}`,
   hoogstens drie plaatsvervangers. Het logboek van het toestel noemt wie tekende. Wie het recht
   doorgeeft, kan er geen plaatsvervanger aan toevoegen.
+- Of vraag er meer dan één: `apr={"k": anna.public, "or": [bram.public, chris.public], "n": 2}` is "twee
+  van deze drie". Met `n` = 3 moet elk van hen vrijgeven, zoals bij sloten op een machine in onderhoud.
+  Het toestel ziet sleutels, geen mensen: wie twee sleutels heeft, kan twee keer tekenen. De
+  handtekeningen gaan samen mee in één aanroep, dus ze moeten op dat moment allemaal nog geldig zijn.
 
 Een kant-en-klaar scherm voor wie moet tekenen, met ja, nee en "ja, maar anders":
 [persoon.md](persoon.md).
 
-Opdrachtregel: `issue ... --approver <sleutel> --deputy <sleutel> --free amount=0:500`.
+Opdrachtregel: `issue ... --approver <sleutel> --deputy <sleutel> --signatures 2 --free amount=0:500`.
 
 ## 3. Een recht intrekken
 
@@ -147,7 +158,7 @@ Sinds AXL 0.8 doet de C-kern hetzelfde op de chip zelf, zonder computer erachter
 milliliters, vraagt de tweede handtekening, volgt een intrekking en ondertekent haar eigen
 ontvangstbewijs.
 
-- **Kost.** Ongeveer 10 kB programmageheugen, 5 kB stack terwijl een aanroep wordt nagekeken,
+- **Kost.** Ongeveer 13 kB programmageheugen, 5 kB stack terwijl een aanroep wordt nagekeken,
   en 3,9 kB geheugen voor twee tabellen van 8 rijen en één ontvangstbewijs. Gemeten met de
   compiler en in een emulator, nog niet op een echte chip.
 - **De opslag is van u.** De tabellen zijn gewone rijen die uw programma naar flash schrijft.
@@ -157,18 +168,20 @@ ontvangstbewijs.
   alleen gehele getallen (milliliters, centen; een breuk wordt geweigerd) en telt hoogstens
   4 argumenten per recht op.
 - **De klok mag niet teruglopen.** Bewaar de hoogste tijd die u gezien hebt. Een klok die even
-  voorloopt, doet niets verloren gaan.
+  voorloopt, doet niets verloren gaan, maar een budget per periode dat op dat moment gebruikt werd,
+  blijft in die latere periode staan.
 - **Er is weinig plaats.** Met 8 rijen trekt de vierde intrekking onder één recht dat recht
   zelf in, en het antwoord zegt dat. Geef rechten die snel eindigen, of maak de tabellen groter.
 - Een bericht van 512 bytes bevat één recht met een budget, geen keten van twee.
 
 ## Getest
 
-Elke build van de C-kern speelt 60 opgenomen stappen uit de Python-referentie na, willekeurige
+Elke build van de C-kern speelt 80 opgenomen stappen uit de Python-referentie na, willekeurige
 aanroepen gaan door beide en moeten hetzelfde antwoord krijgen, en een fuzzer stuurt de code
 van de chip aan met een eigen boekhouding ernaast.
 
-Vier scenario's draaien bij elke wijziging in de tests ([scenarios.md](scenarios.md), 18 tot 21):
-betalingen met vier ogen en een dagbudget, een gestolen laptop, het bewijs van een indiening,
-en een doseerpomp die milliliters telt. De achterliggende systemen zijn nagebootst in het
+Zes scenario's draaien bij elke wijziging in de tests ([scenarios.md](scenarios.md), 18 tot 21, 37 en
+38): betalingen met vier ogen en een dagbudget, een gestolen laptop, het bewijs van een indiening,
+een doseerpomp die milliliters telt, een jaar bestellingen met een budget per dag, en twee van drie
+vennoten die tekenen. De achterliggende systemen zijn nagebootst in het
 geheugen; de rechten, handtekeningen, tellingen en logboeken zijn de echte.
