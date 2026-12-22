@@ -1,0 +1,5 @@
+# The tools that build the Python package for PyPI (.github/workflows/publish.yml).
+-c ../test.txt
+build
+setuptools>=77
+wheel

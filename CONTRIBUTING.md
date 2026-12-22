@@ -9,16 +9,24 @@ Thank you for helping. AXL was originated by Stijn Mollemans; contributions of a
    the label `spec`, and lands in SPEC.md together with the code and tests.
 3. **Every implementation stays byte-compatible.** Python is the reference. Other languages must pass
    the same test vectors.
-4. **Security changes need a test** that fails before the fix and passes after it.
+4. **New behaviour comes with tests** in the automated test suite. A security change needs a test
+   that fails before the fix and passes after it.
 5. **No new mandatory dependencies.** AXL needs only a CBOR codec, X25519, Ed25519,
    ChaCha20-Poly1305 and BLAKE2s.
+
+## Reporting a bug or asking for something
+
+Use the [issue forms](https://github.com/stijnmollemans/axl/issues/new/choose). A bug report needs the
+version or commit, what you did, what you expected and what happened. A security problem never goes
+in an issue: see [SECURITY.md](SECURITY.md).
 
 ## Development
 
 ```sh
 cd python
 pip install -e ".[test]"
-python -m pytest -q
+python -m pytest -q        # the Python reference
+make -C ../c test          # the C core
 ```
 
 ## How a change is made, by a person or by an AI agent
@@ -31,7 +39,7 @@ first; a review follows [REVIEW.md](REVIEW.md).
 ## Pull requests
 
 - One topic per pull request, with a clear description and linked issue.
-- Tests pass locally and in CI.
+- New behaviour has tests, and all tests pass locally and in CI.
 - Update SPEC.md, PRIMER.md and CHANGELOG.md when behaviour changes.
 - Sign your commits off (`git commit -s`) to confirm the
   [Developer Certificate of Origin](https://developercertificate.org/).
@@ -40,7 +48,3 @@ first; a review follows [REVIEW.md](REVIEW.md).
 
 Code contributions are licensed under Apache-2.0 and specification text under CC BY 4.0, the same
 as the project (inbound = outbound).
-
-## Reporting security problems
-
-Never in a public issue. See [SECURITY.md](SECURITY.md).

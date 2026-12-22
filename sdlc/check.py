@@ -138,6 +138,25 @@ def check_evals(problems):
     return len(cases)
 
 
+def check_badge_answers(problems):
+    """.bestpractices.json proposes answers to bestpractices.dev: known values, and links that still lead somewhere."""
+    answers = json.loads(read(".bestpractices.json"))
+    here = "https://github.com/stijnmollemans/axl/blob/main/"
+    for key, value in answers.items():
+        name, _, kind = key.rpartition("_")
+        if kind == "status":
+            if value not in ("Met", "Unmet", "N/A"):
+                problems.append(f".bestpractices.json: {key} is {value!r}, not Met, Unmet or N/A")
+            if not answers.get(name + "_justification"):
+                problems.append(f".bestpractices.json: {name} has no justification")
+        elif kind != "justification":
+            problems.append(f".bestpractices.json: {key} is neither a status nor a justification")
+        for path in re.findall(re.escape(here) + r"([\w./-]*[\w/-])", value):
+            if not os.path.exists(os.path.join(ROOT, path)):
+                problems.append(f".bestpractices.json: {key} names {path}, which does not exist")
+    return len(answers) // 2
+
+
 SITE_WORDS = {  # words and phrases that make the page sound like a machine; the skill public-claims says why
     "en": ("seamless", "crucial", "pivotal", "robust", "effortless", "cutting-edge", "game-changer", "not only",
            "not just", "to be honest", "in plain words", "delve", "leverage"),
@@ -173,7 +192,8 @@ def check_site_text(problems, page=None):
 
 def main():
     problems, count = [], 0
-    for check in (check_claude_md, check_skills_and_agents, check_hooks, check_intents, check_evals, check_site_text):
+    for check in (check_claude_md, check_skills_and_agents, check_hooks, check_intents, check_evals, check_badge_answers,
+                  check_site_text):
         try:
             count += check(problems)
         except (OSError, ValueError) as e:
