@@ -8,6 +8,11 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
 9 of them high; and 16 more in the first version of the repairs). Update from 1.0.0rc1.
 
 ### Added
+- **A new window for the app** (intent 0012), with 14 jobs from daily work to try: nine questions you
+  answer with yes or no, an inbox of example invoices with a bank statement, and four things the assistant
+  may do alone up to your limit. It also recomputes your own e-invoices (UBL, Peppol) on your computer.
+  Light and dark, in three languages. The window is shown by Edge, Chrome or Chromium, else by the default
+  browser; tkinter is no longer used.
 - **Budgets per period** (SPEC §5.9, intent 0010; Python and C): `bud.per` is a number of seconds or
   `"month"`. "500 euro a day" fits in a right that lasts a year. `over_budget` carries `meta.again` when
   the call fits later. `bridge issue --per day|week|month|SECONDS`. Scenario 37.

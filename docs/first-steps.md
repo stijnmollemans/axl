@@ -47,7 +47,7 @@ everything runs on your own devices.
 ## See it for yourself, in five minutes
 
 The simplest way is the app: [download it](https://stijnmollemans.github.io/axl/?lang=en#download) for Windows, macOS or Linux,
-install it like any other program and press "Start the demo". The files are not signed with a paid
+install it like any other program and pick one of the 14 jobs from daily work. The files are not signed with a paid
 certificate, so Windows and macOS warn at the first start; the download page says what to choose.
 
 Or use Python (version 3.10 or newer, free at [python.org](https://www.python.org/downloads/)):

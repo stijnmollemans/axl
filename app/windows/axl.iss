@@ -68,6 +68,10 @@ Name: "{autodesktop}\AXL"; Filename: "{app}\axl-app.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\axl-app.exe"; Description: "{cm:LaunchProgram,AXL}"; Flags: nowait postinstall skipifsilent
 
+; The window keeps its browser profile and your choice of language and colours here.
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\AXL"
+
 [Code]
 function EnvKey: string;
 begin
