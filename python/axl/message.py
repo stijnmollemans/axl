@@ -20,7 +20,7 @@ import binascii
 import json
 import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .cbor import CBORError, Tag, decode, encode
 
@@ -80,10 +80,14 @@ def b64d(s):
 _b64e, _b64d = b64e, b64d
 
 
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
 def _time_to_text(epoch):
     if not _is_int(epoch) or not 0 <= epoch <= MAX_TIME:
         raise AXLError("time must be whole epoch seconds between 1970 and 9999")
-    return "t:" + datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # not fromtimestamp: Windows refuses it after the year 3000
+    return "t:" + (_EPOCH + timedelta(seconds=epoch)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 _TIME = re.compile(r"[0-9]{4}(?:-[0-9]{2}){2}T[0-9]{2}(?::[0-9]{2}){2}Z")

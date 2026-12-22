@@ -51,3 +51,4 @@ What nobody has decided yet.
 | 0011 | [The encrypted channel over a WebSocket](0011-websocket/intent.md) | built |
 | 0012 | [An app that is pleasant to look at and easy to oversee](0012-clear-app/intent.md) | built |
 | 0014 | [Good practices for an open project, and a higher Scorecard](0014-good-practices/intent.md) | built |
+| 0015 | [A time clock that worker and employer can both prove](0015-time-clock/intent.md) | built |

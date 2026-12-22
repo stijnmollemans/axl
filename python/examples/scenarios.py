@@ -1,11 +1,11 @@
-"""Thirty-six real-life scenarios, run end to end against the reference implementation.
+"""Thirty-nine real-life scenarios, run end to end against the reference implementation.
 
 Each scenario builds a small service or device with the tools it would have in practice, gives
 an agent a signed capability, and checks what AXL promises: fewer messages, limits enforced by
 the device itself, nothing done twice, outside text kept as data, replays rejected, a log that
 shows tampering. The backends are simulated in memory (no real bank, charger, robot, house, machine,
 controller, car, chip, wallbox, pump station, water meter, lift, lab bench, inverter, logger, ledger,
-hotel room, Peppol inbox, shop till or shelf; the people are simulated too: see examples/standins.py for the old equipment, the cars and the 8-bit device); the
+hotel room, Peppol inbox, shop till, shelf or time clock; the people are simulated too: see examples/standins.py for the old equipment, the cars and the 8-bit device); the
 AXL messages, capabilities, encryption and logs are the real ones.
 
     cd python && PYTHONPATH=. python examples/scenarios.py          # run and print
@@ -3022,6 +3022,155 @@ def two_of_three_partners():
                  [set(e["approved_by"]) for e in log if e.get("approved_by")] == [{b64(anna.public), b64(chris.public)}]]]}
 
 
+# ---- 39. retail and administration: hours both sides can prove -------------------------------------
+
+def time_clock():
+    """Twelve people in a shop punch on one terminal for a week. Each punch carries the worker's own
+    signature and the clock's. A forgotten punch is put right by the worker and the manager together;
+    the payroll office gets minutes and no times; an inspector checks one person's hours alone."""
+    from axl.cbor import Tag, decode, encode
+    from axl.clock import (START, Clock, ClockError, Mine, _at, _date, add_clock_tools, call_of, head, pack,
+                           sheet_changes, signed, verify_form, verify_series, verify_sheet)
+    from axl.guard import make_receipt
+    owner, device, door, boss, office, inspector, helper = (Signer() for _ in range(7))
+    staff = {f"{i:02d}": Signer() for i in range(1, 13)}
+    book = os.path.join(tempfile.mkdtemp(prefix="axl-scn-"), "clock.book")
+    now, real = [0], int(time.time())
+
+    def shop_clock():
+        host = ToolHost(device, owner.public, name="clock")
+        add_clock_tools(host, Clock("BE0123456749", "C1", device.public, {k: s.public for k, s in staff.items()},
+                                    [boss.public, staff["03"].public], book, now=lambda: now[0]))
+        return host
+
+    def at(day, hhmm):
+        now[0] = _at(_date(day), hhmm)
+
+    def right(who, to, issuer=owner, rsc=device, **kw):
+        return cap_of(issue(issuer, who.public, to, ["call"], real + 3600, rsc=rsc.public, **kw))
+
+    def refused(check, *args):
+        try:
+            check(*args)
+        except ClockError as e:
+            return str(e)
+        return None
+
+    def forms(reply):
+        return [m.b64d(f[4:]) for f in reply["res"]["forms"]]
+
+    def proof(reply):
+        return pack(reply["res"], m.b64d(reply["meta"]["rcpt"][4:]))
+
+    host = shop_clock()
+    phones = {k: Mine(s, device.public, clock=lambda: now[0]) for k, s in staff.items()}
+    terminal, t_door = Wire(host, door.public), right(door, "clock.punch")
+    week = [f"2026-12-{d}" for d in range(14, 20)]
+    moments = [(day, f"{h:02d}:{base + i:02d}", what, who) for day in week
+               for what, h, base in (("in", 8, 40), ("break", 12, 30), ("back", 13, 0), ("out", 17, 5))
+               for i, who in enumerate(staff)]
+    punches = 0
+    for day, hhmm, what, who in moments:
+        if (day, who, what) == ("2026-12-16", "03", "out"):              # number 3 forgets to clock out on Wednesday
+            continue
+        at(day, hhmm)
+        r = terminal.call("clock.punch", phones[who].punch(what, by=door.public), t_door, {"rcpt": True})
+        phones[who].take(r["res"], r["meta"]["rcpt"])
+        punches += 1
+    ann, key = phones["03"], device.public
+    form = ann.forms[0]
+    alone = terminal.call("clock.punch", dict(phones["04"].punch("in", by=door.public), what="out"), t_door)
+
+    # the employer holds the clock's key and shaves a quarter of an hour off the first morning
+    def resign(form, **change):
+        record = dict(decode(form)[0], **change)
+        text = m._to_text(record)
+        return encode([record, make_receipt(device, record["by"], *call_of(text), text)])
+
+    began = decode(form)[0]["t"].value
+    shaved = refused(verify_form, resign(form, t=Tag(1, began + 900)), key)
+    nudged = refused(ann.add, [resign(form, t=Tag(1, began + 240))])      # inside the minutes a signature allows
+
+    # payroll fetches the week; then the change of Wednesday: the assistant writes it, the worker signs on a screen
+    at("2026-12-20", "09:00")
+    pay, t_pay = Wire(host, office.public), right(office, "pay.*")
+    sheet = proof(pay.call("pay.sheet", {"month": "2026-12"}, t_pay, {"rcpt": True}))
+    pay_bytes, first = pay.bytes, verify_sheet(sheet, key)
+    times = pay.call("view.book", {"id": "03"}, t_pay)
+    at("2026-12-21", "09:00")
+    screen = Screen(staff["03"], {device.public: "Time clock"}, {helper.public: "Assistant"}, clock=lambda: now[0], min_look=0)
+    wanted = {"day": "2026-12-16", "spans": [["08:42", "12:32"], ["13:02", "17:07"]], "why": "Forgot to clock out.",
+              "last": b64(ann.series.head)}
+    on_screen, t_screen = Wire(screen.host, helper.public), right(helper, "person.*", staff["03"], staff["03"])
+    qid = on_screen.call("person.ask", {"to": "clock.ask", "args": wanted, "rsc": b64(key)}, t_screen)["res"]["id"]
+    seen = json.dumps(screen.state())
+    screen.yes(qid)
+    ok_word = on_screen.call("person.answer", {"id": qid}, t_screen)["res"]["apr"]
+    w_help, t_help = Wire(host, helper.public), right(helper, "clock.ask")
+    other_hours = w_help.call("clock.ask", dict(wanted, spans=[["08:42", "19:00"]], ok=ok_word), t_help)
+    asked = w_help.call("clock.ask", dict(wanted, ok=ok_word), t_help)
+    waiting = Wire(host, boss.public).call("staff.asked", {}, right(boss, "staff.*"))["res"]["requests"]
+
+    def answer(who):
+        args = signed(who, "staff.decide", {"id": "03", "nr": waiting[0]["nr"], "yes": True}, key, now=now[0])
+        return Wire(host, who.public).call("staff.decide", args, right(who, "staff.*"))
+
+    own, yes = answer(staff["03"]), answer(boss)                         # number 3 is a manager too, but not of these hours
+    w_ann = Wire(host, staff["03"].public)
+    ann.add(forms(w_ann.call("clock.mine", {"after": ann.series.nr}, right(staff["03"], "clock.*"))))
+    later = proof(pay.call("pay.sheet", {"month": "2026-12"}, t_pay, {"rcpt": True}))
+    changes = sheet_changes(sheet, later, key)
+
+    # an inspector with a right for one hour checks number 3 alone
+    view, t_view = Wire(host, inspector.public), right(inspector, "view.*")
+    shown = forms(view.call("view.book", {"id": "03"}, t_view))
+    series = verify_series(shown, key)
+    without, before = [], START                                             # the employer leaves out Tuesday and signs the rest anew
+    for old in shown[:4] + shown[8:]:
+        without.append(resign(old, nr=len(without) + 1, prev=before))
+        before = head(without[-1])
+    hole = refused(verify_series, without, key)
+    writes = [view.call(to, {}, t_view) for to in ("staff.decide", "clock.punch", "pay.sheet")]
+    again = shop_clock()                                                   # the clock starts again on its own book
+    same = proof(Wire(again, office.public).call("pay.sheet", {"month": "2026-12"}, t_pay, {"rcpt": True}))
+    entry = next(e for e in first["staff"] if e["id"] == "03")
+    return {"id": "hours",
+            "numbers": {"people": len(staff), "punches": punches, "punch_bytes": len(form), "sheet_bytes": len(sheet),
+                        "payroll_messages": 1, "payroll_bytes": pay_bytes, "minutes_put_right": changes[0][3] - changes[0][2]},
+            "checks": [
+                [f"{punches} punches of {len(staff)} people on one terminal; each phone holds its own, signed by both sides, "
+                 f"in {len(form)} bytes a punch",
+                 punches == 287 and all(p.series.nr in (23, 24, 25) for p in phones.values()) and len(form) < 700],
+                ["the terminal cannot punch for someone: a signature on another word is refused", denied(alone, "signed something else")],
+                ["the employer, who holds the clock's key, moves a punch by a quarter of an hour: anyone sees it",
+                 shaved is not None and "not of this moment" in shaved],
+                ["moved by four minutes, it differs from the one on the worker's phone, and the two together prove it",
+                 nudged is not None and "two different registrations under number 1" in nudged],
+                [f"payroll gets the minutes of {len(staff)} people for the week in one message of {pay_bytes} bytes and is "
+                 "told that one day is not complete",
+                 len(first["staff"]) == 12 and entry["open"] == [16] and sum(len(e["days"]) for e in first["staff"]) == 72],
+                ["payroll cannot read who came in when, and the sheet holds no time of day",
+                 denied(times, "target") and b"08:4" not in sheet and staff["03"].public not in sheet],
+                ["the assistant writes the change, the worker reads the hours on their own screen and signs; other hours "
+                 "under that signature are refused",
+                 "17:07" in seen and denied(other_hours, "signed something else") and ok(asked)],
+                ["the manager sees what the clock has and what is asked; nobody decides on their own hours",
+                 waiting[0]["asked"] == wanted["spans"] and waiting[0]["now"] == [["08:42", "12:32"]]
+                 and denied(own, "their own hours") and ok(yes)],
+                ["after the wages were counted, one line says what changed: number 03, the 16th, from 230 to 475 minutes",
+                 changes == [("03", 16, 230, 475)]],
+                ["the worker counts the sheet again from the phone and it agrees",
+                 refused(verify_sheet, later, key, ann.forms) is None],
+                ["an inspector checks one person's series alone, sees the change next to the punches, and can only read",
+                 series["nr"] == 25 and series["changed"] == ["2026-12-16"] and series["days"]["2026-12-14"] == 475
+                 and all(code(r) == "denied" for r in writes)],
+                ["the employer leaves out Tuesday, numbers the rest again and signs it with the clock's key: the inspector "
+                 "sees it, because each signature of the worker names the one before",
+                 hole is not None and "signed after another registration" in hole],
+                ["the clock starts again on its own book and says the same",
+                 verify_sheet(same, key)["staff"] == verify_sheet(later, key)["staff"]]]}
+
+
 SCENARIOS = [bank_reconciliation, payment_fraud, shelf_labels, ev_charging, robot_cell, gdpr_request,
              smart_home, field_irrigation, care_night_round, maintenance_window, parcel_locker, it_operations,
              long_term_secrecy, old_equipment, car_dashboards, car_cockpit, pico_freezer,
@@ -3029,7 +3178,7 @@ SCENARIOS = [bank_reconciliation, payment_fraud, shelf_labels, ev_charging, robo
              home_charging, offline_pump_station, water_meter, robot_lift, school_lab, grid_flexibility,
              cold_chain, auditor_access, hotel_room, purchase_invoices, bank_statement, till_ticket,
              new_account_number, shelf_markdown, manager_on_leave,
-             day_budget, two_of_three_partners]
+             day_budget, two_of_three_partners, time_clock]
 
 
 def run_all():

@@ -23,6 +23,10 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
 - **The channel over a WebSocket** ([docs/websocket.md](docs/websocket.md), SPEC §7.3, intent 0011;
   Python, experimental): `axl.ws.connect` and `axl.ws.serve`, `bridge expose-mcp --ws-listen`, and `ws://`
   or `wss://` in `--peer`. Pages of other sites are refused.
+- **A time clock that worker and employer can both prove** ([docs/clock.md](docs/clock.md), intent 0015;
+  Python): each punch carries the worker's signature and the clock's, a correction takes the worker and a
+  manager, payroll gets minutes per day and no time of day. `axl clock demo|check`, `axl.clock`.
+  Scenario 39.
 - `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
   for a small model (intent 0009).
 - Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.
@@ -44,6 +48,8 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
 - A server that ran out of file descriptors stopped listening for good (W2).
 
 ### Fixed in the audit: other
+- On Windows a time after the year 3000 in a message stopped the program with an `OSError` (found by the
+  tests of the time clock).
 - Plans: a wrong name in a reference is refused before the first call; an error after calls ran says how
   many; results kept for later steps are bounded.
 - `$untrusted` marks were lost in plan errors, limit and schema errors, and in paths under the mark.

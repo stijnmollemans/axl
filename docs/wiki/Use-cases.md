@@ -38,9 +38,10 @@ AXL is built for repetitive work where speed and certainty matter.
 | Administration | An invoice with a new account number | The shopkeeper types the end of the number from the file; the forged one does not pass; a signed no; one button withdraws the right |
 | Retail | An assistant proposes a markdown | The manager types 25 instead of 40: the shelf shows 25, the assistant is told |
 | Administration | The manager is on leave | One of two named colleagues signs instead; the log shows who |
+| Retail, payroll | A time clock for the people of a shop | Worker and clock both sign each punch, worker and manager both sign a correction; payroll gets minutes per day and no time of day |
 
-Thirty-eight scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
+Thirty-nine scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
 Budgets, second signatures, withdrawals and receipts, also on small chips: [certainty.md](../certainty.md). How AXL compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md). Cases the others do not have: [more-use-cases-2026-12-20.md](../more-use-cases-2026-12-20.md).
-The screen of the person who decides: [person.md](../person.md). Invoices, follow-up and the browser: [office.md](../office.md). A till ticket that proves itself: [till.md](../till.md). Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
+The screen of the person who decides: [person.md](../person.md). Invoices, follow-up and the browser: [office.md](../office.md). A till ticket that proves itself: [till.md](../till.md). A time clock both sides can prove: [clock.md](../clock.md). Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
 
 These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-axl.md](../why-axl.md) ([Nederlands](../waarom-axl.md)).
