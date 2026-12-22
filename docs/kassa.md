@@ -146,6 +146,7 @@ Gelezen op 21 december 2026. Getekende tickets bestaan; waar een ander verder st
 | --- | --- | --- |
 | Tickets per e-mail, op een platform of via een QR-link (België, sinds 2023 in de wet) | vervangen papier | een adres of een account voor de eerste twee; niets dat een derde kan nakijken |
 | De acht tekens op een Belgisch kasticket | verwijzen naar een handtekening in de kassa | alleen de maker van de kassa kan ze nakijken |
+| De QR-code op een ticket van een geregistreerd kassasysteem in de horeca (GKS 2.0; gelezen op 22 december 2026) | een adres bij de fiscus met het nummer van de fiscale module, haar teller en drie tot vijf bytes van de handtekening | ze wijst de registratie aan voor de fiscus; de code bevat maar een deel van de handtekening, en de beschrijving noemt geen sleutel of controle voor een klant, een werkgever of een boekhouder; niet voor winkels |
 | De getekende en geketende bonnen van Oostenrijk (RKSV) | elke bon bij wet getekend, met een QR-code; staat verder in rechtskracht | de controle die gelezen werd, is de jaarlijkse van de ondernemer, met de app van de fiscus |
 | `attest`, een individueel IETF-ontwerp van augustus 2026 | bewijzen van aankoop van digitale werken die zonder netwerk na te kijken zijn; staat verder met een hybride post-kwantumhandtekening, sleutelwissel en intrekkingen | geen manier van overhandigen, geen btw, geen kassa; een bewijs dat tweemaal gebruikt wordt, is niet behandeld |
 | Open Receipt 0.2 | getekend bewijs voor handel online en door agenten; staat verder met een logboek van wat een uitgever afgaf | niet voor een kassa in een winkel |
@@ -192,6 +193,7 @@ verkopen en terugbetalen uit elkaar houden.
 - Open Receipt: https://github.com/Receiptprotocol/open-receipt
 - Digital Receipt Protocol: https://www.digitalreceiptprotocol.org/
 - Oostenrijk: https://www.wko.at/steuern/pruefung-jahresbeleg-registrierkasse
+- GKS 2.0, de detailbeschrijving van de fiscale datamodule (hoofdstuk 3, de verificatie-URL; Engelse versie): https://www.geregistreerdkassasysteem.be/sites/default/files/public/content/download/files/DETAILED_DESCRIPTION_FDM_v1.2_ENG_20240920.pdf
 
 Deze verwijzingen leggen uit waarom het geval eruitziet zoals het eruitziet. Ze zijn geen
 juridisch of fiscaal advies: zie [DISCLAIMER.md](../DISCLAIMER.md).

@@ -142,6 +142,7 @@ Read on 21 December 2026. Signed receipts exist; where each is ahead is said too
 | --- | --- | --- |
 | Tickets by mail, on a platform or through a QR link (Belgium, set in law since 2023) | replace paper | an address or an account for the first two; nothing a third party can check |
 | The eight characters on a Belgian ticket | point to a signature inside the till | only the till's maker can check it |
+| The QR code on a ticket of a registered cash system in hospitality (GKS 2.0; read on 22 December 2026) | an address at the tax administration with the number of the fiscal module, its counter and three to five bytes of the signature | it names the registration to the tax administration; the code holds a part of the signature only, and the description names no key or check for a customer, an employer or a bookkeeper; not for shops |
 | Austria's signed and chained receipts (RKSV) | every receipt signed by law, with a QR code; ahead in legal standing | the check that was read is the business owner's yearly one, with the tax office's app |
 | `attest`, an IETF individual draft of August 2026 | receipts for digital works that are checked offline; ahead with a hybrid post-quantum signature, key rotation and withdrawal records | no way to hand one over, no VAT, no till; a receipt used twice is not covered |
 | Open Receipt 0.2 | signed evidence for online and agent commerce; ahead with a log of what an issuer gave out | not for a till in a shop |
@@ -182,6 +183,7 @@ selling and refunding apart.
 - Open Receipt: https://github.com/Receiptprotocol/open-receipt
 - Digital Receipt Protocol: https://www.digitalreceiptprotocol.org/
 - Austria: https://www.wko.at/steuern/pruefung-jahresbeleg-registrierkasse
+- GKS 2.0, the detailed description of the fiscal data module (chapter 3, the verification URL): https://www.geregistreerdkassasysteem.be/sites/default/files/public/content/download/files/DETAILED_DESCRIPTION_FDM_v1.2_ENG_20240920.pdf
 
 These references explain why the case looks the way it does. They are not legal or tax advice:
 see [DISCLAIMER.md](../DISCLAIMER.md).

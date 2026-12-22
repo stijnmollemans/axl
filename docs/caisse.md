@@ -147,6 +147,7 @@ Lu le 21 décembre 2026. Des tickets signés existent ; là où un autre est en 
 | --- | --- | --- |
 | Tickets par e-mail, sur une plateforme ou par un lien QR (Belgique, dans la loi depuis 2023) | remplacent le papier | une adresse ou un compte pour les deux premiers ; rien qu'un tiers puisse vérifier |
 | Les huit caractères sur un ticket belge | renvoient à une signature dans la caisse | seul le fabricant de la caisse peut les vérifier |
+| Le code QR sur un ticket d'un système de caisse enregistreuse dans l'horeca (SCE 2.0 ; lu le 22 décembre 2026) | une adresse auprès du fisc avec le numéro du module fiscal, son compteur et trois à cinq octets de la signature | il désigne l'enregistrement pour le fisc ; le code ne contient qu'une partie de la signature, et la description ne nomme ni clé ni contrôle pour un client, un employeur ou un comptable ; pas pour les magasins |
 | Les tickets signés et chaînés d'Autriche (RKSV) | chaque ticket signé par la loi, avec un code QR ; en avance en valeur légale | le contrôle qui a été lu est celui, annuel, de l'entrepreneur, avec l'application du fisc |
 | `attest`, un projet individuel de l'IETF d'août 2026 | des reçus d'achat d'œuvres numériques vérifiables sans réseau ; en avance avec une signature hybride post-quantique, la rotation des clés et des retraits | aucun moyen de remise, pas de TVA, pas de caisse ; un reçu utilisé deux fois n'est pas traité |
 | Open Receipt 0.2 | des preuves signées pour le commerce en ligne et par agents ; en avance avec un journal de ce qu'un émetteur a délivré | pas pour une caisse en magasin |
@@ -190,6 +191,7 @@ lire, vendre et rembourser.
 - Open Receipt : https://github.com/Receiptprotocol/open-receipt
 - Digital Receipt Protocol : https://www.digitalreceiptprotocol.org/
 - Autriche : https://www.wko.at/steuern/pruefung-jahresbeleg-registrierkasse
+- SCE 2.0, la description détaillée du module fiscal de données (chapitre 3, l'URL de vérification ; version anglaise) : https://www.geregistreerdkassasysteem.be/sites/default/files/public/content/download/files/DETAILED_DESCRIPTION_FDM_v1.2_ENG_20240920.pdf
 
 Ces références expliquent pourquoi le cas a cette forme. Ce ne sont pas des conseils juridiques
 ou fiscaux : voir [DISCLAIMER.md](../DISCLAIMER.md).
