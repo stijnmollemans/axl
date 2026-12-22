@@ -197,7 +197,7 @@ def test_the_fresh_cases_use_no_tool_that_the_primer_or_the_other_cases_show():
     for name, case in FRESH.items():
         assert run.grade(case, reference[name])[0], name
         assert not run.grade(case, '{"v":1,"op":"call","id":1,"to":"user.promote","args":{}}')[0], name
-        to = case["expect"].get("match", {}).get("to")
+        to = (case.get("expect") or {}).get("match", {}).get("to")
         assert to in (None, "axl.plan") or to not in seen, (name, to)
 
 
