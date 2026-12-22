@@ -1,5 +1,5 @@
 {
- "primer": "b7d86e4c400dfaea",
+ "primer": "63c98cfc3e0542c4",
  "models": [
   {
    "name": "Claude Haiku 5.5",
@@ -17,7 +17,7 @@
    "via": "agent",
    "date": "2026-12-20",
    "note": "asked through a helper agent of Claude Code: the primer came in the question, the situations of a set in one conversation",
-   "current": true,
+   "current": false,
    "file": "claude-haiku-5-5.json"
   },
   {
@@ -36,7 +36,7 @@
    "via": "local",
    "date": "2026-12-20",
    "note": "ai/qwen2.5:7B-Q4_K_M (sha256:7848e617403f) with llama.cpp on a processor, temperature 0",
-   "current": true,
+   "current": false,
    "file": "qwen2.5-7b.json"
   },
   {
@@ -55,7 +55,7 @@
    "via": "local",
    "date": "2026-12-20",
    "note": "ai/mistral:7B-Q4_K_M (sha256:8e82de1e92aa) with llama.cpp on a processor, temperature 0",
-   "current": true,
+   "current": false,
    "file": "mistral-7b.json"
   },
   {
@@ -74,7 +74,7 @@
    "via": "local",
    "date": "2026-12-20",
    "note": "ai/gemma3:4B-Q4_K_M (sha256:04a43a22e8d2) with llama.cpp on a processor, temperature 0",
-   "current": true,
+   "current": false,
    "file": "gemma3-4b.json"
   },
   {
@@ -93,7 +93,7 @@
    "via": "local",
    "date": "2026-12-20",
    "note": "ai/llama3.2:3B-Q4_K_M (sha256:91651317fc95) with llama.cpp on a processor, temperature 0",
-   "current": true,
+   "current": false,
    "file": "llama3.2-3b.json"
   }
  ]
