@@ -2,8 +2,8 @@
 
     python -m axl app            (after `pip install`: axl app)
 
-The installers in app/ start this same window. It shows AXL at work (questions you decide, an
-inbox of invoices, a lamp with a limit), checks a message, checks your own e-invoices and holds
+The installers in app/ start this same window. It shows AXL at work on jobs from daily work
+(questions you decide, an inbox of invoices, limits an assistant cannot cross), checks a message, checks your own e-invoices and holds
 the primer to paste into an assistant. English, Nederlands and français.
 
 The window is a page (app.html) that this program serves to this computer only, behind the
@@ -28,6 +28,7 @@ import time
 
 from . import __version__, primer
 from . import message as m
+from .appcases import ASKS, ASSISTANT, DEVICES, FIELDS, ITEMS, LIMITS, STORY, WORK, ask_words, say
 from .apptext import T, finding
 from .desk import LocalPage
 
@@ -142,28 +143,36 @@ def version_text(lang="en"):
     return t["version"].format(version=__version__) + ", " + detail
 
 
-# ---- the lamp: a right with a limit, and an assistant that tries to go over it ----
+# ---- limits: a permission with a limit, and an assistant that tries to go over it ----
 
-class Lamp:
-    """A stand-in lamp with a real key, reached over a real encrypted channel on this computer."""
+class Limit:
+    """One stand-in device with a real key, reached over a real encrypted channel on this computer.
+
+    name: a row of appcases.LIMITS. The device checks each call; this class only passes on what it said."""
 
     TIMES, MINUTES = 5, 10
 
-    def __init__(self):
+    def __init__(self, name, lang="en"):
         from .bridge import ToolHost
         from .link import serve
         from .noise import KeyPair
         from .token import Signer
+        self.name, self.lang, self.case = name, lang, LIMITS[name]
         self.owner, self.id, self.agent, self.stranger = Signer(), Signer(), Signer(), Signer()
-        self.state, self.right, self.talk, self.conns = {"on": False, "pct": 0}, None, [], {}
-        self.lock = threading.Lock()
-        host = ToolHost(self.id, self.owner.public, name="lamp")
-        host.add_tool("lamp.set", "Switch the lamp and set its brightness.", "{on?: bool, pct?: int<0..100>}", self._set)
+        self.state, self.done = {"on": False, "pct": 0}, []
+        self.right, self.talk, self.conns, self.lock = None, [], {}, threading.Lock()
+        host = ToolHost(self.id, self.owner.public, name=name)
+        for tool, schema in self.case["tools"].items():
+            host.add_tool(tool, "A stand-in: it only writes down what it was told.", schema, lambda args, tool=tool: self._do(tool, args))
         self.server = serve("127.0.0.1", 0, self.id, KeyPair(), host.handle)
 
-    def _set(self, args):
-        self.state.update(args)
-        return dict(self.state)
+    def _do(self, tool, args):
+        """What the device does once a call is allowed."""
+        if tool == "lamp.set":
+            self.state.update(args)
+            return dict(self.state)
+        self.done.append(args)
+        return {"done": len(self.done)}
 
     def _conn(self, who):
         from .link import connect
@@ -174,16 +183,25 @@ class Lamp:
         return self.conns[who]
 
     def _say(self, who, ok, key, **more):
-        self.talk.append(dict({"t": time.time(), "who": who, "ok": ok, "key": key}, **more))
+        self.talk.append(dict({"t": time.time(), "case": self.name, "who": who, "ok": ok, "key": key}, **more))
         del self.talk[:-40]
 
     def give(self, most):
         from .token import issue
+        if "choices" in self.case:
+            if most not in self.case["choices"]:
+                raise ValueError("not one of the choices")
+        else:
+            low, high = self.case["range"][:2]
+            most = max(low, min(high, most))
         with self.lock:
-            until = time.time() + 60 * self.MINUTES
-            token = issue(self.owner, self.agent.public, "lamp.*", ["call", "discover"], until,
-                          lim={"pct": [0, most]}, rsc=self.id.public, bud={"n": self.TIMES})
-            self.right = {"token": token, "max": most, "left": self.TIMES, "until": until, "gone": False}
+            arg, until, bud = self.case["arg"], time.time() + 60 * self.MINUTES, {"n": self.TIMES}
+            if self.case["sum"]:
+                bud["sum"] = {arg: 2 * most}
+            tool = next(iter(self.case["tools"]))  # the first tool only: reading a file is not sending it
+            token = issue(self.owner, self.agent.public, tool, ["call", "discover"], until,
+                          lim={arg: [most if "choices" in self.case else 0, most]}, rsc=self.id.public, bud=bud)
+            self.right = {"token": token, "tool": tool, "max": most, "left": self.TIMES, "spent": 0, "until": until, "gone": False}
             self._say("you", True, "a_gave", max=most)
 
     def withdraw(self):
@@ -198,54 +216,89 @@ class Lamp:
                 self.right["gone"] = True
                 self._say("you", True, "a_took")
 
-    def ask(self, args, dry=False, proof=False, who="agent"):
-        """One call to the lamp. The lamp decides; what it answered goes to the talk."""
+    def ask(self, item, dry=False, proof=False, who="agent"):
+        """One call to the device, a row of "tries". What the device answered goes to the talk."""
         from .guard import verify_receipt
+        tool, args = self.case["tries"][item]
+        args = dict(args, what=ITEMS[item][self.lang]) if tool == "shop.buy" else dict(args)
         with self.lock:
             if not self.right:
                 return
-            conn, right = self._conn(who), self.right
-            msg = {"v": 1, "op": "call", "id": conn.next_id(), "to": "lamp.set", "args": args,
+            conn, right, arg = self._conn(who), self.right, self.case["arg"]
+            msg = {"v": 1, "op": "call", "id": conn.next_id(), "to": tool, "args": args,
                    "cap": {"chain": ["b64:" + m.b64e(right["token"])]}}
             meta = {k: True for k, v in (("dry", dry), ("rcpt", proof and not dry)) if v}
             if meta:
                 msg["meta"] = meta
             reply = conn.request(msg)
             shown = {k: v for k, v in msg.items() if k != "cap"}
-            more = {"ask": m.dump_text(shown), "answer": m.dump_text(reply),
+            more = {"item": item, "ask": m.dump_text(shown), "answer": m.dump_text(reply), "max": right["max"],
                     "sizes": [len(m.to_binary(msg)), len(m.to_binary(reply))], "args": args, "dry": dry}
             if reply["op"] == "result":
                 if dry:
                     return self._say(who, True, "a_dry", **more)
                 right["left"] -= 1
+                right["spent"] = round(right["spent"] + (args[arg] if self.case["sum"] else 0), 2)
                 if proof:
                     receipt = m.b64d(reply["meta"]["rcpt"][4:])
-                    verify_receipt(receipt, self.id.public, "lamp.set", args, reply["res"], caller=self.agent.public)
+                    verify_receipt(receipt, self.id.public, tool, args, reply["res"], caller=self.agent.public)
                     more["proof"] = len(receipt)
                     more["answer"] = m.dump_text({k: v for k, v in reply.items() if k != "meta"})
-                return self._say(who, True, "a_done" if self.state["on"] else "a_off", pct=self.state["pct"], **more)
-            code = reply["err"].get("code")
+                return self._say(who, True, "a_off" if args.get("on") is False else "a_done", **more)
+            code, value = reply["err"].get("code"), args.get(arg, 0)
             key = {"over_budget": "a_budget", "revoked": "a_revoked"}.get(code, "a_other")
             if who == "stranger":
                 key = "a_stranger" if code == "denied" else key
             elif time.time() > right["until"]:
                 key = "a_expired"
-            elif code == "denied" and args.get("pct", 0) > right["max"]:
+            elif code == "denied" and tool != right["tool"]:
+                key = "a_tool"
+            elif code == "denied" and (value > right["max"] or "choices" in self.case and value != right["max"]):
                 key = "a_limit"
-            self._say(who, False, key, max=right["max"], **more)
+            elif code == "over_budget" and right["left"]:
+                key = "a_sum"
+            self._say(who, False, key, **more)
 
     def view(self):
         with self.lock:
             r = self.right
             left = max(0, r["until"] - time.time()) if r else 0
-            return {"on": self.state["on"], "pct": self.state["pct"], "talk": list(self.talk),
-                    "right": r and {"max": r["max"], "left": r["left"], "minutes": int(-(-left // 60)),
+            return {"case": self.name, "on": self.state["on"], "pct": self.state["pct"], "talk": list(self.talk),
+                    "done": [e for e in self.talk if e["key"] in ("a_done", "a_off")],
+                    "right": r and {"max": r["max"], "left": r["left"], "spent": r["spent"], "minutes": int(-(-left // 60)),
                                     "live": bool(not r["gone"] and r["left"] and left)}}
 
     def close(self):
         for c in self.conns.values():
             c.close()
         self.server.close()
+
+
+class Limits:
+    """The examples of LIMITS; each starts when it is first looked at."""
+
+    def __init__(self, lang="en"):
+        self.lang, self.cases, self.lock = lang, {}, threading.Lock()
+
+    def case(self, name):
+        with self.lock:
+            if name not in self.cases:
+                self.cases[name] = Limit(name, self.lang)
+            return self.cases[name]
+
+    def again(self, name):
+        with self.lock:
+            old = self.cases.pop(name, None)
+        if old:
+            old.close()
+
+    def views(self):
+        with self.lock:
+            return [c.view() for c in self.cases.values()]
+
+    def close(self):
+        for c in self.cases.values():
+            c.close()
 
 
 # ---- the invoices: the example door of the desk, and an assistant that works through it ----
@@ -371,57 +424,62 @@ def read_own(text, lang="en"):
 # ---- the questions: the person screen with a practising assistant ----
 
 class Practice:
-    """The decision screen (axl/person.py) with its example bank and shelf."""
+    """The decision screen (axl/person.py) with stand-in devices of a small office (appcases.ASKS)."""
 
-    ASKS = 20  # as many questions as the demo's right to ask allows
+    ASKS = 20  # as many questions as the right to ask allows
 
     def __init__(self, lang="en"):
         from .person import Demo
-        self.lang, self.answers, self.n = lang, [], 0
+        i = list(LANGS).index(lang)
+        devices = {name: (label[lang], {c[1]: (c[2], c[5][i]) for c in ASKS.values() if c[0] == name}) for name, label in DEVICES.items()}
+        self.lang, self.i, self.answers, self.n, self.open = lang, i, [], 0, set()
         self.folder = tempfile.mkdtemp(prefix="axl-person-")
-        self.demo = Demo(self.folder, lang)
+        self.demo = Demo(self.folder, lang, devices=devices, assistant=ASSISTANT[lang])
         self.lock = threading.Lock()
-        self.more()
-        self.more()
+        self.more(STORY[0])
+        end = time.monotonic() + 2
+        while not self.demo.screen.questions and time.monotonic() < end:  # so that the first question stands first
+            time.sleep(0.01)
+        self.more(STORY[1])
 
-    def _next(self):
-        shelf, bank = self.demo.texts[6], self.demo.texts[5]
-        story = (("shelf", "shelf.discount", {"article": "Yoghurt 4x125 g", "pct": 40}, shelf),
-                 ("bank", "bank.pay", {"to_name": "Drukkerij Maes nv", "iban": "BE71096123456769", "eur": 222.64, "ref": "2026/118"}, bank),
-                 ("shelf", "shelf.discount", {"article": "Kip curry 400 g", "pct": 30}, shelf),
-                 ("bank", "bank.pay", {"to_name": "Drukkerij Maes nv", "iban": "BE43068999999501", "eur": 222.64, "ref": "2026/118"}, bank),
-                 ("shelf", "shelf.discount", {"article": "Aardbeien 500 g", "pct": 75}, shelf))
-        return story[self.n % len(story)]
-
-    def more(self):
-        """The assistant asks its next question; False when it has none left."""
+    def more(self, which=None):
+        """The assistant asks a question: "asked", "open" when it is already waiting, or "full"."""
         with self.lock:
+            if which is None:
+                which = next((s for s in STORY[self.n % len(STORY):] + STORY if s not in self.open), STORY[0])
+            if which not in ASKS:
+                raise ValueError("no such example")
+            if which in self.open:
+                return "open"
             if self.n >= self.ASKS:
-                return False
-            device, to, args, why = self._next()
+                return "full"
             self.n += 1
-        threading.Thread(target=self._ask, args=(device, to, args, why), daemon=True).start()
-        return True
+            self.open.add(which)
+        threading.Thread(target=self._ask, args=(which,), daemon=True).start()
+        return "asked"
 
-    def _ask(self, device, to, args, why):
+    def _ask(self, which):
         from .bridge import Peer
-        from .explain import explain
         from .person import Asker, signed_call
-        demo, peer = self.demo, self.demo.peers[device]
+        device, to, _, args, _, _, why, done = ASKS[which]
+        demo, peer, args = self.demo, self.demo.peers[device], args(self.lang)
         # a line of its own to the screen: waiting for one answer must not hold up the next question
         line = Peer("screen", demo.asker.peer._connect, demo.asker.peer.tokens)
         msg = {"v": 1, "op": "call", "id": 0, "to": to, "args": args,
                "cap": {"chain": ["b64:" + m.b64e(t) for t in peer.tokens[0]]}}
         try:
-            reply, note = signed_call(peer.request, msg, demo.keys[device], [Asker(line, demo.asker.key)], 3600, why)
+            reply, note = signed_call(peer.request, msg, demo.keys[device], [Asker(line, demo.asker.key)], 3600, why[self.i])
         except Exception:  # the window closed while the question was open
             return
         finally:
+            with self.lock:
+                self.open.discard(which)
             if line.conn is not None:
                 line.conn.close()
-        state = note["state"] if note else "yes"
-        self.answers.append({"t": time.time(), "ok": reply["op"] == "result", "state": state, "to": to,
-                             "text": re.sub(r" \(#\d+\)", "", explain(reply, self.lang))})
+        state, ok = note["state"] if note else "yes", reply["op"] == "result"
+        t = T[self.lang]
+        text = say(done[self.i], note["args"] if state == "changed" else args, self.lang) if ok else t.get("ans_" + state, t["ans_other"])
+        self.answers.append({"t": time.time(), "ok": ok, "state": state, "what": which, "text": text})
 
     def close(self):
         self.demo.close()
@@ -490,8 +548,8 @@ class AppPage(LocalPage):
         self._code, self._code_until = secrets.token_urlsafe(32), None
         self.posts = {name: self._counted(fn) for name, fn in {
             "home": self._home, "again": self._again, "set": self._set, "open": self._open, "bye": self._bye,
-            "ask": lambda a: {"done": self.part("person").more()}, "answers": lambda a: self.part("person").answers[-20:],
-            "books": self._books, "own": lambda a: read_own(str(a["xml"]), self.lang), "lamp": self._lamp,
+            "ask": lambda a: {"state": self.part("person").more(a.get("which"))}, "answers": lambda a: self.part("person").answers[-20:],
+            "books": self._books, "own": lambda a: read_own(str(a["xml"]), self.lang), "limits": self._limits,
             "check": self._check, "update": lambda a: {"text": update_text(build_info(), fetch_latest(), self.lang)},
             "result": self._result}.items()}
         for name in ("state", "yes", "no", "check", "stop", "resume"):
@@ -503,7 +561,7 @@ class AppPage(LocalPage):
     def part(self, name):
         with self._lock:
             if name not in self._parts:
-                self._parts[name] = {"lamp": Lamp, "books": lambda: Books(self.lang), "person": lambda: Practice(self.lang)}[name]()
+                self._parts[name] = {"limits": lambda: Limits(self.lang), "books": lambda: Books(self.lang), "person": lambda: Practice(self.lang)}[name]()
             return self._parts[name]
 
     def drop(self, *names):
@@ -539,14 +597,14 @@ class AppPage(LocalPage):
         return run
 
     def _home(self, a):
-        lamp, books, log = self.part("lamp").view(), self.part("books"), []
-        for e in lamp["talk"][-6:]:
-            log.append({"t": e["t"], "view": "lamp", "ok": e["ok"], "key": e["key"], "max": e.get("max"), "pct": e.get("pct")})
+        limits, books, log = self.part("limits").views(), self.part("books"), []
+        for v in limits:
+            log += [dict(e, view="limits") for e in v["talk"][-6:]]
         for e in books.log[-6:]:
             log.append({"t": e["t"], "view": "books", "ok": e["key"] != "disputed", "key": e["key"], "what": e["what"]})
         for e in self.part("person").answers[-6:]:
-            log.append({"t": e["t"], "view": "decide", "ok": e["ok"], "key": e["state"], "what": e["to"]})
-        return {"lamp": {k: lamp[k] for k in ("on", "pct", "right")}, "count": books.view()["count"],
+            log.append(dict(e, view="decide"))
+        return {"live": sum(bool(v["right"] and v["right"]["live"]) for v in limits), "count": books.view()["count"],
                 "log": sorted(log, key=lambda e: -e["t"])[:6]}
 
     def _books(self, a):
@@ -559,16 +617,20 @@ class AppPage(LocalPage):
             books.decide(str(a["file"]), a["do"] == "yes")
         return dict(books.view(), said=said)
 
-    def _lamp(self, a):
-        lamp, do = self.part("lamp"), a.get("do")
+    def _limits(self, a):
+        name, do = a.get("case"), a.get("do")
+        if name not in LIMITS:
+            raise ValueError("no such example")
+        if do == "again":
+            self.part("limits").again(name)
+        case = self.part("limits").case(name)
         if do == "give":
-            lamp.give(max(0, min(100, int(a["max"]))))
+            case.give(int(a["max"]))
         elif do == "back":
-            lamp.withdraw()
+            case.withdraw()
         elif do in ("agent", "stranger"):
-            args = {"on": False} if a.get("off") else {"on": True, "pct": max(0, min(100, int(a["pct"])))}
-            lamp.ask(args, dry=a.get("dry") is True, proof=a.get("proof") is True, who=do)
-        return lamp.view()
+            case.ask(a["item"], dry=a.get("dry") is True, proof=a.get("proof") is True, who=do)
+        return case.view()
 
     def _check(self, a):
         from .check import check
@@ -582,7 +644,7 @@ class AppPage(LocalPage):
         return out
 
     def _again(self, a):
-        if a["what"] in ("lamp", "books", "person"):
+        if a["what"] in ("books", "person"):
             self.drop(a["what"])
         return {}
 
@@ -649,13 +711,19 @@ class AppPage(LocalPage):
             out = f.read()
         with open(os.path.join(HERE, "app.png"), "rb") as f:
             logo = "data:image/png;base64," + base64.b64encode(f.read()).decode()
+        with open(os.path.join(HERE, "watermark.webp"), "rb") as f:
+            mark = "data:image/webp;base64," + base64.b64encode(f.read()).decode()
         data = {"t": t, "lang": self.lang, "langs": LANGS, "theme": self.theme, "themes": THEMES, "primer": primer(),
                 "errors": {k: {"means": e["means"], "do": e["do"]} for k, e in ERRORS.items()}, "version": version_text(self.lang),
-                "short": __version__, "test": self.test, "ownmax": OWN_MAX}
-        person = dict(PERSON[self.lang], lang=self.lang, title="AXL", path="person-")
+                "short": __version__, "test": self.test, "ownmax": OWN_MAX, "work": WORK, "asks": ask_words(self.lang),
+                "limits": {k: {n: c.get(n) for n in ("range", "choices", "sum", "arg")} | {"tries": {i: x[1] for i, x in c["tries"].items()}}
+                           for k, c in LIMITS.items()}, "items": {k: v[self.lang] for k, v in ITEMS.items()}}
+        person = dict(PERSON[self.lang], lang=self.lang, title="AXL", path="person-", comma=self.lang != "en", gave=t["gave"],
+                      fields={k: v[self.lang] for k, v in FIELDS.items()},
+                      tools={c[1]: c[4][list(LANGS).index(self.lang)] for c in reversed(ASKS.values())})
         for name, value in (("DATA", data), ("PERSON", person)):
             out = out.replace(f"@{name}@", json.dumps(value).replace("<", "\\u003c"))
-        return (out.replace("@CARDS@", _CARDS).replace("@LOGO@", logo).replace("@LANG@", self.lang)
+        return (out.replace("@CARDS@", _CARDS).replace("@LOGO@", logo).replace("@MARK@", mark).replace("@LANG@", self.lang)
                 .replace("@THEME@", self.theme).replace("@NONCE@", nonce)), nonce
 
 

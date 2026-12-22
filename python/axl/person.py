@@ -835,6 +835,9 @@ async function post(path, body) {
   const r = await fetch((T.path || "") + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
   return r.json();
 }
+// a page may give tools and arguments a name for people (T.tools, T.fields) and numbers a decimal comma
+function named(names, key) { return names && Object.hasOwn(names, key) ? names[key] : key; }
+function number(s) { return T.comma ? s.replace(".", ",") : s; }
 function button(text, cls, act) { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", act); return b; }
 function pause() {  // the cards moved: a click on its way must not land on another question
   for (const c of cards.values()) for (const b of c.box.querySelectorAll("button.act")) b.disabled = true;
@@ -847,9 +850,10 @@ function card(q) {
   err.setAttribute("role", "alert");
   box.append(el("h3", "", fill(T.asks, {who: q.who + (q.known ? "" : " (" + T.unknown + ")"), device: q.device})));
   const name = q.to === null ? T.veiled : q.to, says = el("p", "phrase", q.phrase ? undefined : name);
-  (q.phrase || []).forEach((p, i) => says.append(i % 2 ? el("bdi", "", "\\u00ab" + p + "\\u00bb") : p));
+  const nums = new Set(q.rows.filter(r => r.kind === "num").map(r => r.text));
+  (q.phrase || []).forEach((p, i) => says.append(i % 2 ? el("bdi", "", "\\u00ab" + (nums.has(p) ? number(p) : p) + "\\u00bb") : p));
   box.append(says);
-  if (q.phrase) box.append(el("p", "small", name));
+  if (q.phrase && !T.tools) box.append(el("p", "small", name));
   if (q.before) box.append(el("p", "mark", fill(T.before, {t: new Date(q.before * 1000).toLocaleString(T.lang)})));
   const yes = button(T.yes, "yes act", async () => {
     const r = await post("yes", {id: q.id, edits: Object.fromEntries([...edits].map(([k, i]) => [k, i.value]))});
@@ -859,12 +863,13 @@ function card(q) {
   const table = el("table");
   for (const r of q.rows) {
     const tr = table.insertRow();
-    tr.insertCell().textContent = r.name;
-    const td = tr.insertCell(), v = el("span", "v", r.text === null ? T.veiled : r.text + "\\u00b7".repeat(r.retype || 0));
+    tr.insertCell().textContent = named(T.fields, r.name);
+    const text = r.kind === "num" && r.text !== null ? number(r.text) : r.text;
+    const td = tr.insertCell(), v = el("span", "v", text === null ? T.veiled : text + "\\u00b7".repeat(r.retype || 0));
     td.append(v, " ");
     if (r.edit && r.text !== null && !q.locked) {
       const b = button(T.change, "link", () => {
-        const i = el("input"); i.value = r.text; i.setAttribute("aria-label", r.name);
+        const i = el("input"); i.value = text; i.setAttribute("aria-label", named(T.fields, r.name));
         edits.set(r.row, i); b.replaceWith(i); i.focus(); yes.textContent = T.yes2;
       });
       td.append(b);
@@ -874,7 +879,7 @@ function card(q) {
     }
     if (r.retype && !q.locked) {
       const d = el("div", "retype", fill(T.retype, {n: r.retype}) + " "), i = el("input");
-      i.size = 6; i.autocomplete = "off"; i.setAttribute("aria-label", T.check + " " + r.name);
+      i.size = 6; i.autocomplete = "off"; i.setAttribute("aria-label", T.check + " " + named(T.fields, r.name));
       const go = async () => { const a = await post("check", {id: q.id, row: r.row, typed: i.value}); if (a.error) err.textContent = T.err[a.error] || a.error; refresh(!a.error); };
       i.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
       d.append(i, " ", button(T.check, "", go)); td.append(d);
@@ -912,7 +917,7 @@ async function refresh() {
   document.getElementById("count").textContent = fill(T.count, r);
   document.getElementById("speed").textContent = r.median === null ? "" : fill(T.speed, {n: Math.round(r.median)});
   document.getElementById("lines").replaceChildren(...r.lines.map(l => el("li", "small",
-    new Date(l.t * 1000).toLocaleTimeString(T.lang) + " " + T.ev[l.event] + ": " + l.who + (l.to ? ", " + l.device + ", " + l.to + " (" + l.args + ")" : ""))));
+    new Date(l.t * 1000).toLocaleTimeString(T.lang) + " " + T.ev[l.event] + ": " + l.who + (l.to ? ", " + l.device + ", " + (T.tools ? named(T.tools, l.to) : l.to + " (" + l.args + ")") : ""))));
   const who = document.getElementById("who"), shape = JSON.stringify(s.assistants);
   if (who.dataset.shape !== shape) {
     who.dataset.shape = shape;
@@ -1044,24 +1049,22 @@ _HINT = {
 
 
 class Demo:
-    """Three parties on this computer over real encrypted channels: an assistant, one stand-in
-    device with two tools, and the person's screen. Nothing outside this computer is touched."""
+    """Three parties on this computer over real encrypted channels: an assistant, stand-in devices,
+    and the person's screen. Nothing outside this computer is touched.
 
-    def __init__(self, folder=None, lang="en", min_look=MIN_LOOK):
+    devices: {name: (label, {tool: (schema, sentence)})}; without it a bank and a shop shelf."""
+
+    def __init__(self, folder=None, lang="en", min_look=MIN_LOOK, devices=None, assistant=None):
         from .bridge import Peer
         from .link import connect, serve
         from .noise import KeyPair
         t = _DEMO.get(lang, _DEMO["en"])
-        self.me, bank, shelf, self.agent = Signer(), Signer(), Signer(), Signer()
+        devices = devices or {
+            "bank": (t[1], {"bank.pay": ("{to_name: text<1..70>, iban: text<15..34>, eur: num<0.01..5000>, ref: text<0..35>}", t[3])}),
+            "shelf": (t[2], {"shelf.discount": ("{article: text<1..60>, pct: int<0..90>}", t[4])})}
+        self.me, self.agent, signers = Signer(), Signer(), {name: Signer() for name in devices}
         self.done, self.servers, self.texts = [], [], t
-        self.keys = {"bank": bank.public, "shelf": shelf.public}
-        hosts = {}
-        for name, signer in (("bank", bank), ("shelf", shelf)):
-            hosts[name] = ToolHost(signer, self.me.public, name=name)
-        hosts["bank"].add_tool("bank.pay", "Pay one amount (a stand-in).", "{to_name: text<1..70>, iban: text<15..34>, eur: num<0.01..5000>, ref: text<0..35>}",
-                               lambda a: self.done.append(("bank.pay", a)) or {"paid": a["eur"]})
-        hosts["shelf"].add_tool("shelf.discount", "Set a discount on one article (a stand-in).", "{article: text<1..60>, pct: int<0..90>}",
-                                lambda a: self.done.append(("shelf.discount", a)) or {"pct": a["pct"]})
+        self.keys = {name: signer.public for name, signer in signers.items()}
         exp, statics = int(time.time()) + 8 * 3600, {}
 
         def peer_on(address, key, who, tokens):
@@ -1069,14 +1072,20 @@ class Demo:
             return Peer("x", lambda: connect("127.0.0.1", address, who, static=static, pattern="XX", expect_peer=key), tokens)
 
         self.peers, rights = {}, []
-        for name, target in (("bank", "bank.pay"), ("shelf", "shelf.discount")):
-            srv = serve("127.0.0.1", 0, bank if name == "bank" else shelf, KeyPair(), hosts[name].handle, pattern="XX")
+        for name, (_, tools) in devices.items():
+            host = ToolHost(signers[name], self.me.public, name=name)
+            for tool, (schema, _) in tools.items():
+                host.add_tool(tool, "A stand-in: it only writes down what it was told.", schema,
+                              lambda a, tool=tool: self.done.append((tool, a)) or {"done": True})
+            srv = serve("127.0.0.1", 0, signers[name], KeyPair(), host.handle, pattern="XX")
             self.servers.append(srv)
+            target = name + ".*" if len(tools) > 1 else next(iter(tools))
             tok = issue(self.me, self.agent.public, target, ["call"], exp, rsc=self.keys[name], apr={"k": self.me.public})
             self.peers[name] = peer_on(srv.address[1], self.keys[name], self.agent, [[tok]])
             rights.append((self.agent.public, self.keys[name], [tok], peer_on(srv.address[1], self.keys[name], self.me, []).request))
-        self.screen = Screen(self.me, {bank.public: t[1], shelf.public: t[2]}, {self.agent.public: t[0]}, rights=rights, folder=folder,
-                             phrases={"bank.pay": t[3], "shelf.discount": t[4]}, min_look=min_look)
+        self.screen = Screen(self.me, {self.keys[name]: label for name, (label, _) in devices.items()},
+                             {self.agent.public: assistant or t[0]}, rights=rights, folder=folder, min_look=min_look,
+                             phrases={tool: sentence for _, tools in devices.values() for tool, (_, sentence) in tools.items()})
         srv = serve("127.0.0.1", 0, self.me, KeyPair(), self.screen.host.handle, pattern="XX")
         self.servers.append(srv)
         ask, answer = rights_to_ask(self.me, self.agent.public, 20, 8)
