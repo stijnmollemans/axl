@@ -1,0 +1,83 @@
+name: Publish on PyPI
+
+# Builds the Python package and uploads it to PyPI as "axl-proto". Only a person starts it, by hand,
+# and types the version to publish; an upload to PyPI cannot be replaced afterwards (docs/sdlc.md).
+#
+# There is no password or token: PyPI trusts this workflow by name ("trusted publishing"). That has
+# to be set once on PyPI, with owner stijnmollemans, repository axl, workflow publish.yml and
+# environment pypi. Until then the last job fails and nothing is published. The upload carries a
+# signed attestation that says which commit and workflow made it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to publish, exactly as in python/axl/__init__.py"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build and try the package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the build tools
+        run: pip install --require-hashes -r .github/requirements/publish.txt -r .github/requirements/test.txt
+      - name: Is this the version that was asked for?
+        env:
+          WANTED: ${{ inputs.version }}
+        run: |
+          found=$(PYTHONPATH=python python -c 'import axl; print(axl.__version__)')
+          test "$found" = "$WANTED" || { echo "main holds $found, not the version that was typed"; exit 1; }
+      - name: Build, with the licence and the NOTICE inside
+        run: |
+          cp LICENSE NOTICE python/
+          python -m build --no-isolation --outdir dist python
+          ls -l dist
+      - name: Install the result and run it
+        run: |
+          pip install --no-deps dist/*.whl
+          pip check
+          cd "$RUNNER_TEMP"
+          python -m axl check '{"v":1,"op":"call","id":1,"to":"lamp.set","args":{"pct":40}}'
+          python - <<'PY'
+          import importlib.metadata as m
+          names = [str(f) for f in m.files("axl-proto")]
+          assert any(n.endswith("NOTICE") for n in names) and any(n.endswith("LICENSE") for n in names), names
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-package
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: upload to PyPI
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/axl-proto/
+    permissions:
+      id-token: write   # PyPI recognises this workflow by the identity of its run
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python-package
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
