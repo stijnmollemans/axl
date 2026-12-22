@@ -1761,8 +1761,74 @@
      true
     ]
    ]
+  },
+  {
+   "id": "hours",
+   "numbers": {
+    "people": 12,
+    "punches": 287,
+    "punch_bytes": 685,
+    "sheet_bytes": 1121,
+    "payroll_messages": 1,
+    "payroll_bytes": 1418,
+    "minutes_put_right": 245
+   },
+   "checks": [
+    [
+     "287 punches of 12 people on one terminal; each phone holds its own, signed by both sides, in 685 bytes a punch",
+     true
+    ],
+    [
+     "the terminal cannot punch for someone: a signature on another word is refused",
+     true
+    ],
+    [
+     "the employer, who holds the clock's key, moves a punch by a quarter of an hour: anyone sees it",
+     true
+    ],
+    [
+     "moved by four minutes, it differs from the one on the worker's phone, and the two together prove it",
+     true
+    ],
+    [
+     "payroll gets the minutes of 12 people for the week in one message of 1418 bytes and is told that one day is not complete",
+     true
+    ],
+    [
+     "payroll cannot read who came in when, and the sheet holds no time of day",
+     true
+    ],
+    [
+     "the assistant writes the change, the worker reads the hours on their own screen and signs; other hours under that signature are refused",
+     true
+    ],
+    [
+     "the manager sees what the clock has and what is asked; nobody decides on their own hours",
+     true
+    ],
+    [
+     "after the wages were counted, one line says what changed: number 03, the 16th, from 230 to 475 minutes",
+     true
+    ],
+    [
+     "the worker counts the sheet again from the phone and it agrees",
+     true
+    ],
+    [
+     "an inspector checks one person's series alone, sees the change next to the punches, and can only read",
+     true
+    ],
+    [
+     "the employer leaves out Tuesday, numbers the rest again and signs it with the clock's key: the inspector sees it, because each signature of the worker names the one before",
+     true
+    ],
+    [
+     "the clock starts again on its own book and says the same",
+     true
+    ]
+   ]
   }
  ],
- "checks": 326,
- "passed": 326
+ "checks": 339,
+ "passed": 339
 }

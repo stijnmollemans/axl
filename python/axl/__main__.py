@@ -5,6 +5,7 @@
     python -m axl desk --demo [--lang nl]  a door for the browser: invoices and follow-up, on this machine
     python -m axl person demo [--lang nl]  a screen on which you say yes, no or something else to an assistant
     python -m axl ticket demo [--lang nl]  a till signs a ticket; an expense desk and a bookkeeper check it
+    python -m axl clock demo [--lang nl]   a time clock: worker and employer can both prove the hours
     python -m axl check '<json>'           is this a valid message? if not: what is wrong, and the repair
     python -m axl explain '<json>'         the sentence a person reads (--lang nl|fr)
     python -m axl encode '<json>'          the binary form, as hex
@@ -66,7 +67,7 @@ ERRORS = {
 }
 
 _FORWARD = {"bridge": "bridge", "security": "security", "gibberlink": "gibberlink", "car": "car", "ticket": "till",
-            "demo": "demo", "app": "app", "desk": "desk", "person": "person"}
+            "clock": "clock", "demo": "demo", "app": "app", "desk": "desk", "person": "person"}
 
 
 def _source(args):

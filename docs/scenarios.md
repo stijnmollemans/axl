@@ -1,6 +1,6 @@
 # Tested scenarios
 
-Thirty-eight cases from daily practice, run end to end against the Python reference implementation.
+Thirty-nine cases from daily practice, run end to end against the Python reference implementation.
 They are part of the test suite (`python/tests/test_scenarios.py`), so they run on every change
 on Linux, Windows and macOS, on x86-64 and ARM.
 
@@ -13,7 +13,7 @@ scenarios, the MCP gateway in the home scenario and the hash-chained logs are th
 These runs show that the protocol behaves as promised. They are not a test on real hardware or
 against real banking or payroll systems.
 
-Results of the last run: [site/scenarios.json](../site/scenarios.json) (326 checks, all passed).
+Results of the last run: [site/scenarios.json](../site/scenarios.json) (339 checks, all passed).
 
 | # | Scenario | What the agent does | What is checked |
 | --- | --- | --- | --- |
@@ -55,6 +55,7 @@ Results of the last run: [site/scenarios.json](../site/scenarios.json) (326 chec
 | 36 | **The manager is on leave** (administration) | A payment of 1,850 euro needs a signature and the manager does not answer | One of two named colleagues signs; a colleague who is not named cannot; the assistant cannot appoint one itself; the log shows who signed |
 | 37 | **A year of orders, 500 euro a day** (retail) | Orders for a shop with one right that lasts a year | The supplier counts per day and refuses what passes 500 euro, with the moment at which it fits again. A helper's orders count against the same day. The next day works again after a restart; a clock that is set back gives no day twice; thirty more days run on the same right |
 | 38 | **Two of three partners sign** (administration) | A payment of 4,200 euro in an office with three partners | One signature is not enough, and the bank names who can still sign. The same partner twice, an outsider and a signature under another amount do not count. With two partners it is paid once; the log shows which two |
+| 39 | **A time clock both sides can prove** (retail, payroll) | Twelve people of a shop punch on one terminal for a week. Each punch is signed by the worker and by the clock. One person forgets to clock out | 287 punches of under 700 bytes, each kept by its worker. The employer, who holds the clock's key, moves a punch or leaves out a day, and the check shows it. The assistant writes the correction, the worker signs it on their own screen and the manager signs yes. Payroll gets the week in one message of 1,418 bytes without a time of day, and one line says what changed later |
 
 ## What the test runs found
 

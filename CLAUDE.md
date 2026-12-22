@@ -9,7 +9,7 @@ travels from idea to main is in [docs/sdlc.md](docs/sdlc.md); a review follows [
 | Path | What |
 | --- | --- |
 | `SPEC.md`, `PRIMER.md` | The language, and the text that teaches it to a model |
-| `python/axl` | Reference: message, cbor, noise, token, session, link, guard, plan, bridges (mcp, a2a), check, demo, office (invoice, bank, followup, desk, till) |
+| `python/axl` | Reference: message, cbor, noise, token, session, link, guard, plan, bridges (mcp, a2a), check, demo, office (invoice, bank, followup, desk, till, clock) |
 | `c/src`, `c/include` | C99 core without malloc, for chips. `c/third_party` is vendored: do not edit |
 | `site`, `bench` | Website and the measurements behind every number on it |
 | `app` | The window app's installers; the window itself is `python/axl/app.py`. A workflow publishes them from `main` |
