@@ -28,6 +28,11 @@ on:
   schedule:
     - cron: "17 5 * * 1"   # Mondays 05:17 UTC, in case a provider changed its model
   workflow_dispatch:
+    inputs:
+      chat:
+        description: "Show the example turns of `axl primer --chat` before each question"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -77,14 +82,16 @@ jobs:
           SHA256: ${{ matrix.sha256 }}
           NAME: ${{ matrix.name }}
           FILE: ${{ matrix.file }}
-        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --correct --min 0 --out "$FILE.json"
+          CHAT: ${{ inputs.chat && '--chat' || '' }}
+        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --correct $CHAT --min 0 --out "$FILE.json"
       - name: Evals on the held-out cases (never used to change the primer)
         env:
           MODEL: ${{ matrix.model }}
           SHA256: ${{ matrix.sha256 }}
           NAME: ${{ matrix.name }}
           FILE: ${{ matrix.file }}
-        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --cases sdlc/evals/heldout/cases.json --correct --min 0 --out "$FILE-heldout.json"
+          CHAT: ${{ inputs.chat && '--chat' || '' }}
+        run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --cases sdlc/evals/heldout/cases.json --correct $CHAT --min 0 --out "$FILE-heldout.json"
       - name: Show the answers
         if: always()
         env:
