@@ -61,4 +61,6 @@ not the test.
 - A repair that guessed a verb turned "dance" into "cancel": repair the shape, never the content.
 - A new version left old numbers behind: README badge, CITATION.cff, SECURITY.md, the C core
   (`c/include/axl.h`, `c/CMakeLists.txt`), the site in three languages, the wiki.
+- `main` takes only a pull request that is up to date and green ([docs/sdlc.md](docs/sdlc.md)): after another
+  merge, merge `main` into your branch and wait for the checks again.
 - Git tags cannot be pushed from an agent session: add a line to `docs/audits/TAGS` instead.
