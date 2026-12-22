@@ -4,6 +4,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+The first version with a fixed format. What SPEC §10 lists as fixed does not change in a way that breaks a
+device in use without a new major version. The person's tools, the WebSocket, sound, Pico and the `pq`
+mode are still experimental. There is no independent external audit.
+
 A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-audit.md): 73 findings,
 9 of them high; and 16 more in the first version of the repairs). Update from 1.0.0rc1.
 
@@ -27,6 +33,8 @@ A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-
   Python): each punch carries the worker's signature and the clock's, a correction takes the worker and a
   manager, payroll gets minutes per day and no time of day. `axl clock demo|check`, `axl.clock`.
   Scenario 39.
+- A test that holds the code against bytes that 1.0 wrote: messages, a right with a budget and two
+  signatures, a receipt, a withdrawal and nine handshakes (`python/tests/test_frozen.py`).
 - `axl primer --chat` and `axl.primer_chat()`: the primer and fourteen example turns as chat messages,
   for a small model (intent 0009).
 - Evals: 21 held-out and 14 fresh cases, `run.py --chat`, `--correct`, `--cases` and `--primer`.

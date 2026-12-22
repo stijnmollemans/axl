@@ -9,7 +9,7 @@ A compact, always-encrypted language that lets AI agents (Claude, Grok, local an
 talk to computers, servers, websites, IoT devices and each other, without loss and without
 man-in-the-middle attacks. Conceived by Stijn Mollemans.
 
-> Status: v1.0, release candidate 1. [What is fixed and what is still an experiment](SPEC.md#10-versioning). Reviewed in seven internal, AI-assisted audits ([reports](docs/audits)); no independent external audit. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
+> Status: v1.0. [What is fixed and what is still an experiment](SPEC.md#10-versioning). Reviewed in seven internal, AI-assisted audits ([reports](docs/audits)); no independent external audit. Do not use for anything safety-critical. Use at your own risk: see the [disclaimer](DISCLAIMER.md).
 >
 > **Website:** https://stijnmollemans.github.io/axl/ (English, Nederlands, français) · **Nederlands:** [waarom AXL](docs/waarom-axl.md) · **Français :** [pourquoi AXL](docs/pourquoi-axl.md)
 
@@ -97,7 +97,7 @@ Method and limits: [bench/README.md](bench/README.md). More: [docs/why-axl.md](d
 
 | Path | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Specification v1.0, release candidate 1 |
+| [SPEC.md](SPEC.md) | Specification v1.0 |
 | [PRIMER.md](PRIMER.md) | Text that teaches a language model to speak AXL; [which models learned it](docs/models.md) |
 | `python/axl/` | Reference implementation: deterministic CBOR, messages, Noise, signed rights, sessions |
 | `python/axl/__main__.py` | The command `axl`: `demo`, `person`, `desk`, `ticket`, `clock`, `check`, `explain`, `encode`, `decode`, `primer`, `schema`, `errors`, `bridge`, `security` |

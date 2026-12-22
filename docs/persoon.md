@@ -2,7 +2,7 @@
 
 English: [person.md](person.md). Français : [personne.md](personne.md). Specificatie:
 [SPEC §7.2](../SPEC.md). Waarom: [intent 0008](intents/0008-the-person-decides/intent.md).
-Kandidaat voor versie 1; de audits zijn intern en met AI gemaakt. Gebruik op eigen risico:
+Experimenteel in 1.0: dit kan nog veranderen. De audits zijn intern en met AI gemaakt. Gebruik op eigen risico:
 [DISCLAIMER.md](../DISCLAIMER.md).
 
 Een assistent mag veel zelf doen. Voor de rest moet hij het u vragen, en het toestel wacht op uw
