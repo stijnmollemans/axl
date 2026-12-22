@@ -3,6 +3,7 @@
 The modem is the vendored ggwave 0.4.3 (`make -C c sound`). Without that library the audio tests
 are skipped, unless AXL_REQUIRE_SOUND=1 (set in CI) makes a missing library a failure.
 """
+import array
 import os
 import random
 import struct
@@ -28,12 +29,13 @@ def air(dst, pcm, piece=None):
 
     ggwave misses about one clean transmission in 1,700, and which one depends on the exact
     samples (measured, see docs/sound.md). These tests use random keys, so the sender here does what
-    a real one does when nothing was heard: play it again a few milliseconds later. What the
+    a real one does when nothing was heard: play it again a little later and a little softer. What the
     protocol itself does about lost transmissions is tested separately, with retry()."""
     modem = getattr(dst, "modem", dst)
     hear = getattr(dst, "hear", None) or dst.feed
-    for shift in (0, 300, 500, 700):
-        before, out, data = modem.received, [], b"\x00" * (2 * shift) + pcm
+    for shift, loud in ((0, 1), (300, 0.95), (500, 0.9), (700, 0.85)):
+        softer = pcm if loud == 1 else array.array("h", (int(v * loud) for v in array.array("h", pcm))).tobytes()
+        before, out, data = modem.received, [], b"\x00" * (2 * shift) + softer
         for i in range(0, len(data), piece or len(data)):     # in pieces, as a sound card delivers it
             out += hear(data[i:i + (piece or len(data))])
         if modem.received > before:
@@ -341,6 +343,28 @@ def test_any_lost_transmission_of_the_handshake_is_recovered_by_retry(peers, pat
         finally:
             a.close()
             b.close()
+
+
+# ggwave 0.4.3 never hears this packet at volume 25 on "ultrasound-normal", whenever it is played
+UNHEARD = bytes.fromhex("a276a8ae932500822326e191f410614bd6393863862d1777bbcc114899a1a965fa")
+
+
+@audio
+def test_a_packet_that_is_never_heard_at_one_volume_gets_through_with_retry():
+    with sound.Modem("ultrasound-normal", volume=25) as tx, sound.Modem() as rx:
+        for shift in (0, 300, 500, 700):
+            assert rx.feed(b"\x00" * (2 * shift) + tx.encode(UNHEARD)) == []
+        for volume in (21, 22, 23, 24):                          # what retry() picks from at volume 25
+            assert rx.feed(tx.encode(UNHEARD, volume=volume)) == [UNHEARD]
+    for volume in (1, 4, 5, 25, 100):                            # and it stays within what a modem takes
+        with sound.Modem("ultrasound-normal", volume=volume) as modem:
+            a, asked = sound.SoundPeer(Signer(), "NN", True, modem=modem), []
+            encode = a.modem.encode
+            a.modem.encode = lambda p, volume=None: asked.append(volume) or encode(p, volume=volume)
+            a.start()
+            for _ in range(20):
+                assert a.retry()
+            assert asked[0] == volume and volume not in asked[1:] and all(1 <= v <= 100 for v in asked)
 
 
 @audio

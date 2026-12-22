@@ -85,9 +85,11 @@ zin aankomen. De vertaler vult zijn eigen korte zinnen aan tot 15 bytes, en alle
 krijgt het merk "onbetrouwbaar".
 
 ggwave mist af en toe ook een hele uitzending: 10 van 17.000 pakketten van 33 tot 140 bytes op een
-zuivere lus, ongeveer één op 1.700. Welke hangt af van de exacte samples, en enkele milliseconden
-later opnieuw afspelen hielp in de gevallen die we probeerden. `SoundPeer.retry()` doet dat voor de
-handshake en `hello`; daarna herhaalt je toepassing een verzoek dat geen antwoord kreeg, met
+zuivere lus, ongeveer één op 1.700. Welke hangt af van de exacte samples. Op "ultrasound-normal"
+stuurden we daarna 12.999 pakketten, elk tot vier keer: 19 gingen de eerste keer verloren, en 7
+daarvan (één pakket op 1.900) elke keer, hoe vaak ze ook op hetzelfde volume werden afgespeeld. Alle
+7 kwamen door op elk van twaalf andere volumes. `SoundPeer.retry()` herhaalt de handshake en `hello`
+daarom enkele milliseconden verschoven en iets zachter of luider; daarna herhaalt je toepassing een verzoek dat geen antwoord kreeg, met
 `meta.idem` als het maar één keer mag gebeuren.
 
 In een simulatie met toegevoegde witte ruis, van 20 dB stiller dan het signaal tot 5 dB luider,

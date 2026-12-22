@@ -80,9 +80,11 @@ check: a short Gibberlink sentence can arrive as a different sentence. The trans
 short sentences to 15 bytes, and everything it receives is marked untrusted.
 
 ggwave also misses a whole transmission now and then: 10 of 17,000 packets of 33 to 140 bytes on a
-clean loop, about one in 1,700. Which one depends on the exact samples, and playing it again a few
-milliseconds later got it through in the cases we tried. `SoundPeer.retry()` does that for the
-handshake and `hello`; after that your application repeats a request that got no answer, with
+clean loop, about one in 1,700. Which one depends on the exact samples. On "ultrasound-normal" we
+then sent 12,999 packets, each up to four times: 19 were lost the first time, and 7 of those (one
+packet in 1,900) every time, however often they were played at the same volume. All 7 got through at
+each of twelve other volumes. `SoundPeer.retry()` therefore repeats the handshake and `hello` a few
+milliseconds off and a little softer or louder; after that your application repeats a request that got no answer, with
 `meta.idem` when it must happen only once.
 
 In a simulation with added white noise, from 20 dB quieter than the signal to 5 dB louder, 299 of

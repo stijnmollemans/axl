@@ -24,6 +24,9 @@ Found by a random search after the release candidate, each with a test that fail
 - The bridge dropped a healthy channel when a model's own arguments could not be written as a message,
   and called the device unreachable. It now says that the call cannot be sent.
 - `axl check` failed with a Python error on a JSON-RPC message whose `method` is not text.
+- Over sound, about one packet in 1,900 is never heard at one exact volume, and `SoundPeer.retry()`
+  repeated it at that same volume, so a handshake could stay stuck. A repeat now also changes the
+  volume a little (SPEC §8).
 - A test looked for four digits in a log that also holds the clock, and failed when the time held them.
 
 ## [1.0.0rc1] - 2026-12-22
