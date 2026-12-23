@@ -16,7 +16,7 @@ Thank you for helping. Parafo was originated by Stijn Mollemans; contributions o
 
 ## Reporting a bug or asking for something
 
-Use the [issue forms](https://github.com/stijnmollemans/axl/issues/new/choose). A bug report needs the
+Use the [issue forms](https://github.com/stijnmollemans/parafo/issues/new/choose). A bug report needs the
 version or commit, what you did, what you expected and what happened. A security problem never goes
 in an issue: see [SECURITY.md](SECURITY.md).
 

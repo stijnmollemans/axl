@@ -20,7 +20,7 @@ forgotten. Three small sets of tools on a Parafo door make that shorter and more
 ## Try it in two lines
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo desk --demo
 ```
 

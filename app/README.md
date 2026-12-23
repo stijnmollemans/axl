@@ -1,7 +1,7 @@
 # The Parafo app and its installers
 
 For people who do not want to install Python or open a terminal. Download:
-https://stijnmollemans.github.io/axl/#download
+https://stijnmollemans.github.io/parafo/#download
 
 | System | File | Install |
 | --- | --- | --- |
@@ -46,8 +46,8 @@ The files are not signed with a paid certificate, so the system warns:
   and choose *Open Anyway*.
 
 To be sure a file is the one this repository built, compare it with `SHA256SUMS` on the
-[release page](https://github.com/stijnmollemans/axl/releases/tag/app), or run
-`gh attestation verify Parafo-Setup-x64.exe --repo stijnmollemans/axl`. The proof itself is a file
+[release page](https://github.com/stijnmollemans/parafo/releases/tag/app), or run
+`gh attestation verify Parafo-Setup-x64.exe --repo stijnmollemans/parafo`. The proof itself is a file
 of the release too, `parafo-app.intoto.jsonl` (build provenance, signed through Sigstore with the
 identity of the workflow run): add `--bundle parafo-app.intoto.jsonl` to check against that file.
 

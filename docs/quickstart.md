@@ -8,15 +8,15 @@ a shorter guide: [first steps](first-steps.md) ([Nederlands](eerste-stappen.md),
 ## 1. Install and look
 
 ```sh
-git clone https://github.com/stijnmollemans/axl
-cd axl/python
+git clone https://github.com/stijnmollemans/parafo
+cd parafo/python
 pip install -e ".[test]"
 parafo demo                      # or: python -m parafo demo --lang nl
 ```
 
 Without git, one line does the same:
-`pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"`.
-Without installing at all, run from `axl/python` with `PYTHONPATH=.`
+`pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"`.
+Without installing at all, run from `parafo/python` with `PYTHONPATH=.`
 (PowerShell: `$env:PYTHONPATH="."`), which needs only `pip install cryptography`.
 
 The demo plays one story over a real encrypted channel on your machine: an owner gives an
@@ -91,10 +91,10 @@ A model writes the JSON text form; your code converts and encrypts. Four files a
 
 | File | What it is |
 | --- | --- |
-| `parafo primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak Parafo |
-| `parafo schema`, or [axl.schema.json](https://stijnmollemans.github.io/axl/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
-| `parafo errors --json`, or [errors.json](https://stijnmollemans.github.io/axl/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
-| [llms.txt](https://stijnmollemans.github.io/axl/llms.txt) | the summary and the links, for a model that reads the site |
+| `parafo primer`, or [primer.txt](https://stijnmollemans.github.io/parafo/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak Parafo |
+| `parafo schema`, or [axl.schema.json](https://stijnmollemans.github.io/parafo/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
+| `parafo errors --json`, or [errors.json](https://stijnmollemans.github.io/parafo/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
+| [llms.txt](https://stijnmollemans.github.io/parafo/llms.txt) | the summary and the links, for a model that reads the site |
 
 A loop that holds up in practice:
 

@@ -20,7 +20,7 @@ registraties. Iedereen die de publieke sleutel van de klok heeft, kan ze nakijke
 ## Probeer het
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo clock demo --lang nl
 ```
 

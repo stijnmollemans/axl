@@ -19,7 +19,7 @@ vergeten is. Drie kleine reeksen hulpmiddelen op een Parafo-deur maken dat korte
 ## Proberen in twee regels
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo desk --demo --lang nl
 ```
 

@@ -8,7 +8,7 @@ An assistant may do a lot on its own. For the rest it has to ask you, and the de
 signature. The question arrives on a page on your own computer.
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo person demo
 ```
 

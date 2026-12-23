@@ -19,7 +19,7 @@ est oubliée. Trois petits jeux d'outils sur une porte Parafo rendent cela plus 
 ## Essayer en deux lignes
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo desk --demo --lang fr
 ```
 

@@ -3,7 +3,7 @@
 ## For people who use an assistant
 
 **Can I use Parafo today?** To try it and to build with it: yes. As a finished product: no. The
-[app](https://stijnmollemans.github.io/axl/#download) shows Parafo and lets you try it; connecting an
+[app](https://stijnmollemans.github.io/parafo/#download) shows Parafo and lets you try it; connecting an
 assistant to a real device still takes someone with some technical knowledge.
 
 **What do I need?** For the demo: the app (Windows, macOS on Apple silicon, Linux), or a computer
@@ -26,7 +26,7 @@ and no cloud service: everything runs on your own devices.
 
 **Is it safe? Is it production-ready?** It is built on known building blocks (Noise, Ed25519,
 ML-KEM) and was reviewed six times internally with the help of AI; the reports are in
-[docs/audits](https://github.com/stijnmollemans/axl/tree/main/docs/audits). There is no
+[docs/audits](https://github.com/stijnmollemans/parafo/tree/main/docs/audits). There is no
 independent external audit yet. It is experimental: do not use it where a mistake puts people in
 danger.
 
@@ -35,7 +35,7 @@ the assistant is told not to follow it. If it is misled anyway, it still cannot 
 right, because the device checks every request itself.
 
 **Who is responsible if something goes wrong?** You use Parafo at your own risk; see the
-[disclaimer](https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md).
+[disclaimer](https://github.com/stijnmollemans/parafo/blob/main/DISCLAIMER.md).
 
 ## For developers
 

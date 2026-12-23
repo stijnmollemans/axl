@@ -2,9 +2,9 @@
 
 **Your AI assistant does the work. You sign.**
 
-[![Security checks](https://github.com/stijnmollemans/axl/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/security.yml)
-[![CodeQL](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/axl/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stijnmollemans/axl/badge)](https://scorecard.dev/viewer/?uri=github.com/stijnmollemans/axl)
+[![Security checks](https://github.com/stijnmollemans/parafo/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/parafo/actions/workflows/security.yml)
+[![CodeQL](https://github.com/stijnmollemans/parafo/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/parafo/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stijnmollemans/parafo/badge)](https://scorecard.dev/viewer/?uri=github.com/stijnmollemans/parafo)
 [![Audit: internal, AI-assisted, 7 reports, 2026-12-22](https://img.shields.io/badge/audit-internal%20(AI--assisted)%2C%207%20reports%2C%202026--12--22-blue)](docs/audits/2026-12-22-rc1-audit.md)
 
 Parafo lets an AI assistant check e-invoices, book them and prepare payments, within limits that you
@@ -12,7 +12,7 @@ sign. The program at the other end checks every request against those limits. An
 waits for your signature on that exact action. It is made for Belgian accounting offices and shops,
 and works with Claude and other MCP clients through [the bridge](docs/mcp-bridge.md).
 
-**Nederlands:** [eerste stappen](docs/eerste-stappen.md), [kantoorwerk](docs/kantoor.md), [waarom Parafo](docs/waarom-parafo.md) · **Français :** [premiers pas](docs/premiers-pas.md), [travail de bureau](docs/bureau.md), [pourquoi Parafo](docs/pourquoi-parafo.md) · **Website:** https://stijnmollemans.github.io/axl/
+**Nederlands:** [eerste stappen](docs/eerste-stappen.md), [kantoorwerk](docs/kantoor.md), [waarom Parafo](docs/waarom-parafo.md) · **Français :** [premiers pas](docs/premiers-pas.md), [travail de bureau](docs/bureau.md), [pourquoi Parafo](docs/pourquoi-parafo.md) · **Website:** https://stijnmollemans.github.io/parafo/
 
 ![A payment waits for a decision; the end of the new account number is hidden](docs/img/person-en.png)
 
@@ -40,17 +40,17 @@ C core. Coming from AXL: `import axl` is now `import parafo`, the command `axl` 
 
 | You are | Start with | Then |
 | --- | --- | --- |
-| Someone who uses an assistant | [First steps](docs/first-steps.md) ([Nederlands](docs/eerste-stappen.md), [français](docs/premiers-pas.md)) | The [website](https://stijnmollemans.github.io/axl/) |
+| Someone who uses an assistant | [First steps](docs/first-steps.md) ([Nederlands](docs/eerste-stappen.md), [français](docs/premiers-pas.md)) | The [website](https://stijnmollemans.github.io/parafo/) |
 | A developer | [Quickstart](docs/quickstart.md) | [SPEC.md](SPEC.md), the [MCP bridge](docs/mcp-bridge.md), the [C core](c/README.md) |
 | A language model | [PRIMER.md](PRIMER.md) (about 1,300 tokens) and [llms.txt](site/llms.txt) | [axl.schema.json](site/axl.schema.json), [errors.json](site/errors.json) |
 
-No Python and no terminal? [Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS or Linux: a window
+No Python and no terminal? [Download the app](https://stijnmollemans.github.io/parafo/#download) for Windows, macOS or Linux: a window
 with 13 jobs from daily work to try, a checker for messages and your own e-invoices, the primer, and the command `parafo` ([what is in it](app/README.md)).
 
 With Python 3.10 or newer, two lines show it working on your own machine:
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo demo          # --lang nl or --lang fr
 ```
 
@@ -143,7 +143,7 @@ Method and limits: [bench/README.md](bench/README.md). More: [docs/why-parafo.md
 ## Try it
 
 ```sh
-git clone https://github.com/stijnmollemans/axl && cd axl/python
+git clone https://github.com/stijnmollemans/parafo && cd parafo/python
 pip install -e ".[test]"            # Python 3.10 or newer; adds the command `parafo`
 parafo demo                         # a lamp, an assistant and a right, in plain words
 parafo check '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}'   # names what is wrong and repairs it

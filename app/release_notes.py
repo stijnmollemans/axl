@@ -6,7 +6,7 @@
 import json
 import sys
 
-REPO = "https://github.com/stijnmollemans/axl"
+REPO = "https://github.com/stijnmollemans/parafo"
 
 TEXT = """The Parafo app with its installers, built by a [workflow]({repo}/actions/workflows/app.yml) from commit [`{short}`]({repo}/commit/{commit}) (version {version}, {day}).
 This release is replaced whenever `main` changes, so the links below always give the newest build.
@@ -21,7 +21,7 @@ This release is replaced whenever `main` changes, so the links below always give
 
 Each one holds the app (a window: demo, message checker, primer) and the command `parafo`. No Python needed.
 
-**Not signed with a paid certificate.** Windows shows "Windows protected your PC": choose *More info*, then *Run anyway*. macOS refuses the first start: open *System Settings*, *Privacy & Security*, and choose *Open Anyway*. Check a download first if you want certainty: compare it with `SHA256SUMS`, or run `gh attestation verify <file> --repo stijnmollemans/axl`, which proves the file was built by this repository's workflow from the commit above. That proof is also a file here, `parafo-app.intoto.jsonl`: add `--bundle parafo-app.intoto.jsonl` to check against it.
+**Not signed with a paid certificate.** Windows shows "Windows protected your PC": choose *More info*, then *Run anyway*. macOS refuses the first start: open *System Settings*, *Privacy & Security*, and choose *Open Anyway*. Check a download first if you want certainty: compare it with `SHA256SUMS`, or run `gh attestation verify <file> --repo stijnmollemans/parafo`, which proves the file was built by this repository's workflow from the commit above. That proof is also a file here, `parafo-app.intoto.jsonl`: add `--bundle parafo-app.intoto.jsonl` to check against it.
 
 Parafo is experimental. The audits are internal and AI-assisted; there is no independent external audit. Use at your own risk: see the [disclaimer]({repo}/blob/main/DISCLAIMER.md). More: [app/README.md]({repo}/blob/main/app/README.md).
 """

@@ -46,7 +46,7 @@ draait op uw eigen toestellen.
 
 ## Bekijk het zelf, in vijf minuten
 
-De eenvoudigste weg is de app: [download ze](https://stijnmollemans.github.io/axl/?lang=nl#download) voor Windows, macOS of Linux,
+De eenvoudigste weg is de app: [download ze](https://stijnmollemans.github.io/parafo/?lang=nl#download) voor Windows, macOS of Linux,
 installeer ze zoals elk ander programma en kies een van de 13 klussen uit de praktijk.
 De bestanden zijn niet
 ondertekend met een betaald certificaat, dus Windows en macOS waarschuwen bij de eerste start; op de
@@ -57,7 +57,7 @@ open een opdrachtvenster (Windows: "Terminal" of "PowerShell"; Mac: "Terminal") 
 regels:
 
 ```
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo demo --lang nl
 ```
 
@@ -116,4 +116,4 @@ de [MCP-brug](mcp-bridge.md); geef die aan wie het voor u opzet.
 - [Waarom Parafo](waarom-parafo.md): toepassingen in boekhouding, winkel, robotica en recht, met metingen
 - [Zekerheid rond één handeling](zekerheid.md): budget, tweede handtekening, intrekken, ontvangstbewijs
 - [De geteste praktijkgevallen](scenarios.md) (Engels)
-- [De website](https://stijnmollemans.github.io/axl/?lang=nl)
+- [De website](https://stijnmollemans.github.io/parafo/?lang=nl)

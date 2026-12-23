@@ -32,8 +32,8 @@ from .appcases import ASKS, ASSISTANT, DEVICES, FIELDS, ITEMS, LIMITS, STORY, WO
 from .apptext import T, finding
 from .desk import LocalPage
 
-SITE = "https://stijnmollemans.github.io/axl/"
-REPO = "https://github.com/stijnmollemans/axl"
+SITE = "https://stijnmollemans.github.io/parafo/"
+REPO = "https://github.com/stijnmollemans/parafo"
 DOWNLOAD = SITE + "?lang={lang}#download"
 LATEST = REPO + "/releases/download/app/version.json"  # written by .github/workflows/app.yml
 GUIDE = {"en": "first-steps.md", "nl": "eerste-stappen.md", "fr": "premiers-pas.md"}

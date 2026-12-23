@@ -7,9 +7,9 @@ each other, without loss and without man-in-the-middle attacks.
 Focus: repetitive work where **time savings and certainty** matter, in robotics and in
 white-collar processes such as administration, finance and legal.
 
-**Website:** https://stijnmollemans.github.io/axl/ · measured gains: −93 % tokens and ~15× faster for an
-agent booking 50 invoices, thanks to plans ([why Parafo](https://github.com/stijnmollemans/axl/blob/main/docs/why-parafo.md),
-[waarom Parafo](https://github.com/stijnmollemans/axl/blob/main/docs/waarom-parafo.md)).
+**Website:** https://stijnmollemans.github.io/parafo/ · measured gains: −93 % tokens and ~15× faster for an
+agent booking 50 invoices, thanks to plans ([why Parafo](https://github.com/stijnmollemans/parafo/blob/main/docs/why-parafo.md),
+[waarom Parafo](https://github.com/stijnmollemans/parafo/blob/main/docs/waarom-parafo.md)).
 
 ## Start here
 
@@ -22,4 +22,4 @@ agent booking 50 invoices, thanks to plans ([why Parafo](https://github.com/stij
 - [[Teach an AI Parafo]]: the prompt primer
 - [[Roadmap]] and [[FAQ]]
 
-The normative text is [SPEC.md](https://github.com/stijnmollemans/axl/blob/main/SPEC.md).
+The normative text is [SPEC.md](https://github.com/stijnmollemans/parafo/blob/main/SPEC.md).

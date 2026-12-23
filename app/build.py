@@ -181,7 +181,7 @@ Replaces: axl-app
 Conflicts: axl-app
 Section: utils
 Priority: optional
-Homepage: https://stijnmollemans.github.io/axl/
+Homepage: https://stijnmollemans.github.io/parafo/
 Description: Parafo, a language between AI assistants and devices (app and command)
  The app shows Parafo at work on this machine, checks a message and holds the
  primer for an assistant. The command `parafo` does the same in a terminal.

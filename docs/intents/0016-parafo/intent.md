@@ -29,6 +29,7 @@ lines of the README and the site did not say who it is for. Stijn aims it at Bel
 
 ## Open questions
 
-- The name of the repository, and with it every address with `/axl`. Only the owner can change it. GitHub
-  redirects a repository after a rename. It does not redirect its GitHub Pages site.
+- The repository gets the name `parafo` too. Only the owner can change it, in the settings on GitHub. GitHub
+  redirects the old repository address. It does not redirect the old site, so every address here changes in one
+  pull request that is merged right after the rename.
 - Whether the name is free as a trade mark (BOIP, EUIPO). Nobody has looked yet.

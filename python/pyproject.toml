@@ -15,8 +15,8 @@ pq = ["cryptography>=48"]  # hybrid and post-quantum modes: ML-KEM, ML-DSA (SPEC
 parafo = "parafo.__main__:main"
 
 [project.urls]
-Homepage = "https://stijnmollemans.github.io/axl/"
-Repository = "https://github.com/stijnmollemans/axl"
+Homepage = "https://stijnmollemans.github.io/parafo/"
+Repository = "https://github.com/stijnmollemans/parafo"
 
 [build-system]
 requires = ["setuptools>=69"]

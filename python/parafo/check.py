@@ -233,7 +233,7 @@ def json_schema():
     }
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://stijnmollemans.github.io/axl/axl.schema.json",
+        "$id": "https://stijnmollemans.github.io/parafo/axl.schema.json",
         "title": "Parafo message, text form, version 1",
         "type": "object", "additionalProperties": False, "required": ["v", "op", "id"],
         "properties": {k: props[k] for k in m.FIELDS},

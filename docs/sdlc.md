@@ -49,7 +49,7 @@ GitHub takes nothing on `main` except a pull request that is up to date with `ma
 checks are green: CodeQL, the static analyses, the audit tests and the sanitizers. They are the ones that
 run on every pull request. The other workflows run only when their files change, so GitHub cannot require
 them: look at them yourself before you merge. A job that gets another name must also get it in the
-[rule](https://github.com/stijnmollemans/axl/rules/30072122), or every pull request waits for the old one.
+[rule](https://github.com/stijnmollemans/parafo/rules/30072122), or every pull request waits for the old one.
 
 The gate is a Claude Code hook (`.claude/settings.json`). It works when Claude Code is started
 in the repository folder. A person lifts it for one session by starting that session with

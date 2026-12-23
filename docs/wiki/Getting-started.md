@@ -2,17 +2,17 @@
 
 ## The app, without Python
 
-[Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS (Apple silicon)
+[Download the app](https://stijnmollemans.github.io/parafo/#download) for Windows, macOS (Apple silicon)
 or Linux. It installs a window with 13 jobs from daily work to try, a checker for messages
 and your own e-invoices, the primer, and the command `parafo`. The files are not signed with a paid certificate, so Windows and macOS warn at the first
-start: [what to expect](https://github.com/stijnmollemans/axl/blob/main/app/README.md).
+start: [what to expect](https://github.com/stijnmollemans/parafo/blob/main/app/README.md).
 
 ## See it work, with Python
 
 Requirements: Python 3.10 or newer, on Windows, Linux or macOS, ARM or x86.
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo demo          # --lang nl or --lang fr
 ```
 
@@ -25,8 +25,8 @@ encryption and the checks are real.
 ## Work on it
 
 ```sh
-git clone https://github.com/stijnmollemans/axl
-cd axl/python
+git clone https://github.com/stijnmollemans/parafo
+cd parafo/python
 pip install -e ".[test]"
 python -m pytest -q
 python examples/quickstart.py

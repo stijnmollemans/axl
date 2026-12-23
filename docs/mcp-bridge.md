@@ -102,7 +102,7 @@ Claude Desktop / Claude Code configuration for direction 2:
       "args": ["-m", "parafo.bridge", "serve-mcp", "--key", "/path/bridge.json",
                "--peer", "robot=192.168.1.40:7400@<robot ed25519_pub>",
                "--token", "robot=/path/robot.token", "--audit", "/path/audit.jsonl"],
-      "env": {"PYTHONPATH": "/path/axl/python"}
+      "env": {"PYTHONPATH": "/path/parafo/python"}
     }
   }
 }

@@ -46,7 +46,7 @@ everything runs on your own devices.
 
 ## See it for yourself, in five minutes
 
-The simplest way is the app: [download it](https://stijnmollemans.github.io/axl/?lang=en#download) for Windows, macOS or Linux,
+The simplest way is the app: [download it](https://stijnmollemans.github.io/parafo/?lang=en#download) for Windows, macOS or Linux,
 install it like any other program and pick one of the 13 jobs from daily work. The files are not signed with a paid
 certificate, so Windows and macOS warn at the first start; the download page says what to choose.
 
@@ -55,7 +55,7 @@ open a command window (Windows: "Terminal" or "PowerShell"; Mac: "Terminal") and
 lines:
 
 ```
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/parafo/archive/refs/heads/main.zip#subdirectory=python"
 python -m parafo demo
 ```
 
@@ -112,4 +112,4 @@ These are the four steps. The technical detail, with the exact commands, is in t
 - [Why Parafo](why-parafo.md): use cases in bookkeeping, retail, robotics and legal work, with measurements
 - [Certainty around one action](certainty.md): budget, second signature, withdrawal, receipt
 - [The tested cases from practice](scenarios.md)
-- [The website](https://stijnmollemans.github.io/axl/?lang=en)
+- [The website](https://stijnmollemans.github.io/parafo/?lang=en)

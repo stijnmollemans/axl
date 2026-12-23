@@ -18,7 +18,7 @@ Use is at your own risk: see [DISCLAIMER.md](DISCLAIMER.md).
 **Do not open a public issue for security problems.**
 
 Report privately through GitHub:
-[report a vulnerability](https://github.com/stijnmollemans/axl/security/advisories/new)
+[report a vulnerability](https://github.com/stijnmollemans/parafo/security/advisories/new)
 (GitHub private vulnerability reporting; the same form is behind **Report a vulnerability** on the
 **Security** tab of this repository).
 

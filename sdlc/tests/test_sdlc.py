@@ -43,8 +43,8 @@ def edit(path, tool="Edit"):
     "cat c/third_party/monocypher/monocypher.c | head", "cp c/third_party/monocypher/LICENCE.md /tmp/",
     "sed -i 's/a/b/' c/third_party/blake2/axl_blake2s.c",              # AXL's own glue
     "grep -n Mollemans NOTICE", "cat LICENSE > /tmp/licence.txt",
-    "gh api repos/stijnmollemans/axl/releases", "pip install twine",
-    "gh api repos/stijnmollemans/axl/actions/workflows/scorecard.yml/dispatches -f ref=main",
+    "gh api repos/stijnmollemans/parafo/releases", "pip install twine",
+    "gh api repos/stijnmollemans/parafo/actions/workflows/scorecard.yml/dispatches -f ref=main",
     "cat .github/workflows/publish.yml",
     "rm -rf c/build", "echo done > notes.txt",
 ])
@@ -58,9 +58,9 @@ def test_ordinary_work_passes(command):
     ("git push origin --tags", "release"),
     ("git push origin refs/tags/v0.9.0", "release"),
     ("gh release create v0.9.0 --notes x", "release"),
-    ("gh api repos/stijnmollemans/axl/git/refs/tags/v1 -X DELETE", "release"),
+    ("gh api repos/stijnmollemans/parafo/git/refs/tags/v1 -X DELETE", "release"),
     ("cd python && python -m build && twine upload dist/*", "release"),
-    ("gh api -X POST repos/stijnmollemans/axl/actions/workflows/publish.yml/dispatches -f ref=main", "release"),
+    ("gh api -X POST repos/stijnmollemans/parafo/actions/workflows/publish.yml/dispatches -f ref=main", "release"),
     ("gh workflow run publish.yml --ref main", "release"),
     ("git push --force origin main", "history"),
     ("git push -f origin HEAD:main", "history"),
