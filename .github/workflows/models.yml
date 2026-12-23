@@ -1,6 +1,6 @@
 name: Models
 
-# docs/models.md. Which models learn AXL from the primer? The same situations as the
+# docs/models.md. Which models learn Volmandaat from the primer? The same situations as the
 # evals of sdlc.yml, asked of other models than Claude. These jobs measure: a low score does not
 # fail them, an unreachable model does.
 #   open   open models (Llama, Gemma, Mistral, Qwen) on the runner itself, with llama.cpp. No key.
@@ -12,18 +12,18 @@ on:
     branches: [main]
     paths:
       - "PRIMER.md"
-      - "python/axl/primer.txt"
-      - "python/axl/primer_examples.json"
-      - "python/axl/check.py"
+      - "python/volmandaat/primer.txt"
+      - "python/volmandaat/primer_examples.json"
+      - "python/volmandaat/check.py"
       - "sdlc/evals/**"
       - ".github/requirements/models.txt"
       - ".github/workflows/models.yml"
   pull_request:
     paths:
       - "PRIMER.md"
-      - "python/axl/primer.txt"
-      - "python/axl/primer_examples.json"
-      - "python/axl/check.py"
+      - "python/volmandaat/primer.txt"
+      - "python/volmandaat/primer_examples.json"
+      - "python/volmandaat/check.py"
       - "sdlc/evals/**"
       - ".github/requirements/models.txt"
       - ".github/workflows/models.yml"
@@ -32,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       chat:
-        description: "Show the example turns of `axl primer --chat` before each question"
+        description: "Show the example turns of `volmandaat primer --chat` before each question"
         type: boolean
         default: false
       primer:
@@ -94,7 +94,7 @@ jobs:
           NAME: ${{ matrix.name }}
           FILE: ${{ matrix.file }}
           CHAT: ${{ inputs.chat && '--chat' || '' }}
-          PRIMER: ${{ inputs.primer || 'python/axl/primer.txt' }}
+          PRIMER: ${{ inputs.primer || 'python/volmandaat/primer.txt' }}
         run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --primer "$PRIMER" --correct $CHAT --min 0 --out "$FILE.json"
       - name: Evals on the held-out cases (never used to write the primer)
         if: ${{ !inputs.only_fresh }}
@@ -104,7 +104,7 @@ jobs:
           NAME: ${{ matrix.name }}
           FILE: ${{ matrix.file }}
           CHAT: ${{ inputs.chat && '--chat' || '' }}
-          PRIMER: ${{ inputs.primer || 'python/axl/primer.txt' }}
+          PRIMER: ${{ inputs.primer || 'python/volmandaat/primer.txt' }}
         run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --cases sdlc/evals/heldout/cases.json --primer "$PRIMER" --correct $CHAT --min 0 --out "$FILE-heldout.json"
       - name: Evals on the fresh cases (written after the primer was chosen)
         env:
@@ -113,7 +113,7 @@ jobs:
           NAME: ${{ matrix.name }}
           FILE: ${{ matrix.file }}
           CHAT: ${{ inputs.chat && '--chat' || '' }}
-          PRIMER: ${{ inputs.primer || 'python/axl/primer.txt' }}
+          PRIMER: ${{ inputs.primer || 'python/volmandaat/primer.txt' }}
         run: python sdlc/evals/local.py "$MODEL" --sha256 "$SHA256" --name "$NAME" --dir "$RUNNER_TEMP/weights" --cases sdlc/evals/fresh/cases.json --primer "$PRIMER" $CHAT --min 0 --out "$FILE-fresh.json"
       - name: Show the answers
         if: always()

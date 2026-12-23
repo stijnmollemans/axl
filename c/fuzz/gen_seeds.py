@@ -5,10 +5,10 @@ import os
 import struct
 import sys
 
-from axl import cbor
-from axl.message import to_binary, b64e
-from axl.token import Signer, issue
-from axl import noise
+from volmandaat import cbor
+from volmandaat.message import to_binary, b64e
+from volmandaat.token import Signer, issue
+from volmandaat import noise
 
 out = sys.argv[1] if len(sys.argv) > 1 else "c/fuzz/corpus"
 
@@ -98,7 +98,7 @@ put("noise", "dgram", bytes([2 * len(PATS)]) + struct.pack(">H", 30) + b"\x00" *
 put("noise", "stream", bytes([2 * len(PATS)]) + b"\x01" * 40)
 
 # ---- Pico (SPEC 5.7): fuzz_pico.c uses the key 0x11.., the label 1..8 and the gateway bytes 0x22.. ----
-from axl import pico
+from volmandaat import pico
 
 p_kid, p_key = bytes(range(1, 9)), b"\x11" * 32
 p_gw, p_dev = pico.Pico.gateway(p_kid, p_key), pico.Pico.device(p_kid, p_key, 3)

@@ -5,11 +5,11 @@ description: Use when a change touches what travels on the wire or what both end
 
 # A change to the wire
 
-Every AXL implementation must produce the same bytes. Follow these in order.
+Every Volmandaat implementation must produce the same bytes. Follow these in order.
 
 1. Write the change in SPEC.md first, in the section it belongs to, with an example in both the
    binary and the text form.
-2. Change the Python reference in `python/axl` and add tests in `python/tests`.
+2. Change the Python reference in `python/volmandaat` and add tests in `python/tests`.
 3. Regenerate the test vectors: `PYTHONPATH=python python c/tools/gen_vectors.py > c/tests/vectors.h`.
 4. Change the C core in `c/src` until `make -C c test` passes on the new vectors. No malloc, C99,
    and the Nano build (`HYBRID=0`) must still compile.

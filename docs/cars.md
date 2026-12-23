@@ -1,21 +1,21 @@
-# AXL and the dashboard of a car
+# Volmandaat and the dashboard of a car
 
 Originated by **Stijn Mollemans**. Tested on 2026-12-19. Nederlandse versie: [wagens.md](wagens.md).
 Old equipment in general: [old-devices.md](old-devices.md).
 
-The question: can an AI agent talk to the dashboard of a car through AXL, and for which makes?
+The question: can an AI agent talk to the dashboard of a car through Volmandaat, and for which makes?
 
 ## The short answer
 
 Yes for reading, for every make, through the diagnostic socket that the law requires. A car
-computer cannot run AXL itself and its program cannot be changed, so the form is the same as for
+computer cannot run Volmandaat itself and its program cannot be changed, so the form is the same as for
 other old equipment: an **adapter**. A car has three doors, and each needs its own adapter.
 
-| Door | What comes through | Which cars | AXL form | State |
+| Door | What comes through | Which cars | Volmandaat form | State |
 | --- | --- | --- | --- | --- |
-| **1. The diagnostic socket** (OBD-II, in Europe EOBD) | What the instrument cluster shows: speed, engine speed, temperatures, fuel level, battery voltage, warning lamp, fault codes, the vehicle number | Petrol cars first registered in the EU since 1 January 2001, diesel since 1 January 2004 (Directive 98/69/EC). Five wire protocols, from the K-line of 2001 to CAN | [`python/axl/car.py`](../python/axl/car.py) behind an ELM327-type adapter | **Built and tested**: 20 stand-in cars (scenario 15) and an emulator written by someone else |
-| **2. The screen in the car** (Android Automotive) | Vehicle properties an app in the car may read or set, such as climate | Models of Volvo, Polestar, Renault, Ford, Honda, GM, BMW, Audi and others | An AXL app inside the car | **Not built.** The rights are tested on a stand-in (scenario 16) |
-| **3. The maker's cloud** | Battery, range, odometer, location, trips; some commands | Cars with a data connection and an account, e.g. BMW CarData, Tesla Fleet API | An AXL gateway that holds the key or the consent | **Not connected to a real maker.** Tested on a stand-in (scenario 16) |
+| **1. The diagnostic socket** (OBD-II, in Europe EOBD) | What the instrument cluster shows: speed, engine speed, temperatures, fuel level, battery voltage, warning lamp, fault codes, the vehicle number | Petrol cars first registered in the EU since 1 January 2001, diesel since 1 January 2004 (Directive 98/69/EC). Five wire protocols, from the K-line of 2001 to CAN | [`python/volmandaat/car.py`](../python/volmandaat/car.py) behind an ELM327-type adapter | **Built and tested**: 20 stand-in cars (scenario 15) and an emulator written by someone else |
+| **2. The screen in the car** (Android Automotive) | Vehicle properties an app in the car may read or set, such as climate | Models of Volvo, Polestar, Renault, Ford, Honda, GM, BMW, Audi and others | A Volmandaat app inside the car | **Not built.** The rights are tested on a stand-in (scenario 16) |
+| **3. The maker's cloud** | Battery, range, odometer, location, trips; some commands | Cars with a data connection and an account, e.g. BMW CarData, Tesla Fleet API | A Volmandaat gateway that holds the key or the consent | **Not connected to a real maker.** Tested on a stand-in (scenario 16) |
 
 Phone projection (Android Auto, Apple CarPlay) is not a door: it shows the phone's apps on the
 car's screen and does not open the car's own data.
@@ -101,7 +101,7 @@ examples. The one exception is the emulator in the next section.
 
 | Check | Result |
 | --- | --- |
-| Dashboards and fault memories read correctly, one AXL message per car | 19 of 20 (13 questions to the car each) |
+| Dashboards and fault memories read correctly, one Volmandaat message per car | 19 of 20 (13 questions to the car each) |
 | Four cars from 2001 to 2006 on the wires from before CAN give the same fields as a 2025 car | yes |
 | What a car does not report is `null`: no odometer on older cars, no engine speed or fuel on electric ones | yes |
 | An answer with the wrong service byte is dropped, not believed | yes |
@@ -153,7 +153,7 @@ case is now part of scenario 15.
 
 - **Reading is open, writing is locked, and that is right.** UN Regulation 155 on cyber security
   applies to new car models in the EU since mid-2022 and to all new cars since July 2024. Makers
-  put a secure gateway behind the socket. AXL does not try to get around it: the adapter offers
+  put a secure gateway behind the socket. Volmandaat does not try to get around it: the adapter offers
   one write (erase faults), and reports the car's refusal as a refusal.
 - **Vehicle data is personal data.** The European Data Protection Board (Guidelines 01/2020)
   counts driving habits and location as personal data. That is why the vehicle number has its own
@@ -164,7 +164,7 @@ case is now part of scenario 15.
   and location as in scope, through the vehicle itself or through the maker's back end. BMW names
   CarData as its way of doing this; the customer gives and withdraws consent per service.
 - **A signed command is the maker's own rule as well.** Tesla's Fleet API says of a command that
-  is not signed: "the vehicle will reject the request and perform no action". An AXL gateway
+  is not signed: "the vehicle will reject the request and perform no action". A Volmandaat gateway
   that holds such a key adds what the key alone does not give: a right per agent, limits, and
   exactly-once.
 
@@ -193,14 +193,14 @@ The command only reads.
 
 ```sh
 cd python
-PYTHONPATH=. python -m axl.car 192.168.0.10:35000        # Wi-Fi adapter (address: see its leaflet)
-PYTHONPATH=. python -m axl.car /dev/rfcomm0              # Bluetooth or USB adapter (pip install pyserial)
-PYTHONPATH=. python -m axl.car COM5                      # the same on Windows
+PYTHONPATH=. python -m volmandaat.car 192.168.0.10:35000        # Wi-Fi adapter (address: see its leaflet)
+PYTHONPATH=. python -m volmandaat.car /dev/rfcomm0              # Bluetooth or USB adapter (pip install pyserial)
+PYTHONPATH=. python -m volmandaat.car COM5                      # the same on Windows
 ```
 
 Notes: do it parked. Cheap adapters differ in quality. The wireless link between such an adapter
-and the computer is the adapter's own (often Bluetooth with a fixed code) and AXL does not protect
-it: for permanent use, take a wired adapter on a small computer in the car and let AXL start there.
+and the computer is the adapter's own (often Bluetooth with a fixed code) and Volmandaat does not protect
+it: for permanent use, take a wired adapter on a small computer in the car and let Volmandaat start there.
 
 ## What is not covered
 
@@ -227,4 +227,4 @@ it: for permanent use, take a wired adapter on a small computer in the car and l
   [VAT on mixed-use cars](https://bakertilly.be/nl/news/aftrek-btw-van-gemengd-gebruikte-bedrijfsmiddelen/);
   [what a trip register holds](https://www.accountable.eu/nl-be/help-center/hoe-bepaal-ik-het-percentage-beroepsgebruik-van-mijn-wagen/)
 
-AXL was conceived by Stijn Mollemans. See [NOTICE](../NOTICE).
+Volmandaat was conceived by Stijn Mollemans. See [NOTICE](../NOTICE).

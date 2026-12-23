@@ -6,7 +6,7 @@
  *   - C99, no malloc, no global mutable state (except the optional RNG hook).
  *   - All buffers are supplied by the caller. Every function returns AXL_OK (0)
  *     or a negative axl_status code.
- *   - Byte-compatible with the Python reference implementation in python/axl.
+ *   - Byte-compatible with the Python reference implementation in python/volmandaat.
  *   - Cryptography comes from Monocypher 4 (X25519, Ed25519, ChaCha20-Poly1305)
  *     and the BLAKE2 reference code (BLAKE2s). Nothing is hand-written here.
  *   - Build with AXL_HYBRID (library and application alike) to add the hybrid
@@ -418,7 +418,7 @@ AXL_API int axl_token_verify(const axl_slice *chain, size_t n,
                              int op, const char *target, size_t target_len,
                              axl_slice args, int64_t now, const uint8_t *verifier,
                              axl_slice *leaf);
-/* Issue (sign) a token, byte-identical to python/axl/token.py issue().
+/* Issue (sign) a token, byte-identical to python/volmandaat/token.py issue().
  * ops_mask: bit (1 << op) per allowed verb. nbf: pass AXL_NO_NBF for none.
  * rsc, nonce12, parent: NULL for none. lim: raw CBOR map {"name": [lo, hi]} or empty. */
 #define AXL_NO_NBF INT64_MIN
@@ -616,7 +616,7 @@ AXL_API int axl_guard_check(const axl_guard *g, const axl_slice *chain, size_t n
  * was used last): AXL_OK, or AXL_E_ARG if nothing was counted yet. sums (optional) gets AXL_GUARD_SUMS values. */
 AXL_API int axl_budget_used(const axl_table *t, const uint8_t token_hash[32], uint64_t *calls, uint64_t *sums);
 
-/* Issue a token with a budget and/or an approval rule, byte-identical to python/axl/token.py.
+/* Issue a token with a budget and/or an approval rule, byte-identical to python/volmandaat/token.py.
  * bud: raw CBOR map {"n": calls, "sum": {"name": max}, "per": seconds or "month"}; apr: raw CBOR map
  * {"k": key, "or": [keys], "n": signatures, "free": {"name": [lo, hi]}}; either may be empty. Otherwise as axl_token_issue. */
 AXL_API int axl_token_issue_terms(const uint8_t issuer_sk[64], const uint8_t aud[32],

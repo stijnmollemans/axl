@@ -10,7 +10,7 @@
  *    serial port and the boot counter in EEPROM. Its size is the number in docs/pico.md.
  * 2. Without it, for an ATmega1284P (the same 8-bit core with more memory, because the test
  *    packets do not fit in 2 kB of RAM next to the device): the device gets the opening packet
- *    and the requests that python/axl/pico.py made (tests/vectors.h, PICO_FREEZER) and must
+ *    and the requests that python/volmandaat/pico.py made (tests/vectors.h, PICO_FREEZER) and must
  *    answer each with exactly the bytes the Python model of the device answers. Time is read
  *    from Timer1 (4 microseconds per tick at 16 MHz), the stack by painting the free memory and
  *    looking how far the paint was scraped off.

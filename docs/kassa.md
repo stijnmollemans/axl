@@ -2,7 +2,7 @@
 
 English: [till.md](till.md). Français : [caisse.md](caisse.md). Specificatie:
 [SPEC §5.12](../SPEC.md) (ontvangstbewijzen). Waarom en hoe het gebouwd is:
-[intents/0007-signed-till-ticket](intents/0007-signed-till-ticket/intent.md). AXL is
+[intents/0007-signed-till-ticket](intents/0007-signed-till-ticket/intent.md). Volmandaat is
 experimenteel; de audits zijn intern en door AI ondersteund. Gebruik op eigen risico:
 [DISCLAIMER.md](../DISCLAIMER.md).
 
@@ -23,7 +23,7 @@ zonder account, zonder de leverancier van de kassa ertussen.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl ticket demo --lang nl
+python -m volmandaat ticket demo --lang nl
 ```
 
 ```
@@ -44,7 +44,7 @@ Een ticket dat een model verzon, getekend met een andere sleutel: geweigerd (thi
 ```
 
 De winkel, de onkostendienst en de boekhouder van de demo draaien op uw eigen computer. Een
-ticket nakijken dat u kreeg: `python -m axl ticket check <getekende vorm> --key <sleutel van de kassa> --lang nl`.
+ticket nakijken dat u kreeg: `python -m volmandaat ticket check <getekende vorm> --key <sleutel van de kassa> --lang nl`.
 
 ## Hoe het werkt
 
@@ -124,8 +124,8 @@ een tweede keer, van wie ook, in welke latere sessie ook, verandert niets en zeg
 ## In uw eigen programma
 
 ```python
-from axl.till import Till, add_till_tools, add_claim_tools, pack, verify_ticket, verify_day, EXPENSE_FLOW
-from axl.followup import Worklist
+from volmandaat.till import Till, add_till_tools, add_claim_tools, pack, verify_ticket, verify_day, EXPENSE_FLOW
+from volmandaat.followup import Worklist
 
 till = Till("BE0123456749", "K1", key=device.public, path="till.book")
 add_till_tools(door, till)                    # till.sell, till.refund, till.close, book.*
@@ -204,4 +204,4 @@ verkopen en terugbetalen uit elkaar houden.
 Deze verwijzingen leggen uit waarom het geval eruitziet zoals het eruitziet. Ze zijn geen
 juridisch of fiscaal advies: zie [DISCLAIMER.md](../DISCLAIMER.md).
 
-AXL is bedacht door Stijn Mollemans. Zie [NOTICE](../NOTICE).
+Volmandaat is bedacht door Stijn Mollemans. Zie [NOTICE](../NOTICE).

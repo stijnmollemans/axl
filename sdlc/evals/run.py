@@ -3,7 +3,7 @@
 
 Each case in cases.json is one situation from a rule of PRIMER.md. The model gets the primer as
 its system prompt and the situation as its question, and answers with one message. The answer is
-graded without a model: it must be a valid AXL message (axl.check) with the fields the rule asks
+graded without a model: it must be a valid AXL message (volmandaat.check) with the fields the rule asks
 for, or no message at all where the rule says to stop.
 
     python sdlc/evals/run.py                         asks Claude through the Claude Code CLI
@@ -35,8 +35,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 
-from axl.check import check  # noqa: E402
-from axl.plan import PlanError, check_plan, resolve  # noqa: E402
+from volmandaat.check import check  # noqa: E402
+from volmandaat.plan import PlanError, check_plan, resolve  # noqa: E402
 
 DEFAULT_CMD = "claude -p --model {model} --tools '' --system-prompt-file {primer}"
 ANSWER_FORMAT = ("\n\nAnswer with exactly one AXL message as a JSON object and nothing else. "
@@ -88,7 +88,7 @@ def _has(obj, path):
 
 
 def run_plan(args, tools):
-    """Run a plan as a device would (python/axl/bridge.py), on tools that give a fixed answer.
+    """Run a plan as a device would (python/volmandaat/bridge.py), on tools that give a fixed answer.
     Returns (the calls made, what comes back to the model)."""
     env, calls = {}, []
     for i, step in enumerate(check_plan(args), 1):
@@ -169,7 +169,7 @@ def grade(case, answer):
 
 
 def correction(answer):
-    """What a device or `axl check` would send back when the answer is not a valid message, or None.
+    """What a device or `volmandaat check` would send back when the answer is not a valid message, or None.
     It depends on the answer alone: nothing of what the case expects goes to the model."""
     msg = extract(answer)
     if msg is None:
@@ -185,7 +185,7 @@ def correction(answer):
             + "\nSend the corrected message.")
 
 
-PRIMER = os.path.join(ROOT, "python", "axl", "primer.txt")
+PRIMER = os.path.join(ROOT, "python", "volmandaat", "primer.txt")
 
 
 def system_prompt():
@@ -224,8 +224,8 @@ def _reply_text(reply):
 
 
 def examples():
-    """Example turns for models that learn better from a conversation (`axl primer --chat`)."""
-    with open(os.path.join(ROOT, "python", "axl", "primer_examples.json"), encoding="utf-8") as f:
+    """Example turns for models that learn better from a conversation (`volmandaat primer --chat`)."""
+    with open(os.path.join(ROOT, "python", "volmandaat", "primer_examples.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -284,9 +284,9 @@ def main(argv=None):
     ap.add_argument("--answers", help="grade the answers in this JSON file instead of asking a model")
     ap.add_argument("--cases", default=os.path.join(HERE, "cases.json"))
     ap.add_argument("--chat", action="store_true",
-                    help="with --api: show the model the example turns of `axl primer --chat` before each question")
+                    help="with --api: show the model the example turns of `volmandaat primer --chat` before each question")
     ap.add_argument("--correct", action="store_true",
-                    help="with --api: a message that is not valid AXL goes back once with what `axl check` says about it; "
+                    help="with --api: a message that is not valid AXL goes back once with what `volmandaat check` says about it; "
                          "graded apart, the score stays that of the first answers")
     ap.add_argument("--min", type=float, default=0.8, help="lowest share of passed cases that still succeeds")
     ap.add_argument("--out", help="write the full result here as JSON")
@@ -294,7 +294,7 @@ def main(argv=None):
     ap.add_argument("--primer", help="another text than PRIMER.md, to try it out")
     args = ap.parse_args(argv)
     global PRIMER
-    PRIMER = args.primer or os.path.join(ROOT, "python", "axl", "primer.txt")
+    PRIMER = args.primer or os.path.join(ROOT, "python", "volmandaat", "primer.txt")
     with open(args.cases, encoding="utf-8") as f:
         cases = json.load(f)
     stored = None

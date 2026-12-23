@@ -1,4 +1,4 @@
-"""The adapters for cars (axl/car.py) and old equipment (axl/legacy.py): the awkward cases.
+"""The adapters for cars (volmandaat/car.py) and old equipment (volmandaat/legacy.py): the awkward cases.
 
 The scenarios show the normal course. These tests feed the adapters what a broken, noisy or
 hostile device could send, and check that nothing of it is believed or passed on as trusted text.
@@ -9,10 +9,10 @@ import time
 
 import pytest
 
-from axl.bridge import ToolHost
-from axl.car import CarError, Elm327, add_car_tools, decode_dtc
-from axl.legacy import LegacyError, LineDevice, ModbusRtu, add_line_tool, add_modbus_tools, crc16
-from axl.token import Signer, issue
+from volmandaat.bridge import ToolHost
+from volmandaat.car import CarError, Elm327, add_car_tools, decode_dtc
+from volmandaat.legacy import LegacyError, LineDevice, ModbusRtu, add_line_tool, add_modbus_tools, crc16
+from volmandaat.token import Signer, issue
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples"))
 from scenarios import Wire, cap_of  # noqa: E402

@@ -5,8 +5,8 @@ import socket
 
 import pytest
 
-from axl import message as m
-from axl.desk import MAX_BODY, Desk, demo_door, desk_for
+from volmandaat import message as m
+from volmandaat.desk import MAX_BODY, Desk, demo_door, desk_for
 
 JSON = {"Content-Type": "application/json"}
 
@@ -227,10 +227,10 @@ def test_a_month_of_invoices_in_two_requests(real):
 def test_the_desk_reaches_no_further_than_its_capability(tmp_path):
     import time
 
-    from axl.bridge import Peer
-    from axl.link import connect
-    from axl.noise import KeyPair
-    from axl.token import Signer, issue
+    from volmandaat.bridge import Peer
+    from volmandaat.link import connect
+    from volmandaat.noise import KeyPair
+    from volmandaat.token import Signer, issue
     server, peer, chain, booked = demo_door(str(tmp_path))
     try:
         # the demo's owner key is not ours: a desk that makes its own right gets nowhere

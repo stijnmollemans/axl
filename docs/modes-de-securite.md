@@ -3,10 +3,10 @@
 *Aussi en [English](security-modes.md) et en [Nederlands](beveiligingsmodi.md). Spécification :
 [SPEC §5.5 et §5.6](../SPEC.md#55-security-modes-classic-hybrid-post-quantum).*
 
-AXL chiffre chaque connexion. Depuis la version 0.5, c'est vous qui choisissez **comment**, parmi
+Volmandaat chiffre chaque connexion. Depuis la version 0.5, c'est vous qui choisissez **comment**, parmi
 trois modes. Depuis la version 0.6, le mode classique peut recevoir une clé prépartagée, le mode
 hybride tourne aussi dans le noyau C pour les puces, et un canal ouvert une fois se rouvre en
-128 octets dans chaque mode. AXL ne choisit pas à votre place, et deux appareils ne négocient jamais le mode entre
+128 octets dans chaque mode. Volmandaat ne choisit pas à votre place, et deux appareils ne négocient jamais le mode entre
 eux : vous le réglez des deux côtés. C'est voulu. Si les appareils pouvaient convenir du mode sur la
 ligne, un attaquant placé entre eux pourrait leur imposer le plus faible.
 
@@ -45,7 +45,7 @@ j'envoie doit-il rester secret ? ».
 | Fonctionne sur LoRa, par le son, en paquets UDP isolés | Oui | Seulement après une poignée de main sur une liaison en flux | Seulement après une poignée de main sur une liaison en flux |
 
 Les chiffres sont mesurés avec la référence Python (`bench/results.json`, clé `security`). Vous
-pouvez les mesurer sur votre propre machine : `python -m axl.security --lang fr`.
+pouvez les mesurer sur votre propre machine : `python -m volmandaat.security --lang fr`.
 
 ## Comment peser le choix
 
@@ -160,9 +160,9 @@ est un résumé et non un avis juridique.
 Les deux côtés reçoivent le même réglage.
 
 ```python
-from axl.link import connect, serve
-from axl.noise import KeyPair, KemKeyPair
-from axl.token import Signer, PQSigner
+from volmandaat.link import connect, serve
+from volmandaat.noise import KeyPair, KemKeyPair
+from volmandaat.token import Signer, PQSigner
 
 # hybride : les mêmes clés qu'avant, un mot de plus
 serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid")
@@ -177,17 +177,17 @@ conn = connect(host, 7400, signer, KemKeyPair(), security="pq", pq_signer=PQSign
 Avec la passerelle (bridge) :
 
 ```sh
-python -m axl.bridge keygen gateway.json            # crée aussi les clés post-quantiques ; affiche pq_id
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <clé> --security hybrid -- <serveur mcp>
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <clé> --owner-pq <pq_id> --security pq -- <serveur mcp>
-python -m axl.bridge issue --owner owner.json --holder <clé> --holder-pq <pq_id> --target "ledger.*"
-python -m axl.bridge serve-mcp --key agent.json --security pq --peer compta=host:7400@<clé>+<pq_id>
+python -m volmandaat.bridge keygen gateway.json            # crée aussi les clés post-quantiques ; affiche pq_id
+python -m volmandaat.bridge expose-mcp --key gateway.json --owner-pub <clé> --security hybrid -- <serveur mcp>
+python -m volmandaat.bridge expose-mcp --key gateway.json --owner-pub <clé> --owner-pq <pq_id> --security pq -- <serveur mcp>
+python -m volmandaat.bridge issue --owner owner.json --holder <clé> --holder-pq <pq_id> --target "ledger.*"
+python -m volmandaat.bridge serve-mcp --key agent.json --security pq --peer compta=host:7400@<clé>+<pq_id>
 ```
 
 Rouvrir un canal (des deux côtés) :
 
 ```python
-from axl.link import Tickets
+from volmandaat.link import Tickets
 serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid", tickets=Tickets())
 store, device = Tickets(), KeyPair()   # à garder tous deux tant que le programme tourne
 conn = connect(host, 7400, signer, device, security="hybrid", expect_peer=server_key, tickets=store)
@@ -195,23 +195,23 @@ conn.resumed                           # False la première fois, True ensuite
 ```
 
 ```sh
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
-python -m axl.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
+python -m volmandaat.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
+python -m volmandaat.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
 ```
 
 Une clé prépartagée pour un appareil qui reste en classique :
 
 ```sh
-python -m axl.bridge keygen-psk shared.key          # le même fichier des deux côtés, à garder secret
-python -m axl.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
-python -m axl.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
+python -m volmandaat.bridge keygen-psk shared.key          # le même fichier des deux côtés, à garder secret
+python -m volmandaat.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
+python -m volmandaat.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
 ```
 
 Une porte classique à côté du post-quantique (ou de l'hybride), pour les appareils qui ne peuvent
 pas faire plus :
 
 ```sh
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
+python -m volmandaat.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
     --classic-listen 0.0.0.0:7401 --classic-allow "meter.*" --classic-psk shared.key -- <mcp server>
 ```
 
@@ -222,12 +222,12 @@ En C : `axl_hs_set_psk` (ou `axl_hs_set_psk_fn` pour choisir la clé selon l'app
 Demandez un conseil pour votre cas (c'est un conseil ; rien n'est modifié) :
 
 ```sh
-python -m axl.security --lang fr --keep-years 10 --rules eu   # -> hybride
-python -m axl.security --lang fr --rules pure                 # -> post-quantique
-python -m axl.security --lang fr --nano                       # -> classique, avec une passerelle
+python -m volmandaat.security --lang fr --keep-years 10 --rules eu   # -> hybride
+python -m volmandaat.security --lang fr --rules pure                 # -> post-quantique
+python -m volmandaat.security --lang fr --nano                       # -> classique, avec une passerelle
 ```
 
-Il vous faut `cryptography` 48 ou plus récent (`pip install "axl-proto[pq]"`).
+Il vous faut `cryptography` 48 ou plus récent (`pip install "volmandaat[pq]"`).
 
 ## Ce qui est testé
 
@@ -264,9 +264,9 @@ Il vous faut `cryptography` 48 ou plus récent (`pip install "axl-proto[pq]"`).
 - Les messages à sens unique (relevés de capteurs) n'ont pas de forme post-quantique.
 - Personne en dehors du projet n'a revu cette conception. Les algorithmes sont des normes du NIST
   (FIPS 203 et 204) et la poignée de main suit des travaux publiés (Noise HFS, PQNoise), mais leur
-  usage dans AXL est nouveau. Utilisation à vos risques ; voir l'[avertissement](../DISCLAIMER.md).
+  usage dans Volmandaat est nouveau. Utilisation à vos risques ; voir l'[avertissement](../DISCLAIMER.md).
 
 Sources : voir la [version anglaise](security-modes.md#sources).
 
 ---
-AXL a été conçu par Stijn Mollemans. CC BY 4.0.
+Volmandaat a été conçu par Stijn Mollemans. CC BY 4.0.

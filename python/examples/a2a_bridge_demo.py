@@ -1,15 +1,15 @@
-"""Demo: the A2A <-> AXL bridge in both directions.
+"""Demo: the A2A <-> Volmandaat bridge in both directions.
 
-Part 1  AXL -> A2A.  A bookkeeping service and a warehouse robot speak AXL. A2aServer makes them
-        one A2A agent. Any A2A client (here: axl.a2a.A2aClient, the official a2a-sdk works too)
+Part 1  Volmandaat -> A2A.  A bookkeeping service and a warehouse robot speak Volmandaat. A2aServer makes them
+        one A2A agent. Any A2A client (here: volmandaat.a2a.A2aClient, the official a2a-sdk works too)
         books a Belgian invoice. The finance key may not touch the robot, and the robot refuses
         moves its capability token does not allow, even though the A2A caller asked.
-Part 2  A2A -> AXL.  A2aGateway turns that A2A agent back into AXL tools. An AXL agent calls
+Part 2  A2A -> Volmandaat.  A2aGateway turns that A2A agent back into Volmandaat tools. A Volmandaat agent calls
         them over an encrypted, mutually authenticated channel with a token from the owner.
 
 Run:  cd python && PYTHONPATH=. python examples/a2a_bridge_demo.py
 
-AXL was conceived by Stijn Mollemans. See NOTICE.
+Volmandaat was conceived by Stijn Mollemans. See NOTICE.
 """
 import itertools
 import json
@@ -22,12 +22,12 @@ from decimal import Decimal
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
-from axl import message as m  # noqa: E402
-from axl.a2a import A2aClient, A2aGateway, A2aServer  # noqa: E402
-from axl.bridge import AuditLog, DeviceBridge, Peer, Pins, ToolHost, verify_audit  # noqa: E402
-from axl.link import Server, connect  # noqa: E402
-from axl.noise import KeyPair  # noqa: E402
-from axl.token import Signer, issue  # noqa: E402
+from volmandaat import message as m  # noqa: E402
+from volmandaat.a2a import A2aClient, A2aGateway, A2aServer  # noqa: E402
+from volmandaat.bridge import AuditLog, DeviceBridge, Peer, Pins, ToolHost, verify_audit  # noqa: E402
+from volmandaat.link import Server, connect  # noqa: E402
+from volmandaat.noise import KeyPair  # noqa: E402
+from volmandaat.token import Signer, issue  # noqa: E402
 
 
 def ogm(n):
@@ -53,7 +53,7 @@ def main():
     tmp = tempfile.mkdtemp()
     owner = Signer()                                   # the firm that owns all devices
 
-    # two AXL devices: bookkeeping and a robot arm
+    # two Volmandaat devices: bookkeeping and a robot arm
     books_id, books_dh = Signer(), KeyPair()
     books = ToolHost(books_id, owner.public)
     books.add_tool("invoice.book", "Book a sales invoice with Belgian VAT (0, 6, 12 or 21 %).",
@@ -65,8 +65,8 @@ def main():
 
     with Server("127.0.0.1", 0, books_id, books_dh, books.handle) as s1, \
          Server("127.0.0.1", 0, arm_id, arm_dh, arm.handle) as s2:
-        print("Part 1: AXL devices as one A2A agent\n")
-        me, dh = Signer(), KeyPair()                   # the bridge's own AXL identity
+        print("Part 1: Volmandaat devices as one A2A agent\n")
+        me, dh = Signer(), KeyPair()                   # the bridge's own Volmandaat identity
         exp = time.time() + 3600
         t_books = issue(owner, me.public, "invoice.*", ["call"], exp, lim={"vat_pct": [0, 21]}, rsc=books_id.public)
         t_arm = issue(owner, me.public, "arm.*", ["call"], exp, lim={"z": [0, 200]}, rsc=arm_id.public)
@@ -98,7 +98,7 @@ def main():
             send(ops, "robot__arm_move", {"x": 10, "z": 150})
             send(ops, "robot__arm_move", {"x": 10, "z": 250})          # token on the device: z <= 200
 
-            print("\nPart 2: the same A2A agent as AXL tools\n")
+            print("\nPart 2: the same A2A agent as Volmandaat tools\n")
             gw_id, gw_dh, agent = Signer(), KeyPair(), Signer()
             gw = A2aGateway({"wh": A2aClient(base, bearer="finance-key")}, gw_id, owner.public,
                             pins=Pins(os.path.join(tmp, "pins.json")), audit=AuditLog(os.path.join(tmp, "gw.jsonl")))

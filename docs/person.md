@@ -9,7 +9,7 @@ signature. The question arrives on a page on your own computer.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl person demo
+python -m volmandaat person demo
 ```
 
 Open the address it prints. An assistant wants a markdown and a payment. The bank and the shelf are
@@ -45,9 +45,9 @@ stand-ins; the keys, the channel and your signature are real.
 
 ## Your own screen
 
-1. Make a key: `python -m axl.bridge keygen me.key`. Its `ed25519_pub` is the approver.
+1. Make a key: `python -m volmandaat.bridge keygen me.key`. Its `ed25519_pub` is the approver.
 2. Give the assistant a right that needs you:
-   `python -m axl.bridge issue --owner me.key --holder <assistant> --rsc <device> --target bank.pay --approver <you> --free eur=0:500`.
+   `python -m volmandaat.bridge issue --owner me.key --holder <assistant> --rsc <device> --target bank.pay --approver <you> --free eur=0:500`.
    A colleague who may sign when you are away: `--deputy <key>`, at most three. Two of you must sign:
    `--signatures 2`. The assistant's software then asks one after the other and stops at the first no.
 3. Write `person.json`:
@@ -60,16 +60,16 @@ stand-ins; the keys, the channel and your signature are real.
  "phrases": {"bank.pay": "Pay {eur} euro to {to_name}, account {iban}"}}
 ```
 
-4. Let it ask: `python -m axl person allow --config person.json --assistant Claude --questions 40 --days 7`
+4. Let it ask: `python -m volmandaat person allow --config person.json --assistant Claude --questions 40 --days 7`
    prints two rights, one to ask and one to collect the answers.
-5. Start: `python -m axl person run --config person.json`.
+5. Start: `python -m volmandaat person run --config person.json`.
 
 **With Claude or another MCP client** the bridge asks for you. Add your screen as a peer and name it:
-`python -m axl.bridge serve-mcp ... --peer me=127.0.0.1:7420@<you> --token me=ask.tok --token me=answer.tok --person me`.
+`python -m volmandaat.bridge serve-mcp ... --peer me=127.0.0.1:7420@<you> --token me=ask.tok --token me=answer.tok --person me`.
 Claude makes one ordinary call. It learns the outcome and never holds a signature. When you need
 longer than 50 seconds, it is told that the question is waiting; the same call later continues it.
 
-In Python: `axl.person.signed_call` does the same for your own agent.
+In Python: `volmandaat.person.signed_call` does the same for your own agent.
 
 ## What it does not do
 

@@ -1,7 +1,7 @@
 import pytest
 
-from axl import message as m
-from axl.schema import SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
+from volmandaat import message as m
+from volmandaat.schema import SchemaError, axl_to_json, json_to_axl, parse, to_mini, validate
 
 FIN = "{customer: text<1..100>, amount: num<0.01..1000000>, vat: 0|6|12|21, due?: time}"
 

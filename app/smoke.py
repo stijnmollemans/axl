@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Run an unpacked or installed copy of the app the way a user would, and fail loudly.
 
-    python app/smoke.py <folder that holds axl and axl-app> [version.json of the build]
+    python app/smoke.py <folder that holds volmandaat and volmandaat-app> [version.json of the build]
 
 Checks the command (version, demo, check, primer) and the window (its self-test walks through
 every view in three languages, in a browser without a screen). The window needs Edge, Chrome or
-Chromium; AXL_WINDOW=optional accepts a machine that has none. Run from the repository: the answers are compared
+Chromium; VOLMANDAAT_WINDOW=optional accepts a machine that has none. Run from the repository: the answers are compared
 with the source. With a version.json it also checks that the copy says it is that build.
 """
 import json
@@ -21,10 +21,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def main(argv):
     folder = os.path.abspath(argv[0])
     suffix = ".exe" if sys.platform == "win32" else ""
-    cli, gui = (os.path.join(folder, name + suffix) for name in ("axl", "axl-app"))
-    with open(os.path.join(ROOT, "python", "axl", "__init__.py"), encoding="utf-8") as f:
+    cli, gui = (os.path.join(folder, name + suffix) for name in ("volmandaat", "volmandaat-app"))
+    with open(os.path.join(ROOT, "python", "volmandaat", "__init__.py"), encoding="utf-8") as f:
         version = re.search(r'^__version__ = "([^"]+)"', f.read(), re.M).group(1)
-    with open(os.path.join(ROOT, "python", "axl", "primer.txt"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "python", "volmandaat", "primer.txt"), encoding="utf-8") as f:
         primer = f.read()
     expected = None
     if len(argv) > 1:
@@ -35,18 +35,18 @@ def main(argv):
         env.pop(name, None)
 
     with tempfile.TemporaryDirectory() as away:  # not in the source folder
-        def axl(*args, code=0):
+        def run_volmandaat(*args, code=0):
             done = subprocess.run((cli,) + args, cwd=away, env=env, capture_output=True, timeout=180)
             out = done.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
             assert done.returncode == code, (args, done.returncode, out, done.stderr.decode("utf-8", "replace"))
             return out
 
-        assert axl("version").strip() == f"axl {version}"
-        assert "Wat u zag" in axl("demo", "--lang", "nl")
-        assert "valid AXL" in axl("check", '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}')
-        assert "repaired" in axl("check", '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}', code=1)
-        assert axl("primer") == primer
-        assert "keygen" in axl("bridge", "--help")
+        assert run_volmandaat("version").strip() == f"volmandaat {version}"
+        assert "Wat u zag" in run_volmandaat("demo", "--lang", "nl")
+        assert "valid Volmandaat" in run_volmandaat("check", '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}')
+        assert "repaired" in run_volmandaat("check", '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}', code=1)
+        assert run_volmandaat("primer") == primer
+        assert "keygen" in run_volmandaat("bridge", "--help")
         print("command: ok")
 
         result_file = os.path.join(away, "selftest.json")
@@ -59,7 +59,7 @@ def main(argv):
         if expected:
             assert result["build"] == expected, ("this copy is another build", result["build"], expected)
         if not result["window"]:
-            assert os.environ.get("AXL_WINDOW") == "optional", "no browser on this machine to show the window"
+            assert os.environ.get("VOLMANDAAT_WINDOW") == "optional", "no browser on this machine to show the window"
         print("window: ok" if result["window"] else "window: not shown, this machine has no browser for it")
     return 0
 

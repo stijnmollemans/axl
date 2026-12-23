@@ -1,4 +1,4 @@
-"""axl/car.py and axl/legacy.py against emulators written by other people.
+"""volmandaat/car.py and volmandaat/legacy.py against emulators written by other people.
 
 The scenarios use this repository's own stand-ins. Here the same adapters talk to two
 independent programs from PyPI, so a mistake shared by adapter and stand-in would show:
@@ -21,10 +21,10 @@ import time
 
 import pytest
 
-from axl.bridge import ToolHost
-from axl.car import PROTOCOLS, Elm327, SocketPort, add_car_tools
-from axl.legacy import LegacyError, ModbusRtu, add_modbus_tools
-from axl.token import Signer, issue
+from volmandaat.bridge import ToolHost
+from volmandaat.car import PROTOCOLS, Elm327, SocketPort, add_car_tools
+from volmandaat.legacy import LegacyError, ModbusRtu, add_modbus_tools
+from volmandaat.token import Signer, issue
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples"))
 from scenarios import Wire, cap_of, denied, ok  # noqa: E402

@@ -5,8 +5,8 @@ import random
 import pytest
 
 from _office import Caller, door, sample
-from axl import message as m
-from axl.invoice import (MAX_ELEMENTS, MAX_XML, InvoiceError, add_invoice_tools, belgian_vat_ok, check,
+from volmandaat import message as m
+from volmandaat.invoice import (MAX_ELEMENTS, MAX_XML, InvoiceError, add_invoice_tools, belgian_vat_ok, check,
                          creditor_ref_ok, digest, example_ubl, iban_ok, key, read_ubl, structured_ref)
 
 
@@ -263,7 +263,7 @@ def test_a_right_for_the_check_alone_does_not_open_the_inbox(tmp_path):
 
 
 def test_the_inbox_knows_what_was_seen_before(tmp_path):
-    from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
+    from volmandaat.followup import INVOICE_FLOW, Worklist, add_followup_tools
     host, owner = door()
     work = Worklist(flow=INVOICE_FLOW)
     add_invoice_tools(host, _inbox(tmp_path), work)

@@ -1,9 +1,9 @@
-# AXL over geluid, en de Gibberlink-vertaler
+# Volmandaat over geluid, en de Gibberlink-vertaler
 
-Twee toestellen met een luidspreker en een microfoon kunnen AXL spreken zonder netwerk: een gsm en
+Twee toestellen met een luidspreker en een microfoon kunnen Volmandaat spreken zonder netwerk: een gsm en
 een kiosk, twee spraakagenten die elkaar via luidsprekers horen, een tablet en een machine op de
 werkvloer. De tonen komen van [ggwave](https://github.com/ggerganov/ggwave) (MIT), dezelfde modem
-die de Gibberlink-demo gebruikt. AXL voegt toe wat ggwave en Gibberlink niet hebben: versleuteling,
+die de Gibberlink-demo gebruikt. Volmandaat voegt toe wat ggwave en Gibberlink niet hebben: versleuteling,
 bewijs van wie spreekt, rechten die gecontroleerd kunnen worden en bescherming tegen opnames die
 opnieuw worden afgespeeld.
 
@@ -17,8 +17,8 @@ de gepubliceerde broncode van de demo.
     make -C c sound                         # bouwt de ggwave-modem (C++11), ongeveer één seconde
     cd python
     PYTHONPATH=. python examples/gibberlink_demo.py --wav out
-    PYTHONPATH=. python -m axl.gibberlink say "Twee nachten, 240 euro in totaal." hallo.wav
-    PYTHONPATH=. python -m axl.gibberlink listen hallo.wav
+    PYTHONPATH=. python -m volmandaat.gibberlink say "Twee nachten, 240 euro in totaal." hallo.wav
+    PYTHONPATH=. python -m volmandaat.gibberlink listen hallo.wav
 
 Met `--wav out` wordt elke uitzending als WAV-bestand bewaard. Speel een van de
 Gibberlink-bestanden af naast een gsm met een ggwave-ontvanger (bijvoorbeeld de app Waver van het
@@ -39,7 +39,7 @@ Gemeten met ggwave 0.4.3 op het protocol "audible fast" (de standaard van Gibber
 
 | Stap | Geluid | Tijd |
 | --- | --- | --- |
-| Baken "hier wordt AXL gesproken" | 16 bytes | 1,9 s |
+| Baken "hier wordt Volmandaat gesproken" | 16 bytes | 1,9 s |
 | Versleuteld kanaal openen tussen onbekenden (`NN`) | 2 uitzendingen | 7 s |
 | Beide identiteiten bewijzen (`hello` in beide richtingen) | 4 uitzendingen | 20 s extra |
 | Eén korte opdracht, bijvoorbeeld `lamp.set on = true` | 1 uitzending | 3,7 s |
@@ -78,7 +78,7 @@ zonder foutmelding:
 | 8 bytes | 4 van 100 | 5 van 100 |
 | 15, 20 en 33 bytes | telkens 0 van 300 | telkens 0 van 300 |
 
-AXL-pakketten zijn minstens 33 bytes en worden door de versleuteling gecontroleerd: een fout pakket
+Volmandaat-pakketten zijn minstens 33 bytes en worden door de versleuteling gecontroleerd: een fout pakket
 wordt weggegooid en nooit uitgevoerd. Het baken is om die reden 16 bytes lang gemaakt, met een
 eigen controle. Gibberlink heeft zo'n controle niet: een korte Gibberlink-zin kan als een andere
 zin aankomen. De vertaler vult zijn eigen korte zinnen aan tot 15 bytes, en alles wat hij ontvangt
@@ -104,10 +104,10 @@ Gibberlink zet gewone tekst in de lucht: een afzender van twee tekens, een `$` e
 
 | Richting | Wat er gebeurt |
 | --- | --- |
-| Gibberlink naar AXL | De zin wordt een AXL-`event` naar `gibberlink`. Tekst en afzender krijgen het merk `$untrusted`: het is iets wat een onbekende partij zei, nooit een opdracht en nooit een bewijs van een recht. |
-| AXL naar Gibberlink | Een `event` naar `gibberlink` wordt uitgesproken als zijn tekst. Elk ander bericht wordt uitgesproken in zijn zinsvorm, bijvoorbeeld `Roep hotel.book aan met nights = 2 (#7).` Tokens en `ext` worden nooit uitgesproken, want iedereen in de ruimte kan meeluisteren. |
+| Gibberlink naar Volmandaat | De zin wordt een Volmandaat-`event` naar `gibberlink`. Tekst en afzender krijgen het merk `$untrusted`: het is iets wat een onbekende partij zei, nooit een opdracht en nooit een bewijs van een recht. |
+| Volmandaat naar Gibberlink | Een `event` naar `gibberlink` wordt uitgesproken als zijn tekst. Elk ander bericht wordt uitgesproken in zijn zinsvorm, bijvoorbeeld `Roep hotel.book aan met nights = 2 (#7).` Tokens en `ext` worden nooit uitgesproken, want iedereen in de ruimte kan meeluisteren. |
 
-AXL-pakketten en Gibberlink-zinnen kunnen dezelfde luidspreker delen. Een AXL-pakket kan nooit als
+Volmandaat-pakketten en Gibberlink-zinnen kunnen dezelfde luidspreker delen. Een Volmandaat-pakket kan nooit als
 tekst gelezen worden, en vreemde tekst wordt aan de vertaler doorgegeven.
 
 Codevoorbeelden en de lijst van gebeurtenissen staan in de Engelse handleiding:
@@ -119,4 +119,4 @@ Codevoorbeelden en de lijst van gebeurtenissen staan in de Engelse handleiding:
 - Een test tegen een draaiende Gibberlink-agent.
 - Een C-voorbeeld voor ESP32 en RP2040 (ggwave heeft ontvangers voor beide).
 - Tonen die door een klassieke telefoonlijn gaan.
-- AXL in de browser, zodat een gsm niets moet installeren (ggwave bestaat ook als WebAssembly).
+- Volmandaat in de browser, zodat een gsm niets moet installeren (ggwave bestaat ook als WebAssembly).

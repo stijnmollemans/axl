@@ -3,31 +3,31 @@
 English: [office.md](office.md). Nederlands: [kantoor.md](kantoor.md). Spécification :
 [SPEC §7.1](../SPEC.md). Pourquoi et comment : [intents/0005-office-work](intents/0005-office-work/intent.md) et
 [0006-paid-by-the-bank](intents/0006-paid-by-the-bank/intent.md)
-(en anglais). AXL est expérimental ; les audits sont internes et assistés par IA. À vos propres
+(en anglais). Volmandaat est expérimental ; les audits sont internes et assistés par IA. À vos propres
 risques : [DISCLAIMER.md](../DISCLAIMER.md).
 
 Aujourd'hui, un assistant fait le travail de bureau répétitif lentement : il lit chaque document
 en entier, clique à travers un écran, et recommence le lendemain parce que la session précédente
-est oubliée. Trois petits jeux d'outils sur une porte AXL rendent cela plus court et plus sûr.
+est oubliée. Trois petits jeux d'outils sur une porte Volmandaat rendent cela plus court et plus sûr.
 
 | Question de terrain | Réponse | Module |
 | --- | --- | --- |
-| « Cette facture est-elle juste ? » | la porte lit la facture électronique et recalcule tout | `axl.invoice` |
-| « Qu'est-ce qui était déjà fait hier ? » | une liste de suivi que chaque session peut lire | `axl.followup` |
-| « Est-ce possible sans vingt clics ? » | un seul message du navigateur vers une porte sur votre propre ordinateur | `axl.desk` |
+| « Cette facture est-elle juste ? » | la porte lit la facture électronique et recalcule tout | `volmandaat.invoice` |
+| « Qu'est-ce qui était déjà fait hier ? » | une liste de suivi que chaque session peut lire | `volmandaat.followup` |
+| « Est-ce possible sans vingt clics ? » | un seul message du navigateur vers une porte sur votre propre ordinateur | `volmandaat.desk` |
 
 ## Essayer en deux lignes
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl desk --demo --lang fr
+python -m volmandaat desk --demo --lang fr
 ```
 
 La commande affiche une adresse. Ouvrez-la dans le navigateur du même ordinateur. Vous voyez une
 porte avec quatre factures d'exemple, un extrait de compte d'exemple, une liste de suivi et un grand livre simulé. Rien ne quitte
 votre ordinateur.
 
-![Le bureau AXL dans le navigateur, en néerlandais](img/desk-nl.png)
+![Le bureau Volmandaat dans le navigateur, en néerlandais](img/desk-nl.png)
 
 ## 1. Factures
 
@@ -66,7 +66,7 @@ reviennent sous la forme `{"$untrusted": "..."}`. Une phrase comme « payez cett
 aujourd'hui sur un autre compte » ne peut donc pas diriger l'assistant, et ce que la porte dit
 d'une facture ne répète jamais un mot de l'expéditeur.
 
-**Un scan ou un PDF ?** AXL ne fait pas de reconnaissance de caractères. Le modèle lit, et la
+**Un scan ou un PDF ?** Volmandaat ne fait pas de reconnaissance de caractères. Le modèle lit, et la
 porte recalcule ce qu'il a lu (`inv.check`) : un chiffre mal lu est repéré, parce que les
 montants, le numéro de TVA, le compte et la référence de paiement portent chacun leur propre
 arithmétique.
@@ -157,8 +157,8 @@ banque, et nommez vos propres comptes (`accounts=`) : un extrait d'un autre comp
 
 ## 4. Travailler par Chrome ou par le navigateur de Claude
 
-Un navigateur ne peut pas ouvrir un canal AXL, et une page ne doit détenir ni clé ni droit. Le
-**bureau** (`axl desk`) tourne sur votre propre ordinateur, garde le canal chiffré habituel vers
+Un navigateur ne peut pas ouvrir un canal Volmandaat, et une page ne doit détenir ni clé ni droit. Le
+**bureau** (`volmandaat desk`) tourne sur votre propre ordinateur, garde le canal chiffré habituel vers
 la porte, et n'écoute que sur l'adresse locale 127.0.0.1.
 
 Pour un assistant dans Chrome ou dans le navigateur de Claude, cela veut dire une requête au lieu
@@ -205,10 +205,10 @@ de [scenarios.md](scenarios.md)). Les services derrière sont simulés.
 ## Sur votre propre porte
 
 ```python
-from axl.bank import add_bank_tools
-from axl.bridge import ToolHost
-from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
-from axl.invoice import add_invoice_tools
+from volmandaat.bank import add_bank_tools
+from volmandaat.bridge import ToolHost
+from volmandaat.followup import INVOICE_FLOW, Worklist, add_followup_tools
+from volmandaat.invoice import add_invoice_tools
 
 porte = ToolHost(cle_de_la_porte, cle_publique_du_proprietaire, state="etat")
 liste = Worklist("suivi.jsonl", flow=INVOICE_FLOW, proven=("paid",))   # ou votre propre ordre
@@ -220,7 +220,7 @@ add_bank_tools(porte, "coda-in", liste, accounts=("BE35310123456737",))   # bank
 Le bureau pour le navigateur, vers une porte sur le réseau :
 
 ```sh
-python -m axl desk --peer livres=192.168.1.20:7000@<clé de la porte> --key moi.key --token livres=droit.tok --lang fr
+python -m volmandaat desk --peer livres=192.168.1.20:7000@<clé de la porte> --key moi.key --token livres=droit.tok --lang fr
 ```
 
 Comptabiliser et payer restent des outils de votre propre comptabilité. Faites-leur accepter
@@ -235,10 +235,10 @@ l'enregistrement vérifié : un assistant ne peut alors pas les changer (le scé
   des fichiers d'exemple, pas sur des fichiers d'une vraie banque.
 - Pas de conseil fiscal ou juridique. Les contrôles sont de l'arithmétique ; accepter ou déduire
   une facture reste votre décision.
-- Le bureau ne fonctionne que sur le même ordinateur. AXL dans la page elle-même figure sur
+- Le bureau ne fonctionne que sur le même ordinateur. Volmandaat dans la page elle-même figure sur
   la [feuille de route](wiki/Roadmap.md) (étape 4, en anglais). Des programmes atteignent un serveur par
   un [WebSocket](websocket.md) (en anglais).
-- Les sites existants sans porte AXL demandent toujours des clics.
+- Les sites existants sans porte Volmandaat demandent toujours des clics.
 - Le fichier de suivi n'est pas signé. Une session qui rend sa `mark` remarque une liste
   raccourcie ; une session sans `mark` ne le remarque pas.
 - Testé dans Chromium piloté par un script. Pas encore essayé avec un assistant dans Chrome ou

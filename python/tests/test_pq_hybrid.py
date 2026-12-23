@@ -1,14 +1,14 @@
 """Post-quantum hybrid forward secrecy (SPEC §5.6): Noise *hfs patterns with ML-KEM-768."""
 import pytest
 
-from axl import noise  # noqa: E402
+from volmandaat import noise  # noqa: E402
 
 if not noise.hybrid_available():
     pytest.skip("cryptography without ML-KEM", allow_module_level=True)
-from axl.link import connect, serve  # noqa: E402
-from axl.noise import KEM_CTLEN, KEM_PUBLEN, Handshake, KeyPair, NoiseError  # noqa: E402
-from axl.session import Session  # noqa: E402
-from axl.token import Signer  # noqa: E402
+from volmandaat.link import connect, serve  # noqa: E402
+from volmandaat.noise import KEM_CTLEN, KEM_PUBLEN, Handshake, KeyPair, NoiseError  # noqa: E402
+from volmandaat.session import Session  # noqa: E402
+from volmandaat.token import Signer  # noqa: E402
 
 
 def run(pattern, si=None, sr=None, payloads=(b"", b"", b"")):

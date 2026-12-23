@@ -1,22 +1,22 @@
-# AXL en het dashboard van een wagen
+# Volmandaat en het dashboard van een wagen
 
 Bedacht door **Stijn Mollemans**. Getest op 19-12-2026. English version: [cars.md](cars.md).
 Oude apparatuur in het algemeen: [oude-toestellen.md](oude-toestellen.md).
 
-De vraag: kan een AI-agent via AXL met het dashboard van een wagen praten, en voor welke merken?
+De vraag: kan een AI-agent via Volmandaat met het dashboard van een wagen praten, en voor welke merken?
 
 ## Het korte antwoord
 
-Ja voor lezen, bij elk merk, via de diagnosestekker die de wet oplegt. Een boordcomputer kan AXL
+Ja voor lezen, bij elk merk, via de diagnosestekker die de wet oplegt. Een boordcomputer kan Volmandaat
 niet zelf draaien en zijn programma kan niet gewijzigd worden. De vorm is dus dezelfde als voor
 andere oude apparatuur: een **adapter**. Een wagen heeft drie deuren, en elke deur vraagt een
 eigen adapter.
 
-| Deur | Wat erdoor komt | Welke wagens | Vorm van AXL | Stand |
+| Deur | Wat erdoor komt | Welke wagens | Vorm van Volmandaat | Stand |
 | --- | --- | --- | --- | --- |
-| **1. De diagnosestekker** (OBD-II, in Europa EOBD) | Wat het instrumentenbord toont: snelheid, toerental, temperaturen, brandstofpeil, batterijspanning, storingslampje, foutcodes, het chassisnummer | Benzinewagens voor het eerst ingeschreven in de EU sinds 1 januari 2001, diesels sinds 1 januari 2004 (richtlijn 98/69/EG). Vijf draadprotocollen, van de K-lijn van 2001 tot CAN | [`python/axl/car.py`](../python/axl/car.py) achter een adapter van het type ELM327 | **Gebouwd en getest**: 20 stand-in-wagens (scenario 15) en een emulator van iemand anders |
-| **2. Het scherm in de wagen** (Android Automotive) | Voertuigeigenschappen die een app in de wagen mag lezen of instellen, zoals de klimaatregeling | Modellen van Volvo, Polestar, Renault, Ford, Honda, GM, BMW, Audi en andere | Een AXL-app in de wagen | **Niet gebouwd.** De rechten zijn getest op een stand-in (scenario 16) |
-| **3. De cloud van de fabrikant** | Batterij, rijbereik, kilometerstand, locatie, ritten; enkele opdrachten | Wagens met een dataverbinding en een account, bv. BMW CarData, Tesla Fleet API | Een AXL-gateway die de sleutel of de toestemming bewaart | **Niet gekoppeld aan een echte fabrikant.** Getest op een stand-in (scenario 16) |
+| **1. De diagnosestekker** (OBD-II, in Europa EOBD) | Wat het instrumentenbord toont: snelheid, toerental, temperaturen, brandstofpeil, batterijspanning, storingslampje, foutcodes, het chassisnummer | Benzinewagens voor het eerst ingeschreven in de EU sinds 1 januari 2001, diesels sinds 1 januari 2004 (richtlijn 98/69/EG). Vijf draadprotocollen, van de K-lijn van 2001 tot CAN | [`python/volmandaat/car.py`](../python/volmandaat/car.py) achter een adapter van het type ELM327 | **Gebouwd en getest**: 20 stand-in-wagens (scenario 15) en een emulator van iemand anders |
+| **2. Het scherm in de wagen** (Android Automotive) | Voertuigeigenschappen die een app in de wagen mag lezen of instellen, zoals de klimaatregeling | Modellen van Volvo, Polestar, Renault, Ford, Honda, GM, BMW, Audi en andere | Een Volmandaat-app in de wagen | **Niet gebouwd.** De rechten zijn getest op een stand-in (scenario 16) |
+| **3. De cloud van de fabrikant** | Batterij, rijbereik, kilometerstand, locatie, ritten; enkele opdrachten | Wagens met een dataverbinding en een account, bv. BMW CarData, Tesla Fleet API | Een Volmandaat-gateway die de sleutel of de toestemming bewaart | **Niet gekoppeld aan een echte fabrikant.** Getest op een stand-in (scenario 16) |
 
 Telefoonprojectie (Android Auto, Apple CarPlay) is geen deur: ze toont de apps van de telefoon op
 het scherm van de wagen en opent de eigen gegevens van de wagen niet.
@@ -103,7 +103,7 @@ waarden zijn voorbeelden. De ene uitzondering is de emulator in het volgende dee
 
 | Controle | Resultaat |
 | --- | --- |
-| Dashboards en foutgeheugens juist gelezen, één AXL-bericht per wagen | 19 van 20 (telkens 13 vragen aan de wagen) |
+| Dashboards en foutgeheugens juist gelezen, één Volmandaat-bericht per wagen | 19 van 20 (telkens 13 vragen aan de wagen) |
 | Vier wagens van 2001 tot 2006 op de draden van voor CAN geven dezelfde velden als een wagen van 2025 | ja |
 | Wat een wagen niet meldt, is `null`: geen kilometerstand bij oudere wagens, geen toerental of brandstof bij elektrische | ja |
 | Een antwoord met de verkeerde dienstbyte wordt weggegooid, niet geloofd | ja |
@@ -155,7 +155,7 @@ plaats van dat antwoord te ontcijferen. Dat geval zit nu in scenario 15.
 
 - **Lezen is open, schrijven zit op slot, en dat is terecht.** VN-reglement 155 over
   cyberbeveiliging geldt in de EU voor nieuwe modellen sinds midden 2022 en voor alle nieuwe
-  wagens sinds juli 2024. Fabrikanten zetten een secure gateway achter de stekker. AXL probeert
+  wagens sinds juli 2024. Fabrikanten zetten een secure gateway achter de stekker. Volmandaat probeert
   daar niet omheen te gaan: de adapter biedt één schrijfactie (fouten wissen) en meldt de
   weigering van de wagen als een weigering.
 - **Voertuiggegevens zijn persoonsgegevens.** Het Europees Comité voor gegevensbescherming
@@ -170,7 +170,7 @@ plaats van dat antwoord te ontcijferen. Dat geval zit nu in scenario 15.
   toestemming per dienst.
 - **Een getekende opdracht is ook de regel van de fabrikant zelf.** De Fleet API van Tesla zegt
   over een opdracht die niet getekend is: "the vehicle will reject the request and perform no
-  action". Een AXL-gateway die zo'n sleutel bewaart, voegt toe wat de sleutel alleen niet geeft:
+  action". Een Volmandaat-gateway die zo'n sleutel bewaart, voegt toe wat de sleutel alleen niet geeft:
   een recht per agent, grenzen, en hooguit één keer.
 
 ## Waar dit goed voor is in een Belgisch bedrijf
@@ -199,15 +199,15 @@ De opdracht leest alleen.
 
 ```sh
 cd python
-PYTHONPATH=. python -m axl.car 192.168.0.10:35000        # wifi-adapter (adres: zie de bijsluiter)
-PYTHONPATH=. python -m axl.car /dev/rfcomm0              # bluetooth- of usb-adapter (pip install pyserial)
-PYTHONPATH=. python -m axl.car COM5                      # hetzelfde op Windows
+PYTHONPATH=. python -m volmandaat.car 192.168.0.10:35000        # wifi-adapter (adres: zie de bijsluiter)
+PYTHONPATH=. python -m volmandaat.car /dev/rfcomm0              # bluetooth- of usb-adapter (pip install pyserial)
+PYTHONPATH=. python -m volmandaat.car COM5                      # hetzelfde op Windows
 ```
 
 Let op: doe het geparkeerd. Goedkope adapters verschillen in kwaliteit. De draadloze verbinding
 tussen zo'n adapter en de computer is van de adapter zelf (vaak bluetooth met een vaste code) en
-wordt niet door AXL beschermd: neem voor vast gebruik een bedrade adapter op een kleine computer
-in de wagen en laat AXL daar beginnen.
+wordt niet door Volmandaat beschermd: neem voor vast gebruik een bedrade adapter op een kleine computer
+in de wagen en laat Volmandaat daar beginnen.
 
 ## Wat niet gedekt is
 
@@ -222,4 +222,4 @@ in de wagen en laat AXL daar beginnen.
 
 Dezelfde als in de Engelse versie: [cars.md, Sources](cars.md#sources).
 
-AXL is bedacht door Stijn Mollemans. Zie [NOTICE](../NOTICE).
+Volmandaat is bedacht door Stijn Mollemans. Zie [NOTICE](../NOTICE).

@@ -122,7 +122,7 @@ example: $(BUILD)/nano_lamp$(EXE) $(BUILD)/pico_freezer$(EXE) $(BUILD)/nano_pump
 	$(RUN) $(BUILD)/nano_pump$(EXE)
 .PHONY: example
 
-# ggwave modem for the sound binding (python/axl/sound.py, SPEC 7 and 8). C++11; not part of the
+# ggwave modem for the sound binding (python/volmandaat/sound.py, SPEC 7 and 8). C++11; not part of the
 # C99 core and not linked into it. On Windows (MinGW): make sound SOUNDLIB=build/ggwave.dll
 CXX ?= c++
 SOEXT := so

@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="@LANG@" translate="no" data-theme="@THEME@"><head><meta charset="utf-8"><title>Volmandaat</title>
+<meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="@LOGO@">
+<style nonce="@NONCE@">
+:root{color-scheme:light;--bg:#f6f7f9;--surface:#fff;--surface-2:#f1f3f6;--ink:#17191c;--ink-2:#575d66;--line:#e2e5ea;--accent:#1f6fd0;--accent-ink:#1757ac;
+--accent-soft:#e8f1fc;--good:#18714a;--good-soft:#e4f5ec;--warn:#7d5200;--warn-soft:#fdf1d3;--bad:#ad2a20;--bad-soft:#fdeae8;--shadow:0 1px 2px #1019280d,0 6px 20px #1019280f;--radius:14px}
+@media (prefers-color-scheme:dark){:root[data-theme=system]{color-scheme:dark;--bg:#0e1013;--surface:#17191d;--surface-2:#202329;--ink:#eef0f2;--ink-2:#a5abb4;--line:#2b2f36;--accent:#2672cf;--accent-ink:#8abdf5;
+--accent-soft:#15263b;--good:#7bd3a6;--good-soft:#12291e;--warn:#f0c869;--warn-soft:#30260d;--bad:#ff9d94;--bad-soft:#351a18;--shadow:0 1px 2px #0006}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1013;--surface:#17191d;--surface-2:#202329;--ink:#eef0f2;--ink-2:#a5abb4;--line:#2b2f36;--accent:#2672cf;--accent-ink:#8abdf5;
+--accent-soft:#15263b;--good:#7bd3a6;--good-soft:#12291e;--warn:#f0c869;--warn-soft:#30260d;--bad:#ff9d94;--bad-soft:#351a18;--shadow:0 1px 2px #0006}
+*{box-sizing:border-box} html,body{height:100%} body{margin:0;font:15px/1.55 system-ui,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:248px minmax(0,1fr)}
+h1{font-size:1.65rem;line-height:1.2;letter-spacing:-.015em;margin:0 0 .4rem;text-wrap:balance} h2{font-size:1.06rem;margin:0 0 .7rem;letter-spacing:-.005em} h3{font-size:1rem;margin:0} p{margin:0 0 .7rem}
+.small{font-size:.86rem;color:var(--ink-2)} .muted{color:var(--ink-2)} .mono{font-family:ui-monospace,Consolas,"SF Mono",Menlo,monospace;font-size:.84rem;overflow-wrap:anywhere}
+.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button,select,textarea,input{font:inherit;color:inherit} [hidden]{display:none!important}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:.48rem .95rem;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;font-weight:550}
+button:hover:not(:disabled){background:var(--surface-2)} button:disabled{opacity:.45;cursor:default}
+button.main,button.yes{position:relative;z-index:6;background:var(--accent);border-color:var(--accent);color:#fff} button.main:hover:not(:disabled),button.yes:hover:not(:disabled){background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
+:root[data-theme=dark] button.main:hover:not(:disabled),:root[data-theme=dark] button.yes:hover:not(:disabled){background:#4a93e6;border-color:#4a93e6}
+button.plain,button.link{border-color:transparent;background:none;color:var(--accent-ink);padding:.2rem .5rem;font-size:.9rem} button.link{margin-left:.3rem}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+#icons{position:absolute}
+nav{background:var(--surface);border-right:1px solid var(--line);padding:1.1rem .8rem .9rem;display:flex;flex-direction:column;gap:.15rem;height:100vh;position:sticky;top:0;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:.7rem;padding:0 .5rem 1.1rem;font-weight:700;font-size:1.25rem;letter-spacing:.01em} .brand span{width:40px;height:40px;border-radius:11px;background:#fff;border:1px solid var(--line);display:grid;place-items:center} .brand img{width:32px;height:32px}
+nav .group{font-size:.72rem;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);padding:.95rem .7rem .3rem}
+nav button{justify-content:flex-start;border:0;background:none;padding:.56rem .7rem;font-weight:500;width:100%;text-align:left} nav button[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:650}
+.badge{margin-left:auto;min-width:1.45rem;height:1.45rem;padding:0 .4rem;border-radius:1rem;background:var(--accent);color:#fff;font-size:.78rem;font-weight:700;display:grid;place-items:center}
+.foot{margin-top:auto;padding:1rem .7rem 0;font-size:.8rem;color:var(--ink-2)} .foot div{display:flex;gap:.45rem;align-items:center} .foot .i{width:16px;height:16px;color:var(--good)}
+
+main{padding:2rem 2.2rem 3rem;max-width:1180px;width:100%;margin:0 auto} main>section{animation:in .18s ease-out} @keyframes in{from{opacity:0;transform:translateY(4px)}}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem 1.5rem;align-items:center;margin-bottom:1.4rem} .top>div:first-child{display:contents} .top h1{margin:0} .top p{color:var(--ink-2);max-width:74ch;margin:0;grid-column:1/-1} .top .acts{display:flex;gap:.5rem;flex-wrap:wrap;grid-area:1/2}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.15rem 1.25rem;box-shadow:var(--shadow)} .stack{display:grid;gap:1.1rem;align-content:start}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.1rem;align-items:start} #examples{gap:.2rem .1rem} .row{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:.35rem;border-radius:1rem;padding:.12rem .65rem;font-size:.82rem;font-weight:600;background:var(--surface-2);color:var(--ink-2);white-space:nowrap} .pill .i{width:14px;height:14px;stroke-width:2.2}
+.good{background:var(--good-soft);color:var(--good)} .warn{background:var(--warn-soft);color:var(--warn)} .bad{background:var(--bad-soft);color:var(--bad)} .info{background:var(--accent-soft);color:var(--accent-ink)}
+.empty{color:var(--ink-2);padding:1.4rem 0;text-align:center} details summary{cursor:pointer;color:var(--ink-2);font-size:.86rem}
+
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.1rem;margin-bottom:1.1rem} .tile{display:block;text-align:left;padding:1.2rem 1.25rem;border-radius:var(--radius);box-shadow:var(--shadow);font-weight:400;transition:transform .12s,border-color .12s} .tile:hover{transform:translateY(-2px);border-color:var(--accent)}
+.tile .head{display:flex;align-items:center;gap:.7rem;font-weight:650} .chip{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink)} .tile .go{margin-left:auto;color:var(--ink-2)}
+.tile b{display:block;font-size:2.3rem;line-height:1.1;margin:.9rem 0 .15rem;font-weight:680;letter-spacing:-.02em;font-variant-numeric:tabular-nums} .tile p{color:var(--ink-2);margin:0;min-height:3.1em}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.2rem;padding:0;margin:0;list-style:none} .steps li{position:relative} .steps .chip{border-radius:50%;margin-bottom:.6rem} .steps li:not(:last-child)::after{content:"";position:absolute;top:20px;left:52px;right:-8px;border-top:2px dotted var(--line)}
+.feed{list-style:none;margin:0;padding:0} .feed li{display:flex;gap:.7rem;align-items:center;padding:.5rem 0;border-top:1px solid var(--line)} .feed li:first-child{border:0} .feed time{margin-left:auto;color:var(--ink-2);font-size:.82rem;font-variant-numeric:tabular-nums;flex:none} .feed .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none} .feed .dot .i{width:15px;height:15px;stroke-width:2.2}
+
+.q{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius);padding:1.15rem 1.3rem;box-shadow:var(--shadow);margin:0 0 1rem} .q h3{font-weight:550;color:var(--ink-2);font-size:.92rem} .q .phrase{font-size:1.22rem;line-height:1.35;font-weight:620;margin:.25rem 0 .2rem;overflow:hidden} .q .phrase bdi{overflow-wrap:anywhere;background:var(--accent-soft);border-radius:5px;padding:0 .2rem}
+.q table{border-collapse:collapse;width:100%;margin:.5rem 0} .q td{padding:.42rem .6rem .42rem 0;vertical-align:top;border-top:1px solid var(--line)} .q td:first-child{color:var(--ink-2);width:7.5rem;overflow-wrap:anywhere} .q .v{unicode-bidi:isolate;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;display:inline-block;max-width:100%;overflow:hidden;vertical-align:top}
+.mark{display:inline-block;background:var(--warn-soft);color:var(--warn);border-radius:5px;padding:.05rem .5rem;margin:.15rem .3rem 0 0;font-size:.8rem;font-weight:550} .why{background:var(--surface-2);border-radius:9px;padding:.6rem .85rem;margin:.7rem 0;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
+.err{color:var(--bad);font-weight:600} .err:empty{display:none} .retype{background:var(--accent-soft);padding:.65rem .8rem;border-radius:9px;margin:.45rem 0 .2rem} .q>div>button{margin:.2rem .5rem .4rem 0}
+input:not([type]),input[type=text],textarea,select{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:.42rem .65rem;max-width:100%} #lines{margin:.4rem 0 1rem;padding-left:1.1rem} #who p{margin:0 0 .4rem}
+
+.sums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin-bottom:1rem} .sum{padding:.8rem 1.1rem} .sum b{font-size:1.75rem;line-height:1.15;font-weight:680;font-variant-numeric:tabular-nums;display:block} .sum span{color:var(--ink-2);font-size:.88rem} .sum.on b{color:var(--warn)}
+.inv{padding:0;overflow:hidden;margin-bottom:.7rem} .inv>button{width:100%;border:0;border-radius:0;background:none;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 9.5rem 7.5rem 20px;gap:1rem;text-align:left;padding:.85rem 1.2rem;align-items:center;justify-content:stretch;font-weight:400} .inv>button b{display:block;font-weight:620;overflow-wrap:anywhere} .inv .amount{text-align:right;font-weight:650;font-variant-numeric:tabular-nums} .inv>button>.i{transition:transform .15s;color:var(--ink-2)} .inv>button[aria-expanded=true]>.i{transform:rotate(90deg)}
+.track{display:flex;gap:4px;margin-top:.35rem} .track i{height:4px;flex:1;border-radius:3px;background:var(--line)} .track i.on{background:var(--good)} .body{border-top:1px solid var(--line);padding:1rem 1.2rem 1.15rem} .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:.7rem 1.2rem;margin:0 0 .9rem} .facts dt{font-size:.8rem;color:var(--ink-2)} .facts dd{margin:0;font-weight:550;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.say{display:flex;gap:.6rem;border-radius:9px;padding:.6rem .85rem;margin:0 0 .6rem;align-items:flex-start} .say .i{margin-top:.12rem;width:18px;height:18px} .say>div{min-width:0;overflow-wrap:anywhere} .sender{background:var(--surface-2);border-radius:9px;padding:.6rem .85rem;margin:0 0 .8rem;overflow-wrap:anywhere;unicode-bidi:isolate}
+.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;background:var(--surface-2);transition:.12s} .drop.over{border-color:var(--accent);background:var(--accent-soft)} .drop .chip{margin:0 auto .6rem}
+
+/* Stijn Mollemans' logo as a watermark over every view: too faint to be in the way of a letter, and never in the way of a click */
+main::after{content:"";position:fixed;z-index:5;pointer-events:none;inset:0 0 0 248px;background:url("@MARK@") center/min(62vh,56vw) no-repeat;opacity:.07}
+:root[data-theme=dark] main::after{filter:invert(1) hue-rotate(180deg);opacity:.08} @media (prefers-color-scheme:dark){:root[data-theme=system] main::after{filter:invert(1) hue-rotate(180deg);opacity:.08}}
+@media (max-width:900px){main::after{inset:0 0 0 64px;background-size:min(62vh,74vw)}} @media (prefers-contrast:more),(forced-colors:active){main::after{display:none}}
+
+.jobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem 1.6rem} .jobs h3{font-size:.8rem;color:var(--ink-2);font-weight:650;margin:0 0 .3rem} .jobs button{width:100%;justify-content:flex-start;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font-weight:500;padding:.6rem .3rem;gap:.7rem} .jobs button:hover{background:var(--surface-2)} .jobs .i{color:var(--accent-ink)} .jobs .i:last-child{margin-left:auto;color:var(--ink-2);width:16px;height:16px}
+.pick{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 1.1rem} .pick .small{width:100%} .pick button{padding:.34rem .8rem;border-radius:1.2rem;font-weight:500;font-size:.92rem} .pick button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:650}
+.sofar .big{font-size:2.3rem;font-weight:680;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums} .sofar .feed{margin-top:.7rem}
+
+.night{background:linear-gradient(#0c1322,#16203a);border-radius:var(--radius);color:#e9eefb;position:relative;overflow:hidden;--b:0} .night svg{display:block;width:100%;height:auto} .night .light{opacity:var(--b);transition:opacity .5s} .night .read{position:absolute;left:1.25rem;top:1rem;font-size:2.4rem;font-weight:680;line-height:1;font-variant-numeric:tabular-nums} .night .read small{display:block;font-size:.9rem;font-weight:500;color:#aab7d6;margin-top:.35rem}
+.meter{padding:1.35rem 0 1.5rem;position:relative} .meter .bar{height:12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);position:relative;overflow:hidden} .meter .may{position:absolute;inset:0 auto 0 0;background:var(--accent-soft)} .meter .now{position:absolute;inset:0 auto 0 0;background:var(--accent);transition:width .5s} .meter span{position:absolute;font-size:.78rem;color:var(--ink-2);transform:translateX(-50%);white-space:nowrap} .meter .lim{top:0;color:var(--accent-ink);font-weight:650} .meter .tick{position:absolute;top:1.2rem;height:20px;border-left:2px solid var(--accent-ink)} .meter .z{bottom:0;transform:none;left:0} .meter .h{bottom:0;transform:none;right:0}
+.right{border:1px solid var(--line);background:var(--surface-2);border-radius:11px;padding:.9rem 1rem;display:grid;gap:.6rem} .right .big{font-size:1.3rem;font-weight:660} input[type=range]{width:100%;accent-color:var(--accent);height:1.6rem} .pips{display:inline-flex;gap:5px} .pips i{width:11px;height:11px;border-radius:50%;background:var(--accent)} .pips i.off{background:var(--line)}
+.asks{display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 .8rem} label.tick2{display:inline-flex;gap:.45rem;align-items:center;margin-right:1.2rem} input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:0}
+.talk{display:grid;gap:.75rem;max-height:430px;overflow:auto} .turn .ask{font-weight:550} .turn .ans{display:flex;gap:.5rem;margin-top:.25rem;border-radius:9px;padding:.5rem .75rem;align-items:flex-start} .turn .ans .i{margin-top:.12rem;width:18px;height:18px} .turn .who{font-size:.78rem;color:var(--ink-2)} .turn details{margin:.3rem 0 0 .2rem} .turn .mono{margin:.25rem 0}
+
+textarea{width:100%;min-height:210px;resize:vertical;display:block;padding:.8rem .9rem;border-radius:10px;font-family:ui-monospace,Consolas,Menlo,monospace;font-size:.9rem} .code{background:var(--surface-2);border-radius:9px;padding:.7rem .85rem;margin:0 0 .9rem;white-space:pre-wrap} .bars{display:grid;grid-template-columns:auto 1fr auto;gap:.4rem .8rem;align-items:center;font-size:.88rem;margin-bottom:.8rem} .bars div{height:10px;border-radius:6px;background:var(--line)} .bars div.b{background:var(--accent)} .prob{margin:0 0 .9rem;padding-left:1.1rem} .prob li{margin-bottom:.3rem;overflow-wrap:anywhere}
+.primer{max-height:360px;overflow:auto;white-space:pre-wrap;margin:0} .num{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center;flex:none} .do{display:flex;gap:.8rem;align-items:flex-start;margin-bottom:1rem} .do:last-child{margin:0} .do>div{flex:1;min-width:0}
+.refs{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));align-items:start} .refs details{border:1px solid var(--line);border-radius:10px;padding:.55rem .85rem;background:var(--surface)} .refs summary{color:var(--ink);font-weight:600} .refs p{margin:.4rem 0 0}
+.seg{display:inline-flex;margin-bottom:.5rem;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--surface-2);flex-wrap:wrap} .seg button{border:0;background:none;padding:.35rem .9rem;font-weight:500} .seg button[aria-pressed=true]{background:var(--surface);box-shadow:0 1px 3px #0002;font-weight:650;color:var(--accent-ink)}
+#over{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;text-align:center;z-index:9} #toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.6rem 1.1rem;border-radius:10px;max-width:80vw;z-index:8}
+@media (max-width:900px){body{grid-template-columns:64px minmax(0,1fr)} nav{padding:.9rem .5rem} nav button{justify-content:center;padding:.65rem;position:relative} nav button .l,nav .group,.foot span,.brand b,#ver{display:none} .brand{padding:0 .2rem .8rem} .brand span{width:42px} .badge{position:absolute;top:-3px;right:-3px;transform:scale(.8)} .foot{padding:.8rem 0;margin-inline:auto} main{padding:1.4rem 1.2rem} .two,.tiles,.jobs{grid-template-columns:1fr} .tile p{min-height:0} .top .acts{grid-area:3/1/auto/-1;margin-top:.5rem} .steps{grid-template-columns:1fr 1fr} .steps li::after{display:none} .inv>button{grid-template-columns:minmax(0,1fr) auto 20px;gap:.5rem 1rem} .inv .st{grid-column:1;grid-row:2} .inv .amount{grid-column:2;grid-row:1} .inv .when{grid-column:2;grid-row:2} .inv>button>.i{grid-column:3;grid-row:1}}
+@media (max-width:560px){.sums{grid-template-columns:1fr 1fr} .steps{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg id="icons" width="0" height="0" aria-hidden="true"><defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="M4 11.2 12 4l8 7.2M6 9.8V20h12V9.8M10 20v-5.5h4V20"/></symbol>
+<symbol id="decide" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.9 7 9.8 4.1-1.9 7-5.2 7-9.8V5.8L12 3Z"/><path d="m8.8 12 2.3 2.3 4.2-4.6"/></symbol>
+<symbol id="books" viewBox="0 0 24 24"><path d="M6 3h12v18l-2.4-1.6L13.2 21 12 20l-1.2 1-2.4-1.6L6 21V3ZM9 8h6M9 11.5h6M9 15h3.5"/></symbol>
+<symbol id="limits" viewBox="0 0 24 24"><path d="M4 18a8.5 8.5 0 1 1 16 0M12 15l4-5"/><circle cx="12" cy="16" r="1.4"/></symbol>
+<symbol id="lamp" viewBox="0 0 24 24"><path d="M9.5 18h5M10.3 21h3.4M12 3a6 6 0 0 0-3.7 10.7c.8.7 1.2 1.3 1.2 2.3h5c0-1 .4-1.6 1.2-2.3A6 6 0 0 0 12 3Z"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4.5 4v-4H4V5Z"/><path d="m9 10.4 2.1 2.1 4-4.2"/></symbol>
+<symbol id="primer" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5M9.3 13v1M14.7 13v1M2.8 12.5v3M21.2 12.5v3"/></symbol>
+<symbol id="about" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5M12 7.8v.1"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.5"/></symbol>
+<symbol id="no" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M12 4.2 2.8 20h18.4L12 4.2ZM12 10v4.6M12 17.2v.1"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="m9 5.5 6.5 6.5L9 18.5"/></symbol>
+<symbol id="ask" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+<symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.6 2.6"/></symbol>
+<symbol id="proof" viewBox="0 0 24 24"><circle cx="12" cy="9.5" r="5.5"/><path d="m8.6 14-1.4 7 4.8-2.6L16.8 21l-1.4-7"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9 12 4.5 16.5 9M5 15v4.5h14V15"/></symbol>
+<symbol id="bank" viewBox="0 0 24 24"><path d="M4 9.5 12 4l8 5.5H4ZM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16"/></symbol>
+</defs></svg>
+<nav id="nav"><div class="brand"><span><img src="@LOGO@" alt=""></span><b>Volmandaat</b></div></nav>
+<main id="main">
+<section id="v-home" hidden><div class="top"><div><h1 data-t="home_title"></h1><p data-t="home_sub"></p></div></div>
+ <div class="tiles" id="tiles"></div>
+ <div class="stack"><div class="card"><h2 data-t="work"></h2><div class="jobs" id="jobs"></div></div>
+ <div class="card"><h2 data-t="how"></h2><ol class="steps" id="how"></ol></div>
+ <div class="card"><h2 data-t="happened"></h2><ul class="feed" id="feed"></ul></div></div></section>
+<section id="v-decide" hidden><div class="top"><div><h1 data-t="decide_title"></h1><p data-t="decide_sub"></p></div><div class="acts" id="decide-acts"></div></div>
+ <div class="pick" id="picks"></div><p class="say info" id="decide-hint"></p>
+ <div id="none" class="card empty" data-t="decide_none" hidden></div><div id="open" aria-live="polite"></div>
+ <div class="two"><div class="card"><h2 data-t="decide_done"></h2><ul class="feed" id="answers"></ul></div>
+ <div class="card"><h2 id="p-today"></h2><p id="count"></p><p id="speed" class="small"></p><ul id="lines"></ul><h2 id="p-who"></h2><p id="whoerr" class="err" role="alert"></p><div id="who"></div></div></div></section>
+<section id="v-books" hidden><div class="top"><div><h1 data-t="books_title"></h1><p data-t="books_sub"></p></div><div class="acts" id="books-acts"></div></div>
+ <div class="sums" id="sums"></div><div id="books-said" aria-live="polite"></div><div id="rows"></div>
+ <div class="card stack"><div><h2 data-t="own_title"></h2><p class="muted" data-t="own_sub"></p></div><div class="drop" id="drop"></div><div id="own"></div></div></section>
+<section id="v-limits" hidden><div class="top"><div><h1 data-t="limits_title"></h1><p data-t="limits_sub"></p></div><div class="acts" id="limits-acts"></div></div>
+ <div class="pick" id="cases"></div>
+ <div class="two"><div class="stack"><div class="card"><h2 data-t="step1"></h2><div id="right"></div></div>
+ <div class="card sofar" id="sofar"></div><div class="night" id="night"><div class="read"><b id="pct"></b><small id="onoff"></small></div>
+ <svg viewBox="0 0 480 330" aria-hidden="true"><defs><radialGradient id="g1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".35" stop-color="#ffd76a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a" stop-opacity=".6"/><stop offset="1" stop-color="#ffe08a" stop-opacity=".05"/></linearGradient></defs>
+ <path d="M0 290h480v40H0z" fill="#0a1020"/><path d="M285 0v92" stroke="#54658c" stroke-width="3"/>
+ <g class="light"><path d="M236 150 130 290h310L334 150z" fill="url(#g2)"/><ellipse cx="285" cy="291" rx="158" ry="13" fill="#ffe7a3" opacity=".5"/><circle cx="285" cy="152" r="120" fill="url(#g1)"/></g>
+ <path d="M264 92h42l34 58H230z" fill="#3b7fd4"/><path d="M264 92h42l5 9h-52z" fill="#5a9ae6"/><path d="M268 150a17 17 0 0 0 34 0z" fill="#46557a"/><path class="light" d="M268 150a17 17 0 0 0 34 0z" fill="#fff3c9"/></svg></div>
+ </div>
+ <div class="stack"><div class="card"><h2 data-t="step2"></h2><div id="asks"></div></div><div class="card"><h2 data-t="step3"></h2><div class="talk" id="talk" aria-live="polite" tabindex="0"></div></div></div></div></section>
+<section id="v-check" hidden><div class="top"><div><h1 data-t="check_title"></h1><p data-t="check_sub"></p></div></div>
+ <div class="two"><div class="card stack"><div class="row" id="examples"></div><textarea id="text" spellcheck="false"></textarea><div class="row" id="check-acts"></div></div><div class="card" id="report" aria-live="polite"></div></div></section>
+<section id="v-primer" hidden><div class="top"><div><h1 data-t="primer_title"></h1><p data-t="primer_sub"></p></div></div>
+ <div class="stack"><div class="card" id="primer-steps"></div><div><h2 data-t="errors_title"></h2><p class="muted" data-t="errors_sub"></p><div class="refs" id="refs"></div></div></div></section>
+<section id="v-about" hidden><div class="top"><div><h1 data-t="about_title"></h1><p data-t="about_what"></p></div></div>
+ <div class="two"><div class="stack"><div class="card stack"><div><h2 data-t="lang"></h2><div class="seg" id="langs"></div><p class="small" data-t="lang_note"></p></div><div><h2 data-t="theme"></h2><div class="seg" id="themes"></div></div></div>
+ <div class="card"><h2 data-t="links"></h2><div class="row" id="links"></div></div></div>
+ <div class="stack"><div class="card"><h2 data-t="this_copy"></h2><p id="version"></p><div class="row" id="update"></div><p class="small" data-t="about_net"></p><p class="small" data-t="about_cmd"></p></div>
+ <div class="card"><span class="pill warn" data-t="status"></span><p></p><p data-t="about_status"></p><p class="small" data-t="credit"></p></div></div></div></section>
+</main>
+<div id="toast" role="status" hidden></div><div id="over" role="alert" hidden><h1 data-t="gone"></h1><p data-t="gone_more"></p></div>
+<script nonce="@NONCE@">
+"use strict";
+const D = @DATA@, t = D.t, LANG = D.lang, errors = [];
+const Person = (() => { const T = @PERSON@;
+@CARDS@
+return {el, fill, button, refresh, cards, T}; })();
+const {el, fill, button} = Person, $ = id => document.getElementById(id);
+addEventListener("error", e => errors.push(String(e.message)));
+addEventListener("unhandledrejection", e => errors.push(String(e.reason)));
+addEventListener("securitypolicyviolation", e => errors.push("policy: " + e.violatedDirective));
+
+// ---- small helpers
+function icon(name) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true"); u.setAttribute("href", "#" + name); s.append(u); return s; }
+function add(box, ...kids) { box.append(...kids.filter(k => k !== null && k !== undefined && k !== "")); return box; }
+function act(text, cls, name, fn) { const b = button(text, cls, fn); if (name) b.prepend(icon(name)); return b; }
+function pill(text, cls, name) { const p = el("span", "pill " + cls); if (name) p.append(icon(name)); p.append(text); return p; }
+function say(cls, name, ...kids) { const p = el("div", "say " + cls), d = el("div"); d.append(...kids); p.append(icon(name), d); return p; }
+const money = (n, cur) => n === null || n === undefined ? "" : /^[A-Z]{3}$/.test(cur || "EUR") ? new Intl.NumberFormat(D.lang === "en" ? "en-IE" : D.lang + "-BE", {style: "currency", currency: cur || "EUR"}).format(n) : String(n);
+const paid = n => fill(+n === 1 ? t.bank_paid_1 : t.bank_paid, {n});
+const day = d => /^\d{4}-\d\d-\d\d$/.test(d || "") ? new Date(d + "T12:00:00").toLocaleDateString(LANG === "en" ? "en-GB" : LANG + "-BE", {day: "numeric", month: "short", year: "numeric"}) : d || "";
+const clock = s => new Date(s * 1000).toLocaleTimeString(LANG === "en" ? "en-GB" : LANG + "-BE", {hour: "2-digit", minute: "2-digit"});
+const iban = s => String(s || "").replace(/(.{4})(?=.)/g, "$1 ");
+const COLON = LANG === "fr" ? " : " : ": ";
+let toastTimer;
+function toast(text) { const b = $("toast"); b.textContent = text; b.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { b.hidden = true; }, 5000); }
+async function api(name, body) {
+  const r = await fetch(name, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})}), a = await r.json();
+  if (!r.ok) { toast(fill(t.failed, {err: a.error || r.status})); throw new Error(name + ": " + a.error); }
+  return a;
+}
+// a button that waits for its answer, so that one press is one request
+function job(text, cls, name, fn) { const b = act(text, cls, name, async () => { b.disabled = true; try { await fn(b); } finally { b.disabled = false; } }); return b; }
+for (const e of document.querySelectorAll("[data-t]")) e.textContent = t[e.dataset.t];
+
+// ---- the menu
+const VIEWS = ["home", "decide", "books", "limits", "check", "primer", "about"], navs = {};
+const badge = el("span", "badge");
+VIEWS.forEach(v => {
+  if (v === "decide") $("nav").append(el("div", "group", t.group_see));
+  if (v === "check") $("nav").append(el("div", "group", t.group_use));
+  const b = button("", "", () => go(v)); b.append(icon(v), el("span", "l", t["nav_" + v])); b.title = t["nav_" + v];
+  if (v === "decide") b.append(badge);
+  navs[v] = b; $("nav").append(b);
+});
+{ const f = el("div", "foot"), d = el("div"); d.append(icon("lock"), el("span", "", t.local)); f.append(d, el("p", "", "Volmandaat " + D.short)); f.lastChild.id = "ver"; $("nav").append(f); }
+let view = "";
+async function go(v) {
+  view = v;
+  for (const x of VIEWS) { $("v-" + x).hidden = x !== v; if (x === v) navs[x].setAttribute("aria-current", "page"); else navs[x].removeAttribute("aria-current"); }
+  scrollTo(0, 0);
+  try { sessionStorage.setItem("view", v); } catch (e) { /* not kept, then */ }
+  if (draw[v]) await draw[v]();
+}
+
+// ---- overview
+const jobName = k => D.asks[k] || t["job_" + k];
+function start(k) {  // one job from daily work, shown where it can be tried
+  if (D.asks[k]) return go("decide").then(() => ask(k));
+  if (D.limits[k]) { which = k; return go("limits"); }
+  return go(k);
+}
+for (const [group, jobs] of D.work) {
+  const d = el("div"); d.append(el("h3", "", t[group]));
+  for (const k of jobs) { const b = act(jobName(k), "", D.asks[k] ? "decide" : D.limits[k] ? "limits" : k, () => start(k)); b.append(icon("go")); d.append(b); }
+  $("jobs").append(d);
+}
+["key", "ask", "decide", "proof"].forEach((name, i) => { const li = el("li"), c = el("span", "chip"); c.append(icon(name)); li.append(c, el("h3", "", t["how" + (i + 1)]), el("p", "small", t["how" + (i + 1) + "d"])); $("how").append(li); });
+const tiles = {};
+for (const v of ["decide", "books", "limits"]) {
+  const b = button("", "tile", () => go(v)), h = el("div", "head"), c = el("span", "chip"), g = icon("go"); c.append(icon(v)); g.classList.add("go");
+  h.append(c, t["tile_" + v], g); tiles[v] = {n: el("b"), p: el("p")}; b.append(h, tiles[v].n, tiles[v].p); $("tiles").append(b);
+}
+const KEYS = {booked: "st_booked", paid: "st_paid", disputed: "st_disputed"};
+function dot(ok) { const d = el("span", "dot " + (ok ? "good" : "bad")); d.append(icon(ok ? "ok" : "no")); return d; }
+function feed(box, items, none) {
+  box.replaceChildren(...items.map(([ok, text, when]) => { const li = el("li"); li.append(dot(ok), el("span", "", text), el("time", "", clock(when))); return li; }));
+  if (!items.length) box.append(el("li", "muted", none));
+}
+async function home() {
+  const h = await api("home"), n = Person.cards.size, c = h.count;
+  tiles.decide.n.textContent = n; tiles.decide.p.textContent = n === 0 ? t.tile_decide_0 : n === 1 ? t.tile_decide_1 : t.tile_decide_n;
+  const all = Object.values(c).reduce((a, b) => a + b, 0), clean = c.clean + c.checked + c.booked + c.paid;
+  tiles.books.n.textContent = c.look; tiles.books.p.textContent = c.look === 0 ? t.tile_books_0 : fill(c.look === 1 ? t.tile_books_1 : t.tile_books_n, {clean, all});
+  tiles.limits.n.textContent = h.live; tiles.limits.p.textContent = h.live === 0 ? t.tile_limits_0 : h.live === 1 ? t.tile_limits_1 : t.tile_limits_n;
+  feed($("feed"), h.log.map(e => [e.ok, e.view === "limits" ? t["case_" + e.case] + COLON + told(e) : e.view === "books" ? t.nav_books + COLON + (e.key === "paid" ? paid(e.what) : e.what + ", " + t[KEYS[e.key]]) : D.asks[e.what] + COLON + e.text, e.t]), t.happened_0);
+}
+
+// ---- decisions: the cards are those of the person screen
+$("p-today").textContent = Person.T.today; $("p-who").textContent = Person.T.assistants;
+{ const h = $("decide-hint"); h.append(icon("info"), el("div", "", t.decide_hint)); }
+async function ask(k) {
+  const r = await api("ask", k ? {which: k} : {}); if (r.state !== "asked") toast(t["decide_" + r.state]);
+  setTimeout(beat, 300);
+}
+$("picks").append(el("span", "small", t.decide_ask)); for (const [k, text] of Object.entries(D.asks)) $("picks").append(job(text, "", "", () => ask(k)));
+$("decide-acts").append(job(t.again, "", "", async () => { await api("again", {what: "person"}); await beat(); }));
+async function answers() { feed($("answers"), (await api("answers")).slice().reverse().map(a => [a.ok, D.asks[a.what] + COLON + a.text, a.t]), t.decide_done_0); }
+
+// ---- invoices
+const open = new Set();
+const LOOK = {clean: ["good", "ok"], look: ["warn", "eye"], copy: ["bad", "no"], checked: ["info", "ok"], booked: ["info", "ok"], paid: ["good", "ok"], disputed: ["bad", "no"], new: ["info", ""], closed: ["", ""]};
+const STEP = {clean: 0, look: 0, copy: 0, disputed: 0, new: 0, checked: 1, booked: 2, paid: 3};
+function facts(r) {
+  const dl = el("dl", "facts");
+  for (const [k, v] of [["vat", r.vat], ["date", day(r.date)], ["net", money(r.net, r.cur)], ["tax", money(r.tax, r.cur)], ["total", money(r.total, r.cur)], ["account", iban(r.iban)], ["ref", r.ref], ["entry", r.entry]])
+    if (v) { const d = el("div"); d.append(el("dt", "", t[k]), el("dd", "", String(v))); dl.append(d); }
+  return dl;
+}
+function bill(r, id, status, extra) {
+  const box = el("article", "card inv"), head = button("", "", () => { const on = body.hidden; body.hidden = !on; head.setAttribute("aria-expanded", on); if (on) open.add(id); else open.delete(id); });
+  const who = el("span"), st = el("span", "st"), when = el("span", "small when", r.due ? fill(t.due, {d: day(r.due)}) : "");
+  who.append(el("b", "", r.seller || r.name || "?"), el("span", "small", r.nr || "")); st.append(status);
+  if (r.status) { const tr = el("div", "track"); for (let i = 1; i <= 3; i++) tr.append(el("i", STEP[r.status] >= i ? "on" : "")); st.append(tr); }
+  head.append(who, st, when, el("span", "amount", money(r.total, r.cur)), icon("go"));
+  const body = el("div", "body"); body.hidden = !open.has(id); head.setAttribute("aria-expanded", !body.hidden);
+  for (const p of r.problems || []) body.append(say("warn", "eye", p));
+  for (const p of r.notes || []) body.append(say("info", "info", p));
+  if (r.note) { const s = el("div", "sender"); s.append(el("div", "small", t.sender_says), r.note); body.append(s); }
+  add(body, facts(r), extra); box.append(head, body); return box;
+}
+let first = true;
+async function books(what, file) {
+  const b = await api("books", what ? {do: what, file} : {}), c = b.count;
+  const sum = (n, label, on) => { const s = el("div", "card sum" + (on ? " on" : "")); s.append(el("b", "", n), el("span", "", label)); return s; };
+  $("sums").replaceChildren(sum(b.rows.length, t.sum_all), sum(c.look, t.sum_look, c.look), sum(c.booked + c.paid, t.sum_booked), sum(c.paid, t.sum_paid));
+  if (first) { const f = b.rows.find(r => r.status === "look"); if (f) open.add(f.file); first = false; }
+  const said = $("books-said"); said.replaceChildren();
+  if (b.said) said.append(say("info", "ok", fill(b.said.booked ? t.worked_n : t.worked_0, {n: b.said.booked, left: b.said.left})));
+  if (what === "bank" && !b.bank.new && !b.bank.flags.length) said.append(say("info", "bank", t.bank_0));
+  if (b.bank && (b.bank.paid || b.bank.flags.length)) {
+    const box = el("div", "card"); box.append(el("h2", "", t.bank_title));
+    if (b.bank.paid) box.append(say("good", "ok", paid(b.bank.paid)));
+    for (const f of b.bank.flags) { const s = say("bad", "eye", el("b", "", [f.name, f.nr].filter(Boolean).join(" ") + ", " + money(Math.abs(f.amount)))); s.lastChild.append(el("div", "", f.text)); box.append(s); }
+    said.append(box, el("p"));
+  }
+  $("rows").replaceChildren(...b.rows.map(r => {
+    let extra = null;
+    if (r.status === "look" || r.status === "disputed") {
+      extra = el("div");
+      if (b.rows.some(o => o !== r && o.nr === r.nr)) extra.append(el("p", "small", t.copy_hint));
+      const bar = el("div", "row"); bar.append(job(t.approve, "", "ok", () => books("yes", r.file)));
+      if (r.status === "look") bar.append(job(t.dispute, "", "no", () => books("no", r.file)));
+      extra.append(bar);
+    }
+    return bill(r, r.file, pill(t["st_" + r.status], ...LOOK[r.status]), extra);
+  }));
+}
+$("books-acts").append(job(t.books_work, "main", "primer", () => books("work")), job(t.books_bank, "", "bank", () => books("bank")),
+  job(t.again, "", "", async () => { await api("again", {what: "books"}); open.clear(); first = true; await books(); }));
+
+// your own e-invoices: read here, recomputed by this program, kept nowhere
+const own = [], pick = el("input"); pick.type = "file"; pick.accept = ".xml,text/xml,application/xml"; pick.multiple = true; pick.hidden = true;
+{ const c = el("span", "chip"); c.append(icon("up")); $("drop").append(c, act(t.own_pick, "", "", () => pick.click()), pick, el("p", "small", t.own_note)); $("drop").lastChild.style.margin = ".6rem 0 0"; }
+async function take(files) {
+  for (const f of files) {
+    let r;
+    if (f.size > D.ownmax) r = {error: "size", say: t.own_big};
+    else try { r = await api("own", {xml: new TextDecoder("utf-8", {fatal: true}).decode(await f.arrayBuffer())}); } catch (e) { r = {error: e instanceof TypeError ? "only UTF-8 is read" : String(e.message)}; }
+    own.push(Object.assign(r, {name: f.name, id: f.name + " " + own.length}));
+  }
+  drawOwn();
+}
+function drawOwn() {
+  const box = $("own"); box.replaceChildren(); if (!own.length) return;
+  for (const r of own) {
+    if (r.error) { const s = say("bad", "no", el("b", "", r.name)); s.lastChild.append(el("div", "", r.say || t.own_unread), el("div", "small", r.say ? "" : r.error)); box.append(s); continue; }
+    const same = own.filter(o => o !== r && !o.error && o.key === r.key), twin = same.length ? [same.some(o => o.digest !== r.digest) ? t.own_other : t.own_twice] : [];
+    box.append(bill(Object.assign({}, r, {problems: twin.concat(r.problems)}), r.id, r.ok && !same.length ? pill(t.own_ok, "good", "ok") : pill(t.own_bad, "warn", "eye")));
+  }
+  box.append(act(t.own_clear, "plain", "", () => { own.length = 0; drawOwn(); }));
+}
+pick.addEventListener("change", () => { take([...pick.files]); pick.value = ""; });
+for (const n of ["dragover", "drop"]) addEventListener(n, e => e.preventDefault());  // a file dropped beside the box must not replace the window
+$("drop").addEventListener("dragover", () => $("drop").classList.add("over")); $("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", e => { $("drop").classList.remove("over"); take([...e.dataTransfer.files]); });
+
+// ---- limits: what the assistant may do alone
+let which = "buy", shownRight = "", shownTalk = "";
+const chosen = {}, most = k => chosen[k] ?? (D.limits[k].range ? D.limits[k].range[3] : D.limits[k].choices[0]);
+const euro = n => money(n).replace(/[.,]00(?!\d)/, "");  // a limit is a whole amount
+const upTo = (k, n) => k === "lamp" ? n + " %" : k === "file" ? String(n) : euro(n);
+function told(e, key) {  // one answer as a sentence
+  const a = e.args || {}, k = key || e.key;
+  return fill(t[k + "_" + e.case] || t[k], {what: D.items[e.item] || "", eur: money(a.eur), pct: a.pct, nr: a.nr, ticket: a.ticket, max: upTo(e.case, e.max), sum: euro(2 * e.max)});
+}
+const tryName = (k, i) => i === "off" ? t.try_off : told({case: k, item: i, args: D.limits[k].tries[i], max: 0}, "try");
+const dry = el("input"), rcpt = el("input"); dry.type = rcpt.type = "checkbox"; dry.addEventListener("change", () => { rcpt.disabled = dry.checked; });
+function meter(k, max, now) {
+  const [, high] = D.limits[k].range, pc = n => 100 * n / high, m = el("div", "meter"), bar = el("div", "bar"), may = el("div", "may"), on = el("div", "now"), lim = el("span", "lim", fill(t.allowed, {max: upTo(k, max)})), tick = el("div", "tick");
+  may.style.width = pc(max) + "%"; on.style.width = pc(Math.min(now, high)) + "%"; lim.style.left = Math.min(90, Math.max(10, pc(max))) + "%"; tick.style.left = pc(max) + "%";
+  bar.append(may, on); m.append(lim, bar, tick, el("span", "z", upTo(k, 0)), el("span", "h", upTo(k, high))); return m;
+}
+const more = (k, max) => D.limits[k].sum ? fill(t.more_sum, {sum: euro(2 * max)}) : t.more_n;
+function permission(k, s) {  // step 1: the limit you set, or the one that runs
+  const box = $("right"), r = s.right, c = el("div", "right"), L = D.limits[k]; box.replaceChildren();
+  if (r && r.live) {
+    const pips = el("span", "pips"), line = el("div", "row small"); for (let i = 0; i < 5; i++) pips.append(el("i", i < r.left ? "" : "off"));
+    line.append(pips, el("span", "", fill(t.left, r) + ", " + fill(t.left_min, {n: r.minutes})));
+    c.append(L.choices ? el("div", "big", fill(t.allowed_file, {nr: r.max})) : meter(k, r.max, k === "lamp" ? (s.on ? s.pct : 0) : 0), line);
+    if (L.sum) c.append(el("div", "small", fill(t.spent, {spent: money(r.spent), sum: euro(2 * r.max)})));
+    c.append(el("div", "small", t.yours), job(t.stop_it, "", "no", () => limits({do: "back"}))); box.append(c); return;
+  }
+  if (r) box.append(el("p", "muted", t.over));
+  c.append(el("div", "", t["q_" + k]));
+  if (L.choices) {
+    const seg = el("div", "seg"); for (const n of L.choices) { const b = button(fill(t.file_n, {nr: n}), "", () => { chosen[k] = n; for (const x of seg.children) x.setAttribute("aria-pressed", x === b); }); b.setAttribute("aria-pressed", n === most(k)); seg.append(b); }
+    c.append(seg, el("div", "small", t.more_n));
+  } else {
+    const range = el("input"), out = el("span", "big"), line = el("div", "row"), note = el("span", "small"), show = () => { out.textContent = upTo(k, most(k)); note.textContent = more(k, most(k)); };
+    range.type = "range"; [range.min, range.max, range.step] = L.range; range.value = most(k); range.setAttribute("aria-label", t["q_" + k]);
+    range.addEventListener("input", () => { chosen[k] = +range.value; show(); }); show(); line.append(out, note); c.append(range, line);
+  }
+  c.append(job(t.give, "main", "key", () => limits({do: "give", max: most(k)}))); box.append(c);
+}
+function drawLimits(s) {
+  const k = s.case, r = s.right, lit = k === "lamp"; if (k !== which) return;
+  for (const b of $("cases").children) b.setAttribute("aria-pressed", b.dataset.k === k);
+  $("night").hidden = !lit; $("sofar").hidden = lit;
+  if (lit) { $("night").style.setProperty("--b", s.on ? .12 + .88 * s.pct / 100 : 0); $("pct").textContent = s.on ? s.pct + " %" : t.lamp_off; $("onoff").textContent = s.on ? t.lamp_on : ""; }
+  const shape = JSON.stringify([k, r, s.on, s.pct]); if (shape !== shownRight) { shownRight = shape; permission(k, s); }
+  for (const b of $("asks").querySelectorAll("button")) b.disabled = !r; if ($("first")) $("first").hidden = !!r;
+  const said = JSON.stringify([k, s.talk]); if (said === shownTalk) return; shownTalk = said;  // opened details stay open
+  if (!lit) {
+    const all = el("ul", "feed"), sum = s.done.reduce((n, e) => n + (e.args.eur || 0), 0); feed(all, s.done.slice().reverse().map(e => [true, told(e), e.t]), t.done_0);
+    $("sofar").replaceChildren(el("h2", "", t["done_" + k]), el("div", "big", D.limits[k].sum ? money(sum) : String(s.done.length)), all);
+  }
+  $("talk").replaceChildren(...s.talk.slice().reverse().map(e => {
+    const d = el("div", "turn"), a = el("div", "ans " + (e.ok ? "good" : "bad"));
+    a.append(icon(e.ok ? "ok" : "no"), el("div", "", told(e)));
+    if (e.who === "you") { a.className = "ans info"; a.firstChild.replaceWith(icon("key")); d.append(a); return d; }
+    d.append(el("div", "who", t["who_" + e.who] + ", " + clock(e.t)), el("div", "ask", tryName(k, e.item) + (e.dry ? " (" + t.dry + ")" : "")), a);
+    if (e.proof) a.lastChild.append(el("div", "small", t.proof));
+    const m = el("details"); m.append(el("summary", "", t.details), el("div", "mono", e.ask), el("div", "mono", e.answer), el("div", "small", fill(t.bytes, {a: e.sizes[0], b: e.sizes[1]}))); d.append(m); return d;
+  }));
+  if (!s.talk.length) $("talk").append(el("p", "empty", t.talk_0));
+}
+let drawn = "";
+async function limits(a) {
+  if (drawn !== which) {
+    drawn = which; const k = which, box = $("asks"), g = el("div", "asks"), f = el("p", "muted", t.first), ticks = el("p"), send = (who, i) => limits({do: who, item: i, dry: dry.checked, proof: rcpt.checked}); f.id = "first";
+    for (const i of Object.keys(D.limits[k].tries)) g.append(job(tryName(k, i), "", "", () => send("agent", i)));
+    for (const [i, s] of [[dry, t.dry], [rcpt, t.rcpt]]) { const l = el("label", "tick2"); l.append(i, s); ticks.append(l); }
+    box.replaceChildren(f, g, ticks, job(t.stranger, "", "no", () => limits({do: "stranger", item: Object.keys(D.limits[k].tries)[0]})));
+  }
+  drawLimits(await api("limits", Object.assign({case: which}, a)));
+}
+for (const k of Object.keys(D.limits)) { const b = job(t["case_" + k], "", "", () => { which = k; return limits(); }); b.dataset.k = k; $("cases").append(b); }
+$("limits-acts").append(job(t.again, "", "", () => limits({do: "again"})));
+
+// ---- one message
+const EX = {shape: '{"op":"call","tool":"lamp.set","arguments":{"pct":40}}', good: '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40},"meta":{"dry":true}}',
+  no: '{"v":1,"op":"error","id":7,"err":{"code":"denied","msg":"argument \'pct\'=90 outside [0, 60]"}}', guess: '{"v":1,"op":"dance","id":1}'};
+$("text").setAttribute("aria-label", t.check_title); $("text").value = EX.shape;
+$("examples").append(el("span", "small", t.examples));
+for (const k of Object.keys(EX)) $("examples").append(button(t["ex_" + k], "plain", () => { $("text").value = EX[k]; check(); }));
+async function check() {
+  const r = await api("check", {text: $("text").value}), box = $("report"), fixed = !r.ok && r.text;
+  box.replaceChildren(pill(r.ok ? t.valid : fixed ? t.repaired : t.invalid, r.ok ? "good" : fixed ? "warn" : "bad", r.ok ? "ok" : fixed ? "eye" : "no"), el("p"));
+  if (r.sentence) box.append(el("h2", "", t.means), el("p", "", r.sentence));
+  if (r.problems.length) { const ul = el("ul", "prob"); for (const p of r.problems) { const li = el("li", "", p.what); li.append(el("div", "small", p.fix)); ul.append(li); } const h = el("h2", "", t.problems + " "); h.append(el("span", "small", "(" + t.problems_en + ")")); box.append(h, ul); }
+  if (r.text) {
+    if (fixed) box.append(el("h2", "", t.fixed), el("div", "mono code", r.text));
+    const b = el("div", "bars"), max = Math.max(r.json, r.binary);
+    for (const [k, n, c] of [["as_json", r.json, ""], ["as_binary", r.binary, "b"]]) { const w = el("span"), d = el("div", c); d.style.width = 100 * n / max + "%"; w.append(d); b.append(el("span", "", t[k]), w, el("span", "", fill(t.n_bytes, {n}))); }
+    const m = el("details"); m.append(el("summary", "", t.details), el("div", "mono", r.hex)); box.append(el("h2", "", t.size), b, m);
+  }
+}
+$("check-acts").append(job(t.check_go, "main", "ok", check), button(t.check_clear, "", () => { $("text").value = ""; $("report").replaceChildren(el("p", "empty", t.check_wait)); $("text").focus(); }));
+
+// ---- for the assistant
+{ const copy = act(t.copy, "main", "", async () => {
+    try { await navigator.clipboard.writeText(D.primer); } catch (e) { getSelection().selectAllChildren(text); document.execCommand("copy"); }
+    copy.textContent = t.copied; setTimeout(() => { copy.textContent = t.copy; }, 2500); });
+  const text = el("pre", "mono code primer", D.primer); text.tabIndex = 0;
+  const step = (n, title, ...kids) => { const d = el("div", "do"), b = el("div"); b.append(el("h3", "", title), ...kids); d.append(el("span", "num", n), b); return d; };
+  const row = el("div", "row"); row.append(copy, el("span", "small", fill(t.chars, {n: D.primer.length.toLocaleString(LANG)}))); row.style.margin = ".5rem 0"; const three = el("p", "muted", t.p3d + " "); three.append(link("bridge", "quickstart"));
+  $("primer-steps").append(step(1, t.p1, row, text), step(2, t.p2), step(3, t.p3, three));
+  for (const [k, e] of Object.entries(D.errors)) { const d = el("details"), s = el("summary", "mono", k); d.append(s, el("p", "", e.means), el("p", "muted", e.do)); $("refs").append(d); } }
+function link(what, text) { return button(text, "plain", () => api("open", {what})); }
+
+// ---- about and settings
+function choose(box, options, now, fn) { for (const [k, text] of options) { const b = button(text, "", () => fn(k)); b.setAttribute("aria-pressed", k === now); box.append(b); } }
+choose($("langs"), Object.entries(D.langs), LANG, async lang => { if (lang !== LANG) { await api("set", {lang}); location.reload(); } });
+choose($("themes"), D.themes.map(k => [k, t["theme_" + k]]), D.theme, async theme => { await api("set", {theme}); document.documentElement.dataset.theme = theme;
+  for (const [i, b] of [...$("themes").children].entries()) b.setAttribute("aria-pressed", D.themes[i] === theme); });
+$("version").textContent = D.version;
+{ const said = el("p", "", ""); $("update").append(job(t.update, "main", "", async b => { said.textContent = t.update_busy; try { said.textContent = (await api("update")).text; } catch (e) { said.textContent = t.update_fail; } }), said); said.style.margin = 0; }
+for (const k of ["site", "guide", "download", "repo"]) $("links").append(act(t["open_" + k], "", "", () => api("open", {what: k})));
+
+// ---- the beat: questions, the badge, and a sign that the window is still open
+const draw = {home, decide: answers, books, limits: () => limits(), check};
+let missed = 0;
+async function beat() {
+  try { const r = await fetch("person-state", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}); if (!r.ok) throw new Error("state"); missed = 0; } catch (e) { if (++missed >= 3) $("over").hidden = false; return; }
+  $("over").hidden = true;
+  await Person.refresh(); badge.textContent = Person.cards.size; badge.hidden = !Person.cards.size;
+  if (view === "home") await home(); if (view === "decide") await answers(); if (view === "limits") await limits();
+}
+addEventListener("pagehide", () => navigator.sendBeacon("bye", new Blob(["{}"], {type: "application/json"})));
+
+// ---- the walk of the self-test: every view, and the examples the way a user presses them
+async function walk() {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), seen = {}, expect = (ok, what) => { if (!ok) errors.push(what); };
+  const press = async (box, text) => { const b = [...$(box).querySelectorAll("button")].find(x => x.textContent === text); if (!b) return expect(false, "no button " + text); b.click(); for (let i = 0; i < 100; i++) { await wait(30); if (!b.disabled || !b.isConnected) break; } };
+  try {
+    for (let i = 0; i < 100 && Person.cards.size < 2; i++) { await beat(); await wait(50); }
+    for (const v of VIEWS) { await go(v); await wait(30); const box = $("v-" + v); seen[v] = box.innerText.length; expect(!box.hidden && seen[v] > 60 && box.querySelector("h1").offsetHeight > 0, "nothing on " + v); expect(document.documentElement.scrollWidth <= innerWidth, "too wide: " + v);
+      const side = $("nav").getBoundingClientRect(), page = $("main").getBoundingClientRect(); expect(page.top < 5 && Math.abs(side.left) < 5 && page.left >= side.right - 1 && page.width > innerWidth / 2, "the page is not beside the menu: " + v); }
+    expect(Person.cards.size === 2, "questions: " + Person.cards.size);
+    for (const [k, ok, no] of [["buy", "paper", "chair"], ["refund", "scarf", "coat"], ["file", "read17", "read23"], ["lamp", "p40", "p90"]]) {
+      await start(k); await press("right", t.give); await press("asks", tryName(k, ok)); const good = $("talk").textContent; await press("asks", tryName(k, no));
+      const e = {case: k, args: D.limits[k].tries[ok], item: ok, max: most(k)}, over = Object.assign({}, e, {args: D.limits[k].tries[no], item: no});
+      expect(good.includes(told(e, "a_done")), k + ": what is allowed was not done"); expect($("talk").textContent.includes(told(over, "a_limit")), k + ": the limit did not hold");
+    }
+    expect($("pct").textContent === "40 %", "the lamp went over the limit");
+    await go("books"); await press("books-acts", t.books_work); await press("books-acts", t.books_bank); expect($("books-said").textContent.includes(paid(1)), "no invoice was paid");
+    await go("check"); await check(); expect($("report").textContent.includes(t.repaired), "the message was not repaired");
+  } catch (e) { errors.push("walk: " + e); }
+  await api("result", {errors, seen, agent: navigator.userAgent});
+  const next = Object.keys(D.langs)[Object.keys(D.langs).indexOf(LANG) + 1];
+  if (next) { await api("set", {lang: next}); location.reload(); }
+}
+(async () => {
+  let v = "home"; try { v = sessionStorage.getItem("view") || v; } catch (e) { /* start at the overview */ }
+  await go(VIEWS.includes(v) ? v : "home"); await beat();
+  if (D.test) await walk(); else setInterval(beat, 1500);
+})();
+</script></body></html>

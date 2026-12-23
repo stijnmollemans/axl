@@ -1,8 +1,8 @@
 # Use cases
 
-AXL is built for repetitive work where speed and certainty matter.
+Volmandaat is built for repetitive work where speed and certainty matter.
 
-| Domain | Example | What AXL adds |
+| Domain | Example | What Volmandaat adds |
 | --- | --- | --- |
 | Robotics | An AI planner sends pick-and-place jobs to a robot arm controller | Tiny binary messages, datagram mode for real-time links, limits in the token (speed, zone) |
 | Manufacturing / IoT | Agents read sensors and switch actuators on a factory floor | Runs on microcontrollers, no broker or OAuth server needed |
@@ -22,7 +22,7 @@ AXL is built for repetitive work where speed and certainty matter.
 | Old equipment | A 1990s cold-room controller (Modbus) and a shop scale behind an adapter | The device is not changed; signed limits are checked before anything goes onto the old wire |
 | Cars | The dashboard and fault codes of any make through the diagnostic socket | Read-only by default, a missing value is never estimated, erasing faults never while driving |
 | Cars | The screen in the car and the maker's cloud; a trip register for the bookkeeper | Comfort yes, doors no; private trips without addresses, the route out of reach |
-| Small chips | A freezer thermometer on an 8-bit chip of a few euros speaks AXL itself (Pico: an installed key instead of a handshake) | 9 ms to open a session instead of 40 s; the gateway checks the rights; forward secrecy is given up, and that is said |
+| Small chips | A freezer thermometer on an 8-bit chip of a few euros speaks Volmandaat itself (Pico: an installed key instead of a handshake) | 9 ms to open a session instead of 40 s; the gateway checks the rights; forward secrecy is given up, and that is said |
 | Fleet, payroll | Home charging of a company car is reimbursed per kWh | The wallbox signs the month total; payroll checks it with one public key and sees nothing else of the house |
 | Water utility | A pump station that is never online gets an order | The right travels in a technician's phone; the station checks three signatures alone, runs once and signs a receipt |
 | Smart city | A battery water meter that listens a few seconds a day | The channel is reopened in 136 bytes; limiting the flow needs a second signature and has a floor in the right |
@@ -41,7 +41,7 @@ AXL is built for repetitive work where speed and certainty matter.
 | Retail, payroll | A time clock for the people of a shop | Worker and clock both sign each punch, worker and manager both sign a correction; payroll gets minutes per day and no time of day |
 
 Thirty-nine scenarios are run end to end in the test suite, with simulated backends: [scenarios.md](../scenarios.md).
-Budgets, second signatures, withdrawals and receipts, also on small chips: [certainty.md](../certainty.md). How AXL compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md). Cases the others do not have: [more-use-cases-2026-12-20.md](../more-use-cases-2026-12-20.md).
+Budgets, second signatures, withdrawals and receipts, also on small chips: [certainty.md](../certainty.md). How Volmandaat compares with other protocols: [landscape-2026-12-20.md](../landscape-2026-12-20.md). Cases the others do not have: [more-use-cases-2026-12-20.md](../more-use-cases-2026-12-20.md).
 The screen of the person who decides: [person.md](../person.md). Invoices, follow-up and the browser: [office.md](../office.md). A till ticket that proves itself: [till.md](../till.md). A time clock both sides can prove: [clock.md](../clock.md). Old equipment: [old-devices.md](../old-devices.md). Small chips: [pico.md](../pico.md). Cars: [cars.md](../cars.md).
 
-These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-axl.md](../why-axl.md) ([Nederlands](../waarom-axl.md)).
+These examples are illustrations, not finished integrations yet. Measured gains per use case: [why-volmandaat.md](../why-volmandaat.md) ([Nederlands](../waarom-volmandaat.md)).

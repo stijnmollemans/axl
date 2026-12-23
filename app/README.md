@@ -1,14 +1,14 @@
-# The AXL app and its installers
+# The Volmandaat app and its installers
 
 For people who do not want to install Python or open a terminal. Download:
 https://stijnmollemans.github.io/axl/#download
 
 | System | File | Install |
 | --- | --- | --- |
-| Windows 10 and 11 (x64; runs on ARM too) | `AXL-Setup-x64.exe` | run it; no administrator rights needed |
-| macOS on Apple silicon | `AXL-macOS-arm64.dmg` | open it, drag AXL to Applications |
-| Debian, Ubuntu (x64, ARM64) | `axl-app_amd64.deb`, `axl-app_arm64.deb` | `sudo apt install ./axl-app_amd64.deb` |
-| Other Linux (x86_64, aarch64) | `AXL-linux-<arch>.tar.gz` | unpack, start `axl/axl-app` |
+| Windows 10 and 11 (x64; runs on ARM too) | `Volmandaat-Setup-x64.exe` | run it; no administrator rights needed |
+| macOS on Apple silicon | `Volmandaat-macOS-arm64.dmg` | open it, drag Volmandaat to Applications |
+| Debian, Ubuntu (x64, ARM64) | `volmandaat-app_amd64.deb`, `volmandaat-app_arm64.deb` | `sudo apt install ./volmandaat-app_amd64.deb` |
+| Other Linux (x86_64, aarch64) | `Volmandaat-linux-<arch>.tar.gz` | unpack, start `volmandaat/volmandaat-app` |
 
 ## What you get
 
@@ -17,8 +17,8 @@ https://stijnmollemans.github.io/axl/#download
   contract), an inbox of invoices, and things the assistant may do alone up to your limit (small
   purchases, refunds, one customer file, a lamp). It checks a message, recomputes your own e-invoices (Peppol, UBL), and holds the
   primer to paste into an assistant.
-- **The command `axl`** for a terminal, the same one `pip install` gives: `axl demo`,
-  `axl check`, `axl bridge` and the rest ([quickstart](../docs/quickstart.md)).
+- **The command `volmandaat`** for a terminal, the same one `pip install` gives: `volmandaat demo`,
+  `volmandaat check`, `volmandaat bridge` and the rest ([quickstart](../docs/quickstart.md)).
 
 The devices, the invoices and the bank in the examples are stand-ins. Connecting an assistant to a real device still
 goes through the bridge and takes some technical knowledge ([first steps](../docs/first-steps.md)).
@@ -31,10 +31,10 @@ serial port. For those, use the Python package.
 The app shows its window with a browser that is already on your computer: Edge (part of Windows),
 Chrome or Chromium, without an address bar and with a profile of its own. Without one of those it
 opens a tab in the browser you normally use. The page exists on your computer only, behind an
-address that is new at every start ([SPEC §7.1](../SPEC.md)). AXL stops when you close the window.
+address that is new at every start ([SPEC §7.1](../SPEC.md)). Volmandaat stops when you close the window.
 
-Your choice of language and colours, and that browser profile, are kept in `%LOCALAPPDATA%\AXL`,
-`~/Library/Application Support/AXL` or `~/.local/share/axl`.
+Your choice of language and colours, and that browser profile, are kept in `%LOCALAPPDATA%\Volmandaat`,
+`~/Library/Application Support/Volmandaat` or `~/.local/share/axl`.
 
 ## What to expect at the first start
 
@@ -47,26 +47,26 @@ The files are not signed with a paid certificate, so the system warns:
 
 To be sure a file is the one this repository built, compare it with `SHA256SUMS` on the
 [release page](https://github.com/stijnmollemans/axl/releases/tag/app), or run
-`gh attestation verify AXL-Setup-x64.exe --repo stijnmollemans/axl`. The proof itself is a file
-of the release too, `axl-app.intoto.jsonl` (build provenance, signed through Sigstore with the
-identity of the workflow run): add `--bundle axl-app.intoto.jsonl` to check against that file.
+`gh attestation verify Volmandaat-Setup-x64.exe --repo stijnmollemans/axl`. The proof itself is a file
+of the release too, `volmandaat-app.intoto.jsonl` (build provenance, signed through Sigstore with the
+identity of the workflow run): add `--bundle volmandaat-app.intoto.jsonl` to check against that file.
 
-AXL contacts the internet only when you press "Look for a newer version" under
+Volmandaat contacts the internet only when you press "Look for a newer version" under
 *Settings*. It then reads one small file from GitHub and shows what it says; it never downloads or
 starts anything by itself. The examples and your own invoices stay on your machine (127.0.0.1).
 The browser that shows the window is its maker's program and may look for its own updates.
 
 ## Removing it
 
-- Windows: *Settings*, *Apps*, AXL, *Uninstall*. The files, the shortcuts, the PATH entry
+- Windows: *Settings*, *Apps*, Volmandaat, *Uninstall*. The files, the shortcuts, the PATH entry
   and the settings go.
-- macOS: drag AXL from Applications to the bin; the settings are in the folder named above.
-- Debian, Ubuntu: `sudo apt remove axl-app`.
+- macOS: drag Volmandaat from Applications to the bin; the settings are in the folder named above.
+- Debian, Ubuntu: `sudo apt remove volmandaat-app`.
 
 ## How it is built
 
 [`.github/workflows/app.yml`](../.github/workflows/app.yml) runs on every change of
-`python/axl` or of this folder. It builds each installer, installs it on a clean machine the way
+`python/volmandaat` or of this folder. It builds each installer, installs it on a clean machine the way
 a user would, runs the command and walks through every view of the window in three languages,
 removes it again, and only then, on
 `main`, replaces the files of the release `app`. So the download links always give the newest
@@ -74,18 +74,18 @@ build that passed.
 
 | File | What |
 | --- | --- |
-| [`../python/axl/app.py`](../python/axl/app.py) | the window; `python -m axl app` starts it from source |
-| [`../python/axl/app.html`](../python/axl/app.html), [`apptext.py`](../python/axl/apptext.py) | the page in it, and its words in three languages |
-| [`../python/axl/appcases.py`](../python/axl/appcases.py) | the 13 jobs, with their stand-in devices |
-| `build.py` | runs PyInstaller with `axl.spec`, then makes the installer of the system it runs on |
-| `windows/axl.iss` | the Windows installer (Inno Setup 6) |
-| `linux/axl.desktop` | the menu entry on Linux |
+| [`../python/volmandaat/app.py`](../python/volmandaat/app.py) | the window; `python -m volmandaat app` starts it from source |
+| [`../python/volmandaat/app.html`](../python/volmandaat/app.html), [`apptext.py`](../python/volmandaat/apptext.py) | the page in it, and its words in three languages |
+| [`../python/volmandaat/appcases.py`](../python/volmandaat/appcases.py) | the 13 jobs, with their stand-in devices |
+| `build.py` | runs PyInstaller with `volmandaat.spec`, then makes the installer of the system it runs on |
+| `windows/volmandaat.iss` | the Windows installer (Inno Setup 6) |
+| `linux/volmandaat.desktop` | the menu entry on Linux |
 | `smoke.py` | runs an installed copy and fails loudly |
 | `release_notes.py` | the text of the release |
 | `THIRD-PARTY.md` | what is packed with the app, and under which licence |
 
 To build on your own machine: `pip install --require-hashes -r .github/requirements/app.txt`,
-then `python app/build.py`. The version comes from `python/axl/__init__.py`.
+then `python app/build.py`. The version comes from `python/volmandaat/__init__.py`.
 
 Tested by the workflow: Windows Server 2025 (x64), Windows 11 on ARM (the x64 installer),
 macOS on Apple silicon, Ubuntu on x64, and on ARM64 without the window (that machine has no

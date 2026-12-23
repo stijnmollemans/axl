@@ -1,4 +1,4 @@
-"""The app (python -m axl app): what its window shows, who may talk to it, when it stops, and the look for a newer build."""
+"""The app (python -m volmandaat app): what its window shows, who may talk to it, when it stops, and the look for a newer build."""
 import ast
 import json
 import os
@@ -11,9 +11,9 @@ import urllib.request
 
 import pytest
 
-from axl import app
-from axl.__main__ import ERRORS, main
-from axl.appcases import ASKS, DEVICES, FIELDS, LIMITS, STORY, WORK, say
+from volmandaat import app
+from volmandaat.__main__ import ERRORS, main
+from volmandaat.appcases import ASKS, DEVICES, FIELDS, LIMITS, STORY, WORK, say
 
 GOOD = {"version": "0.8.1", "commit": "c9a9b1f" + "0" * 33, "built": "2026-12-20T15:00:00Z"}
 
@@ -158,8 +158,8 @@ def test_every_job_of_the_overview_can_be_tried_and_the_texts_count_them_right()
 
 
 def test_each_question_reaches_its_device_only_after_a_yes(monkeypatch):
-    monkeypatch.setattr("axl.person.MIN_LOOK", 0)
-    monkeypatch.setattr("axl.person.MAX_OPEN_EACH", 7)  # one less than there are examples, so the rule shows
+    monkeypatch.setattr("volmandaat.person.MIN_LOOK", 0)
+    monkeypatch.setattr("volmandaat.person.MAX_OPEN_EACH", 7)  # one less than there are examples, so the rule shows
     p = app.Practice("fr")
     try:
         screen = p.demo.screen
@@ -219,7 +219,7 @@ def test_the_invoices_wait_for_a_person_when_something_is_wrong():
 
 
 def test_your_own_invoice_is_recomputed():
-    from axl.invoice import example_ubl
+    from volmandaat.invoice import example_ubl
     good = app.read_own(example_ubl().decode(), "fr")
     assert good["ok"] and good["total"] == 598.07 and good["key"] and good["digest"]
     bad = app.read_own(example_ubl(total_off="10.00").decode(), "fr")
@@ -302,7 +302,7 @@ def test_the_window_refuses_other_sites_and_odd_requests(page):
     assert post(page.url, "home", b"[]")[0] == 400 and post(page.url, "home", b"{")[0] == 400
     assert post(page.url, "open", {"what": "https://evil.example"})[0] == 400
     assert post(page.url, "home", b"{" + b" " * 70000 + b"}")[0] == 413
-    from axl.invoice import example_ubl
+    from volmandaat.invoice import example_ubl
     big = example_ubl().decode() + " " * 200000  # an invoice may be larger than a message
     assert post(page.url, "own", {"xml": big})[1]["ok"]
 
@@ -410,10 +410,10 @@ def test_axl_app_is_a_command(monkeypatch):
 def test_the_window_works_in_every_language(tmp_path):
     """A walk through every view in a real browser; AXL_REQUIRE_APP=1 makes the browser mandatory."""
     if not app.find_browser() and os.environ.get("AXL_REQUIRE_APP") != "1":
-        pytest.skip("no Edge, Chrome or Chromium here (AXL_BROWSER names one)")
+        pytest.skip("no Edge, Chrome or Chromium here (VOLMANDAAT_BROWSER names one)")
     out = tmp_path / "selftest.json"
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    done = subprocess.run([sys.executable, "-m", "axl", "app", "--selftest", str(out)], cwd=root, timeout=180)
+    done = subprocess.run([sys.executable, "-m", "volmandaat", "app", "--selftest", str(out)], cwd=root, timeout=180)
     result = json.loads(out.read_text(encoding="utf-8"))
     assert done.returncode == 0 and result["ok"] and result["window"], result
     assert set(result["walk"]) == set(app.LANGS)

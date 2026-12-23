@@ -1,5 +1,5 @@
 /* Session helpers: channel-bound hello (anti man-in-the-middle), early-data
- * policy and stream framing. Mirrors python/axl/session.py.
+ * policy and stream framing. Mirrors python/volmandaat/session.py.
  * Originated by Stijn Mollemans. Apache-2.0. */
 #include "axl_internal.h"
 #include <string.h>

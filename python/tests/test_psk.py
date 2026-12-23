@@ -3,12 +3,12 @@ import os
 
 import pytest
 
-from axl import message as m
-from axl import noise
-from axl.bridge import main as bridge_main
-from axl.link import LinkError, connect, resolve_pattern, serve
-from axl.noise import PATTERNS, PSK_PATTERNS, Handshake, KeyPair, NoiseError, has_psk, mode_of, pattern_for
-from axl.token import Signer
+from volmandaat import message as m
+from volmandaat import noise
+from volmandaat.bridge import main as bridge_main
+from volmandaat.link import LinkError, connect, resolve_pattern, serve
+from volmandaat.noise import PATTERNS, PSK_PATTERNS, Handshake, KeyPair, NoiseError, has_psk, mode_of, pattern_for
+from volmandaat.token import Signer
 
 PSK = bytes(range(32))
 

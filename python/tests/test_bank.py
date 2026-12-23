@@ -6,10 +6,10 @@ import time
 import pytest
 
 from _office import Caller, door, sample
-from axl import message as m
-from axl.bank import BankError, add_bank_tools, example_coda, read_coda, settle
-from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
-from axl.invoice import example_ubl, read_ubl
+from volmandaat import message as m
+from volmandaat.bank import BankError, add_bank_tools, example_coda, read_coda, settle
+from volmandaat.followup import INVOICE_FLOW, Worklist, add_followup_tools
+from volmandaat.invoice import example_ubl, read_ubl
 
 OWN = "BE35310123456737"
 PEETERS = ("-598.07", 909337554, "BE68539007547034", "Groothandel Peeters bv")

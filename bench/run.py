@@ -1,6 +1,6 @@
-"""AXL benchmark: what an agent and a network gain compared with MCP-style JSON-RPC.
+"""Volmandaat benchmark: what an agent and a network gain compared with MCP-style JSON-RPC.
 
-Everything here is computed from real encodings made by python/axl and by plain JSON, and from
+Everything here is computed from real encodings made by python/volmandaat and by plain JSON, and from
 a real TLS 1.3 handshake. Only the time estimate uses assumptions; they are listed in ASSUME and
 written to results.json so anyone can change them.
 
@@ -13,7 +13,7 @@ The published results use the Claude tokenizer that shipped with anthropic==0.18
 (anthropic/tokenizer.json). Current Claude models use a newer tokenizer; the ratios between
 the two formats are what matter here, not the absolute counts.
 
-AXL was conceived by Stijn Mollemans. See NOTICE.
+Volmandaat was conceived by Stijn Mollemans. See NOTICE.
 """
 import argparse
 import json
@@ -25,12 +25,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "python"))
 
-from axl import message as m  # noqa: E402
-from axl.bridge import ToolHost  # noqa: E402
-from axl.explain import catalog_text  # noqa: E402
-from axl.noise import Handshake, KeyPair  # noqa: E402
-from axl.schema import parse  # noqa: E402
-from axl.token import Signer, issue, token_hash  # noqa: E402
+from volmandaat import message as m  # noqa: E402
+from volmandaat.bridge import ToolHost  # noqa: E402
+from volmandaat.explain import catalog_text  # noqa: E402
+from volmandaat.noise import Handshake, KeyPair  # noqa: E402
+from volmandaat.schema import parse  # noqa: E402
+from volmandaat.token import Signer, issue, token_hash  # noqa: E402
 
 ASSUME = {
     "output_tokens_per_s": 50,      # model writing speed
@@ -209,9 +209,9 @@ def axl_handshake():
 
 
 def security_modes():
-    """The three security modes (SPEC 5.5), measured by python/axl/security.py: XX handshake,
+    """The three security modes (SPEC 5.5), measured by python/volmandaat/security.py: XX handshake,
     hello and one capability token per mode. channel_bytes = handshake + both hellos, framed."""
-    from axl.security import compare
+    from volmandaat.security import compare
     out = compare(repeat=25)
     for v in out.values():
         v["channel_bytes"] = (v["handshake_bytes"] + 2 * v["handshake_messages"]
@@ -323,7 +323,7 @@ def workflow(n=50):
     inp += ctx
     sequential = {"model_turns": len(seq) + 1, "input_tokens": inp, "output_tokens": out, "tool_calls": len(seq)}
 
-    # --- AXL plan: one message, the host runs 101 checked calls, only a summary comes back
+    # --- Volmandaat plan: one message, the host runs 101 checked calls, only a summary comes back
     plan = {"steps": [
         {"to": "inv.list", "args": {"period": "2026-11"}, "as": "inv"},
         {"to": "inv.vat_check", "each": "@inv.items",
@@ -347,7 +347,7 @@ def workflow(n=50):
     for r in (parallel, sequential, axl_plan):
         r["est_seconds"] = secs(r)
 
-    # wire bytes for the whole month: MCP over HTTP/1.1 + TLS vs AXL over TCP (101 calls)
+    # wire bytes for the whole month: MCP over HTTP/1.1 + TLS vs Volmandaat over TCP (101 calls)
     def mcp_rt(name, args, res):
         a, b = len(cj(mcp_call(1, name, args)).encode()), len(cj(mcp_result(1, res)).encode())
         return a + b + len(http_request(a)) + len(http_response(b)) + 2 * TLS_RECORD
