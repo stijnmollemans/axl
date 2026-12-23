@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Build the AXL app and its installer for the system this runs on.
+"""Build the Parafo app and its installer for the system this runs on.
 
     pip install --require-hashes -r .github/requirements/app.txt
     python app/build.py                 -> files in app/dist, listed with their SHA-256
 
-    Windows   AXL-Setup-x64.exe         needs Inno Setup 6 (ISCC.exe)
-    macOS     AXL-macOS-<arch>.dmg      needs sips, iconutil, hdiutil (part of macOS)
-    Linux     axl-app_<arch>.deb        needs dpkg-deb
-              AXL-linux-<arch>.tar.gz
+    Windows   Parafo-Setup-x64.exe         needs Inno Setup 6 (ISCC.exe)
+    macOS     Parafo-macOS-<arch>.dmg      needs sips, iconutil, hdiutil (part of macOS)
+    Linux     parafo-app_<arch>.deb        needs dpkg-deb
+              Parafo-linux-<arch>.tar.gz
 
-The version comes from python/axl/__init__.py and nowhere else. The commit and its time are
-written into the app (axl/_build.json), so a copy can say which build it is.
+The version comes from python/parafo/__init__.py and nowhere else. The commit and its time are
+written into the app (parafo/_build.json), so a copy can say which build it is.
 """
 import hashlib
 import json
@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 WORK = os.path.join(HERE, "build")
 DIST = os.path.join(HERE, "dist")
-BUILD_JSON = os.path.join(ROOT, "python", "axl", "_build.json")
+BUILD_JSON = os.path.join(ROOT, "python", "parafo", "_build.json")
 
 
 def run(*cmd, **kw):
@@ -43,7 +43,7 @@ def version():
     """("1.0.0", "1.0.0rc1"): the three numbers, and the version as it is written. Installers and
     the copies that look for a newer version know three numbers only; a release candidate and its
     release differ in the time of their build."""
-    with open(os.path.join(ROOT, "python", "axl", "__init__.py"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "python", "parafo", "__init__.py"), encoding="utf-8") as f:
         full = re.search(r'^__version__ = "(\d+\.\d+\.\d+(?:rc\d+)?)"', f.read(), re.M).group(1)
     return full.split("rc")[0], full
 
@@ -58,7 +58,7 @@ def build_info():
 
 
 def collect_licenses(folder):
-    """AXL's own licence and credit, and the licence texts of what gets packed with it."""
+    """Parafo's own licence and credit, and the licence texts of what gets packed with it."""
     os.makedirs(folder)
     for name in ("LICENSE", "LICENSE-SPEC.md", "NOTICE", "DISCLAIMER.md"):
         shutil.copy(os.path.join(ROOT, name), folder)
@@ -84,14 +84,14 @@ def collect_licenses(folder):
 
 
 def mac_icon(folder):
-    """An .icns made from app/axl.png with the tools of macOS itself."""
-    iconset = os.path.join(folder, "axl.iconset")
+    """An .icns made from app/parafo.png with the tools of macOS itself."""
+    iconset = os.path.join(folder, "parafo.iconset")
     os.makedirs(iconset)
     for size, name in ((16, "16x16"), (32, "16x16@2x"), (32, "32x32"), (64, "32x32@2x"),
                        (128, "128x128"), (256, "128x128@2x"), (256, "256x256")):
-        run("sips", "-z", str(size), str(size), os.path.join(HERE, "axl.png"),
+        run("sips", "-z", str(size), str(size), os.path.join(HERE, "parafo.png"),
             "--out", os.path.join(iconset, f"icon_{name}.png"), stdout=subprocess.DEVNULL)
-    out = os.path.join(folder, "axl.icns")
+    out = os.path.join(folder, "parafo.icns")
     run("iconutil", "-c", "icns", iconset, "-o", out)
     return out
 
@@ -102,19 +102,19 @@ def freeze(info):
     os.makedirs(WORK)
     licenses = os.path.join(WORK, "licenses")
     collect_licenses(licenses)
-    env = dict(os.environ, AXL_VERSION=info["version"], AXL_LICENSES=licenses,
+    env = dict(os.environ, PARAFO_VERSION=info["version"], PARAFO_LICENSES=licenses,
                PYTHONPATH=os.path.join(ROOT, "python"))
     if sys.platform == "darwin":
-        env["AXL_ICNS"] = mac_icon(WORK)
+        env["PARAFO_ICNS"] = mac_icon(WORK)
     with open(BUILD_JSON, "w", encoding="ascii") as f:
         json.dump(info, f)
     try:
         run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN",
             "--distpath", os.path.join(WORK, "out"), "--workpath", os.path.join(WORK, "work"),
-            os.path.join(HERE, "axl.spec"), env=env)
+            os.path.join(HERE, "parafo.spec"), env=env)
     finally:
         os.remove(BUILD_JSON)  # it belongs to the build, not to the source tree
-    return os.path.join(WORK, "out", "AXL.app" if sys.platform == "darwin" else "axl")
+    return os.path.join(WORK, "out", "Parafo.app" if sys.platform == "darwin" else "parafo")
 
 
 def windows(folder, info):
@@ -126,7 +126,7 @@ def windows(folder, info):
     if not iscc:
         sys.exit("Inno Setup 6 (ISCC.exe) was not found: https://jrsoftware.org/isinfo.php")
     run(iscc, "/Qp", f"/DAppVersion={info['version']}", f"/DSourceDir={folder}", f"/DRootDir={ROOT}",
-        f"/O{DIST}", "/FAXL-Setup-x64", os.path.join(HERE, "windows", "axl.iss"))
+        f"/O{DIST}", "/FParafo-Setup-x64", os.path.join(HERE, "windows", "parafo.iss"))
 
 
 def macos(app, info):
@@ -135,9 +135,9 @@ def macos(app, info):
     os.makedirs(stage)
     run("cp", "-R", app, stage)  # cp keeps the links and the signature of the app as they are
     os.symlink("/Applications", os.path.join(stage, "Applications"))
-    out = os.path.join(DIST, f"AXL-macOS-{arch}.dmg")
+    out = os.path.join(DIST, f"Parafo-macOS-{arch}.dmg")
     for attempt in range(3):  # the disk tool is now and then busy on a build machine
-        done = subprocess.run(("hdiutil", "create", "-volname", "AXL", "-srcfolder", stage, "-ov",
+        done = subprocess.run(("hdiutil", "create", "-volname", "Parafo", "-srcfolder", stage, "-ov",
                                "-format", "UDZO", out))
         if done.returncode == 0:
             return
@@ -147,45 +147,47 @@ def macos(app, info):
 def linux(folder, info):
     machine = platform.machine()
     deb_arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(machine, machine)
-    with tarfile.open(os.path.join(DIST, f"AXL-linux-{machine}.tar.gz"), "w:gz") as tar:
-        tar.add(folder, arcname="axl")
+    with tarfile.open(os.path.join(DIST, f"Parafo-linux-{machine}.tar.gz"), "w:gz") as tar:
+        tar.add(folder, arcname="parafo")
     if not shutil.which("dpkg-deb"):
         print("dpkg-deb not found: no .deb made")
         return
     pkg = os.path.join(WORK, "deb")
-    shutil.copytree(folder, os.path.join(pkg, "opt", "axl"), symlinks=True)
+    shutil.copytree(folder, os.path.join(pkg, "opt", "parafo"), symlinks=True)
     for path in ("usr/bin", "usr/share/applications", "usr/share/icons/hicolor/256x256/apps",
-                 "usr/share/doc/axl-app", "DEBIAN"):
+                 "usr/share/doc/parafo-app", "DEBIAN"):
         os.makedirs(os.path.join(pkg, path))
-    os.symlink("/opt/axl/axl", os.path.join(pkg, "usr", "bin", "axl"))
-    os.symlink("/opt/axl/axl-app", os.path.join(pkg, "usr", "bin", "axl-app"))
-    shutil.copy(os.path.join(HERE, "linux", "axl.desktop"), os.path.join(pkg, "usr", "share", "applications"))
-    shutil.copy(os.path.join(HERE, "axl.png"), os.path.join(pkg, "usr", "share", "icons", "hicolor", "256x256", "apps"))
-    with open(os.path.join(pkg, "usr", "share", "doc", "axl-app", "copyright"), "w", encoding="utf-8") as f:
-        f.write("AXL, Copyright 2026 Stijn Mollemans, Apache License 2.0.\n"
+    os.symlink("/opt/parafo/parafo", os.path.join(pkg, "usr", "bin", "parafo"))
+    os.symlink("/opt/parafo/parafo-app", os.path.join(pkg, "usr", "bin", "parafo-app"))
+    shutil.copy(os.path.join(HERE, "linux", "parafo.desktop"), os.path.join(pkg, "usr", "share", "applications"))
+    shutil.copy(os.path.join(HERE, "parafo.png"), os.path.join(pkg, "usr", "share", "icons", "hicolor", "256x256", "apps"))
+    with open(os.path.join(pkg, "usr", "share", "doc", "parafo-app", "copyright"), "w", encoding="utf-8") as f:
+        f.write("Parafo, Copyright 2026 Stijn Mollemans, Apache License 2.0.\n"
                 "The full texts, the credit (NOTICE) and the licences of what is packed with it:\n"
-                "/opt/axl/_internal/licenses\n")
+                "/opt/parafo/_internal/licenses\n")
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(pkg) for f in fs
                if not os.path.islink(os.path.join(d, f))) // 1024
     # a later build of the same version must count as newer: the time of the commit follows the version
     stamp = re.sub(r"\D", "", info["built"])[:12]
     libc = platform.libc_ver()[1] or "2.35"
     with open(os.path.join(pkg, "DEBIAN", "control"), "w", encoding="utf-8") as f:
-        f.write(f"""Package: axl-app
+        f.write(f"""Package: parafo-app
 Version: {info['version']}+{stamp}
 Architecture: {deb_arch}
 Maintainer: Stijn Mollemans <338342708+stijnmollemans@users.noreply.github.com>
 Installed-Size: {size}
 Depends: libc6 (>= {libc})
+Replaces: axl-app
+Conflicts: axl-app
 Section: utils
 Priority: optional
 Homepage: https://stijnmollemans.github.io/axl/
-Description: AXL, a language between AI assistants and devices (app and command)
- The app shows AXL at work on this machine, checks a message and holds the
- primer for an assistant. The command `axl` does the same in a terminal.
+Description: Parafo, a language between AI assistants and devices (app and command)
+ The app shows Parafo at work on this machine, checks a message and holds the
+ primer for an assistant. The command `parafo` does the same in a terminal.
  Experimental; internal AI-assisted audits only.
 """)
-    run("dpkg-deb", "--build", "--root-owner-group", pkg, os.path.join(DIST, f"axl-app_{deb_arch}.deb"))
+    run("dpkg-deb", "--build", "--root-owner-group", pkg, os.path.join(DIST, f"parafo-app_{deb_arch}.deb"))
 
 
 def main():

@@ -10,7 +10,7 @@ attend votre signature. La question arrive sur une page de votre propre ordinate
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl person demo --lang fr
+python -m parafo person demo --lang fr
 ```
 
 Ouvrez l'adresse affichée. Un assistant veut fixer une remise et faire un paiement. La banque et le
@@ -46,9 +46,9 @@ rayon sont simulés ; les clés, le canal et votre signature sont réels.
 
 ## Votre propre écran
 
-1. Créez une clé : `python -m axl.bridge keygen moi.key`. Son `ed25519_pub` est la personne qui décide.
+1. Créez une clé : `python -m parafo.bridge keygen moi.key`. Son `ed25519_pub` est la personne qui décide.
 2. Donnez à l'assistant un droit qui demande votre signature :
-   `python -m axl.bridge issue --owner moi.key --holder <assistant> --rsc <appareil> --target bank.pay --approver <vous> --free eur=0:500`.
+   `python -m parafo.bridge issue --owner moi.key --holder <assistant> --rsc <appareil> --target bank.pay --approver <vous> --free eur=0:500`.
    Un collègue qui peut signer en votre absence : `--deputy <clé>`, trois au maximum. Si deux personnes
    doivent signer : `--signatures 2`. Le logiciel de l'assistant demande alors à l'une puis à l'autre et
    s'arrête au premier non.
@@ -62,17 +62,17 @@ rayon sont simulés ; les clés, le canal et votre signature sont réels.
  "phrases": {"bank.pay": "Payer {eur} euros à {to_name}, compte {iban}"}}
 ```
 
-4. Laissez-le demander : `python -m axl person allow --config person.json --assistant Claude --questions 40 --days 7`
+4. Laissez-le demander : `python -m parafo person allow --config person.json --assistant Claude --questions 40 --days 7`
    donne deux droits, l'un pour demander, l'autre pour recevoir les réponses.
-5. Démarrez : `python -m axl person run --config person.json`.
+5. Démarrez : `python -m parafo person run --config person.json`.
 
 **Avec Claude ou un autre client MCP**, c'est le pont qui pose la question. Ajoutez votre écran et
 nommez-le :
-`python -m axl.bridge serve-mcp ... --peer moi=127.0.0.1:7420@<vous> --token moi=demande.tok --token moi=reponse.tok --person moi`.
+`python -m parafo.bridge serve-mcp ... --peer moi=127.0.0.1:7420@<vous> --token moi=demande.tok --token moi=reponse.tok --person moi`.
 Claude fait un seul appel ordinaire. Il apprend le résultat et ne détient jamais de signature. S'il
 vous faut plus de 50 secondes, il apprend que la question attend ; le même appel la reprend plus tard.
 
-En Python, `axl.person.signed_call` fait la même chose pour votre propre agent.
+En Python, `parafo.person.signed_call` fait la même chose pour votre propre agent.
 
 ## Ce que l'écran ne fait pas
 

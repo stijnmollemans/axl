@@ -1,5 +1,5 @@
 /* AXL capability tokens: offline verification of a delegation chain.
- * Mirrors python/axl/token.py (verify_chain). Originated by Stijn Mollemans.
+ * Mirrors python/parafo/token.py (verify_chain). Originated by Stijn Mollemans.
  * Apache-2.0. */
 #include "axl_internal.h"
 #include <string.h>

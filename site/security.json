@@ -63,7 +63,7 @@
  },
  "text": {
   "en": {
-   "title": "AXL security modes, measured on this machine",
+   "title": "Parafo security modes, measured on this machine",
    "rows": {
     "key_exchange": "Key exchange",
     "channel_keys": "Device keys in the handshake",
@@ -115,7 +115,7 @@
    }
   },
   "nl": {
-   "title": "Beveiligingsmodi van AXL, gemeten op deze machine",
+   "title": "Beveiligingsmodi van Parafo, gemeten op deze machine",
    "rows": {
     "key_exchange": "Sleuteluitwisseling",
     "channel_keys": "Toestelsleutels in de handshake",
@@ -167,7 +167,7 @@
    }
   },
   "fr": {
-   "title": "Modes de sécurité d'AXL, mesurés sur cette machine",
+   "title": "Modes de sécurité de Parafo, mesurés sur cette machine",
    "rows": {
     "key_exchange": "Échange de clés",
     "channel_keys": "Clés des appareils dans la poignée de main",

@@ -5,9 +5,9 @@ import os
 import pytest
 
 from _office import Caller, door
-from axl import message as m
-from axl.followup import (INVOICE_FLOW, MAX_STEPS, FollowupError, Worklist, add_followup_tools, verify_followup)
-from axl.token import Signer
+from parafo import message as m
+from parafo.followup import (INVOICE_FLOW, MAX_STEPS, FollowupError, Worklist, add_followup_tools, verify_followup)
+from parafo.token import Signer
 
 
 def test_an_item_moves_through_the_flow():
@@ -189,7 +189,7 @@ def test_a_changed_file_is_not_used(tmp_path, change):
 
 def test_a_chain_that_was_redone_still_has_to_fit_the_flow(tmp_path):
     """Someone who can write the file can redo its hashes; a step the flow forbids still stops it."""
-    from axl.followup import _canon, _hash
+    from parafo.followup import _canon, _hash
     path, prev, out = _made(tmp_path), "0" * 64, []
     for line in _lines(path):
         e = json.loads(line)

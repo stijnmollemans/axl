@@ -3,9 +3,9 @@
 *Also in [Nederlands](beveiligingsmodi.md) and [français](modes-de-securite.md). Specification:
 [SPEC §5.5 and §5.6](../SPEC.md#55-security-modes-classic-hybrid-post-quantum).*
 
-AXL encrypts every connection. Since version 0.5 you choose **how**, out of three modes. Since
+Parafo encrypts every connection. Since version 0.5 you choose **how**, out of three modes. Since
 version 0.6 the classic mode can take a pre-shared key, the hybrid mode also runs in the C core for
-chips, and a channel that was opened once is reopened in 128 bytes in every mode. AXL does
+chips, and a channel that was opened once is reopened in 128 bytes in every mode. Parafo does
 not choose for you, and two devices never negotiate the mode between them: you set it on both
 ends. That is on purpose. If devices could agree on a mode over the wire, an attacker in the middle
 could talk them into the weakest one.
@@ -44,7 +44,7 @@ but "how long must what I send stay secret?".
 | Works over LoRa, sound, single UDP packets | Yes | Only after a handshake over a stream link | Only after a handshake over a stream link |
 
 Numbers are measured with the Python reference (`bench/results.json`, key `security`). You can
-measure them on your own machine: `python -m axl.security`.
+measure them on your own machine: `python -m parafo.security`.
 
 ## How to weigh it
 
@@ -150,9 +150,9 @@ legal advice.
 Both ends get the same setting.
 
 ```python
-from axl.link import connect, serve
-from axl.noise import KeyPair, KemKeyPair
-from axl.token import Signer, PQSigner
+from parafo.link import connect, serve
+from parafo.noise import KeyPair, KemKeyPair
+from parafo.token import Signer, PQSigner
 
 # hybrid: same keys as before, one extra word
 serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid")
@@ -167,17 +167,17 @@ conn = connect(host, 7400, signer, KemKeyPair(), security="pq", pq_signer=PQSign
 With the bridge:
 
 ```sh
-python -m axl.bridge keygen gateway.json            # also makes the post-quantum keys; prints pq_id
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid -- <mcp server>
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq -- <mcp server>
-python -m axl.bridge issue --owner owner.json --holder <key> --holder-pq <pq_id> --target "ledger.*"
-python -m axl.bridge serve-mcp --key agent.json --security pq --peer books=host:7400@<key>+<pq_id>
+python -m parafo.bridge keygen gateway.json            # also makes the post-quantum keys; prints pq_id
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid -- <mcp server>
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq -- <mcp server>
+python -m parafo.bridge issue --owner owner.json --holder <key> --holder-pq <pq_id> --target "ledger.*"
+python -m parafo.bridge serve-mcp --key agent.json --security pq --peer books=host:7400@<key>+<pq_id>
 ```
 
 Reopening a channel (both ends):
 
 ```python
-from axl.link import Tickets
+from parafo.link import Tickets
 serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid", tickets=Tickets())
 store, device = Tickets(), KeyPair()   # keep both for as long as the program runs
 conn = connect(host, 7400, signer, device, security="hybrid", expect_peer=server_key, tickets=store)
@@ -185,22 +185,22 @@ conn.resumed                           # False the first time, True from then on
 ```
 
 ```sh
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
-python -m axl.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
+python -m parafo.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
 ```
 
 A pre-shared key for a device that stays classic:
 
 ```sh
-python -m axl.bridge keygen-psk shared.key          # the same file on both ends, kept secret
-python -m axl.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
-python -m axl.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
+python -m parafo.bridge keygen-psk shared.key          # the same file on both ends, kept secret
+python -m parafo.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
+python -m parafo.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
 ```
 
 A classic door next to post-quantum (or hybrid), for the devices that cannot do more:
 
 ```sh
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
     --classic-listen 0.0.0.0:7401 --classic-allow "meter.*" --classic-psk shared.key -- <mcp server>
 ```
 
@@ -211,13 +211,13 @@ In C: `axl_hs_set_psk` (or `axl_hs_set_psk_fn` to choose the key per caller), th
 Ask for advice for your case (it is advice; nothing is changed):
 
 ```sh
-python -m axl.security --keep-years 10 --rules eu      # -> hybrid
-python -m axl.security --rules pure                    # -> post-quantum
-python -m axl.security --nano                          # -> classic, with a gateway
-python -m axl.security --lang nl                       # the comparison in Dutch (or fr)
+python -m parafo.security --keep-years 10 --rules eu      # -> hybrid
+python -m parafo.security --rules pure                    # -> post-quantum
+python -m parafo.security --nano                          # -> classic, with a gateway
+python -m parafo.security --lang nl                       # the comparison in Dutch (or fr)
 ```
 
-You need `cryptography` 48 or newer (`pip install "axl-proto[pq]"`).
+You need `cryptography` 48 or newer (`pip install "parafo[pq]"`).
 
 ## What is tested
 
@@ -249,7 +249,7 @@ You need `cryptography` 48 or newer (`pip install "axl-proto[pq]"`).
 - Hybrid in C is tested under emulation, not yet on a real ESP32 or Pico.
 - One-way messages (sensor reports) have no post-quantum form.
 - Nobody outside the project has reviewed this design. The algorithms are NIST standards
-  (FIPS 203 and 204) and the handshake follows published work (Noise HFS, PQNoise), but AXL's use
+  (FIPS 203 and 204) and the handshake follows published work (Noise HFS, PQNoise), but Parafo's use
   of them is new. Use at your own risk; see the [disclaimer](../DISCLAIMER.md).
 
 ## Sources
@@ -265,4 +265,4 @@ You need `cryptography` 48 or newer (`pip install "axl-proto[pq]"`).
 [earlier evaluation](post-quantum-2026-12-19.md)
 
 ---
-AXL was originated by Stijn Mollemans. CC BY 4.0.
+Parafo was originated by Stijn Mollemans. CC BY 4.0.

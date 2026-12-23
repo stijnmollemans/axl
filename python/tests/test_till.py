@@ -7,16 +7,16 @@ import time
 import pytest
 
 from _office import Caller, _Conn
-from axl import message as m
-from axl.cbor import Tag, decode, encode
-from axl.followup import Worklist
-from axl.bridge import ToolHost
-from axl.guard import approve, make_receipt, verify_receipt
-from axl.message import UNTRUSTED_TAG
-from axl.till import (DEMO_LINES, EXPENSE_FLOW, MAX_DAY, MAX_FORM, START, Till, TillError, add_claim_tools,
+from parafo import message as m
+from parafo.cbor import Tag, decode, encode
+from parafo.followup import Worklist
+from parafo.bridge import ToolHost
+from parafo.guard import approve, make_receipt, verify_receipt
+from parafo.message import UNTRUSTED_TAG
+from parafo.till import (DEMO_LINES, EXPENSE_FLOW, MAX_DAY, MAX_FORM, START, Till, TillError, add_claim_tools,
                       add_till_tools, call_of, demo, head, main, pack, render, rows, sig8, verify_day, verify_report,
                       verify_ticket)
-from axl.token import Signer, issue
+from parafo.token import Signer, issue
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOP = "BE0123456749"
@@ -647,7 +647,7 @@ def test_the_command_checks_a_form(shop, capsys):
 
 def test_the_command_is_listed():
     env = dict(os.environ, PYTHONPATH=ROOT)
-    top = subprocess.run([sys.executable, "-m", "axl", "--help"], capture_output=True, text=True, env=env, timeout=60)
-    assert "axl ticket demo" in top.stdout
-    run = subprocess.run([sys.executable, "-m", "axl", "ticket", "demo"], capture_output=True, text=True, env=env, timeout=60)
+    top = subprocess.run([sys.executable, "-m", "parafo", "--help"], capture_output=True, text=True, env=env, timeout=60)
+    assert "parafo ticket demo" in top.stdout
+    run = subprocess.run([sys.executable, "-m", "parafo", "ticket", "demo"], capture_output=True, text=True, env=env, timeout=60)
     assert run.returncode == 0 and "TICKET 0001" in run.stdout

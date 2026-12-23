@@ -2,10 +2,10 @@
 
     python bench/charts.py            -> docs/img/*.svg and site/img/*.svg
 
-Each chart compares one measure; AXL is the blue bar, the alternatives are gray. Every bar has
+Each chart compares one measure; Parafo is the blue bar, the alternatives are gray. Every bar has
 its value printed and a hover title. Colours follow the light/dark setting of the viewer.
 
-AXL was conceived by Stijn Mollemans. See NOTICE.
+Parafo was conceived by Stijn Mollemans. See NOTICE.
 """
 import json
 import os
@@ -66,35 +66,35 @@ def charts(r):
         "Tokens the AI reads to book 50 invoices",
         "Input tokens over the whole task (lower is better). Same 20 tools, same task.",
         [("MCP, all calls of a stage at once", wf["mcp_parallel"]["input_tokens"], False),
-         ("AXL plan (one message)", wf["axl_plan"]["input_tokens"], True)], "",
+         ("Parafo plan (one message)", wf["axl_plan"]["input_tokens"], True)], "",
         note=f"One call per turn, as many agents work today, costs {wf['mcp_sequential']['input_tokens']:,} input tokens.")
     yield "time-workflow", bar_chart(
         "Time to book 50 invoices (estimate)",
         "Seconds of model time; 101 tool calls are made in every case. % = saving vs the top bar.",
         [("MCP, one call per turn", wf["mcp_sequential"]["est_seconds"], False),
          ("MCP, calls per stage in parallel", wf["mcp_parallel"]["est_seconds"], False),
-         ("AXL plan", wf["axl_plan"]["est_seconds"], True)], "s",
+         ("Parafo plan", wf["axl_plan"]["est_seconds"], True)], "s",
         note=f"Assumes {a['output_tokens_per_s']} tokens/s writing, {a['input_tokens_per_s']:,} tokens/s reading, "
              f"{a['turn_overhead_s']} s per model turn. Change them in bench/run.py.")
     yield "tokens-catalog", bar_chart(
         f"Tokens to show {cat['tools']} bookkeeping tools to the AI",
         "Read before every task (lower is better). % = saving vs the top bar.",
         [("MCP tool list (JSON Schema)", cat["mcp_json_tokens"], False),
-         ("AXL model view (one line per tool)", cat["axl_model_view_tokens"], True),
-         (f"AXL, token scoped to inv.* ({cat['axl_scoped_tools']} tools)", cat["axl_scoped_tokens"], True)], "")
+         ("Parafo model view (one line per tool)", cat["axl_model_view_tokens"], True),
+         (f"Parafo, token scoped to inv.* ({cat['axl_scoped_tools']} tools)", cat["axl_scoped_tokens"], True)], "")
     yield "bytes-call", bar_chart(
         "Bytes on the wire for one invoice booking",
         "Request + answer, encrypted (lower is better).",
         [("MCP over HTTP/1.1 + TLS", wire["mcp_roundtrip_http_tls"], False),
          ("MCP JSON body + TLS only", wire["mcp_roundtrip_body_tls"], False),
-         ("AXL over TCP + Noise", wire["axl_roundtrip_tcp"], True)], "B",
+         ("Parafo over TCP + Noise", wire["axl_roundtrip_tcp"], True)], "B",
         note="HTTP/2 header compression narrows the HTTP gap on long connections; the body gap stays.")
     yield "bytes-handshake", bar_chart(
         "Bytes to open a secure, authenticated channel",
         "Measured handshakes (lower is better).",
         [("TLS 1.3 + TCP (2 round trips)", hs["tls13"]["bytes"], False),
-         ("AXL Noise IK + hello (1 round trip)", hs["axl_ik_hello"]["bytes"], True)], "B",
-        note="TLS measured with a small 2-certificate ECDSA chain; it authenticates only the server, AXL both sides.")
+         ("Parafo Noise IK + hello (1 round trip)", hs["axl_ik_hello"]["bytes"], True)], "B",
+        note="TLS measured with a small 2-certificate ECDSA chain; it authenticates only the server, Parafo both sides.")
     sec = r.get("security")
     if sec and len(sec) == 3:
         yield "bytes-security", bar_chart(
@@ -108,7 +108,7 @@ def charts(r):
         "Seconds to send one sensor request over sound",
         f"At {a['ggwave_bytes_per_s']} bytes/s (ggwave), lower is better.",
         [("MCP JSON, no encryption", ac["mcp_seconds"], False),
-         ("AXL, encrypted datagram", ac["axl_seconds"], True)], "s")
+         ("Parafo, encrypted datagram", ac["axl_seconds"], True)], "s")
 
 
 def main():

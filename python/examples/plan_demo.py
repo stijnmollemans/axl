@@ -1,4 +1,4 @@
-"""Month-end bookkeeping in one AXL plan: dry run, exactly-once run, and sentences for people.
+"""Month-end bookkeeping in one Parafo plan: dry run, exactly-once run, and sentences for people.
 
 An accounting agent books 50 Peppol purchase invoices of a retail client. Instead of 101 tool calls
 through the model, it sends one plan. The ledger checks every step against the agent's signed
@@ -6,15 +6,15 @@ capability (amounts up to EUR 5,000) and returns only a summary.
 
     cd python && PYTHONPATH=. python examples/plan_demo.py
 
-AXL was conceived by Stijn Mollemans. See NOTICE.
+Parafo was conceived by Stijn Mollemans. See NOTICE.
 """
 import sys
 import time
 
-from axl import message as m
-from axl.bridge import ToolHost
-from axl.explain import catalog_text, explain
-from axl.token import Signer, issue
+from parafo import message as m
+from parafo.bridge import ToolHost
+from parafo.explain import catalog_text, explain
+from parafo.token import Signer, issue
 
 sys.stdout.reconfigure(errors="replace")  # a Windows console that cannot show "→" must not stop the demo
 

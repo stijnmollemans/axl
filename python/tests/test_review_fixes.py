@@ -1,11 +1,11 @@
 """Regression tests for the findings of the 2026-12-19 security review."""
 import pytest
-from axl import message as m
-from axl.cbor import CBORError, decode, encode, Tag
-from axl.message import AXLError, from_binary, parse_text, to_binary
-from axl.noise import Handshake, KeyPair, NoiseError
-from axl.session import Session, accept_early
-from axl.token import Signer, TokenError, issue, verify_chain
+from parafo import message as m
+from parafo.cbor import CBORError, decode, encode, Tag
+from parafo.message import ParafoError, from_binary, parse_text, to_binary
+from parafo.noise import Handshake, KeyPair, NoiseError
+from parafo.session import Session, accept_early
+from parafo.token import Signer, TokenError, issue, verify_chain
 
 NOW = 1_800_000_000
 
@@ -28,7 +28,7 @@ def channel(pattern="XX"):
 def test_hello_cannot_be_reflected():
     ti, tr = channel()
     a = Session(ti, Signer())
-    with pytest.raises(AXLError):
+    with pytest.raises(ParafoError):
         a.accept_hello(a.hello())
 
 
@@ -76,7 +76,7 @@ def test_forged_datagram_does_not_move_window():
 # 3. 0-RTT replay
 def test_early_data_only_safe_ops():
     assert accept_early(to_binary({"v": 1, "op": "discover", "id": 1}))["op"] == "discover"
-    with pytest.raises(AXLError, match="early data"):
+    with pytest.raises(ParafoError, match="early data"):
         accept_early(to_binary({"v": 1, "op": "call", "id": 1, "to": "lamp.set"}))
 
 
@@ -131,13 +131,13 @@ def test_cbor_rejects_bool_and_float_keys():
     {"v": 1, "op": "discover", "id": True},
 ])
 def test_strict_types(bad):
-    with pytest.raises(AXLError):
+    with pytest.raises(ParafoError):
         to_binary(bad)
 
 
 @pytest.mark.parametrize("wire", [{0: 1, 1: -1, 2: 1}, {0: 1, 1: True, 2: 1}, {0: True, 1: 1, 2: 1}])
 def test_bad_op_codes_on_wire(wire):
-    with pytest.raises(AXLError):
+    with pytest.raises(ParafoError):
         from_binary(encode(wire))
 
 
@@ -153,7 +153,7 @@ def test_text_roundtrip(res):
 
 
 def test_reserved_dollar_keys_rejected_in_text():
-    with pytest.raises(AXLError, match="reserved"):
+    with pytest.raises(ParafoError, match="reserved"):
         to_binary({"v": 1, "op": "result", "id": 1, "res": {"$untrusted": "x", "other": 1}})
 
 
@@ -172,21 +172,21 @@ def test_literal_untrusted_key_roundtrips_via_escape():
     {0: 1, 1: 4, 2: 1, 6: float("inf")},
 ])
 def test_non_representable_values_rejected(wire):
-    with pytest.raises(AXLError):
+    with pytest.raises(ParafoError):
         from_binary(encode(wire))
 
 
 def test_text_rejects_nan_and_duplicates():
-    with pytest.raises(AXLError):
+    with pytest.raises(ParafoError):
         parse_text('{"v":1,"op":"result","id":1,"res":NaN}')
-    with pytest.raises(AXLError, match="duplicate"):
+    with pytest.raises(ParafoError, match="duplicate"):
         parse_text('{"v":1,"op":"discover","id":1,"id":2}')
 
 
 # 8. strict base64
 @pytest.mark.parametrize("s", ["AA!!EC", "AB", "A", "AA+/", "AAA="])
 def test_strict_base64(s):
-    with pytest.raises(AXLError):
+    with pytest.raises(ParafoError):
         m.b64d(s)
 
 
@@ -238,5 +238,5 @@ def test_size_limit_and_one_way():
 ])
 def test_malformed_hello(hello):
     ti, tr = channel()
-    with pytest.raises(AXLError):
+    with pytest.raises(ParafoError):
         Session(tr, Signer()).accept_hello(hello)

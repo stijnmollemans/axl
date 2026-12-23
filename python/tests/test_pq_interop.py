@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from axl import noise
+from parafo import noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PEER = os.environ.get("AXL_PQ_INTEROP") or os.path.join(
@@ -24,7 +24,7 @@ if not os.path.exists(PEER):
         raise RuntimeError(f"AXL_REQUIRE_PQ is set but the Rust peer is not built: {PEER}")
     pytest.skip("Rust interop peer not built", allow_module_level=True)
 
-from axl.noise import Handshake, KemKeyPair  # noqa: E402
+from parafo.noise import Handshake, KemKeyPair  # noqa: E402
 
 
 class Rust:

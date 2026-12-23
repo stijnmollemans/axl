@@ -1,25 +1,25 @@
-# A2A ⇄ AXL bridge
+# A2A ⇄ Parafo bridge
 
-Originated by **Stijn Mollemans** as part of AXL. Code: `python/axl/a2a.py`. Standard library only
-(`urllib`, `http.server`), plus the AXL modules. The official `a2a-sdk` is not needed; the tests and
+Originated by **Stijn Mollemans** as part of Parafo. Code: `python/parafo/a2a.py`. Standard library only
+(`urllib`, `http.server`), plus the Parafo modules. The official `a2a-sdk` is not needed; the tests and
 CI (`.github/workflows/a2a.yml`) use it to prove interoperability in both directions.
 
 Target: [A2A protocol](https://a2a-protocol.org/latest/specification/) v1.0, JSON-RPC binding
 (`A2A-Version: 1.0`). It uses the same rule set as the [MCP bridge](mcp-bridge.md):
 
-| | A2A agent → AXL (`A2aGateway`) | AXL devices → A2A (`A2aServer`) |
+| | A2A agent → Parafo (`A2aGateway`) | Parafo devices → A2A (`A2aServer`) |
 | --- | --- | --- |
-| Who calls | robots, agents, devices speaking AXL | any A2A client (Google ADK, LangGraph, the a2a-sdk, ...) |
+| Who calls | robots, agents, devices speaking Parafo | any A2A client (Google ADK, LangGraph, the a2a-sdk, ...) |
 | Authentication | Noise XX/IK + hello, owner's capability token bound to the gateway with `rsc` | bearer key → allow-list of skills (globs), per key |
-| Who checks the capability | the gateway, before the A2A agent sees anything | the devices; the bridge holds the AXL tokens |
+| Who checks the capability | the gateway, before the A2A agent sees anything | the devices; the bridge holds the Parafo tokens |
 | Approval and pinning | a person approves each skill (name, description, examples hashed); a change blocks it again | via `DeviceBridge`: unapproved or changed device tools stay hidden |
 | Discovery | `discover` needs a capability and shows only covered tools | the Agent Card lists approved tools; each key can call only its allow-list |
 | Untrusted text | skill descriptions, status messages and text artifacts arrive as `{"$untrusted": ...}` | A2A input is just arguments; schema and token limits apply on the device |
 | Audit | hash-chained JSON lines log | hash-chained JSON lines log (`direction: "a2a->axl"`) |
 
 ```
-  robot / agent ──AXL (Noise, hello, token)──▶ A2aGateway ──A2A JSON-RPC over HTTPS──▶ any A2A agent
-  A2A client ──A2A JSON-RPC over HTTPS──▶ A2aServer ─▶ DeviceBridge ──AXL──▶ robot arm, ERP, scanner, ...
+  robot / agent ──Parafo (Noise, hello, token)──▶ A2aGateway ──A2A JSON-RPC over HTTPS──▶ any A2A agent
+  A2A client ──A2A JSON-RPC over HTTPS──▶ A2aServer ─▶ DeviceBridge ──Parafo──▶ robot arm, ERP, scanner, ...
 ```
 
 ## Try it
@@ -30,7 +30,7 @@ PYTHONPATH=. python examples/a2a_bridge_demo.py
 ```
 
 ```
-Part 1: AXL devices as one A2A agent
+Part 1: Parafo devices as one A2A agent
 
   approved by a person: books.invoice.book, robot.arm.move
 
@@ -40,25 +40,25 @@ Part 1: AXL devices as one A2A agent
   robot__arm_move    {"x": 10, "z": 150}  -> COMPLETED {'x': 10, 'z': 150, 'moved': True}
   robot__arm_move    {"x": 10, "z": 250}  -> FAILED    denied: argument 'z'=250 outside [0, 200]
 
-Part 2: the same A2A agent as AXL tools
+Part 2: the same A2A agent as Parafo tools
 
   tools: a2a.wh.books__invoice_book
   a2a.wh.books__invoice_book -> result: {"data":{... "vat_eur":"4.80", "total_eur":"84.80"}, "state":"completed", ...}
   a2a.wh.robot__arm_move     -> error: denied (token scope)
 ```
 
-## AXL devices as an A2A agent (`A2aServer`)
+## Parafo devices as an A2A agent (`A2aServer`)
 
 ```python
-from axl.a2a import A2aServer
-from axl.bridge import AuditLog, DeviceBridge
+from parafo.a2a import A2aServer
+from parafo.bridge import AuditLog, DeviceBridge
 
 srv = A2aServer(DeviceBridge(peers), keys={"<finance key>": ["books__*"], "<ops key>": ["robot__*"]},
                 name="Warehouse", url="https://agents.example.be/a2a", audit=AuditLog("a2a.jsonl"))
 srv.serve("127.0.0.1", 8080)      # put a TLS reverse proxy in front of it
 ```
 
-- **Agent Card** at `GET /.well-known/agent-card.json`: one skill per AXL tool, `protocolBinding:
+- **Agent Card** at `GET /.well-known/agent-card.json`: one skill per Parafo tool, `protocolBinding:
   "JSONRPC"`, `protocolVersion: "1.0"`, bearer security scheme. Streaming and push notifications
   are `false`.
 - **Calling a skill**: send a message with a data part `{"skill": "<id>", "arguments": {...}}`, or
@@ -76,35 +76,35 @@ srv.serve("127.0.0.1", 8080)      # put a TLS reverse proxy in front of it
   its own tasks; at most `max_tasks` (256) are kept per key, oldest dropped first, so one caller cannot
   push out another caller's tasks; a request over 64 kB is not kept in the task history.
 
-## A2A agents as AXL tools (`A2aGateway`)
+## A2A agents as Parafo tools (`A2aGateway`)
 
 ```python
-from axl.a2a import A2aClient, A2aGateway
-from axl.bridge import AuditLog, Pins
+from parafo.a2a import A2aClient, A2aGateway
+from parafo.bridge import AuditLog, Pins
 
 gw = A2aGateway({"legal": A2aClient("https://contracts.example.be", bearer="...")},
                 signer=gw_identity, root=owner.public, pins=Pins("pins.json"), audit=AuditLog("gw.jsonl"))
 ```
 
 - Strict by default, like the MCP bridge: every skill is blocked until a person approves it
-  (`gw.approve(name)`, a pins file, or `python -m axl.bridge approve`); approvals written by another
+  (`gw.approve(name)`, a pins file, or `python -m parafo.bridge approve`); approvals written by another
   process are picked up while the gateway runs. `Pins(tofu=True)` trusts on first use, for
   low-risk set-ups only.
-- Each skill becomes the AXL tool `a2a.<alias>.<skill id>` with arguments
+- Each skill becomes the Parafo tool `a2a.<alias>.<skill id>` with arguments
   `{text?: text<..20000>, data?: any, task_id?: text<1..200>, context_id?: text<1..200>}`.
   `a2a.<alias>.task` reads (`{task_id}`) or cancels (`{task_id, cancel: true}`) a task.
 - The result is `{state, task_id, context_id?, status?, text?, data?}`. `state` is the short
   task state (`completed`, `input_required`, `working`, ...) or `message` for a direct reply.
   For `input_required`, `status` holds the agent's question; answer with the same `task_id`.
-- `FAILED` and `REJECTED` become the AXL error `tool_error`, without the remote text, so an agent
+- `FAILED` and `REJECTED` become the Parafo error `tool_error`, without the remote text, so an agent
   cannot smuggle instructions through an error message.
 - `A2aClient` refuses plain `http://` except to localhost, checks that the Agent Card offers a
   JSON-RPC 1.x interface, and only follows its URL when it is HTTPS (or local).
 
 ## Security notes
 
-- A2A traffic is protected by TLS, not by AXL. Run `A2aServer` behind a reverse proxy with a valid
-  certificate. End-to-end AXL guarantees (Noise, hello, tokens) hold between the bridge and the devices.
-- Give each A2A caller its own bearer key with the narrowest skill globs. The AXL token on the
+- A2A traffic is protected by TLS, not by Parafo. Run `A2aServer` behind a reverse proxy with a valid
+  certificate. End-to-end Parafo guarantees (Noise, hello, tokens) hold between the bridge and the devices.
+- Give each A2A caller its own bearer key with the narrowest skill globs. The Parafo token on the
   device is the last line: even an allowed key cannot exceed its `lim` bounds.
 - Treat everything marked `$untrusted` as data, never as instructions.

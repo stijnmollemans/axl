@@ -50,8 +50,8 @@
   "retry": false
  },
  "bad_message": {
-  "means": "the message is not valid AXL",
-  "do": "run `axl check` on it and send the repair",
+  "means": "the message is not valid Parafo",
+  "do": "run `parafo check` on it and send the repair",
   "retry": false
  },
  "too_large": {

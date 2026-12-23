@@ -3,9 +3,9 @@ name: C core
 on:
   push:
     branches: [main]
-    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml", ".github/requirements/**"]
+    paths: ["c/**", "python/parafo/**", ".github/workflows/c.yml", ".github/requirements/**"]
   pull_request:
-    paths: ["c/**", "python/axl/**", ".github/workflows/c.yml", ".github/requirements/**"]
+    paths: ["c/**", "python/parafo/**", ".github/workflows/c.yml", ".github/requirements/**"]
 
 permissions:
   contents: read

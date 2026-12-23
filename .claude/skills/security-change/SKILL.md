@@ -22,6 +22,6 @@ Before you report, run this and include its output:
 
 ```sh
 cd python && python -m pytest -q tests/test_audit_2026_12_19.py tests/test_audit_round2.py tests/test_guard.py | tail -1
-bandit -r python/axl -ll | tail -3
+bandit -r python/parafo -ll | tail -3
 make -C c test CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all" LDLIBS="-fsanitize=address,undefined" BUILD=build-san | tail -1
 ```

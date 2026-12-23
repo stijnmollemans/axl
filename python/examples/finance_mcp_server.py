@@ -1,6 +1,6 @@
-"""A small MCP server for Belgian bookkeeping tasks, used by the MCP <-> AXL bridge demo.
+"""A small MCP server for Belgian bookkeeping tasks, used by the MCP <-> Parafo bridge demo.
 
-Built on axl.mcp.McpServer (standard library only). Any MCP client can use it:
+Built on parafo.mcp.McpServer (standard library only). Any MCP client can use it:
     python examples/finance_mcp_server.py        (speaks MCP on stdin/stdout)
 
 Tools:
@@ -16,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from axl.mcp import McpServer, ToolError  # noqa: E402
+from parafo.mcp import McpServer, ToolError  # noqa: E402
 
 _invoice_no = itertools.count(1)
 LEDGER = {"550000": 18250.40, "400000": 7340.00, "440000": -2915.75}

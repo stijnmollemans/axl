@@ -2,7 +2,7 @@
 
 Nederlands: [klok.md](klok.md). Français : [pointeuse.md](pointeuse.md). Specification:
 [SPEC §5.10 and §5.12](../SPEC.md) (signatures of a person, receipts). Why and how it was built:
-[intents/0015-time-clock](intents/0015-time-clock/intent.md). AXL is experimental and its audits are
+[intents/0015-time-clock](intents/0015-time-clock/intent.md). Parafo is experimental and its audits are
 internal and AI-assisted. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Ann clocks in at 08:55. Her phone signs that, the clock signs what it registered, and both keep the
@@ -20,7 +20,7 @@ registrations. Anyone who has the clock's public key can check them.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl clock demo
+python -m parafo clock demo
 ```
 
 ```
@@ -45,7 +45,7 @@ HOURS 2026-12  BE0123456749 C1  (2027-01-04 09:00)
 ```
 
 Everything in the demo runs on your own computer. To check a registration or a sheet you were given:
-`python -m axl clock check <signed form> --key <the clock's key>`.
+`python -m parafo clock check <signed form> --key <the clock's key>`.
 
 ## How it works
 
@@ -87,7 +87,7 @@ message, 1,418 bytes to and from the clock.
 ## In your own program
 
 ```python
-from axl.clock import Clock, Mine, add_clock_tools, signed, verify_series, verify_sheet
+from parafo.clock import Clock, Mine, add_clock_tools, signed, verify_series, verify_sheet
 
 clock = Clock("BE0123456749", "C1-2027", key=device.public, staff={"17": ann.public},
               managers=[boss.public], path="clock.book")
@@ -166,4 +166,4 @@ payroll sees minutes only.
 - VeriDoc: https://veridocglobal.com/use-cases/timesheets/
 - OpenClockWork: https://github.com/patrickschiller/openclockwork
 
-AXL was conceived by Stijn Mollemans. See [NOTICE](../NOTICE).
+Parafo was conceived by Stijn Mollemans. See [NOTICE](../NOTICE).

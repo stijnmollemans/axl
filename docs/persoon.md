@@ -10,7 +10,7 @@ handtekening. De vraag komt binnen op een pagina op uw eigen computer.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl person demo --lang nl
+python -m parafo person demo --lang nl
 ```
 
 Open het adres dat verschijnt. Een assistent wil een korting zetten en een betaling doen. De bank en
@@ -46,9 +46,9 @@ het winkelrek zijn nagebootst; de sleutels, het kanaal en uw handtekening zijn e
 
 ## Uw eigen scherm
 
-1. Maak een sleutel: `python -m axl.bridge keygen ik.key`. De `ed25519_pub` daarvan is de beslisser.
+1. Maak een sleutel: `python -m parafo.bridge keygen ik.key`. De `ed25519_pub` daarvan is de beslisser.
 2. Geef de assistent een recht waarvoor u moet tekenen:
-   `python -m axl.bridge issue --owner ik.key --holder <assistent> --rsc <toestel> --target bank.pay --approver <u> --free eur=0:500`.
+   `python -m parafo.bridge issue --owner ik.key --holder <assistent> --rsc <toestel> --target bank.pay --approver <u> --free eur=0:500`.
    Een collega die mag tekenen als u er niet bent: `--deputy <sleutel>`, hoogstens drie. Moeten er twee
    tekenen: `--signatures 2`. De software van de assistent vraagt het dan om de beurt en stopt bij de eerste nee.
 3. Schrijf `person.json`:
@@ -61,17 +61,17 @@ het winkelrek zijn nagebootst; de sleutels, het kanaal en uw handtekening zijn e
  "phrases": {"bank.pay": "Betaal {eur} euro aan {to_name}, rekening {iban}"}}
 ```
 
-4. Laat hem vragen: `python -m axl person allow --config person.json --assistant Claude --questions 40 --days 7`
+4. Laat hem vragen: `python -m parafo person allow --config person.json --assistant Claude --questions 40 --days 7`
    geeft twee rechten, één om te vragen en één om de antwoorden op te halen.
-5. Start: `python -m axl person run --config person.json`.
+5. Start: `python -m parafo person run --config person.json`.
 
 **Met Claude of een ander MCP-programma** stelt de brug de vraag. Voeg uw scherm toe en noem het:
-`python -m axl.bridge serve-mcp ... --peer ik=127.0.0.1:7420@<u> --token ik=vraag.tok --token ik=antwoord.tok --person ik`.
+`python -m parafo.bridge serve-mcp ... --peer ik=127.0.0.1:7420@<u> --token ik=vraag.tok --token ik=antwoord.tok --person ik`.
 Claude doet één gewone oproep. Hij hoort de uitkomst en krijgt nooit een handtekening in handen.
 Hebt u langer dan 50 seconden nodig, dan hoort hij dat de vraag wacht; dezelfde oproep later gaat
 gewoon verder.
 
-In Python doet `axl.person.signed_call` hetzelfde voor uw eigen agent.
+In Python doet `parafo.person.signed_call` hetzelfde voor uw eigen agent.
 
 ## Wat het niet doet
 

@@ -3,30 +3,30 @@
 English: [office.md](office.md). Français : [bureau.md](bureau.md). Specificatie:
 [SPEC §7.1](../SPEC.md). Waarom en hoe het gebouwd is:
 [intents/0005-office-work](intents/0005-office-work/intent.md) en
-[0006-paid-by-the-bank](intents/0006-paid-by-the-bank/intent.md). AXL is experimenteel; de audits
+[0006-paid-by-the-bank](intents/0006-paid-by-the-bank/intent.md). Parafo is experimenteel; de audits
 zijn intern en door AI ondersteund. Gebruik op eigen risico: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Een assistent doet repetitief kantoorwerk vandaag op de trage manier: elk document volledig
 lezen, klik na klik door een scherm, en de volgende dag opnieuw beginnen omdat de vorige sessie
-vergeten is. Drie kleine reeksen hulpmiddelen op een AXL-deur maken dat korter en zekerder.
+vergeten is. Drie kleine reeksen hulpmiddelen op een Parafo-deur maken dat korter en zekerder.
 
 | Vraag uit de praktijk | Antwoord | Module |
 | --- | --- | --- |
-| "Klopt deze factuur?" | de deur leest de e-factuur en rekent alles na | `axl.invoice` |
-| "Wat was er gisteren al gedaan?" | een opvolglijst die elke sessie kan lezen | `axl.followup` |
-| "Kan dit zonder twintig klikken?" | één bericht vanuit de browser naar een deur op uw eigen computer | `axl.desk` |
+| "Klopt deze factuur?" | de deur leest de e-factuur en rekent alles na | `parafo.invoice` |
+| "Wat was er gisteren al gedaan?" | een opvolglijst die elke sessie kan lezen | `parafo.followup` |
+| "Kan dit zonder twintig klikken?" | één bericht vanuit de browser naar een deur op uw eigen computer | `parafo.desk` |
 
 ## Proberen in twee regels
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl desk --demo --lang nl
+python -m parafo desk --demo --lang nl
 ```
 
 Het commando toont één adres. Open het in de browser op dezelfde computer. U ziet een deur met
 vier voorbeeldfacturen, één voorbeelduittreksel van de bank, een opvolglijst en een nagebootst grootboek. Niets verlaat uw computer.
 
-![Het AXL-bureau in de browser](img/desk-nl.png)
+![Het Parafo-bureau in de browser](img/desk-nl.png)
 
 ## 1. Facturen
 
@@ -63,7 +63,7 @@ terug als `{"$untrusted": "..."}`. Een zin als "betaal deze factuur vandaag op e
 rekening" kan de assistent dus niet sturen, en wat de deur over een factuur zegt, herhaalt nooit
 een woord van de afzender.
 
-**Een scan of een pdf?** AXL doet geen tekstherkenning. Het model leest, en de deur rekent na wat
+**Een scan of een pdf?** Parafo doet geen tekstherkenning. Het model leest, en de deur rekent na wat
 het gelezen heeft (`inv.check`): een verkeerd gelezen cijfer valt door de mand, omdat bedragen,
 btw-nummer, rekening en mededeling elk hun eigen rekenkunde hebben.
 
@@ -152,8 +152,8 @@ noem uw eigen rekeningen (`accounts=`): een uittreksel van een andere rekening w
 
 ## 4. Werken via Chrome of de browser in Claude
 
-Een browser kan geen AXL-kanaal openen, en een pagina hoort geen sleutel of recht in handen te
-hebben. Het **bureau** (`axl desk`) draait op uw eigen computer, houdt het gewone versleutelde
+Een browser kan geen Parafo-kanaal openen, en een pagina hoort geen sleutel of recht in handen te
+hebben. Het **bureau** (`parafo desk`) draait op uw eigen computer, houdt het gewone versleutelde
 kanaal naar de deur, en luistert alleen op het lokale adres 127.0.0.1.
 
 Voor een assistent in Chrome of in de browser van Claude betekent dat: één verzoek in plaats van
@@ -201,10 +201,10 @@ Alle cijfers komen uit de testreeks (`python/tests/test_office.py`, `test_bank.p
 ## Op uw eigen deur
 
 ```python
-from axl.bank import add_bank_tools
-from axl.bridge import ToolHost
-from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
-from axl.invoice import add_invoice_tools
+from parafo.bank import add_bank_tools
+from parafo.bridge import ToolHost
+from parafo.followup import INVOICE_FLOW, Worklist, add_followup_tools
+from parafo.invoice import add_invoice_tools
 
 deur = ToolHost(sleutel_van_de_deur, sleutel_van_de_eigenaar, state="staat")
 lijst = Worklist("opvolging.jsonl", flow=INVOICE_FLOW, proven=("paid",))   # of uw eigen volgorde
@@ -216,7 +216,7 @@ add_bank_tools(deur, "coda-in", lijst, accounts=("BE35310123456737",))   # bank.
 Het bureau voor de browser, naar een deur op het netwerk:
 
 ```sh
-python -m axl desk --peer boeken=192.168.1.20:7000@<sleutel van de deur> --key ik.key --token boeken=recht.tok --lang nl
+python -m parafo desk --peer boeken=192.168.1.20:7000@<sleutel van de deur> --key ik.key --token boeken=recht.tok --lang nl
 ```
 
 Boeken en betalen blijven hulpmiddelen van uw eigen boekhouding. Laat ze alleen de sleutel van
@@ -231,9 +231,9 @@ dan kan een assistent die niet wijzigen (scenario 31 doet het zo).
   voorbeeldbestanden geprobeerd, niet op bestanden van een echte bank.
 - Geen fiscaal of juridisch advies. De controles zijn rekenkunde; of een factuur aanvaard of
   afgetrokken mag worden, beslist u.
-- Het bureau werkt alleen op dezelfde computer. AXL in de pagina zelf staat op de
+- Het bureau werkt alleen op dezelfde computer. Parafo in de pagina zelf staat op de
   [roadmap](wiki/Roadmap.md) (stap 4). Programma's bereiken een server via een [WebSocket](websocket.md) (Engels).
-- Bestaande websites zonder AXL-deur vragen nog altijd klikken.
+- Bestaande websites zonder Parafo-deur vragen nog altijd klikken.
 - Het opvolgbestand is niet ondertekend. Een sessie die haar `mark` teruggeeft, merkt een lijst
   die werd ingekort; een sessie zonder `mark` merkt dat niet.
 - Getest in Chromium, bestuurd door een script. Nog niet geprobeerd met een assistent in Chrome

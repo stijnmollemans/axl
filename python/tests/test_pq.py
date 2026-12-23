@@ -4,21 +4,21 @@ import time
 
 import pytest
 
-from axl import noise  # noqa: E402
-from axl import token as tk  # noqa: E402
+from parafo import noise  # noqa: E402
+from parafo import token as tk  # noqa: E402
 
 if not (noise.pq_available() and tk.pq_signatures_available()):
     pytest.skip("cryptography without ML-KEM and ML-DSA", allow_module_level=True)
 
-from axl import message as m  # noqa: E402
-from axl import security  # noqa: E402
-from axl.bridge import ToolHost  # noqa: E402
-from axl.bridge import main as bridge_main  # noqa: E402
-from axl.link import LinkError, connect, resolve_pattern, serve  # noqa: E402
-from axl.noise import (PQ_CTLEN, PQ_PUBLEN, Handshake, KemKeyPair, KeyPair, NoiseError, base_of, mode_of,  # noqa: E402
+from parafo import message as m  # noqa: E402
+from parafo import security  # noqa: E402
+from parafo.bridge import ToolHost  # noqa: E402
+from parafo.bridge import main as bridge_main  # noqa: E402
+from parafo.link import LinkError, connect, resolve_pattern, serve  # noqa: E402
+from parafo.noise import (PQ_CTLEN, PQ_PUBLEN, Handshake, KemKeyPair, KeyPair, NoiseError, base_of, mode_of,  # noqa: E402
                        pattern_for)
-from axl.session import Session  # noqa: E402
-from axl.token import PQSigner, Signer, TokenError, issue, pq_id, verify_chain  # noqa: E402
+from parafo.session import Session  # noqa: E402
+from parafo.token import PQSigner, Signer, TokenError, issue, pq_id, verify_chain  # noqa: E402
 
 PQ = ["pqNN", "pqXX", "pqIK", "pqKK"]
 
@@ -183,10 +183,10 @@ def test_initiator_cannot_claim_a_static_key_it_does_not_own():
 
 
 def test_pq_early_data_rules_still_apply():
-    from axl.session import accept_early
+    from parafo.session import accept_early
     i, r = pair("pqIK")
     early = m.to_binary({"v": 1, "op": "call", "id": 1, "to": "bank.pay"})
-    with pytest.raises(m.AXLError, match="early data"):
+    with pytest.raises(m.ParafoError, match="early data"):
         accept_early(r.read(i.write(early)))
 
 
@@ -209,7 +209,7 @@ def test_pq_hello_binds_both_identities():
 
 def test_pq_mode_needs_our_own_pq_identity():
     ti, _, _ = run(*pair("pqXX"))
-    with pytest.raises(m.AXLError, match="ML-DSA identity"):
+    with pytest.raises(m.ParafoError, match="ML-DSA identity"):
         Session(ti, Signer())
 
 
@@ -217,11 +217,11 @@ def test_hello_without_pq_signature_is_refused_in_pq_mode():
     si, sr = sessions()
     h = si.hello()
     del h["ext"]["pqk"], h["ext"]["pqs"]  # a quantum attacker could forge the Ed25519 part alone
-    with pytest.raises(m.AXLError, match="no post-quantum signature"):
+    with pytest.raises(m.ParafoError, match="no post-quantum signature"):
         sr.accept_hello(h)
     h = si.hello()
     del h["ext"]["pqs"]
-    with pytest.raises(m.AXLError, match="together"):
+    with pytest.raises(m.ParafoError, match="together"):
         sr.accept_hello(h)
     assert sr.peer_key is None and sr.peer_pq is None
 
@@ -229,26 +229,26 @@ def test_hello_without_pq_signature_is_refused_in_pq_mode():
 def test_pq_hello_from_another_channel_or_identity_fails():
     si, sr = sessions()
     si2, sr2 = sessions()
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.ParafoError):
         sr2.accept_hello(si.hello())  # other channel
-    with pytest.raises(m.AXLError, match="reflection"):
+    with pytest.raises(m.ParafoError, match="reflection"):
         si.accept_hello(si.hello())
     # an attacker who can forge Ed25519 swaps in its own ML-DSA key: the signature covers the Ed25519 key,
     # and the swapped key gives another pq id, which the pin or the token chain rejects
     h = si.hello()
     mallory = PQSigner()
     h["ext"]["pqk"] = "b64:" + m.b64e(mallory.public)
-    with pytest.raises(m.AXLError, match="post-quantum signature does not match"):
+    with pytest.raises(m.ParafoError, match="post-quantum signature does not match"):
         sr.accept_hello(h)
     h = si.hello()
     sig = bytearray(m.b64d(h["ext"]["pqs"][4:]))
     sig[100] ^= 1
     h["ext"]["pqs"] = "b64:" + m.b64e(bytes(sig))
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.ParafoError):
         sr.accept_hello(h)
     h = si.hello()
     h["ext"]["pqk"] = "b64:" + m.b64e(b"\x00" * 100)
-    with pytest.raises(m.AXLError, match="2592"):
+    with pytest.raises(m.ParafoError, match="2592"):
         sr.accept_hello(h)
 
 
@@ -262,7 +262,7 @@ def test_pq_identity_is_optional_in_hybrid_and_can_be_required():
     assert sr.peer_pq is None
     ti, tr, _ = run(*pair("XXhfs"))
     strict = Session(tr, Signer(), pq_signer=PQSigner(), require_pq=True)
-    with pytest.raises(m.AXLError, match="no post-quantum signature"):
+    with pytest.raises(m.ParafoError, match="no post-quantum signature"):
         strict.accept_hello(Session(ti, Signer()).hello())
 
 
@@ -290,7 +290,7 @@ def test_pq_over_tcp_with_pins():
             connect(*srv.address, cli_id, KemKeyPair(), security="pq")
         # a client in another mode cannot complete a handshake with a pq server
         for sec in ("classic", "hybrid"):
-            with pytest.raises((LinkError, NoiseError, m.AXLError, OSError)):
+            with pytest.raises((LinkError, NoiseError, m.ParafoError, OSError)):
                 connect(*srv.address, cli_id, KeyPair(), security=sec, timeout=3)
 
 
@@ -322,7 +322,7 @@ def test_hybrid_with_required_pq_identity_over_tcp():
         conn = connect(*srv.address, cli_id, security="hybrid", pq_signer=cli_pq, expect_peer_pq=srv_pq.id)
         assert conn.mode == "hybrid" and conn.peer_pq == srv_pq.id
         conn.close()
-        with pytest.raises((LinkError, NoiseError, m.AXLError, OSError)):
+        with pytest.raises((LinkError, NoiseError, m.ParafoError, OSError)):
             connect(*srv.address, cli_id, security="hybrid", timeout=3)  # no ML-DSA identity: refused
 
 
@@ -395,7 +395,7 @@ def test_attacker_with_the_ed25519_keys_cannot_forge_a_pq_token():
 
 
 def test_pq_signature_cannot_be_stripped_changed_or_half_present():
-    from axl.cbor import decode, encode
+    from parafo.cbor import decode, encode
     ids, pqs, chain = chain3()
     tok = decode(chain[1])
     stripped = {k: v for k, v in tok.items() if k not in ("pqk", "apq", "pqs")}
@@ -498,7 +498,7 @@ def test_keys_that_start_with_a_dash_work_on_the_command_line(tmp_path, capsys):
     dash = "-" + "A" * 42
     bridge_main(["issue", "--owner", key, "--holder", dash, "--holder-pq", dash, "--rsc", dash,
                  "--target", "lamp.*"])
-    from axl.cbor import decode
+    from parafo.cbor import decode
     tok = decode(m.b64d(capsys.readouterr().out.strip()))
     assert tok["aud"] == m.b64d(dash) and tok["apq"] == m.b64d(dash) and tok["rsc"] == m.b64d(dash)
 
@@ -628,7 +628,7 @@ def test_pq3_pins_on_the_command_line_must_be_32_bytes(tmp_path):
 
 def test_pq5_audit_log_names_the_post_quantum_identity(tmp_path):
     import json
-    from axl.bridge import AuditLog, verify_audit
+    from parafo.bridge import AuditLog, verify_audit
     owner, me, agent = Signer(), Signer(), Signer()
     owner_pq, me_pq, agent_pq = PQSigner(), PQSigner(), PQSigner()
     path = str(tmp_path / "audit.jsonl")

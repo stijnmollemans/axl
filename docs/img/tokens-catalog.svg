@@ -11,6 +11,6 @@
 <text class="s" x="16" y="44">Read before every task (lower is better). % = saving vs the top bar.</text>
 <line class="ax" x1="260" x2="260" y1="58" y2="178"/>
 <g><title>MCP tool list (JSON Schema): 1,430</title><text class="l" x="250" y="81" text-anchor="end">MCP tool list (JSON Schema)</text><rect class="oth" x="260" y="66" width="284.0" height="22" rx="4"/><text class="v" x="552.0" y="82">1,430</text></g>
-<g><title>AXL model view (one line per tool): 649</title><text class="l" x="250" y="121" text-anchor="end">AXL model view (one line per tool)</text><rect class="axl" x="260" y="106" width="128.9" height="22" rx="4"/><text class="v" x="396.9" y="122">649  (−55%)</text></g>
-<g><title>AXL, token scoped to inv.* (5 tools): 178</title><text class="l" x="250" y="161" text-anchor="end">AXL, token scoped to inv.* (5 tools)</text><rect class="axl" x="260" y="146" width="35.4" height="22" rx="4"/><text class="v" x="303.4" y="162">178  (−88%)</text></g>
+<g><title>Parafo model view (one line per tool): 649</title><text class="l" x="250" y="121" text-anchor="end">Parafo model view (one line per tool)</text><rect class="axl" x="260" y="106" width="128.9" height="22" rx="4"/><text class="v" x="396.9" y="122">649  (−55%)</text></g>
+<g><title>Parafo, token scoped to inv.* (5 tools): 178</title><text class="l" x="250" y="161" text-anchor="end">Parafo, token scoped to inv.* (5 tools)</text><rect class="axl" x="260" y="146" width="35.4" height="22" rx="4"/><text class="v" x="303.4" y="162">178  (−88%)</text></g>
 </svg>

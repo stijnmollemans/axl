@@ -1,6 +1,7 @@
-# AXL: notes for an AI agent working in this repository
+# Parafo: notes for an AI agent working in this repository
 
-AXL is a message language between AI agents and devices. SPEC.md decides what is right. The
+Parafo (called AXL until December 2026) is a message language between AI agents and devices. The format is
+still AXL/1: never rename `axl.plan`, `axl.revoke`, the WebSocket and HTTP names, the signature contexts or `axl_` in C. SPEC.md decides what is right. The
 Python package is the reference; the C core must stay byte-compatible with it. How a change
 travels from idea to main is in [docs/sdlc.md](docs/sdlc.md); a review follows [REVIEW.md](REVIEW.md).
 
@@ -9,10 +10,10 @@ travels from idea to main is in [docs/sdlc.md](docs/sdlc.md); a review follows [
 | Path | What |
 | --- | --- |
 | `SPEC.md`, `PRIMER.md` | The language, and the text that teaches it to a model |
-| `python/axl` | Reference: message, cbor, noise, token, session, link, guard, plan, bridges (mcp, a2a), check, demo, office (invoice, bank, followup, desk, till, clock) |
+| `python/parafo` | Reference: message, cbor, noise, token, session, link, guard, plan, bridges (mcp, a2a), check, demo, office (invoice, bank, followup, desk, till, clock) |
 | `c/src`, `c/include` | C99 core without malloc, for chips. `c/third_party` is vendored: do not edit |
 | `site`, `bench` | Website and the measurements behind every number on it |
-| `app` | The window app's installers; the window itself is `python/axl/app.py`. A workflow publishes them from `main` |
+| `app` | The window app's installers; the window itself is `python/parafo/app.py`. A workflow publishes them from `main` |
 | `docs`, `docs/audits` | Guides (English, Dutch, French) and the audit reports |
 | `docs/intents` | One folder per change: intent.md, spec.md, plan.md |
 | `sdlc` | Checks and evals for this way of working |
@@ -28,7 +29,7 @@ not the test.
 | `make -C c test` | `0 failed` |
 | `PYTHONPATH=python python c/tools/gen_vectors.py 2>/dev/null \| diff -q - c/tests/vectors.h` | no output |
 | `python site/build.py && git checkout site/scenarios.json && git status --short` | only files you meant to change |
-| `bandit -r python/axl -ll` | `No issues identified.` |
+| `bandit -r python/parafo -ll` | `No issues identified.` |
 | `python sdlc/check.py` | `sdlc: ok` |
 
 ## Rules
@@ -49,7 +50,7 @@ not the test.
 ## Mistakes made before
 
 - Python behaviour changed and `c/tests/vectors.h` was not regenerated: CI compares them.
-- `PRIMER.md`, the tables in `python/axl/message.py` or the error table changed and `site/build.py` was not run.
+- `PRIMER.md`, the tables in `python/parafo/message.py` or the error table changed and `site/build.py` was not run.
 - `site/build.py` changes `site/scenarios.json` by timing noise only: check it out again.
 - `bench/run.py` without the tokenizer overwrites `bench/results.json` with estimates: restore it.
 - A plan's sentence form contains an arrow that crashes a Windows console: reconfigure stdout

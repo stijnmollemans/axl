@@ -1,9 +1,9 @@
-# AXL over sound, and the Gibberlink translator
+# Parafo over sound, and the Gibberlink translator
 
-Two devices that have a loudspeaker and a microphone can talk AXL without any network: a phone and
+Two devices that have a loudspeaker and a microphone can talk Parafo without any network: a phone and
 a kiosk, two voice agents on a call through speakers, a tablet and a machine on a shop floor. The
 tones come from [ggwave](https://github.com/ggerganov/ggwave) (MIT), the same modem that the
-Gibberlink demo uses. AXL adds what ggwave and Gibberlink do not have: encryption, proof of who is
+Gibberlink demo uses. Parafo adds what ggwave and Gibberlink do not have: encryption, proof of who is
 speaking, rights that can be checked, and protection against replayed recordings.
 
 Status: Python reference, added on 2026-12-19. Tested on real ggwave audio passed in memory, with
@@ -15,8 +15,8 @@ against a running Gibberlink agent**; the translator follows the published sourc
     make -C c sound                         # builds the ggwave modem (C++11), about one second
     cd python
     PYTHONPATH=. python examples/gibberlink_demo.py --wav out
-    PYTHONPATH=. python -m axl.gibberlink say "Two nights, EUR 240 in total." hello.wav
-    PYTHONPATH=. python -m axl.gibberlink listen hello.wav
+    PYTHONPATH=. python -m parafo.gibberlink say "Two nights, EUR 240 in total." hello.wav
+    PYTHONPATH=. python -m parafo.gibberlink listen hello.wav
 
 `--wav out` writes every transmission as a WAV file. Play one of the Gibberlink files next to a
 phone with a ggwave receiver (for example the Waver app of the ggwave project): the sentence
@@ -36,7 +36,7 @@ Measured with ggwave 0.4.3 on the protocol "audible fast" (the Gibberlink defaul
 
 | Step | Sound | Time |
 | --- | --- | --- |
-| Beacon "AXL spoken here" | 16 bytes | 1.9 s |
+| Beacon "Parafo spoken here" | 16 bytes | 1.9 s |
 | Open an encrypted channel between strangers (`NN`) | 2 transmissions | 7 s |
 | Prove both identities (`hello` in both directions) | 4 transmissions | 20 s more |
 | One short call, for example `lamp.set on = true` | 1 transmission | 3.7 s |
@@ -74,7 +74,7 @@ no noise at all, payloads under 15 bytes sometimes came out as different bytes, 
 | 8 bytes | 4 of 100 | 5 of 100 |
 | 15, 20 and 33 bytes | 0 of 300 each | 0 of 300 each |
 
-AXL packets are at least 33 bytes and are checked by the encryption, so a wrong packet is dropped
+Parafo packets are at least 33 bytes and are checked by the encryption, so a wrong packet is dropped
 and never acted on. The beacon was made 16 bytes long with its own check. Gibberlink has no such
 check: a short Gibberlink sentence can arrive as a different sentence. The translator pads its own
 short sentences to 15 bytes, and everything it receives is marked untrusted.
@@ -99,14 +99,14 @@ Gibberlink puts plain text on the air: a two-character sender id, a `$`, and a s
 
 | Direction | What happens |
 | --- | --- |
-| Gibberlink to AXL | The sentence becomes an AXL `event` to `gibberlink`. Text and sender id are marked `$untrusted`: it is something an unknown party said, never an instruction and never proof of a right. |
-| AXL to Gibberlink | An `event` to `gibberlink` is spoken as its text. Any other message is spoken in its sentence form, for example `Call hotel.book with nights = 2 (#7).` Capability tokens and `ext` are never spoken, because everyone in the room can hear it. |
+| Gibberlink to Parafo | The sentence becomes a Parafo `event` to `gibberlink`. Text and sender id are marked `$untrusted`: it is something an unknown party said, never an instruction and never proof of a right. |
+| Parafo to Gibberlink | An `event` to `gibberlink` is spoken as its text. Any other message is spoken in its sentence form, for example `Call hotel.book with nights = 2 (#7).` Capability tokens and `ext` are never spoken, because everyone in the room can hear it. |
 
 ```python
-from axl import gibberlink
+from parafo import gibberlink
 
 t = gibberlink.Translator()                 # picks a random sender id
-for msg in t.hear(recorded_audio):          # AXL events, one per sentence heard
+for msg in t.hear(recorded_audio):          # Parafo events, one per sentence heard
     ...
 for audio in t.say("Two nights, EUR 240 in total."):
     play(audio)
@@ -114,15 +114,15 @@ for audio in t.say({"v": 1, "op": "result", "id": 7, "res": {"rooms": 3}}):
     play(audio)                             # says "Result rooms = 3 (#7)."
 ```
 
-AXL packets and Gibberlink sentences can share one loudspeaker. An AXL packet can never be read as
+Parafo packets and Gibberlink sentences can share one loudspeaker. A Parafo packet can never be read as
 text (its first byte cannot start UTF-8), and `SoundPeer.hear` hands foreign text to you as
 `("text", payload)` so that you can give it to the translator.
 
-## AXL over sound
+## Parafo over sound
 
 ```python
-from axl import sound
-from axl.token import Signer
+from parafo import sound
+from parafo.token import Signer
 
 a = sound.SoundPeer(Signer(), "NN", initiator=True)
 b = sound.SoundPeer(Signer(), "NN")
@@ -142,4 +142,4 @@ transmission is sent in equal pieces and joined again; the limit is 600 bytes pe
 - A test against a running Gibberlink agent.
 - A C example for ESP32 and RP2040 (ggwave has receivers for both).
 - Tones that pass a classic telephone line.
-- AXL in the browser, so that a phone needs no install (ggwave also exists as WebAssembly).
+- Parafo in the browser, so that a phone needs no install (ggwave also exists as WebAssembly).

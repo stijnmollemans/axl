@@ -2,14 +2,14 @@
 
 They play the far end of a cable: an ELM327-type OBD-II adapter with a car behind it, a Modbus
 RTU controller, a shop scale with a serial plug. They answer byte for byte the way the real
-things do, so the adapters in axl/car.py and axl/legacy.py run unchanged against them. They are
+things do, so the adapters in parafo/car.py and parafo/legacy.py run unchanged against them. They are
 stand-ins: no real car, controller or scale is involved, and the cars below are not recordings
 of real vehicles. Brand, year and bus type are typical for the period and chosen so that every
 OBD-II variant occurs; the values are examples.
 
-AXL was conceived by Stijn Mollemans. See NOTICE.
+Parafo was conceived by Stijn Mollemans. See NOTICE.
 """
-from axl.legacy import crc16
+from parafo.legacy import crc16
 
 # The fifteen best-selling makes in Belgium in 2025 (FEBIAC registrations) and five more from the
 # worldwide top ten. proto: 1 J1850 PWM, 3 ISO 9141-2, 4/5 KWP2000 (all before CAN), 6..9 CAN.
@@ -70,7 +70,7 @@ def _dtc_bytes(code):
 
 
 class SimElm327:
-    """An ELM327 adapter with one stand-in car behind it. Use it as the port of axl.car.Elm327."""
+    """An ELM327 adapter with one stand-in car behind it. Use it as the port of parafo.car.Elm327."""
 
     def __init__(self, car, n=0, vin=None, wrong_echo=()):
         self.car, self.values = car, car_values(car, n)
@@ -296,7 +296,7 @@ def sim_freezer(kid, key, boot, state):
     """A freezer thermometer on an 8-bit chip, as c/examples/pico_freezer.c: it knows "t" (read)
     and "a" (set the alarm limit, which its own program keeps between -30.0 and -12.0 degrees).
     state: {"c": tenths of a degree, "door": 0 or 1, "alarm": tenths, "name": text on its label}."""
-    from axl.pico import PicoDevice
+    from parafo.pico import PicoDevice
 
     def read(_args):
         return {"c": state["c"], "door": state["door"], "name": state["name"]}

@@ -11,7 +11,7 @@ a shorter guide: [first steps](first-steps.md) ([Nederlands](eerste-stappen.md),
 git clone https://github.com/stijnmollemans/axl
 cd axl/python
 pip install -e ".[test]"
-axl demo                      # or: python -m axl demo --lang nl
+parafo demo                      # or: python -m parafo demo --lang nl
 ```
 
 Without git, one line does the same:
@@ -26,18 +26,18 @@ refuses everything after the right is withdrawn.
 ## 2. One message, three forms
 
 ```sh
-axl check   '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'
-axl encode  '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'    # 25 bytes, as hex
-axl explain '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'    # the sentence a person reads
+parafo check   '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'
+parafo encode  '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'    # 25 bytes, as hex
+parafo explain '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'    # the sentence a person reads
 ```
 
-`axl check` is the command for the first day. It says what is wrong with a message and prints
+`parafo check` is the command for the first day. It says what is wrong with a message and prints
 the repair, also when the message is in the format of another protocol:
 
 ```
-$ axl check '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lamp.set","arguments":{"pct":40}}}'
-not valid AXL:
-  - this is a JSON-RPC request (tools/call), not an AXL message: write op, to and args at the top level; no jsonrpc, method or params
+$ parafo check '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lamp.set","arguments":{"pct":40}}}'
+not valid Parafo:
+  - this is a JSON-RPC request (tools/call), not a Parafo message: write op, to and args at the top level; no jsonrpc, method or params
 repaired:
   {"v":1,"op":"call","id":3,"to":"lamp.set","args":{"pct":40}}
 means: Call lamp.set with pct = 40 (#3).
@@ -91,17 +91,17 @@ A model writes the JSON text form; your code converts and encrypts. Four files a
 
 | File | What it is |
 | --- | --- |
-| `axl primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak AXL |
-| `axl schema`, or [axl.schema.json](https://stijnmollemans.github.io/axl/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
-| `axl errors --json`, or [errors.json](https://stijnmollemans.github.io/axl/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
+| `parafo primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak Parafo |
+| `parafo schema`, or [axl.schema.json](https://stijnmollemans.github.io/axl/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
+| `parafo errors --json`, or [errors.json](https://stijnmollemans.github.io/axl/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
 | [llms.txt](https://stijnmollemans.github.io/axl/llms.txt) | the summary and the links, for a model that reads the site |
 
 A loop that holds up in practice:
 
 ```python
-from axl import primer
-from axl.check import check
-from axl.explain import catalog_text
+from parafo import primer
+from parafo.check import check
+from parafo.explain import catalog_text
 
 tools = conn.request({"v": 1, "op": "discover", "id": conn.next_id(), "cap": cap})["res"]["items"]
 prompt = primer() + "\nTools:\n" + catalog_text(tools)      # one line per tool: far fewer tokens than JSON
@@ -121,8 +121,8 @@ from the message itself, so what they approve is what is sent.
 
 ## 5. Connect an assistant you already use
 
-Claude Desktop and Claude Code speak MCP. The bridge shows AXL devices to them as MCP tools, and
-shows any MCP server to AXL agents and chips. Steps and the configuration block:
+Claude Desktop and Claude Code speak MCP. The bridge shows Parafo devices to them as MCP tools, and
+shows any MCP server to Parafo agents and chips. Steps and the configuration block:
 [MCP bridge](mcp-bridge.md). For agents that speak A2A: [A2A bridge](a2a-bridge.md).
 
 ## 6. On a chip
@@ -144,7 +144,7 @@ Builds for ARM, RISC-V, Windows and old processors, and the examples for a lamp,
 | `token not addressed to this peer` | the right names another agent key (`aud`) | issue it for the key that opened the channel |
 | `unknown capability hash` | `{"h": ...}` was sent before the full chain on this channel | send `{"chain": [...]}` once per channel, the hash after that |
 | `denied: argument ... outside [...]` | the call is outside the limits of the right | this is the device doing its job; issue a wider right if that is what you want |
-| `changed` | a tool's description differs from what a person approved | approve it again (`axl bridge approve`) |
+| `changed` | a tool's description differs from what a person approved | approve it again (`parafo bridge approve`) |
 | `... the handshake did not complete ...` at `connect` | the two ends use different security modes or patterns; the text names the mode of this end | set the same `security=` and `pattern=` on both ends; nothing is negotiated on the wire |
 | tests skipped | optional packages are missing | `pip install -e ".[test]"`; hybrid and post-quantum need `cryptography>=48` |
 
@@ -152,5 +152,5 @@ Builds for ARM, RISC-V, Windows and old processors, and the examples for a lamp,
 
 Experimental. The audits are internal and AI-assisted; there is no independent external audit
 yet. In the tested scenarios the backends (bank, ledger, lamp, pump) are simulated; messages,
-rights, encryption and logs are real. Do not use AXL for anything safety-critical, and read the
+rights, encryption and logs are real. Do not use Parafo for anything safety-critical, and read the
 [disclaimer](../DISCLAIMER.md).

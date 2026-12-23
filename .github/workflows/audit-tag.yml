@@ -72,7 +72,7 @@ jobs:
               continue
             fi
             note="Created by the workflow 'Audit tags' from docs/audits/TAGS. Not signed with a maintainer key."
-            git tag -a "$tag" "$commit" -m "AXL audit $tag" -m "Report: $report" -m "$note"
+            git tag -a "$tag" "$commit" -m "Parafo audit $tag" -m "Report: $report" -m "$note"
             if git push origin "refs/tags/$tag"; then
               echo "created: $tag at $commit"; continue
             fi
@@ -80,11 +80,11 @@ jobs:
             # files than the default branch has now. Try the API, which adds no new objects.
             git tag -d "$tag" >/dev/null
             if obj=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$tag" -f object="$commit" -f type=commit \
-                       -f message="AXL audit $tag. Report: $report. $note" --jq .sha) \
+                       -f message="Parafo audit $tag. Report: $report. $note" --jq .sha) \
                && gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$obj" >/dev/null; then
               echo "created through the API: $tag at $commit"; continue
             fi
-            echo "::warning::$tag could not be created by this workflow (the commit holds older workflow files). A maintainer runs: git tag -a $tag $commit -m 'AXL audit $tag' && git push origin $tag"
+            echo "::warning::$tag could not be created by this workflow (the commit holds older workflow files). A maintainer runs: git tag -a $tag $commit -m 'Parafo audit $tag' && git push origin $tag"
             pending="$pending $tag"
           done < docs/audits/TAGS
           if [ -n "$pending" ]; then echo "Waiting for a maintainer:$pending" >> "$GITHUB_STEP_SUMMARY"; fi

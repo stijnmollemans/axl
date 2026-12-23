@@ -6,8 +6,8 @@ import sys
 import time
 
 from _office import sample
-from axl import message as m
-from axl.invoice import example_ubl, read_ubl
+from parafo import message as m
+from parafo.invoice import example_ubl, read_ubl
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -36,22 +36,22 @@ def test_reading_and_checking_is_fast():
 
 def test_the_command_is_listed_and_explains_itself():
     env = dict(os.environ, PYTHONPATH=ROOT)
-    top = subprocess.run([sys.executable, "-m", "axl", "--help"], capture_output=True, text=True, env=env, timeout=60)
-    assert "axl desk --demo" in top.stdout
-    usage = subprocess.run([sys.executable, "-m", "axl", "desk"], capture_output=True, text=True, env=env, timeout=60)
+    top = subprocess.run([sys.executable, "-m", "parafo", "--help"], capture_output=True, text=True, env=env, timeout=60)
+    assert "parafo desk --demo" in top.stdout
+    usage = subprocess.run([sys.executable, "-m", "parafo", "desk"], capture_output=True, text=True, env=env, timeout=60)
     assert usage.returncode == 2 and "give --demo, or one --peer with --key and --token" in usage.stderr
 
 
 def test_the_demo_command_prints_one_local_address():
     env = dict(os.environ, PYTHONPATH=ROOT, PYTHONUNBUFFERED="1")
-    p = subprocess.Popen([sys.executable, "-m", "axl", "desk", "--demo", "--lang", "nl"], stdout=subprocess.PIPE,
+    p = subprocess.Popen([sys.executable, "-m", "parafo", "desk", "--demo", "--lang", "nl"], stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, env=env)
     try:
         url = p.stdout.readline().strip()
         assert url.startswith("http://127.0.0.1:") and url.endswith("/") and len(url.split("/")[3]) == 43
         import urllib.request
         with urllib.request.urlopen(url, timeout=10) as r:   # nosec B310 - the address was just checked to be local
-            assert "AXL-bureau" in r.read().decode()
+            assert "Parafo-bureau" in r.read().decode()
     finally:
         p.kill()
         p.wait()

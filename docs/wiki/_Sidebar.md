@@ -1,10 +1,10 @@
-**AXL** · by Stijn Mollemans
+**Parafo** · by Stijn Mollemans
 
 - [[Home]]
 - [[Getting started]]
-- [[How AXL works]]
+- [[How Parafo works]]
 - [[Use cases]]
 - [[Security model]]
-- [[Teach an AI AXL]]
+- [[Teach an AI Parafo]]
 - [[Roadmap]]
 - [[FAQ]]

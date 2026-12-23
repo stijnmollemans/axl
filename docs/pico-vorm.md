@@ -1,4 +1,4 @@
-# Pico: AXL op een 8-bitchip van een paar euro
+# Pico: Parafo op een 8-bitchip van een paar euro
 
 *Ook in het [Engels](pico.md) en het [Frans](forme-pico.md). Specificatie:
 [SPEC §5.7](../SPEC.md#57-pico-an-installed-key-instead-of-a-handshake). Beslist door Stijn Mollemans
@@ -6,20 +6,20 @@ op 2026-12-19 en dezelfde dag gebouwd. Gemeten in een simulator, nog niet op een
 alleen binnen het project nagekeken.*
 
 Een 8-bitchip, het soort dat in een Arduino Uno of in een goedkope sensor zit, kan niet wat
-elk ander AXL-toestel doet bij het begin van een verbinding: met publieke-sleutelrekenwerk verse
+elk ander Parafo-toestel doet bij het begin van een verbinding: met publieke-sleutelrekenwerk verse
 sleutels afspreken. We hebben het gemeten. Eén stap duurt 4,5 seconden, één handtekening
 controleren 6,1 seconden, en de code alleen al is drie keer zo groot als het geheugen van de
 chip. Tot nu toe had zo'n chip een adapter naast zich nodig.
 
 Dezelfde chip verzegelt een kort bericht in 15 milliseconden. Pico gebruikt alleen dat. Eén keer,
 over een kabel, wordt een sleutel in de chip geschreven wanneer hij aan zijn gateway gekoppeld
-wordt. Daarna spreekt de chip zelf AXL.
+wordt. Daarna spreekt de chip zelf Parafo.
 
 ## Wat je opgeeft, in gewone woorden
 
-Lees dit eerst. Pico is op drie punten zwakker dan elk ander AXL-profiel, en dat is een bewuste keuze.
+Lees dit eerst. Pico is op drie punten zwakker dan elk ander Parafo-profiel, en dat is een bewuste keuze.
 
-| | Elk ander AXL-toestel | Een Pico-toestel |
+| | Elk ander Parafo-toestel | Een Pico-toestel |
 | --- | --- | --- |
 | **Als iemand het toestel openmaakt en de sleutel uitleest** | Hij kan dat toestel vanaf dan gebruiken. Wat hij vroeger heeft opgenomen blijft geheim, omdat de sleutels van elke sessie weggegooid zijn. | Hij kan ook **alles lezen wat hij ooit van dat toestel heeft opgenomen**, en alles wat hij later opneemt. Dit is de voornaamste prijs. |
 | **Aan wie het toestel kan bewijzen wie het is** | Aan iedereen, met een handtekening. | Alleen aan zijn eigen gateway, die dezelfde sleutel heeft. |
@@ -33,7 +33,7 @@ Wat hetzelfde blijft:
 - Een vreemde die een openingspakket stuurt, verbreekt niets.
 - Eén opengemaakt toestel legt alleen dat toestel bloot: elk toestel heeft zijn eigen sleutel.
 - Er is geen publieke-sleutelrekenwerk, dus hier valt niets te breken voor een kwantumcomputer.
-- Rechten, ondertekende grenzen, precies-één-keer en het logboek werken zoals overal in AXL; ze
+- Rechten, ondertekende grenzen, precies-één-keer en het logboek werken zoals overal in Parafo; ze
   zitten in de gateway.
 
 **Gebruik Pico** voor een chip die niets sterkers aankan, die iets kleins meet of schakelt, en
@@ -54,8 +54,8 @@ Een sessie kost twee korte pakketten en geen noemenswaardig rekenwerk:
 gateway                                             toestel
 open     0x50, label, 8 verse willekeurige bytes --->
          <---   0x51, label, 8 bytes die nooit terugkomen, bewijs   accept
-data     0x53, teller, verzegeld AXL-bericht     --->
-         <---   0x54, teller, verzegeld AXL-bericht                 data
+data     0x53, teller, verzegeld Parafo-bericht     --->
+         <---   0x54, teller, verzegeld Parafo-bericht                 data
 ```
 
 Elk pakket wordt verzegeld met XChaCha20-Poly1305 onder de geïnstalleerde sleutel. Dat is een
@@ -66,7 +66,7 @@ en de teller. De 8 bytes van het toestel zijn zijn opstartteller en het nummer v
 sinds die opstart, zodat geen nonce ooit twee keer gebruikt wordt. Het bewijs toont de gateway
 dat het toestel de sleutel heeft en precies dit openingspakket gezien heeft.
 
-In een datapakket zit een gewoon AXL-bericht van ten hoogste 128 bytes. Het toestel kent `call`
+In een datapakket zit een gewoon Parafo-bericht van ten hoogste 128 bytes. Het toestel kent `call`
 en antwoordt met `result` of `error`, in gehele getallen (tienden van een graad, niet 18,7).
 
 Groottes: 18 + 34 bytes om een sessie te openen, 21 bytes rond elk bericht.
@@ -132,7 +132,7 @@ De toestellen in deze tests zijn gesimuleerd. Er heeft nog geen echte chip mee g
 Gateway, in Python:
 
 ```python
-from axl.pico import PicoLink, add_pico_tools, pair
+from parafo.pico import PicoLink, add_pico_tools, pair
 
 kid, key = pair()                         # één keer; schrijf beide over een kabel in het toestel
 link = PicoLink(transport, kid, key)      # transport: send(pakket), recv(timeout) -> pakket
@@ -140,7 +140,7 @@ add_pico_tools(host, link, {
     "read":  {"to": "t", "doc": "Temperatuur van de diepvrieskist.", "scale": {"c": 0.1}},
     "alarm": {"to": "a", "doc": "Stel de alarmgrens in.", "schema": "{c: num<-30..-12>}", "scale": {"c": 0.1}},
 }, prefix="chest")
-# tools voor agenten: chest.read, chest.alarm {c}, elk achter ondertekende rechten zoals elke AXL-tool
+# tools voor agenten: chest.read, chest.alarm {c}, elk achter ondertekende rechten zoals elke Parafo-tool
 ```
 
 Toestel, in C (de hele API is een tiental kleine functies, zie [`c/include/axl.h`](../c/include/axl.h)):
@@ -149,7 +149,7 @@ Toestel, in C (de hele API is een tiental kleine functies, zie [`c/include/axl.h
 axl_pico_device(&p, kid, key, boot);                 /* boot: zie punt 1 hierboven */
 if (axl_pico_accept(&p, pkt, n, out) == AXL_OK) send(out, AXL_PICO_ACCEPT);
 else if (axl_pico_unseal(&p, pkt, n, pkt + 5, n, &len) == AXL_OK) {
-    /* pkt + 5 bevat nu een AXL-bericht: axl_msg_decode, uitvoeren, axl_msg_simple, axl_pico_seal */
+    /* pkt + 5 bevat nu een Parafo-bericht: axl_msg_decode, uitvoeren, axl_msg_simple, axl_pico_seal */
 }
 ```
 

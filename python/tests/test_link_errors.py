@@ -3,12 +3,12 @@ import itertools
 
 import pytest
 
-from axl import link
-from axl.noise import KemKeyPair, KeyPair, NoiseError, pattern_for
-from axl.token import Signer
+from parafo import link
+from parafo.noise import KemKeyPair, KeyPair, NoiseError, pattern_for
+from parafo.token import Signer
 
 try:
-    from axl.token import PQSigner
+    from parafo.token import PQSigner
     PQSigner()
     KemKeyPair()
     MODES = ("classic", "hybrid", "pq")

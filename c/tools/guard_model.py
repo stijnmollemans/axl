@@ -1,12 +1,12 @@
 """A device with budgets, approvals and a list of withdrawn rights, from the reference
-(python/axl/guard.py), in the order python/axl/bridge.py ToolHost._call applies them.
+(python/parafo/guard.py), in the order python/parafo/bridge.py ToolHost._call applies them.
 
 The C guard (c/src/axl_guard.c) is checked against this model twice: gen_vectors.py records a
 story that every build of the C tests replays, and test_differential.py compares random calls.
 """
-from axl import guard, message as m, token
-from axl.bridge import _has_untrusted, _unwrap_untrusted
-from axl.schema import axl_to_json
+from parafo import guard, message as m, token
+from parafo.bridge import _has_untrusted, _unwrap_untrusted
+from parafo.schema import axl_to_json
 
 E_MSG, E_TOKEN, E_REVOKED, E_BUDGET, E_APPROVAL, E_FULL = -4, -10, -17, -18, -19, -20
 _CODES = {"denied": E_TOKEN, "over_budget": E_BUDGET, "approval_required": E_APPROVAL, "unavailable": E_FULL}

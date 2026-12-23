@@ -12,6 +12,6 @@
 <line class="ax" x1="260" x2="260" y1="58" y2="178"/>
 <g><title>MCP, one call per turn: 357.5 s</title><text class="l" x="250" y="81" text-anchor="end">MCP, one call per turn</text><rect class="oth" x="260" y="66" width="284.0" height="22" rx="4"/><text class="v" x="552.0" y="82">357.5 s</text></g>
 <g><title>MCP, calls per stage in parallel: 84.8 s</title><text class="l" x="250" y="121" text-anchor="end">MCP, calls per stage in parallel</text><rect class="oth" x="260" y="106" width="67.4" height="22" rx="4"/><text class="v" x="335.4" y="122">84.8 s</text></g>
-<g><title>AXL plan: 5.6 s</title><text class="l" x="250" y="161" text-anchor="end">AXL plan</text><rect class="axl" x="260" y="146" width="4.4" height="22" rx="4"/><text class="v" x="272.4" y="162">5.6 s  (−98%)</text></g>
+<g><title>Parafo plan: 5.6 s</title><text class="l" x="250" y="161" text-anchor="end">Parafo plan</text><rect class="axl" x="260" y="146" width="4.4" height="22" rx="4"/><text class="v" x="272.4" y="162">5.6 s  (−98%)</text></g>
 <text class="s" x="16" y="206">Assumes 50 tokens/s writing, 5,000 tokens/s reading, 1.0 s per model turn. Change them in bench/run.py.</text>
 </svg>

@@ -1,4 +1,4 @@
-"""The Pico profile (axl/pico.py, SPEC 5.7): an installed key instead of a handshake.
+"""The Pico profile (parafo/pico.py, SPEC 5.7): an installed key instead of a handshake.
 
 The scenario shows the normal course. These tests check the packets against published test
 vectors and against other libraries, and feed both ends what a listener, a stranger on the wire
@@ -10,12 +10,12 @@ import sys
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from axl import message as m
-from axl import pico
-from axl.bridge import ToolHost
-from axl.pico import (ACCEPT, KNOCK, MAX, OPEN, OVERHEAD, Pico, PicoDevice, PicoError, PicoLink, add_pico_tools,
+from parafo import message as m
+from parafo import pico
+from parafo.bridge import ToolHost
+from parafo.pico import (ACCEPT, KNOCK, MAX, OPEN, OVERHEAD, Pico, PicoDevice, PicoError, PicoLink, add_pico_tools,
                       pair, xchacha20poly1305_open, xchacha20poly1305_seal)
-from axl.token import Signer, issue
+from parafo.token import Signer, issue
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples"))
 from scenarios import Wire, cap_of  # noqa: E402
@@ -248,9 +248,9 @@ def test_pair_gives_fresh_keys():
 def test_pico_is_a_message_profile_of_128_bytes():
     msg = {"v": 1, "op": "call", "id": 1, "to": "t", "args": {"x": "y" * 120}}
     assert len(m.to_binary(msg)) > 128
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.ParafoError):
         m.to_binary(msg, "pico")
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.ParafoError):
         m.from_binary(m.to_binary(msg), "pico")
 
 
@@ -332,7 +332,7 @@ def test_the_device_model_answers_nothing_to_what_is_not_genuine():
     assert dev.handle(b"") is None and dev.handle(os.urandom(40)) is None and dev.handle(b"\x50" + bytes(5)) is None
     g = Pico.gateway(kid, key)
     g.finish(dev.handle(g.open()))
-    assert dev.handle(g.seal(b"not a message")) is None        # genuine, but not an AXL message
+    assert dev.handle(g.seal(b"not a message")) is None        # genuine, but not a Parafo message
     discover = dev.handle(g.seal(m.to_binary({"v": 1, "op": "discover", "id": 3}, "pico")))
     reply = m.from_binary(g.unseal(discover))
     assert reply["op"] == "error" and reply["err"]["code"] == "not_found" and reply["id"] == 3

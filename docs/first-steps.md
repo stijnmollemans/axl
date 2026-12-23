@@ -1,20 +1,20 @@
-# First steps with AXL, for people who use an AI assistant
+# First steps with Parafo, for people who use an AI assistant
 
 This guide is for you if you let an assistant such as Claude work along at the office, in the
-shop or at home, and you want to know what AXL does for you. You do not need to be able to program
+shop or at home, and you want to know what Parafo does for you. You do not need to be able to program
 to read it. If you build things, the [quickstart for developers](quickstart.md) is the better start.
 [Nederlands](eerste-stappen.md) · [Français](premiers-pas.md)
 
-## What AXL is, in three sentences
+## What Parafo is, in three sentences
 
 An assistant that really does something for you, such as booking an invoice, turning the heating
-down or preparing a payment, has to talk to a program or a device to do it. AXL is the language
+down or preparing a payment, has to talk to a program or a device to do it. Parafo is the language
 for that conversation. It is always encrypted, and the device or program checks for itself whether
 the assistant may do what it asks.
 
 ## What you notice
 
-| You want | How it goes with AXL |
+| You want | How it goes with Parafo |
 | --- | --- |
 | The assistant to do no more than you allow | You give it a right with limits, for example "book invoices up to 5,000 euro, until tonight". Anything outside is refused by the device or program itself, also when the assistant makes a mistake or is misled. |
 | To see first what is going to happen | You get the request as an ordinary sentence, for example "Call ledger.book with nr = 2026-0412, amount = 1210.0, vat_rate = 21 (at most once)". The sentence is made from the message itself, so what you approve is what is sent. A trial run checks everything without carrying anything out. |
@@ -27,21 +27,21 @@ the assistant may do what it asks.
 
 ## Is this for you today?
 
-Honestly: AXL is experimental. It is an open language with a working reference, not a finished
+Honestly: Parafo is experimental. It is an open language with a working reference, not a finished
 product.
 
-- There is an [app](../app/README.md) that shows AXL and lets you try it. Connecting an assistant
+- There is an [app](../app/README.md) that shows Parafo and lets you try it. Connecting an assistant
   to a real device is another matter: someone with some technical knowledge has to set that up.
-- Devices are not sold with AXL today. In practice it runs through a bridge: your assistant talks
-  to the bridge as to any other connector, and the bridge speaks AXL to the device or program.
+- Devices are not sold with Parafo today. In practice it runs through a bridge: your assistant talks
+  to the bridge as to any other connector, and the bridge speaks Parafo to the device or program.
   For old equipment and cars there is an adapter.
 - The tested cases from practice run against simulated systems (bank, ledger, lamp, pump).
   The messages, the rights, the encryption and the logs are real.
 - The security reviews were done internally, with the help of AI. There is no independent
-  external audit yet. So do not use AXL where a mistake puts people in danger, and read the
+  external audit yet. So do not use Parafo where a mistake puts people in danger, and read the
   [disclaimer](../DISCLAIMER.md): you use it at your own risk.
 
-AXL is free and open source. There is no subscription and no company that sees your data:
+Parafo is free and open source. There is no subscription and no company that sees your data:
 everything runs on your own devices.
 
 ## See it for yourself, in five minutes
@@ -56,7 +56,7 @@ lines:
 
 ```
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl demo
+python -m parafo demo
 ```
 
 You then see a short story that really happens on your computer: you give an assistant the right
@@ -64,7 +64,7 @@ to control a lamp up to 60 %, the lamp carries out 40 % and refuses 90 %, a tria
 lamp signs a receipt, a stranger with a copied right is refused, and after you withdraw the right
 nothing happens any more. The lamp is a stand-in; the keys, the encryption and the checks are real.
 
-To remove it again: uninstall AXL like any other program, or `pip uninstall axl-proto`.
+To remove it again: uninstall Parafo like any other program, or `pip uninstall parafo`.
 
 ## How to use it with your own assistant
 
@@ -109,7 +109,7 @@ These are the four steps. The technical detail, with the exact commands, is in t
 
 ## Read on
 
-- [Why AXL](why-axl.md): use cases in bookkeeping, retail, robotics and legal work, with measurements
+- [Why Parafo](why-parafo.md): use cases in bookkeeping, retail, robotics and legal work, with measurements
 - [Certainty around one action](certainty.md): budget, second signature, withdrawal, receipt
 - [The tested cases from practice](scenarios.md)
 - [The website](https://stijnmollemans.github.io/axl/?lang=en)

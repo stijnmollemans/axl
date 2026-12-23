@@ -1,20 +1,20 @@
-# Eerste stappen met AXL, voor wie een AI-assistent gebruikt
+# Eerste stappen met Parafo, voor wie een AI-assistent gebruikt
 
 Deze gids is voor u als u een assistent zoals Claude laat meewerken op kantoor, in de winkel of
-thuis, en u wilt weten wat AXL voor u doet. U hoeft niet te kunnen programmeren om hem te lezen.
+thuis, en u wilt weten wat Parafo voor u doet. U hoeft niet te kunnen programmeren om hem te lezen.
 Wie bouwt, leest beter de [snelstart voor ontwikkelaars](quickstart.md).
 [English](first-steps.md) · [Français](premiers-pas.md)
 
-## Wat AXL is, in drie zinnen
+## Wat Parafo is, in drie zinnen
 
 Een assistent die echt iets voor u doet, zoals een factuur boeken, de verwarming lager zetten of
-een betaling klaarzetten, moet daarvoor praten met een programma of een toestel. AXL is de taal
+een betaling klaarzetten, moet daarvoor praten met een programma of een toestel. Parafo is de taal
 voor dat gesprek. Ze is altijd versleuteld, en het toestel of programma controleert zelf of de
 assistent mag wat hij vraagt.
 
 ## Wat u ervan merkt
 
-| U wilt | Zo gaat het met AXL |
+| U wilt | Zo gaat het met Parafo |
 | --- | --- |
 | Dat de assistent niet meer kan dan u toestaat | U geeft hem een recht met grenzen, bijvoorbeeld "facturen boeken tot 5.000 euro, tot vanavond". Wat erbuiten valt, weigert het toestel of programma zelf, ook als de assistent zich vergist of misleid wordt. |
 | Eerst zien wat er gaat gebeuren | U krijgt de opdracht als een gewone zin te lezen, bijvoorbeeld "Roep ledger.book aan met nr = 2026-0412, amount = 1210.0, vat_rate = 21 (hooguit één keer)". Die zin wordt gemaakt uit het bericht zelf, dus wat u goedkeurt is wat er vertrekt. Een proefrun controleert alles zonder iets uit te voeren. |
@@ -27,21 +27,21 @@ assistent mag wat hij vraagt.
 
 ## Is dit vandaag iets voor u?
 
-Eerlijk: AXL is experimenteel. Het is een open taal met een werkende referentie, geen kant-en-klaar
+Eerlijk: Parafo is experimenteel. Het is een open taal met een werkende referentie, geen kant-en-klaar
 product.
 
-- Er is een [app](../app/README.md) die AXL toont en het u laat proberen. Een assistent met een echt
+- Er is een [app](../app/README.md) die Parafo toont en het u laat proberen. Een assistent met een echt
   toestel verbinden is iets anders: dat moet iemand met wat technische kennis opzetten.
-- Toestellen worden vandaag niet met AXL geleverd. In de praktijk loopt het via een brug: uw
-  assistent praat met de brug zoals met elke andere koppeling, en de brug praat AXL met het
+- Toestellen worden vandaag niet met Parafo geleverd. In de praktijk loopt het via een brug: uw
+  assistent praat met de brug zoals met elke andere koppeling, en de brug praat Parafo met het
   toestel of programma. Voor oude toestellen en wagens bestaat er een adapter.
 - De geteste praktijkgevallen draaien tegen nagebootste systemen (bank, boekhouding, lamp,
   pomp). De berichten, de rechten, de versleuteling en de logboeken zijn echt.
 - De controles op de veiligheid zijn intern gebeurd, met hulp van AI. Er is nog geen onafhankelijke
-  externe audit. Gebruik AXL dus niet waar een fout mensen in gevaar brengt, en lees de
+  externe audit. Gebruik Parafo dus niet waar een fout mensen in gevaar brengt, en lees de
   [disclaimer](../DISCLAIMER.md): u gebruikt het op eigen risico.
 
-AXL is gratis en open source. Er is geen abonnement en geen bedrijf dat uw gegevens ziet: alles
+Parafo is gratis en open source. Er is geen abonnement en geen bedrijf dat uw gegevens ziet: alles
 draait op uw eigen toestellen.
 
 ## Bekijk het zelf, in vijf minuten
@@ -58,7 +58,7 @@ regels:
 
 ```
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl demo --lang nl
+python -m parafo demo --lang nl
 ```
 
 U ziet dan een kort verhaal dat echt op uw computer gebeurt: u geeft een assistent het recht om
@@ -67,7 +67,7 @@ lamp ondertekent een bewijs, een vreemde met een gekopieerd recht wordt geweiger
 recht intrekt, gebeurt er niets meer. De lamp is nagebootst; de sleutels, de versleuteling en de
 controles zijn echt.
 
-Wilt u het weer weg: verwijder AXL zoals elk ander programma, of `pip uninstall axl-proto`.
+Wilt u het weer weg: verwijder Parafo zoals elk ander programma, of `pip uninstall parafo`.
 
 ## Zo zet u het in bij uw eigen assistent
 
@@ -113,7 +113,7 @@ de [MCP-brug](mcp-bridge.md); geef die aan wie het voor u opzet.
 
 ## Verder lezen
 
-- [Waarom AXL](waarom-axl.md): toepassingen in boekhouding, winkel, robotica en recht, met metingen
+- [Waarom Parafo](waarom-parafo.md): toepassingen in boekhouding, winkel, robotica en recht, met metingen
 - [Zekerheid rond één handeling](zekerheid.md): budget, tweede handtekening, intrekken, ontvangstbewijs
 - [De geteste praktijkgevallen](scenarios.md) (Engels)
 - [De website](https://stijnmollemans.github.io/axl/?lang=nl)

@@ -3,7 +3,7 @@ name: Way of working
 # docs/sdlc.md. Two jobs:
 #   checks  no model involved: the files an agent works from are present, short and not stale;
 #           the gate hook blocks what it must; the eval grader grades as it should.
-#   evals   asks a model that was given only the primer to write AXL messages, and grades them.
+#   evals   asks a model that was given only the primer to write Parafo messages, and grades them.
 #           Runs only when the repository has a key for a model (see docs/sdlc.md); otherwise
 #           it says so and passes.
 
@@ -18,9 +18,9 @@ on:
       - "sdlc/**"
       - "docs/intents/**"
       - "PRIMER.md"
-      - "python/axl/primer.txt"
-      - "python/axl/check.py"
-      - "python/axl/message.py"
+      - "python/parafo/primer.txt"
+      - "python/parafo/check.py"
+      - "python/parafo/message.py"
       - ".github/workflows/sdlc.yml"
   pull_request:
     paths:
@@ -31,9 +31,9 @@ on:
       - "sdlc/**"
       - "docs/intents/**"
       - "PRIMER.md"
-      - "python/axl/primer.txt"
-      - "python/axl/check.py"
-      - "python/axl/message.py"
+      - "python/parafo/primer.txt"
+      - "python/parafo/check.py"
+      - "python/parafo/message.py"
       - ".github/workflows/sdlc.yml"
   schedule:
     - cron: "41 4 * * 1"   # Mondays 04:41 UTC: the evals, in case the model changed
@@ -63,7 +63,7 @@ jobs:
         run: python -m pytest -q sdlc/tests
 
   evals:
-    name: evals (a model writes AXL from the primer)
+    name: evals (a model writes Parafo from the primer)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

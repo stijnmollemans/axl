@@ -2,7 +2,7 @@
 
 English: [till.md](till.md). Nederlands: [kassa.md](kassa.md). Spécification :
 [SPEC §5.12](../SPEC.md) (reçus). Pourquoi et comment :
-[intents/0007-signed-till-ticket](intents/0007-signed-till-ticket/intent.md) (en anglais). AXL
+[intents/0007-signed-till-ticket](intents/0007-signed-till-ticket/intent.md) (en anglais). Parafo
 est expérimental ; les audits sont internes et assistés par IA. À vos propres risques :
 [DISCLAIMER.md](../DISCLAIMER.md).
 
@@ -23,7 +23,7 @@ le fabricant de la caisse entre les deux.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl ticket demo --lang fr
+python -m parafo ticket demo --lang fr
 ```
 
 ```
@@ -45,7 +45,7 @@ Un ticket inventé par un modèle, signé avec une autre clé : refusé (this ti
 
 Le magasin, le service des notes de frais et le comptable de la démonstration tournent sur votre
 propre ordinateur. Pour vérifier un ticket reçu :
-`python -m axl ticket check <forme signée> --key <clé de la caisse> --lang fr`.
+`python -m parafo ticket check <forme signée> --key <clé de la caisse> --lang fr`.
 
 ## Comment cela fonctionne
 
@@ -125,8 +125,8 @@ qui était le premier.
 ## Dans votre propre programme
 
 ```python
-from axl.till import Till, add_till_tools, add_claim_tools, pack, verify_ticket, verify_day, EXPENSE_FLOW
-from axl.followup import Worklist
+from parafo.till import Till, add_till_tools, add_claim_tools, pack, verify_ticket, verify_day, EXPENSE_FLOW
+from parafo.followup import Worklist
 
 till = Till("BE0123456749", "K1", key=device.public, path="till.book")
 add_till_tools(door, till)                    # till.sell, till.refund, till.close, book.*
@@ -202,4 +202,4 @@ lire, vendre et rembourser.
 Ces références expliquent pourquoi le cas a cette forme. Ce ne sont pas des conseils juridiques
 ou fiscaux : voir [DISCLAIMER.md](../DISCLAIMER.md).
 
-AXL a été conçu par Stijn Mollemans. Voir [NOTICE](../NOTICE).
+Parafo a été conçu par Stijn Mollemans. Voir [NOTICE](../NOTICE).

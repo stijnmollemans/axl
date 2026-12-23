@@ -1,14 +1,14 @@
-# MCP ⇄ AXL bridge
+# MCP ⇄ Parafo bridge
 
-Originated by **Stijn Mollemans** as part of AXL. Code: `python/axl/bridge.py`, `python/axl/mcp.py`,
-`python/axl/schema.py`, `python/axl/link.py`. Standard library + `cryptography` only; the official
+Originated by **Stijn Mollemans** as part of Parafo. Code: `python/parafo/bridge.py`, `python/parafo/mcp.py`,
+`python/parafo/schema.py`, `python/parafo/link.py`. Standard library + `cryptography` only; the official
 MCP SDK is not needed (it is used in the tests to prove interoperability).
 
 The bridge works in both directions with one rule set:
 
-| | MCP server → AXL (`McpGateway`) | AXL device → MCP (`DeviceBridge`) |
+| | MCP server → Parafo (`McpGateway`) | Parafo device → MCP (`DeviceBridge`) |
 | --- | --- | --- |
-| Who calls | robots, agents, devices speaking AXL | Claude or any MCP client |
+| Who calls | robots, agents, devices speaking Parafo | Claude or any MCP client |
 | Who checks the capability | the gateway (owner's token, bound to the gateway with `rsc`) | the device (the bridge holds the token) |
 | Schema check | before the MCP server sees the call | in the bridge and again on the device |
 | Who sees which tools | `discover`/`describe` list only tools the peer's capability covers | the bridge discovers with its own tokens |
@@ -17,8 +17,8 @@ The bridge works in both directions with one rule set:
 | Audit | hash-chained JSON lines log | hash-chained JSON lines log |
 
 ```
-  robot / agent ──AXL (Noise XX/IK, hello, token)──▶ McpGateway ──MCP stdio──▶ any MCP server
-  Claude ──MCP stdio──▶ DeviceBridge ──AXL (Noise, hello, token)──▶ robot arm, scanner, ERP, ...
+  robot / agent ──Parafo (Noise XX/IK, hello, token)──▶ McpGateway ──MCP stdio──▶ any MCP server
+  Claude ──MCP stdio──▶ DeviceBridge ──Parafo (Noise, hello, token)──▶ robot arm, scanner, ERP, ...
 ```
 
 ## Try it
@@ -29,7 +29,7 @@ PYTHONPATH=. python examples/mcp_bridge_demo.py
 ```
 
 ```
-Part 1: MCP bookkeeping server exposed as AXL tools
+Part 1: MCP bookkeeping server exposed as Parafo tools
 
   waiting for approval: fin.vat_number_check, fin.invoice_create, fin.ledger_balance
   approved by a person: fin.vat_number_check, fin.invoice_create
@@ -47,7 +47,7 @@ Part 1: MCP bookkeeping server exposed as AXL tools
 
   audit log: 6 entries, hash chain intact
 
-Part 2: AXL robot arm exposed as MCP tools (for Claude)
+Part 2: Parafo robot arm exposed as MCP tools (for Claude)
 
   move to (120, 80, 150)                       -> {"x": 120, "y": 80, "z": 150, "grip": false}
   move to z=250 (token allows 200)             -> ERROR denied: argument 'z'=250 outside [0, 200]
@@ -62,34 +62,34 @@ enterprise-number check digits and the structured communication (OGM, mod 97).
 
 ```sh
 # keys (Ed25519 identity + X25519 Noise key, file mode 0600)
-python -m axl.bridge keygen owner.json
-python -m axl.bridge keygen gateway.json
-python -m axl.bridge keygen agent.json
+python -m parafo.bridge keygen owner.json
+python -m parafo.bridge keygen gateway.json
+python -m parafo.bridge keygen agent.json
 
 # 1. a person reviews the MCP server's tools and approves them (writes pins.json)
-python -m axl.bridge approve --pins pins.json --prefix fin. -- python examples/finance_mcp_server.py
+python -m parafo.bridge approve --pins pins.json --prefix fin. -- python examples/finance_mcp_server.py
 #    fin.invoice_create  [unapproved]
 #      description: Create an invoice: net amount, Belgian VAT rate, structured communication.
 #      schema:      {customer: text<1..100>, amount_eur: num<0.01..1000000>, vat_pct: 0|6|12|21, ...}
 #      approve? [y/N]
 
-#    expose the MCP server over AXL (approvals made later are picked up while it runs)
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <owner ed25519_pub> \
+#    expose the MCP server over Parafo (approvals made later are picked up while it runs)
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <owner ed25519_pub> \
     --listen 127.0.0.1:7400 --prefix fin. --pins pins.json --audit audit.jsonl \
     -- python examples/finance_mcp_server.py
 
 # the owner gives the agent a capability: invoices up to EUR 5,000, only at this gateway, 8 hours
-python -m axl.bridge issue --owner owner.json --holder <agent ed25519_pub> \
+python -m parafo.bridge issue --owner owner.json --holder <agent ed25519_pub> \
     --target "fin.invoice_create" --lim amount_eur=0:5000 --rsc <gateway ed25519_pub> --hours 8 > agent.token
 
-# 2. expose AXL devices to Claude (MCP stdio server); approve the device tools first
-python -m axl.bridge approve --key bridge.json --peer robot=192.168.1.40:7400@<robot ed25519_pub> \
+# 2. expose Parafo devices to Claude (MCP stdio server); approve the device tools first
+python -m parafo.bridge approve --key bridge.json --peer robot=192.168.1.40:7400@<robot ed25519_pub> \
     --token robot=robot.token --pins pins.json
-python -m axl.bridge serve-mcp --key bridge.json \
+python -m parafo.bridge serve-mcp --key bridge.json \
     --peer robot=192.168.1.40:7400@<robot ed25519_pub> --token robot=robot.token \
     --allow "robot.arm.*" --pins pins.json --audit audit.jsonl
 
-python -m axl.bridge audit-verify audit.jsonl
+python -m parafo.bridge audit-verify audit.jsonl
 ```
 
 Claude Desktop / Claude Code configuration for direction 2:
@@ -97,9 +97,9 @@ Claude Desktop / Claude Code configuration for direction 2:
 ```json
 {
   "mcpServers": {
-    "axl": {
+    "parafo": {
       "command": "python",
-      "args": ["-m", "axl.bridge", "serve-mcp", "--key", "/path/bridge.json",
+      "args": ["-m", "parafo.bridge", "serve-mcp", "--key", "/path/bridge.json",
                "--peer", "robot=192.168.1.40:7400@<robot ed25519_pub>",
                "--token", "robot=/path/robot.token", "--audit", "/path/audit.jsonl"],
       "env": {"PYTHONPATH": "/path/axl/python"}
@@ -110,11 +110,11 @@ Claude Desktop / Claude Code configuration for direction 2:
 
 ## Mapping rules
 
-**Names.** MCP tool `invoice_create` behind prefix `fin.` is AXL tool `fin.invoice_create`. AXL tool
+**Names.** MCP tool `invoice_create` behind prefix `fin.` is Parafo tool `fin.invoice_create`. Parafo tool
 `arm.move` on peer `robot` is MCP tool `robot__arm_move` (MCP and the Claude API accept only
 `[A-Za-z0-9_-]`, at most 64 characters).
 
-**Schemas.** JSON Schema 2020-12 ⇄ AXL mini-notation (`python/axl/schema.py`, grammar in its docstring):
+**Schemas.** JSON Schema 2020-12 ⇄ Parafo mini-notation (`python/parafo/schema.py`, grammar in its docstring):
 
 | Mini-notation | JSON Schema |
 | --- | --- |
@@ -131,12 +131,12 @@ Schema keeps them. Anything else the notation cannot say (`pattern`, `oneOf`, re
 makes `discover` mark the item `"exact": false`; `describe` then returns the full JSON Schema
 (`jsonschema`), and the bridge always validates against the full JSON Schema.
 
-**Values.** MCP sends plain JSON; AXL text form escapes strings starting with `~`, `b64:` or `t:` and
+**Values.** MCP sends plain JSON; Parafo text form escapes strings starting with `~`, `b64:` or `t:` and
 keys starting with `$` or `~` with one extra `~`. The bridge converts both ways, so values arrive
-unchanged. Where the schema says `bytes` or `time`, the value becomes a real AXL byte string or time.
+unchanged. Where the schema says `bytes` or `time`, the value becomes a real Parafo byte string or time.
 
-**Results.** MCP `structuredContent` becomes AXL `res.data`. Text content becomes
-`res.text = {"$untrusted": ...}`. `isError` becomes AXL error `tool_error`. Everything an MCP server
+**Results.** MCP `structuredContent` becomes Parafo `res.data`. Text content becomes
+`res.text = {"$untrusted": ...}`. `isError` becomes Parafo error `tool_error`. Everything an MCP server
 says in words is outside text: the text of an error and every text value inside `structuredContent`
 are marked `{"$untrusted": ...}` as well (numbers and booleans are not text and stay plain). For an
 MCP server you run yourself, `McpGateway(..., mark_data=False)` leaves structured data unmarked.
@@ -171,7 +171,7 @@ the steps and returns only `return`. This is where most of the token and time sa
  "idem": "2026-11-books"}
 ```
 
-- Step targets use the AXL names listed in the tool description (`inv.list`, not `books__inv_list`).
+- Step targets use the Parafo names listed in the tool description (`inv.list`, not `books__inv_list`).
 - Only tools that are exposed and approved may appear in a plan; others are refused before the device is
   contacted. One capability must cover every step.
 - `dry: true` and `idem: "<key>"` map to `meta.dry` and `meta.idem` (SPEC §15).

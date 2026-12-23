@@ -1,9 +1,9 @@
-"""Demo: the MCP <-> AXL bridge in both directions.
+"""Demo: the MCP <-> Parafo bridge in both directions.
 
-Part 1  MCP server -> AXL.  A bookkeeping MCP server (Belgian VAT, invoices) is exposed over
-        AXL. A bookkeeping agent connects over an encrypted, mutually authenticated channel and
+Part 1  MCP server -> Parafo.  A bookkeeping MCP server (Belgian VAT, invoices) is exposed over
+        Parafo. A bookkeeping agent connects over an encrypted, mutually authenticated channel and
         may create invoices up to EUR 5,000 only: the owner's capability token says so.
-Part 2  AXL device -> MCP.  A warehouse robot arm speaks AXL. `python -m axl.bridge serve-mcp`
+Part 2  Parafo device -> MCP.  A warehouse robot arm speaks Parafo. `python -m parafo.bridge serve-mcp`
         turns it into MCP tools, exactly as Claude Desktop or Claude Code would start it.
 
 Run:  cd python && PYTHONPATH=. python examples/mcp_bridge_demo.py
@@ -18,12 +18,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 
-from axl import message as m  # noqa: E402
-from axl.bridge import AuditLog, McpGateway, Pins, ToolHost, ToolFailure, verify_audit  # noqa: E402
-from axl.link import Server, connect  # noqa: E402
-from axl.mcp import McpClient  # noqa: E402
-from axl.noise import KeyPair  # noqa: E402
-from axl.token import Signer, issue  # noqa: E402
+from parafo import message as m  # noqa: E402
+from parafo.bridge import AuditLog, McpGateway, Pins, ToolHost, ToolFailure, verify_audit  # noqa: E402
+from parafo.link import Server, connect  # noqa: E402
+from parafo.mcp import McpClient  # noqa: E402
+from parafo.noise import KeyPair  # noqa: E402
+from parafo.token import Signer, issue  # noqa: E402
 
 b64 = m.b64e
 
@@ -34,7 +34,7 @@ def show(label, reply):
 
 
 def part1(tmp):
-    print("Part 1: MCP bookkeeping server exposed as AXL tools\n")
+    print("Part 1: MCP bookkeeping server exposed as Parafo tools\n")
     owner = Signer()                              # the firm that owns the gateway
     gw_id, gw_dh = Signer(), KeyPair()
     agent_id = Signer()
@@ -83,7 +83,7 @@ def part1(tmp):
 
 
 def part2(tmp):
-    print("Part 2: AXL robot arm exposed as MCP tools (for Claude)\n")
+    print("Part 2: Parafo robot arm exposed as MCP tools (for Claude)\n")
     owner = Signer()
     arm_id, arm_dh = Signer(), KeyPair()
     pos = {"x": 0, "y": 0, "z": 0, "grip": False}
@@ -100,7 +100,7 @@ def part2(tmp):
     host.add_tool("arm.status", "Current position and gripper state.", "{}", lambda a: dict(pos))
 
     keyfile = os.path.join(tmp, "bridge-key.json")
-    from axl.bridge import main as bridge_cli
+    from parafo.bridge import main as bridge_cli
     import contextlib
     import io
     with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -113,7 +113,7 @@ def part2(tmp):
         f.write(b64(token))
 
     with Server("127.0.0.1", 0, arm_id, arm_dh, host.handle) as srv:
-        cmd = [sys.executable, "-m", "axl.bridge", "serve-mcp", "--key", keyfile,
+        cmd = [sys.executable, "-m", "parafo.bridge", "serve-mcp", "--key", keyfile,
                "--peer", f"robot={srv.address[0]}:{srv.address[1]}@{b64(arm_id.public)}",
                "--token", f"robot={tokfile}", "--audit", os.path.join(tmp, "bridge-audit.jsonl")]
         env = dict(os.environ, PYTHONPATH=os.path.abspath(ROOT))

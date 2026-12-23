@@ -8,6 +8,6 @@ python/build/
 wheelhouse/
 .claude/settings.local.json
 node_modules/
-python/axl/_build.json
+python/parafo/_build.json
 app/build/
 app/dist/

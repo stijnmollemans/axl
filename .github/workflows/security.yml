@@ -123,7 +123,7 @@ jobs:
       - name: Install
         run: pip install --require-hashes -r .github/requirements/test.txt -r .github/requirements/security.txt
       - name: Bandit (medium and high severity fail the build)
-        run: bandit -r python/axl -ll
+        run: bandit -r python/parafo -ll
       - name: pip-audit (known vulnerabilities in the dependencies)
         run: |
           for file in .github/requirements/*.txt; do

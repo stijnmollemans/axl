@@ -8,13 +8,13 @@ import pytest
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from axl import message as m
-from axl.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
-from axl.cbor import decode, encode
-from axl.explain import explain
-from axl.guard import (APPROVAL_CONTEXT, KEEP_ENDED, Budgets, GuardError, Revocations, UsedApprovals, act_hash, approve,
+from parafo import message as m
+from parafo.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
+from parafo.cbor import decode, encode
+from parafo.explain import explain
+from parafo.guard import (APPROVAL_CONTEXT, KEEP_ENDED, Budgets, GuardError, Revocations, UsedApprovals, act_hash, approve,
                        make_receipt, needs_approval, open_approval, period, revoke, revoke_args, verify_receipt)
-from axl.token import Signer, TokenError, issue, token_hash, verify_chain
+from parafo.token import Signer, TokenError, issue, token_hash, verify_chain
 
 b64 = lambda b: "b64:" + m.b64e(b)  # noqa: E731
 HOUR = 3600
@@ -367,7 +367,7 @@ def test_malformed_periods_are_refused(bank):
 
 
 def test_period_on_the_command_line():
-    import axl.bridge as bridge
+    import parafo.bridge as bridge
     now = time.mktime((2026, 12, 23, 15, 30, 0, 0, 0, -1))   # a Wednesday
     per, nbf = bridge._period("day", now)
     assert per == 86400 and time.localtime(nbf)[:6] == (2026, 12, 23, 0, 0, 0)
@@ -380,7 +380,7 @@ def test_period_on_the_command_line():
 
 
 def test_a_senseless_number_of_signatures_is_refused_on_the_command_line(tmp_path, capsys):
-    from axl import bridge
+    from parafo import bridge
     main = bridge.main
     main(["keygen", str(tmp_path / "o.json")])
     a, b = b64(Signer().public)[4:], b64(Signer().public)[4:]
@@ -392,8 +392,8 @@ def test_a_senseless_number_of_signatures_is_refused_on_the_command_line(tmp_pat
         main([*issue_, "--signatures", "0"])
     capsys.readouterr()
     main([*issue_, "--approver", a, "--deputy", b, "--signatures", "2"])
-    from axl.token import decode
-    from axl.message import b64d
+    from parafo.token import decode
+    from parafo.message import b64d
     assert decode(b64d(capsys.readouterr().out.strip()))["apr"]["n"] == 2
 
 
@@ -988,7 +988,7 @@ def test_a_sealed_tool_signs_once_and_only_for_a_caller_with_a_key(bank):
 # ---- command line ---------------------------------------------------------------------------
 
 def test_command_line_issue_revoke_and_receipt(tmp_path, capsys, bank):
-    from axl.bridge import main
+    from parafo.bridge import main
     key = tmp_path / "owner.key"
     main(["keygen", str(key)])
     capsys.readouterr()
@@ -1011,7 +1011,7 @@ def test_command_line_issue_revoke_and_receipt(tmp_path, capsys, bank):
 
 
 def test_sentence_form_of_the_new_parts(bank):
-    from axl.explain import explain
+    from parafo.explain import explain
     tok = bank.token(apr={"k": bank.cfo.public})
     refused = bank.ask(tok, "pay.send", PAY)
     assert explain(refused) == ("Refused or failed (approval_required): this call needs a signed approval "
@@ -1222,7 +1222,7 @@ def test_the_post_quantum_mode_refuses_a_right_that_needs_an_approval(bank):
     tok = bank.token(apr={"k": bank.cfo.public})
     conn = FakeConn(bank.agent.public)
     conn.require_pq = True
-    with mock.patch("axl.bridge.verify_chain", return_value={}):     # as if the chain were post-quantum
+    with mock.patch("parafo.bridge.verify_chain", return_value={}):     # as if the chain were post-quantum
         r = bank.host.handle(conn, call("pay.send", PAY, chain(tok), ext={"apr": [b64(approval(bank, PAY))]}))
     assert r["err"]["code"] == "denied" and "post-quantum" in r["err"]["msg"] and bank.paid == []
 
@@ -1230,7 +1230,7 @@ def test_the_post_quantum_mode_refuses_a_right_that_needs_an_approval(bank):
 def test_withdrawals_through_a_side_door(bank):
     """A side door with a root of its own: the owner's withdrawals come in through it too, and
     the door's root has no claim on the owner's reserved room."""
-    from axl.bridge import Door
+    from parafo.bridge import Door
     side = Signer()
     door = Door(allow=("pay.list",), root=side.public)
     conn = FakeConn(Signer().public)

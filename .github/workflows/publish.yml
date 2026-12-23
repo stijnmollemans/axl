@@ -1,6 +1,6 @@
 name: Publish on PyPI
 
-# Builds the Python package and uploads it to PyPI as "axl-proto". Only a person starts it, by hand,
+# Builds the Python package and uploads it to PyPI as "parafo". Only a person starts it, by hand,
 # and types the version to publish; an upload to PyPI cannot be replaced afterwards (docs/sdlc.md).
 #
 # There is no password or token: PyPI trusts this workflow by name ("trusted publishing"). That has
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "The version to publish, exactly as in python/axl/__init__.py"
+        description: "The version to publish, exactly as in python/parafo/__init__.py"
         type: string
         required: true
 
@@ -41,7 +41,7 @@ jobs:
         env:
           WANTED: ${{ inputs.version }}
         run: |
-          found=$(PYTHONPATH=python python -c 'import axl; print(axl.__version__)')
+          found=$(PYTHONPATH=python python -c 'import parafo; print(parafo.__version__)')
           test "$found" = "$WANTED" || { echo "main holds $found, not the version that was typed"; exit 1; }
       - name: Build, with the licence and the NOTICE inside
         run: |
@@ -53,10 +53,10 @@ jobs:
           pip install --no-deps dist/*.whl
           pip check
           cd "$RUNNER_TEMP"
-          python -m axl check '{"v":1,"op":"call","id":1,"to":"lamp.set","args":{"pct":40}}'
+          python -m parafo check '{"v":1,"op":"call","id":1,"to":"lamp.set","args":{"pct":40}}'
           python - <<'PY'
           import importlib.metadata as m
-          names = [str(f) for f in m.files("axl-proto")]
+          names = [str(f) for f in m.files("parafo")]
           assert any(n.endswith("NOTICE") for n in names) and any(n.endswith("LICENSE") for n in names), names
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -72,7 +72,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment:
       name: pypi
-      url: https://pypi.org/project/axl-proto/
+      url: https://pypi.org/project/parafo/
     permissions:
       id-token: write   # PyPI recognises this workflow by the identity of its run
     steps:

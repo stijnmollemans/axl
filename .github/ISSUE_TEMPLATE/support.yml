@@ -1,5 +1,5 @@
 name: Trial, hardware or support
-description: You want to try AXL at a company, lend hardware or pay for a step of the roadmap
+description: You want to try Parafo at a company, lend hardware or pay for a step of the roadmap
 body:
   - type: markdown
     attributes:
@@ -22,7 +22,7 @@ body:
     id: idea
     attributes:
       label: Tell us a little more
-      description: What would you use AXL for, or which step do you want to make possible?
+      description: What would you use Parafo for, or which step do you want to make possible?
     validations:
       required: true
   - type: input

@@ -9,13 +9,13 @@ import time
 import pytest
 
 from _office import Caller
-from axl import message as m
-from axl.bridge import ToolHost
-from axl.cbor import Tag, decode, encode
-from axl.clock import (MAX_PAGE, MAX_SHIFT, START, Clock, ClockError, Mine, _at, add_clock_tools, call_of, clock_of,
+from parafo import message as m
+from parafo.bridge import ToolHost
+from parafo.cbor import Tag, decode, encode
+from parafo.clock import (MAX_PAGE, MAX_SHIFT, START, Clock, ClockError, Mine, _at, add_clock_tools, call_of, clock_of,
                        day_of, demo, head, main, render, pack, sheet_changes, signed, verify_form, verify_series, verify_sheet)
-from axl.guard import approve, make_receipt
-from axl.token import Signer, issue
+from parafo.guard import approve, make_receipt
+from parafo.token import Signer, issue
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIRM = "BE0123456749"
@@ -731,8 +731,8 @@ def test_the_longest_day_does_not_block_the_sheet_of_the_others(shop):
 
 
 def test_the_largest_sheet_fits_one_message(tmp_path):
-    from axl.clock import MAX_DAY, MAX_STAFF
-    from axl.clock import MAX_SHEET as most
+    from parafo.clock import MAX_DAY, MAX_STAFF
+    from parafo.clock import MAX_SHEET as most
     device, n = Signer(), MAX_STAFF
     days = [[d, MAX_DAY] for d in range(1, 32)]
     record = {"kind": "sheet", "firm": FIRM, "clock": "C" * 16, "t": Tag(1, 253402300799 - 86400), "month": "2026-12", "staff": [
@@ -745,8 +745,8 @@ def test_the_largest_sheet_fits_one_message(tmp_path):
 
 def test_a_far_date_works_on_every_system(shop, monkeypatch):
     """Windows refuses to split up a time after the year 3000 (OSError); a form may hold one."""
-    import axl.clock
-    import axl.message
+    import parafo.clock
+    import parafo.message
 
     class Windows(datetime.datetime):
         @classmethod
@@ -755,8 +755,8 @@ def test_a_far_date_works_on_every_system(shop, monkeypatch):
                 raise OSError(22, "Invalid argument")
             return super().fromtimestamp(t, tz)
 
-    monkeypatch.setattr(axl.message, "datetime", Windows)
-    monkeypatch.setattr(axl.clock.time, "gmtime", lambda t: (_ for _ in ()).throw(OSError(22, "Invalid argument")))
+    monkeypatch.setattr(parafo.message, "datetime", Windows)
+    monkeypatch.setattr(parafo.clock.time, "gmtime", lambda t: (_ for _ in ()).throw(OSError(22, "Invalid argument")))
     assert m._to_text(Tag(1, 253402300799)) == "t:9999-12-31T23:59:59Z" and m._to_text(Tag(1, 0)) == "t:1970-01-01T00:00:00Z"
     assert (day_of(253402200000), clock_of(253402200000)) == ("9999-12-30", "21:00")
     record = decode(shop.punch("in"))[0]
@@ -878,7 +878,7 @@ def test_a_late_yes_to_a_request_that_was_replaced_shows(shop):
 
 
 def test_the_flags_of_a_full_shop_come_in_parts(shop, monkeypatch):
-    monkeypatch.setattr("axl.clock.MAX_FLAGS", 2)
+    monkeypatch.setattr("parafo.clock.MAX_FLAGS", 2)
     for day in (MONDAY, TUESDAY, "2026-12-23"):
         shop.shift(day, "09:00", "17:00")
     viewer = Caller(shop.host, shop.owner, "view.*")
@@ -1115,14 +1115,14 @@ def test_the_command_checks_a_form(shop, capsys):
 
 
 def test_the_command_is_listed():
-    out = subprocess.run([sys.executable, "-m", "axl", "--help"], capture_output=True, text=True, cwd=ROOT).stdout
-    assert "axl clock demo" in out
+    out = subprocess.run([sys.executable, "-m", "parafo", "--help"], capture_output=True, text=True, cwd=ROOT).stdout
+    assert "parafo clock demo" in out
 
 
 def test_the_worker_signs_a_change_on_the_decision_screen(shop):
     """An assistant writes the request; the worker sees the day and the hours on their own screen
-    (axl person) and says yes there. That approval is the signature the clock wants."""
-    from axl.person import Screen
+    (parafo person) and says yes there. That approval is the signature the clock wants."""
+    from parafo.person import Screen
     helper = Signer()
     shop.at(TUESDAY, "09:00")
     screen = Screen(shop.ann, {shop.device.public: "Time clock"}, {helper.public: "Assistant"}, clock=lambda: shop.now, min_look=0)

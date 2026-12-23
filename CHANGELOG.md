@@ -4,6 +4,15 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **AXL is now called Parafo** ([intent 0016](docs/intents/0016-parafo/intent.md)). The Python package and its
+  import are `parafo` (were `axl-proto` and `axl`), the command is `parafo`, `AXLError` is `ParafoError`, and the
+  settings `AXL_BROWSER` and `AXL_GGWAVE_LIB` start with `PARAFO_`. The app and its installers carry the new name.
+  The message format is still AXL/1 and no byte of it changed: devices and rights in use go on working. The C
+  core keeps its names.
+- The README and the website start with what a Belgian office or shop does with it. The choice of encryption
+  comes later on the page.
+
 ## [1.0.0] - 2026-12-22
 
 The first version with a fixed format. What SPEC §10 lists as fixed does not change in a way that breaks a

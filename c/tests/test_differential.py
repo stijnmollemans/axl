@@ -16,9 +16,9 @@ import random
 
 import pytest
 
-from axl.schema import axl_to_json
-from axl import cbor, message as m, noise, session, token
-from axl.cbor import Tag
+from parafo.schema import axl_to_json
+from parafo import cbor, message as m, noise, session, token
+from parafo.cbor import Tag
 
 LIB = os.environ.get("AXL_LIB", os.path.join(os.path.dirname(__file__), "..", "build", "libaxl.so"))
 lib = ctypes.CDLL(LIB)
@@ -131,7 +131,7 @@ def test_messages_agree():
     for _ in range(SEEDS):
         try:
             b = m.to_binary(rand_msg(r))
-        except m.AXLError:
+        except m.ParafoError:
             continue
         for cand in (b, mutate(r, b)):
             p, c = py_accepts(cand), c_accepts(cand)
@@ -612,7 +612,7 @@ class CPico:
 
 
 def py_try(call, *a):
-    from axl.pico import PicoError
+    from parafo.pico import PicoError
     try:
         return call(*a)
     except PicoError:
@@ -623,7 +623,7 @@ def py_try(call, *a):
 def test_pico_live_sessions(c_is_device):
     """A Python end and a C end talk; every packet a listener could damage or replay is judged
     the same way by both implementations."""
-    from axl.pico import Pico
+    from parafo.pico import Pico
     r = random.Random(77 + c_is_device)
     for boot in (1, 2, 0xFFFFFFFF):
         kid, key = r.randbytes(8), r.randbytes(32)
@@ -679,7 +679,7 @@ def test_pico_live_sessions(c_is_device):
 
 
 def test_pico_opening_packets_agree():
-    from axl.pico import Pico
+    from parafo.pico import Pico
     r = random.Random(78)
     kid, key = r.randbytes(8), r.randbytes(32)
     for _ in range(SEEDS // 4):
@@ -702,7 +702,7 @@ def test_pico_opening_packets_agree():
 
 import sys  # noqa: E402
 
-from axl import guard  # noqa: E402
+from parafo import guard  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 from guard_model import PyDevice  # noqa: E402  (the reference device, shared with gen_vectors.py)
@@ -1410,7 +1410,7 @@ def test_guard_chip_is_never_more_permissive(seed):
              for k in ["amt", "ml", "x", "~t", "$d", "~~u", "n", "sum", "a longer name", "k"] if r.random() < 0.9}
         try:
             wire = cbor.encode(m._to_wire(text))
-        except m.AXLError:
+        except m.ParafoError:
             continue
         act, sent = guard.act_hash("pay.send", text), []
         for raw in chain:

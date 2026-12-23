@@ -2,9 +2,9 @@
 import os
 import time
 
-from axl import message as m
-from axl.bridge import ToolHost
-from axl.token import Signer, issue
+from parafo import message as m
+from parafo.bridge import ToolHost
+from parafo.token import Signer, issue
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 

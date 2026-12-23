@@ -5,7 +5,7 @@
  *   a withdrawal  ("axl.revoke")      a signed record stops a right and all delegated from it
  *   a receipt     (meta.rcpt)         the device signs what it ran, for whom, and when
  *
- * Mirrors python/axl/guard.py, with the three differences for chips that axl.h lists. No malloc:
+ * Mirrors python/parafo/guard.py, with the three differences for chips that axl.h lists. No malloc:
  * the tables are arrays the application owns. Originated by Stijn Mollemans. Apache-2.0. */
 #include "axl_internal.h"
 #include <string.h>

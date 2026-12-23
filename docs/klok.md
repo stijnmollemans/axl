@@ -2,7 +2,7 @@
 
 English: [clock.md](clock.md). Français : [pointeuse.md](pointeuse.md). Specificatie:
 [SPEC §5.10 en §5.12](../SPEC.md) (handtekening van een persoon, ontvangstbewijzen). Waarom en hoe het
-gebouwd is: [intents/0015-time-clock](intents/0015-time-clock/intent.md) (in het Engels). AXL is
+gebouwd is: [intents/0015-time-clock](intents/0015-time-clock/intent.md) (in het Engels). Parafo is
 experimenteel en de audits zijn intern en door AI ondersteund. Gebruik op eigen risico:
 [DISCLAIMER.md](../DISCLAIMER.md).
 
@@ -21,7 +21,7 @@ registraties. Iedereen die de publieke sleutel van de klok heeft, kan ze nakijke
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl clock demo --lang nl
+python -m parafo clock demo --lang nl
 ```
 
 ```
@@ -46,7 +46,7 @@ UREN 2026-12  BE0123456749 C1  (2027-01-04 09:00)
 ```
 
 Alles in de demo draait op uw eigen computer. Een registratie of een blad dat u kreeg, kijkt u na met
-`python -m axl clock check <getekende vorm> --key <sleutel van de klok> --lang nl`.
+`python -m parafo clock check <getekende vorm> --key <sleutel van de klok> --lang nl`.
 
 ## Hoe het werkt
 
@@ -88,7 +88,7 @@ bericht, 1.418 bytes heen en terug.
 ## In uw eigen programma
 
 ```python
-from axl.clock import Clock, Mine, add_clock_tools, signed, verify_series, verify_sheet
+from parafo.clock import Clock, Mine, add_clock_tools, signed, verify_series, verify_sheet
 
 clock = Clock("BE0123456749", "C1-2027", key=device.public, staff={"17": ann.public},
               managers=[boss.public], path="clock.book")
@@ -172,4 +172,4 @@ tekenen, en het loonkantoor alleen minuten ziet.
 - VeriDoc: https://veridocglobal.com/use-cases/timesheets/
 - OpenClockWork: https://github.com/patrickschiller/openclockwork
 
-AXL is bedacht door Stijn Mollemans. Zie [NOTICE](../NOTICE).
+Parafo is bedacht door Stijn Mollemans. Zie [NOTICE](../NOTICE).

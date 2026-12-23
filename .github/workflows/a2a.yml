@@ -3,10 +3,10 @@ name: A2A bridge interop
 on:
   push:
     branches: [main]
-    paths: ["python/axl/a2a.py", "python/axl/bridge.py", "python/tests/test_a2a.py",
+    paths: ["python/parafo/a2a.py", "python/parafo/bridge.py", "python/tests/test_a2a.py",
             "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml", ".github/requirements/**"]
   pull_request:
-    paths: ["python/axl/a2a.py", "python/axl/bridge.py", "python/tests/test_a2a.py",
+    paths: ["python/parafo/a2a.py", "python/parafo/bridge.py", "python/tests/test_a2a.py",
             "python/examples/a2a_bridge_demo.py", ".github/workflows/a2a.yml", ".github/requirements/**"]
 
 permissions:

@@ -1,4 +1,4 @@
-# AXL — Agent eXchange Language — Specification v1.0
+# Parafo: specification v1.0 of the message format AXL/1
 
 Originated by **Stijn Mollemans**. Status: version 1.0, 2026-12-22. What is fixed from 1.0 on and what is still an experiment is in §10. Nobody outside the project has reviewed it yet. Licensed CC BY 4.0.
 
@@ -6,6 +6,11 @@ AXL is one compact, always-encrypted message language that an AI agent, a server
 48 kB sensor chip all speak the same way. Goal: a performant bridge between AI and every
 other system — computers, IoT, websites, other models — without loss and without
 man-in-the-middle attacks.
+
+**The name.** The project and its software are called Parafo since December 2026. AXL (Agent eXchange
+Language) is the name of the message format this text describes. The rename changes no byte: `"AXL/1"` in the
+handshake and the signatures, the tools `axl.plan` and `axl.revoke`, `/.well-known/axl`, `axl.v1` and
+`application/axl+cbor` stay as they are.
 
 The words MUST, SHOULD and MAY are used as in RFC 2119. Values marked *(provisional)* are guesses
 that need testing.
@@ -120,7 +125,7 @@ with a defined mapping to JSON Schema 2020-12 so MCP tools bridge 1:1:
 Annotations (title, description, examples, default) are not part of the notation. When a JSON Schema
 says more than the notation can (for example `pattern`), the `discover` item carries `"exact": false`
 and `describe` returns the full JSON Schema in `jsonschema`; that schema is then authoritative. The
-grammar and the full mapping table are in `python/axl/schema.py` and `docs/mcp-bridge.md`.
+grammar and the full mapping table are in `python/parafo/schema.py` and `docs/mcp-bridge.md`.
 
 ## 5. Security
 
@@ -284,7 +289,7 @@ Rules for all modes:
 - AXL's suite (ChaCha20-Poly1305, BLAKE2s) is not on the CNSA 2.0 list (AES-256, SHA-384/512). The
   `pq` mode follows its choice of ML-KEM-1024 and ML-DSA-87; it is not a CNSA 2.0 certification.
 
-`python -m axl.security` prints this comparison measured on the user's own machine (English, Dutch,
+`python -m parafo.security` prints this comparison measured on the user's own machine (English, Dutch,
 French) and gives advice for a stated case; the advice is never applied automatically.
 
 #### 5.5.1 Hybrid handshake
@@ -564,7 +569,7 @@ program; those limits are the second line of defence, not the first.
 A listener sees the key label, the device's boot counter and session number, the counters and
 the sizes.
 
-Reference: `python/axl/pico.py` and `c/src/axl_pico.c` (the same packets, byte for byte;
+Reference: `python/parafo/pico.py` and `c/src/axl_pico.c` (the same packets, byte for byte;
 vectors in `c/tests/vectors.h`). Measured for the example device `c/examples/pico_freezer.c` as
 firmware for an ATmega328P (32 kB flash, 2 kB RAM, 16 MHz, simulated): 24.8 kB of flash,
 0.6 kB of fixed RAM and at most 0.8 kB of stack; 9 ms to answer an `open`, about 30 ms to open
@@ -852,7 +857,7 @@ deterministic CBOR map signed by the device.
   well as the result. Checked against the result alone, a receipt shows that the device gave
   this answer to some call, and a plan (§15.1) returns what its sender wrote.
 - A device MAY keep the receipt of a run together with what the run did, so that it can hand
-  out the same proof later (a till and its tickets: `python/axl/till.py`). Such a receipt is
+  out the same proof later (a till and its tickets: `python/parafo/till.py`). Such a receipt is
   signed before the call is logged and carries no `log`. It is still the one receipt of that run.
 - A receipt proves what the holder of the device's key signed. It is not a qualified electronic
   signature or time stamp in the sense of Regulation (EU) No 910/2014 (eIDAS); what it is worth
@@ -860,7 +865,7 @@ deterministic CBOR map signed by the device.
 
 The three signed statements of §5.10 to §5.12 start their signed bytes with a label of their own,
 and a token's signed bytes start with a CBOR map, so none can pass for another or for a `hello`.
-Reference: `python/axl/guard.py`. Since v0.8 the C core carries out all four on the chip
+Reference: `python/parafo/guard.py`. Since v0.8 the C core carries out all four on the chip
 (`c/src/axl_guard.c`, see `c/README.md`): the three statements are the same bytes in both, and
 the tests ask the same answers of both. The plain `axl_token_verify`, which enforces no terms,
 still refuses a token with `bud` or `apr`.
@@ -923,13 +928,13 @@ the peer; nothing in this section changes what a device sends or accepts.
   has talked into something, reaches no further than that: limits, budgets, second signatures
   and withdrawals are checked by the device as for any peer.
 - This binding is not for a network. Between computers the encrypted bindings of the table
-  above apply. Reference: `python/axl/desk.py`.
+  above apply. Reference: `python/parafo/desk.py`.
 
 ### 7.2 The person as a party
 
 A device that asks for an approval (§5.10) needs somebody who gives it. That person is an AXL party
 like any other: a host whose Ed25519 identity is the key `k` of the approval rule, with two tools.
-Nothing here is new on the wire. Reference: `python/axl/person.py`.
+Nothing here is new on the wire. Reference: `python/parafo/person.py`.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
@@ -991,7 +996,7 @@ Many networks let web traffic through and nothing else, and many servers have on
 web server behind it. There the channel of §5 runs inside a WebSocket (RFC 6455). Everything that
 TCP carries as one frame (a handshake message, the empty frames of §5.8, an encrypted message) is one
 binary WebSocket message, without the 2-byte length. The channel is that of a stream link: implicit
-nonces, the same hello, modes, rights and limits. Reference: `python/axl/ws.py`.
+nonces, the same hello, modes, rights and limits. Reference: `python/parafo/ws.py`.
 
     GET /.well-known/axl HTTP/1.1
     Host: office.example
@@ -1251,7 +1256,7 @@ Added in v0.4 after measuring where an agent spends its tokens and time (see `be
 the wire hardly change what a model pays; what it reads does. These features keep repetitive work
 out of the model's context while every single step stays checked. They use only `call` and
 `meta`, so the ten verbs and the binary format are unchanged, and Nano devices need not support
-them. Reference: `python/axl/plan.py`, `python/axl/explain.py`.
+them. Reference: `python/parafo/plan.py`, `python/parafo/explain.py`.
 
 ### 15.1 Plans
 

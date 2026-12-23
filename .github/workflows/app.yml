@@ -1,6 +1,6 @@
 name: App and installers
 
-# Builds the AXL app and its installers whenever the Python reference or app/ changes, installs
+# Builds the Parafo app and its installers whenever the Python reference or app/ changes, installs
 # each one the way a user would and runs it. On main it then replaces the files of the release
 # "app" with the new build: the download links on the site point at that release, so they
 # always give the newest build.
@@ -8,7 +8,7 @@ name: App and installers
 # The files are not signed with a paid certificate, so Windows and macOS warn at the first
 # start (app/README.md says what a user sees). Every file gets a build provenance attestation
 # and a line in SHA256SUMS instead. The attestation is also a file of the release
-# (axl-app.intoto.jsonl), so it can be checked without asking GitHub for it.
+# (parafo-app.intoto.jsonl), so it can be checked without asking GitHub for it.
 #
 # This is the one release a workflow makes by itself, because the maintainer asked for it. A
 # numbered release (a tag v0.x.y) still waits for a person: docs/sdlc.md.
@@ -17,7 +17,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "python/axl/**"
+      - "python/parafo/**"
       - "python/pyproject.toml"
       - "app/**"
       - "LICENSE"
@@ -27,7 +27,7 @@ on:
       - ".github/requirements/app.txt"
   pull_request:
     paths:
-      - "python/axl/**"
+      - "python/parafo/**"
       - "python/pyproject.toml"
       - "app/**"
       - "LICENSE"
@@ -58,7 +58,7 @@ jobs:
           - { name: linux-aarch64, os: ubuntu-22.04-arm }
     runs-on: ${{ matrix.os }}
     env:
-      AXL_WINDOW: ${{ (startsWith(matrix.os, 'ubuntu') && endsWith(matrix.os, '-arm')) && 'optional' || 'required' }}   # no browser on that machine
+      PARAFO_WINDOW: ${{ (startsWith(matrix.os, 'ubuntu') && endsWith(matrix.os, '-arm')) && 'optional' || 'required' }}   # no browser on that machine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -72,8 +72,8 @@ jobs:
         shell: bash
         run: |
           case "$RUNNER_OS" in
-            macOS) folder=app/build/out/AXL.app/Contents/MacOS; codesign --verify --deep --strict app/build/out/AXL.app ;;
-            *)     folder=app/build/out/axl ;;
+            macOS) folder=app/build/out/Parafo.app/Contents/MacOS; codesign --verify --deep --strict app/build/out/Parafo.app ;;
+            *)     folder=app/build/out/parafo ;;
           esac
           python app/smoke.py "$folder" app/dist/version.json
       - name: Open the window the way a user does, take a picture, close it
@@ -82,11 +82,11 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Drawing
           Add-Type 'using System; using System.Runtime.InteropServices; public class Win { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
-          $app = Start-Process -FilePath app\build\out\axl\axl-app.exe -ArgumentList '--lang', 'en' -PassThru
+          $app = Start-Process -FilePath app\build\out\parafo\parafo-app.exe -ArgumentList '--lang', 'en' -PassThru
           $window = $null
           foreach ($i in 1..60) {
             Start-Sleep -Seconds 1
-            $window = Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match '^(\(\d+\) )?AXL' } | Select-Object -First 1
+            $window = Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match '^(\(\d+\) )?Parafo' } | Select-Object -First 1
             if ($window) { break }
           }
           if (-not $window) { throw 'the window did not open' }
@@ -126,7 +126,7 @@ jobs:
           - { name: Ubuntu ARM, os: ubuntu-24.04-arm, artifact: app-linux-aarch64 }
     runs-on: ${{ matrix.os }}
     env:
-      AXL_WINDOW: ${{ (startsWith(matrix.os, 'ubuntu') && endsWith(matrix.os, '-arm')) && 'optional' || 'required' }}   # no browser on that machine
+      PARAFO_WINDOW: ${{ (startsWith(matrix.os, 'ubuntu') && endsWith(matrix.os, '-arm')) && 'optional' || 'required' }}   # no browser on that machine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -141,11 +141,11 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'install.log'
-          $setup = Start-Process -FilePath dist\AXL-Setup-x64.exe -Wait -PassThru -ArgumentList `
+          $setup = Start-Process -FilePath dist\Parafo-Setup-x64.exe -Wait -PassThru -ArgumentList `
             '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/LOG=$log"
           if ($setup.ExitCode -ne 0) { Get-Content $log; throw "setup ended with $($setup.ExitCode)" }
-          $dir = @("$env:LOCALAPPDATA\Programs\AXL", "$env:ProgramFiles\AXL") | Where-Object { Test-Path "$_\axl.exe" } | Select-Object -First 1
-          if (-not $dir) { Get-Content $log; throw 'axl.exe was not installed' }
+          $dir = @("$env:LOCALAPPDATA\Programs\Parafo", "$env:ProgramFiles\Parafo") | Where-Object { Test-Path "$_\parafo.exe" } | Select-Object -First 1
+          if (-not $dir) { Get-Content $log; throw 'parafo.exe was not installed' }
           Write-Host "installed in $dir"
           python app\smoke.py $dir dist\version.json
           if ($LASTEXITCODE -ne 0) { throw 'the installed app failed' }
@@ -153,29 +153,29 @@ jobs:
           if (-not (& $onPath)) { throw 'the folder is not on PATH' }
           $remove = Start-Process -FilePath "$dir\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
           Start-Sleep -Seconds 5
-          if (Test-Path "$dir\axl.exe") { throw 'files were left behind' }
+          if (Test-Path "$dir\parafo.exe") { throw 'files were left behind' }
           if (& $onPath) { throw 'the PATH entry was left behind' }
           Write-Host 'removed again, PATH entry included'
       - name: macOS, copy from the disk image, run
         if: runner.os == 'macOS'
         run: |
-          hdiutil attach dist/AXL-macOS-arm64.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/axl-dmg"
-          test -L "$RUNNER_TEMP/axl-dmg/Applications"
-          cp -R "$RUNNER_TEMP/axl-dmg/AXL.app" /Applications/
-          hdiutil detach "$RUNNER_TEMP/axl-dmg"
-          codesign --verify --deep --strict /Applications/AXL.app
-          python app/smoke.py /Applications/AXL.app/Contents/MacOS dist/version.json
+          hdiutil attach dist/Parafo-macOS-arm64.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/parafo-dmg"
+          test -L "$RUNNER_TEMP/parafo-dmg/Applications"
+          cp -R "$RUNNER_TEMP/parafo-dmg/Parafo.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/parafo-dmg"
+          codesign --verify --deep --strict /Applications/Parafo.app
+          python app/smoke.py /Applications/Parafo.app/Contents/MacOS dist/version.json
       - name: Linux, install the package, run, remove, then the archive
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ./dist/axl-app_*.deb
-          test -f /usr/share/applications/axl.desktop
+          sudo apt-get install -y ./dist/parafo-app_*.deb
+          test -f /usr/share/applications/parafo.desktop
           python app/smoke.py /usr/bin dist/version.json
-          sudo apt-get remove -y axl-app
-          test ! -e /opt/axl && test ! -e /usr/bin/axl
-          mkdir "$RUNNER_TEMP/unpacked" && tar -xzf dist/AXL-linux-*.tar.gz -C "$RUNNER_TEMP/unpacked"
-          python app/smoke.py "$RUNNER_TEMP/unpacked/axl" dist/version.json
+          sudo apt-get remove -y parafo-app
+          test ! -e /opt/parafo && test ! -e /usr/bin/parafo
+          mkdir "$RUNNER_TEMP/unpacked" && tar -xzf dist/Parafo-linux-*.tar.gz -C "$RUNNER_TEMP/unpacked"
+          python app/smoke.py "$RUNNER_TEMP/unpacked/parafo" dist/version.json
 
   publish:
     name: replace the files of the release "app"
@@ -207,8 +207,8 @@ jobs:
         run: |
           set -eu
           ls -l dist
-          for f in AXL-Setup-x64.exe AXL-macOS-arm64.dmg axl-app_amd64.deb axl-app_arm64.deb \
-                   AXL-linux-x86_64.tar.gz AXL-linux-aarch64.tar.gz version.json; do
+          for f in Parafo-Setup-x64.exe Parafo-macOS-arm64.dmg parafo-app_amd64.deb parafo-app_arm64.deb \
+                   Parafo-linux-x86_64.tar.gz Parafo-linux-aarch64.tar.gz version.json; do
             test -s "dist/$f" || { echo "missing: $f"; exit 1; }
           done
           test "$(python3 -c 'import json; print(json.load(open("dist/version.json"))["commit"])')" = "$GITHUB_SHA"
@@ -229,14 +229,14 @@ jobs:
         run: |
           set -eu
           test -s "$BUNDLE"
-          cp "$BUNDLE" "$RUNNER_TEMP/axl-app.intoto.jsonl"
+          cp "$BUNDLE" "$RUNNER_TEMP/parafo-app.intoto.jsonl"
           for f in dist/*; do
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
-              --bundle "$RUNNER_TEMP/axl-app.intoto.jsonl" \
+              --bundle "$RUNNER_TEMP/parafo-app.intoto.jsonl" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/app.yml" >/dev/null
             echo "proven: $f"
           done
-          mv "$RUNNER_TEMP/axl-app.intoto.jsonl" dist/
+          mv "$RUNNER_TEMP/parafo-app.intoto.jsonl" dist/
       - name: Publish
         if: steps.newest.outputs.yes == 'true'
         env:
@@ -244,7 +244,7 @@ jobs:
         run: |
           set -eu
           version=$(python3 -c 'import json; print(json.load(open("dist/version.json"))["version"])')
-          title="AXL app $version (newest build)"
+          title="Parafo app $version (newest build)"
           if gh release view app >/dev/null 2>&1; then
             # the tag follows the build; when GitHub refuses that, the text of the release still names the commit
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/app" -f sha="$GITHUB_SHA" -F force=true >/dev/null \

@@ -5,14 +5,14 @@ import time
 
 import pytest
 
-from axl import link
-from axl import message as m
-from axl.bridge import Peer, ToolHost
-from axl.link import LinkError, Server, Tickets, connect, recv_frame
-from axl.noise import (RESUME_PATTERN, TICKET_IDLEN, Handshake, KemKeyPair, KeyPair, NoiseError, base_of, has_psk,
+from parafo import link
+from parafo import message as m
+from parafo.bridge import Peer, ToolHost
+from parafo.link import LinkError, Server, Tickets, connect, recv_frame
+from parafo.noise import (RESUME_PATTERN, TICKET_IDLEN, Handshake, KemKeyPair, KeyPair, NoiseError, base_of, has_psk,
                        hybrid_available, mode_of)
-from axl.session import frame
-from axl.token import PQSigner, Signer, issue, pq_signatures_available, token_hash
+from parafo.session import frame
+from parafo.token import PQSigner, Signer, issue, pq_signatures_available, token_hash
 
 needs_pq = pytest.mark.skipif(not (hybrid_available() and pq_signatures_available()),
                               reason="needs cryptography >= 48 with ML-KEM and ML-DSA")
@@ -789,7 +789,7 @@ def test_tp10_a_wrong_pre_shared_key_argument_is_refused_at_once():
 def test_tp1_classic_listener_of_a_post_quantum_gateway_is_limited():
     """A pq gateway with a classic listener for an old meter: that listener offers the meter's
     tools only, takes no right that belongs to a post-quantum identity, and has its own owner key."""
-    from axl.bridge import Door
+    from parafo.bridge import Door
     owner, owner_pq, old_owner = Signer(), PQSigner(), Signer()
     device, device_pq = Signer(), PQSigner()
     host = ToolHost(device, owner.public, root_pq=owner_pq.id)
@@ -834,7 +834,7 @@ def test_tp1_classic_listener_of_a_post_quantum_gateway_is_limited():
 
 
 def test_tp1_command_line_asks_for_the_tools_of_the_classic_listener(tmp_path):
-    from axl.bridge import main as bridge_main
+    from parafo.bridge import main as bridge_main
     key = str(tmp_path / "k.json")
     bridge_main(["keygen", key])
     owner = m.b64e(Signer().public)
@@ -845,9 +845,9 @@ def test_tp1_command_line_asks_for_the_tools_of_the_classic_listener(tmp_path):
 
 
 def test_tp2_remembered_rights_are_bounded_in_size_and_a_token_cannot_be_padded():
-    from axl.bridge import MAX_CACHED_CAP_BYTES
-    from axl.cbor import decode, encode
-    from axl.token import TokenError, verify_chain
+    from parafo.bridge import MAX_CACHED_CAP_BYTES
+    from parafo.cbor import decode, encode
+    from parafo.token import TokenError, verify_chain
     owner, device, agent = Signer(), Signer(), Signer()
     host = ToolHost(device, owner.public)
     host.add_tool("lamp.set", "Switch the lamp.", "{on?: bool}", lambda a: {})
@@ -879,7 +879,7 @@ def test_tp2_remembered_rights_are_bounded_in_size_and_a_token_cannot_be_padded(
 
 def test_tp8_audit_log_says_how_the_caller_came_in(tmp_path):
     import json
-    from axl.bridge import AuditLog, Door
+    from parafo.bridge import AuditLog, Door
     owner, device, agent = Signer(), Signer(), Signer()
     path = str(tmp_path / "audit.jsonl")
     host = ToolHost(device, owner.public, audit=AuditLog(path))

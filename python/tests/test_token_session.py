@@ -1,8 +1,8 @@
 import pytest
-from axl.token import Signer, issue, verify_chain, TokenError
-from axl.noise import Handshake, KeyPair
-from axl.session import Session, frame, unframe
-from axl.message import AXLError
+from parafo.token import Signer, issue, verify_chain, TokenError
+from parafo.noise import Handshake, KeyPair
+from parafo.session import Session, frame, unframe
+from parafo.message import ParafoError
 
 NOW = 1_800_000_000
 
@@ -52,7 +52,7 @@ def test_hello_from_other_channel_rejected():
     ti2, tr2 = _channel()
     victim = Session(ti1, Signer())
     stolen = victim.hello()
-    with pytest.raises(AXLError, match="does not match"):
+    with pytest.raises(ParafoError, match="does not match"):
         Session(tr2, Signer()).accept_hello(stolen)
 
 def test_framing():

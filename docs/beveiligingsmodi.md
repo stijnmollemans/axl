@@ -3,9 +3,9 @@
 *Ook in het [English](security-modes.md) en [français](modes-de-securite.md). Specificatie:
 [SPEC §5.5 en §5.6](../SPEC.md#55-security-modes-classic-hybrid-post-quantum).*
 
-AXL versleutelt elke verbinding. Sinds versie 0.5 kiest u zelf **hoe**, uit drie modi. Sinds versie
+Parafo versleutelt elke verbinding. Sinds versie 0.5 kiest u zelf **hoe**, uit drie modi. Sinds versie
 0.6 kan de klassieke modus een vooraf gedeelde sleutel krijgen, draait de hybride modus ook in de
-C-kern voor chips, en wordt een kanaal dat één keer geopend is in elke modus heropend in 128 bytes. AXL kiest
+C-kern voor chips, en wordt een kanaal dat één keer geopend is in elke modus heropend in 128 bytes. Parafo kiest
 niet in uw plaats, en twee toestellen spreken de modus nooit onderling af: u stelt hem aan beide
 kanten in. Dat is bewust zo. Als toestellen de modus over de lijn konden afspreken, kon een
 aanvaller die ertussen zit hen de zwakste aanpraten.
@@ -44,7 +44,7 @@ nu een kwantumcomputer?" maar "hoe lang moet wat ik verstuur geheim blijven?".
 | Werkt over LoRa, geluid, losse UDP-pakketten | Ja | Alleen na een handshake over een stream-verbinding | Alleen na een handshake over een stream-verbinding |
 
 De cijfers zijn gemeten met de Python-referentie (`bench/results.json`, sleutel `security`). U kan
-ze op uw eigen machine meten: `python -m axl.security --lang nl`.
+ze op uw eigen machine meten: `python -m parafo.security --lang nl`.
 
 ## Hoe weegt u af
 
@@ -152,9 +152,9 @@ samenvatting en geen juridisch advies.
 Beide kanten krijgen dezelfde instelling.
 
 ```python
-from axl.link import connect, serve
-from axl.noise import KeyPair, KemKeyPair
-from axl.token import Signer, PQSigner
+from parafo.link import connect, serve
+from parafo.noise import KeyPair, KemKeyPair
+from parafo.token import Signer, PQSigner
 
 # hybride: dezelfde sleutels als voorheen, één woord erbij
 serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid")
@@ -169,17 +169,17 @@ conn = connect(host, 7400, signer, KemKeyPair(), security="pq", pq_signer=PQSign
 Met de bridge:
 
 ```sh
-python -m axl.bridge keygen gateway.json            # maakt ook de post-quantumsleutels; toont pq_id
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <sleutel> --security hybrid -- <mcp-server>
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <sleutel> --owner-pq <pq_id> --security pq -- <mcp-server>
-python -m axl.bridge issue --owner owner.json --holder <sleutel> --holder-pq <pq_id> --target "ledger.*"
-python -m axl.bridge serve-mcp --key agent.json --security pq --peer boeken=host:7400@<sleutel>+<pq_id>
+python -m parafo.bridge keygen gateway.json            # maakt ook de post-quantumsleutels; toont pq_id
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <sleutel> --security hybrid -- <mcp-server>
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <sleutel> --owner-pq <pq_id> --security pq -- <mcp-server>
+python -m parafo.bridge issue --owner owner.json --holder <sleutel> --holder-pq <pq_id> --target "ledger.*"
+python -m parafo.bridge serve-mcp --key agent.json --security pq --peer boeken=host:7400@<sleutel>+<pq_id>
 ```
 
 Een kanaal heropenen (beide kanten):
 
 ```python
-from axl.link import Tickets
+from parafo.link import Tickets
 serve("0.0.0.0", 7400, signer, KeyPair(), handler, security="hybrid", tickets=Tickets())
 store, device = Tickets(), KeyPair()   # bewaar beide zolang het programma loopt
 conn = connect(host, 7400, signer, device, security="hybrid", expect_peer=server_key, tickets=store)
@@ -187,22 +187,22 @@ conn.resumed                           # eerst False, daarna True
 ```
 
 ```sh
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
-python -m axl.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <key> --security hybrid --resume -- <mcp server>
+python -m parafo.bridge serve-mcp --key agent.json --security hybrid --resume --peer books=host:7400@<key>
 ```
 
 Een vooraf gedeelde sleutel voor een toestel dat klassiek blijft:
 
 ```sh
-python -m axl.bridge keygen-psk shared.key          # hetzelfde bestand aan beide kanten, geheim te houden
-python -m axl.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
-python -m axl.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
+python -m parafo.bridge keygen-psk shared.key          # hetzelfde bestand aan beide kanten, geheim te houden
+python -m parafo.bridge expose-mcp --key device.json --owner-pub <key> --psk shared.key -- <mcp server>
+python -m parafo.bridge serve-mcp --key agent.json --psk shared.key --peer meter=host:7400@<key>
 ```
 
 Een klassieke deur naast post-quantum (of hybride), voor de toestellen die niet meer kunnen:
 
 ```sh
-python -m axl.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
+python -m parafo.bridge expose-mcp --key gateway.json --owner-pub <key> --owner-pq <pq_id> --security pq \
     --classic-listen 0.0.0.0:7401 --classic-allow "meter.*" --classic-psk shared.key -- <mcp server>
 ```
 
@@ -213,12 +213,12 @@ In C: `axl_hs_set_psk` (of `axl_hs_set_psk_fn` om de sleutel per oproeper te kie
 Vraag advies voor uw geval (het is advies; er wordt niets gewijzigd):
 
 ```sh
-python -m axl.security --lang nl --keep-years 10 --rules eu   # -> hybride
-python -m axl.security --lang nl --rules pure                 # -> post-quantum
-python -m axl.security --lang nl --nano                       # -> klassiek, met een gateway
+python -m parafo.security --lang nl --keep-years 10 --rules eu   # -> hybride
+python -m parafo.security --lang nl --rules pure                 # -> post-quantum
+python -m parafo.security --lang nl --nano                       # -> klassiek, met een gateway
 ```
 
-U hebt `cryptography` 48 of nieuwer nodig (`pip install "axl-proto[pq]"`).
+U hebt `cryptography` 48 of nieuwer nodig (`pip install "parafo[pq]"`).
 
 ## Wat is getest
 
@@ -255,9 +255,9 @@ U hebt `cryptography` 48 of nieuwer nodig (`pip install "axl-proto[pq]"`).
 - Eenrichtingsberichten (sensormetingen) hebben geen post-quantumvorm.
 - Niemand buiten het project heeft dit ontwerp nagekeken. De algoritmen zijn NIST-standaarden
   (FIPS 203 en 204) en de handshake volgt gepubliceerd werk (Noise HFS, PQNoise), maar het gebruik
-  ervan in AXL is nieuw. Gebruik op eigen risico; zie de [disclaimer](../DISCLAIMER.md).
+  ervan in Parafo is nieuw. Gebruik op eigen risico; zie de [disclaimer](../DISCLAIMER.md).
 
 Bronnen: zie de [Engelse versie](security-modes.md#sources).
 
 ---
-AXL is bedacht door Stijn Mollemans. CC BY 4.0.
+Parafo is bedacht door Stijn Mollemans. CC BY 4.0.

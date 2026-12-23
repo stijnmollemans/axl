@@ -3,7 +3,7 @@ name: website
 on:
   push:
     branches: [main]
-    paths: ["site/**", "bench/**", "PRIMER.md", "SPEC.md", "python/axl/**", "python/examples/scenarios.py", ".github/workflows/pages.yml"]
+    paths: ["site/**", "bench/**", "PRIMER.md", "SPEC.md", "python/parafo/**", "python/examples/scenarios.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

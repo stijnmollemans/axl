@@ -1,4 +1,4 @@
-"""A hotel that answers a Gibberlink caller, then moves to an AXL channel over the same speaker.
+"""A hotel that answers a Gibberlink caller, then moves to a Parafo channel over the same speaker.
 
     make -C c sound
     cd python && PYTHONPATH=. python examples/gibberlink_demo.py            # prints the conversation
@@ -6,16 +6,16 @@
 
 The audio is real ggwave sound, passed from one side to the other in memory. Play the WAV files
 next to a phone that runs a ggwave receiver (for example the Waver app of the ggwave project): the
-Gibberlink sentences should appear there as text, the AXL packets as unreadable bytes.
+Gibberlink sentences should appear there as text, the Parafo packets as unreadable bytes.
 """
 import argparse
 import os
 import sys
 
-from axl import gibberlink as gl
-from axl import sound
-from axl.explain import explain
-from axl.token import Signer
+from parafo import gibberlink as gl
+from parafo import sound
+from parafo.explain import explain
+from parafo.token import Signer
 
 
 def main(argv=None):
@@ -57,17 +57,17 @@ def main(argv=None):
     print("     the hotel's agent receives:", explain(heard))
     print("     (marked untrusted: the hotel does not know who spoke, and treats it as a question only)")
 
-    print("2. The hotel answers in Gibberlink. Its answer is an AXL result, spoken as a sentence.")
+    print("2. The hotel answers in Gibberlink. Its answer is a Parafo result, spoken as a sentence.")
     result = {"v": 1, "op": "result", "id": 2, "res": {"room": "double", "nights": 2, "total_eur": 240}}
     spoken = hotel.payloads(result)[0].decode().strip()
     back = hear(caller, play("hotel", hotel.say(result)[0], spoken))[0]
     print("     the caller reads:", gl.to_text(back))
 
-    print("3. To book, identity and rights matter. The hotel announces AXL; an AXL caller answers.")
+    print("3. To book, identity and rights matter. The hotel announces Parafo; a Parafo caller answers.")
     desk = sound.SoundPeer(Signer(), "NN", initiator=False, modem=hotel.modem)
     guest = sound.SoundPeer(Signer(), "NN", initiator=True, modem=caller.modem)
     desk.beacon()
-    print("     the caller hears:", hear(guest, play("hotel", desk.outbox.pop(0), "AXL beacon"))[0])
+    print("     the caller hears:", hear(guest, play("hotel", desk.outbox.pop(0), "Parafo beacon"))[0])
     guest.start()
     names = {id(guest): "caller", id(desk): "hotel"}
     moved = True
@@ -76,13 +76,13 @@ def main(argv=None):
         for src, dst in ((guest, desk), (desk, guest)):
             while src.outbox:
                 moved = True
-                for event in hear(dst, play(names[id(src)], src.outbox.pop(0), "AXL packet (encrypted)")):
+                for event in hear(dst, play(names[id(src)], src.outbox.pop(0), "Parafo packet (encrypted)")):
                     if event[0] == "ready":
                         print(f"     {names[id(dst)]}: channel ready, peer key {event[1].hex()[:16]}...")
     booking = {"v": 1, "op": "call", "id": 3, "to": "hotel.book",
                "args": {"room": "double", "date": "2027-06-14", "nights": 2}}
     guest.send(booking)
-    got = hear(desk, play("caller", guest.outbox.pop(0), "AXL packet (encrypted)"))[0][1]
+    got = hear(desk, play("caller", guest.outbox.pop(0), "Parafo packet (encrypted)"))[0][1]
     print("     the hotel's agent receives:", explain(got))
     print("     (encrypted and tied to the caller's key; with a capability token the hotel can also check")
     print("      that this caller may book, which Gibberlink text can never prove)")

@@ -30,6 +30,6 @@ Everything else is a nit. Give at most five nits per review, the most useful one
 ## Leave out
 
 - `c/third_party`, and generated files: `c/tests/vectors.h`, `site/*.json`, `site/primer.txt`,
-  `python/axl/primer.txt`, `site/llms-full.txt`, the charts in `docs/img` and `site/img`
+  `python/parafo/primer.txt`, `site/llms-full.txt`, the charts in `docs/img` and `site/img`
 - what CI already decides: compiler warnings, cppcheck, clang-tidy, bandit, sanitizers, fuzzing
 - style, unless it hides a bug

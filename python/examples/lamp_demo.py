@@ -1,4 +1,4 @@
-"""Demo: an AI agent controls a lamp over UDP with AXL.
+"""Demo: an AI agent controls a lamp over UDP with Parafo.
 
 The agent knows the lamp's static key (from a QR code, say), so it uses Noise IK.
 UDP can lose or reorder packets, so after the handshake both sides switch to
@@ -9,10 +9,10 @@ import socket
 import threading
 import time
 
-from axl import message as m
-from axl.noise import Handshake, KeyPair
-from axl.session import Session, accept_early
-from axl.token import Signer, TokenError, issue, token_hash, verify_chain
+from parafo import message as m
+from parafo.noise import Handshake, KeyPair
+from parafo.session import Session, accept_early
+from parafo.token import Signer, TokenError, issue, token_hash, verify_chain
 
 OWNER = Signer()                       # the lamp's owner
 LAMP_DH, LAMP_ID = KeyPair(), Signer()
@@ -23,10 +23,10 @@ state = {"on": False, "pct": 0}
 
 def handle(sess, msg, cache):
     if msg["op"] != "call" or msg.get("to") != "lamp.set":
-        raise m.AXLError("unknown tool")
+        raise m.ParafoError("unknown tool")
     args = msg.get("args", {})
     if any(k not in LAMP_ARGS or type(v) is not LAMP_ARGS[k] for k, v in args.items()):
-        raise m.AXLError("lamp.set takes on: bool, pct: int")
+        raise m.ParafoError("lamp.set takes on: bool, pct: int")
     cap = msg.get("cap", {})
     if "chain" in cap:                                  # full tokens: verify, then cache by hash
         chain = [m.b64d(c[4:]) for c in cap["chain"]]

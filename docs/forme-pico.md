@@ -1,4 +1,4 @@
-# Pico : AXL sur une puce 8 bits à quelques euros
+# Pico : Parafo sur une puce 8 bits à quelques euros
 
 *Aussi en [anglais](pico.md) et en [néerlandais](pico-vorm.md). Spécification :
 [SPEC §5.7](../SPEC.md#57-pico-an-installed-key-instead-of-a-handshake). Décidé par Stijn Mollemans
@@ -6,21 +6,21 @@ le 2026-12-19 et construit le même jour. Mesuré dans un simulateur, pas encore
 puce ; relu uniquement au sein du projet.*
 
 Une puce 8 bits, du genre de celle d'un Arduino Uno ou d'un capteur bon marché, ne peut pas faire
-ce que fait tout autre appareil AXL au début d'une connexion : convenir de clés fraîches par un
+ce que fait tout autre appareil Parafo au début d'une connexion : convenir de clés fraîches par un
 calcul à clé publique. Nous l'avons mesuré. Une étape prend 4,5 secondes, la vérification d'une
 signature 6,1 secondes, et le code seul fait trois fois la mémoire de la puce. Jusqu'ici, une
 telle puce avait besoin d'un adaptateur à côté d'elle.
 
 La même puce scelle un court message en 15 millisecondes. Pico n'utilise que cela. Une clé est
 écrite dans la puce une seule fois, par un câble, au moment où elle est appairée avec sa
-passerelle. Ensuite, la puce parle AXL elle-même.
+passerelle. Ensuite, la puce parle Parafo elle-même.
 
 ## Ce à quoi vous renoncez, en mots simples
 
-Lisez ceci d'abord. Pico est plus faible que tous les autres profils AXL sur trois points, et
+Lisez ceci d'abord. Pico est plus faible que tous les autres profils Parafo sur trois points, et
 c'est un choix.
 
-| | Tout autre appareil AXL | Un appareil Pico |
+| | Tout autre appareil Parafo | Un appareil Pico |
 | --- | --- | --- |
 | **Si quelqu'un ouvre l'appareil et lit sa clé** | Il peut utiliser cet appareil à partir de ce moment. Ce qu'il a enregistré auparavant reste secret, car les clés de chaque session ont été jetées. | Il peut aussi lire **tout ce qu'il a jamais enregistré** de cet appareil, et tout ce qu'il enregistrera ensuite. C'est le prix principal. |
 | **À qui l'appareil peut prouver qui il est** | À tout le monde, par une signature. | Seulement à sa propre passerelle, qui détient la même clé. |
@@ -35,7 +35,7 @@ Ce qui ne change pas :
 - Un appareil ouvert n'expose que cet appareil : chaque appareil a sa propre clé.
 - Il n'y a aucun calcul à clé publique, donc rien ici qu'un ordinateur quantique puisse casser.
 - Les droits, les limites signées, l'exécution unique et le journal fonctionnent comme partout
-  dans AXL ; ils se trouvent dans la passerelle.
+  dans Parafo ; ils se trouvent dans la passerelle.
 
 **Utilisez Pico** pour une puce qui ne peut rien faire de plus fort, qui mesure ou commute
 quelque chose de petit, et qui ne vaut pas la peine d'être ouverte au fer à souder : un
@@ -56,8 +56,8 @@ Une session coûte deux courts paquets et aucun calcul notable :
 passerelle                                          appareil
 open     0x50, étiquette, 8 octets aléatoires frais  --->
          <---   0x51, étiquette, 8 octets qui ne reviennent jamais, preuve   accept
-data     0x53, compteur, message AXL scellé          --->
-         <---   0x54, compteur, message AXL scellé                           data
+data     0x53, compteur, message Parafo scellé          --->
+         <---   0x54, compteur, message Parafo scellé                           data
 ```
 
 Chaque paquet est scellé avec XChaCha20-Poly1305 sous la clé installée. C'est un chiffre
@@ -68,7 +68,7 @@ paquet et du compteur. Les 8 octets de l'appareil sont son compteur de démarrag
 la session depuis ce démarrage, de sorte qu'aucun nonce n'est jamais utilisé deux fois. La
 preuve montre à la passerelle que l'appareil détient la clé et a vu ce paquet d'ouverture précis.
 
-Un paquet de données contient un message AXL ordinaire de 128 octets au plus. L'appareil connaît
+Un paquet de données contient un message Parafo ordinaire de 128 octets au plus. L'appareil connaît
 `call` et répond par `result` ou `error`, en nombres entiers (des dixièmes de degré, pas 18,7).
 
 Tailles : 18 + 34 octets pour ouvrir une session, 21 octets autour de chaque message.
@@ -135,7 +135,7 @@ Les appareils de ces tests sont simulés. Aucune vraie puce n'a encore exécuté
 Passerelle, en Python :
 
 ```python
-from axl.pico import PicoLink, add_pico_tools, pair
+from parafo.pico import PicoLink, add_pico_tools, pair
 
 kid, key = pair()                         # une fois ; écrivez les deux dans l'appareil par un câble
 link = PicoLink(transport, kid, key)      # transport : send(paquet), recv(timeout) -> paquet
@@ -143,7 +143,7 @@ add_pico_tools(host, link, {
     "read":  {"to": "t", "doc": "Température du congélateur coffre.", "scale": {"c": 0.1}},
     "alarm": {"to": "a", "doc": "Régler le seuil d'alarme.", "schema": "{c: num<-30..-12>}", "scale": {"c": 0.1}},
 }, prefix="chest")
-# outils pour les agents : chest.read, chest.alarm {c}, chacun derrière des droits signés comme tout outil AXL
+# outils pour les agents : chest.read, chest.alarm {c}, chacun derrière des droits signés comme tout outil Parafo
 ```
 
 Appareil, en C (toute l'API tient en une dizaine de petites fonctions, voir [`c/include/axl.h`](../c/include/axl.h)) :
@@ -152,7 +152,7 @@ Appareil, en C (toute l'API tient en une dizaine de petites fonctions, voir [`c/
 axl_pico_device(&p, kid, key, boot);                 /* boot : voir le point 1 ci-dessus */
 if (axl_pico_accept(&p, pkt, n, out) == AXL_OK) send(out, AXL_PICO_ACCEPT);
 else if (axl_pico_unseal(&p, pkt, n, pkt + 5, n, &len) == AXL_OK) {
-    /* pkt + 5 contient maintenant un message AXL : axl_msg_decode, exécuter, axl_msg_simple, axl_pico_seal */
+    /* pkt + 5 contient maintenant un message Parafo : axl_msg_decode, exécuter, axl_msg_simple, axl_pico_seal */
 }
 ```
 

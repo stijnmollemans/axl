@@ -1,6 +1,6 @@
-# AXL over a WebSocket
+# Parafo over a WebSocket
 
-Specification: [SPEC §7.3](../SPEC.md). Code: `python/axl/ws.py`. Python only; not in the C core.
+Specification: [SPEC §7.3](../SPEC.md). Code: `python/parafo/ws.py`. Python only; not in the C core.
 Experimental in 1.0: it may still change. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Use this when a network lets only web traffic through, or when a server has one open port with a web
@@ -10,9 +10,9 @@ signatures do not change.
 ## Two programs
 
 ```python
-from axl import ws
+from parafo import ws
 
-ws.serve("127.0.0.1", 7401, signer, static, handler)          # the device, as with axl.link.serve
+ws.serve("127.0.0.1", 7401, signer, static, handler)          # the device, as with parafo.link.serve
 conn = ws.connect("wss://office.example/.well-known/axl", signer, expect_peer=device_key)
 ```
 
@@ -22,8 +22,8 @@ say who the device is.
 ## A gateway for an assistant
 
 ```bash
-python -m axl.bridge expose-mcp --key gw.json --owner-pub <owner> --ws-listen 127.0.0.1:7401 -- <MCP server>
-python -m axl.bridge serve-mcp --key me.json --peer office=wss://office.example@<gateway key> --token office=right.txt
+python -m parafo.bridge expose-mcp --key gw.json --owner-pub <owner> --ws-listen 127.0.0.1:7401 -- <MCP server>
+python -m parafo.bridge serve-mcp --key me.json --peer office=wss://office.example@<gateway key> --token office=right.txt
 ```
 
 ## Behind nginx
@@ -51,7 +51,7 @@ taking all 256 places.
   read or change a message.
 - **Pages**: a browser names the site of a page. Such a request is refused, unless you allow the site
   with `--ws-origin https://office.example`. That gives no rights; a page still needs a key and a right,
-  and AXL inside a page is not built. For a page or an assistant in a browser there is the
+  and Parafo inside a page is not built. For a page or an assistant in a browser there is the
   [desk](office.md).
 - **Cost**: opening takes 378 bytes more than over TCP (with a port of five digits in the address).
   After that a short message costs 4 bytes more from the client and none from the server. TLS comes on

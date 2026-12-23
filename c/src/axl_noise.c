@@ -5,7 +5,7 @@
  * and, with AXL_HYBRID, the hybrid patterns NNhfs KKhfs IKhfs XXhfs (X25519 + ML-KEM-768,
  * Noise "hfs" extension, suite 25519+MLKEM768_ChaChaPoly_BLAKE2s);
  * stream transport and datagram transport (8-byte counter + replay window).
- * Mirrors python/axl/noise.py. Originated by Stijn Mollemans. Apache-2.0. */
+ * Mirrors python/parafo/noise.py. Originated by Stijn Mollemans. Apache-2.0. */
 #include "axl_internal.h"
 #include "blake2.h"
 #include <string.h>

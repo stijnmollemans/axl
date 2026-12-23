@@ -1,6 +1,6 @@
-# What is packed with the AXL app
+# What is packed with the Parafo app
 
-The app and the command `axl` are AXL's Python reference (Apache License 2.0, see `LICENSE` and
+The app and the command `parafo` are Parafo's Python reference (Apache License 2.0, see `LICENSE` and
 `NOTICE` in this folder), packed with what it needs to run without an installed Python. Where a
 licence text travels with the component, the build copies it into this folder.
 

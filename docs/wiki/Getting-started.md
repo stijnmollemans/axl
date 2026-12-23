@@ -4,7 +4,7 @@
 
 [Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS (Apple silicon)
 or Linux. It installs a window with 13 jobs from daily work to try, a checker for messages
-and your own e-invoices, the primer, and the command `axl`. The files are not signed with a paid certificate, so Windows and macOS warn at the first
+and your own e-invoices, the primer, and the command `parafo`. The files are not signed with a paid certificate, so Windows and macOS warn at the first
 start: [what to expect](https://github.com/stijnmollemans/axl/blob/main/app/README.md).
 
 ## See it work, with Python
@@ -13,7 +13,7 @@ Requirements: Python 3.10 or newer, on Windows, Linux or macOS, ARM or x86.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl demo          # --lang nl or --lang fr
+python -m parafo demo          # --lang nl or --lang fr
 ```
 
 The demo plays one story over a real encrypted channel on your machine: an owner gives an
@@ -35,19 +35,19 @@ python examples/quickstart.py
 ## Your first message
 
 ```sh
-axl check   '{"v":1,"op":"call","id":7,"to":"temp","args":{}}'    # valid AXL, 15 bytes in binary form
-axl encode  '{"v":1,"op":"call","id":7,"to":"temp","args":{}}'    # the bytes, as hex
-axl explain '{"v":1,"op":"call","id":7,"to":"temp","args":{}}'    # Call temp (#7).
+parafo check   '{"v":1,"op":"call","id":7,"to":"temp","args":{}}'    # valid Parafo, 15 bytes in binary form
+parafo encode  '{"v":1,"op":"call","id":7,"to":"temp","args":{}}'    # the bytes, as hex
+parafo explain '{"v":1,"op":"call","id":7,"to":"temp","args":{}}'    # Call temp (#7).
 ```
 
 ```python
-from axl import to_binary, from_binary
+from parafo import to_binary, from_binary
 msg = {"v": 1, "op": "call", "id": 7, "to": "temp", "args": {}}
 wire = to_binary(msg)        # 15 bytes
 assert from_binary(wire) == msg
 ```
 
-`axl check` also says what is wrong with a message and prints the repair, for example when a
+`parafo check` also says what is wrong with a message and prints the repair, for example when a
 model writes a tool call in the format of another protocol.
 
 ## Read on

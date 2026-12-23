@@ -27,7 +27,7 @@ not a model.
 | Mistral 7B | 8 of 16 | 1 of 10 | 9 of 26 | 12 of 26 | followed | open weights, run by us on a processor | 2026-12-22 | [mistral-7b.json](../sdlc/evals/results/mistral-7b.json) |
 <!-- models:end -->
 
-"With example turns" is the same model after `axl primer --chat`: the primer and fourteen example
+"With example turns" is the same model after `parafo primer --chat`: the primer and fourteen example
 turns in front of the question. The table is written by `python site/build.py` from the files in
 `sdlc/evals/results`. Each file holds every answer the model gave, and a test grades them again on
 every change.
@@ -84,7 +84,7 @@ python sdlc/evals/run.py --cmd 'ollama run phi4' --inline
 ```
 
 With `--api` and for an open model: `--chat` shows the example turns first; `--correct` gives a
-message that is not valid AXL back once with what `axl check` says, and counts the second answer
+message that is not valid AXL back once with what `parafo check` says, and counts the second answer
 apart; `--cases sdlc/evals/fresh/cases.json` asks other cases.
 
 `--api` knows `xai`, `gemini`, `mistral` and `openai`, and takes any base URL that speaks the

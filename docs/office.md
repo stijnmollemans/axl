@@ -3,31 +3,31 @@
 Nederlands: [kantoor.md](kantoor.md). Français : [bureau.md](bureau.md). Specification:
 [SPEC §7.1](../SPEC.md). Why and how it was built:
 [intents/0005-office-work](intents/0005-office-work/intent.md) and
-[0006-paid-by-the-bank](intents/0006-paid-by-the-bank/intent.md). AXL is experimental; the audits
+[0006-paid-by-the-bank](intents/0006-paid-by-the-bank/intent.md). Parafo is experimental; the audits
 are internal and AI-assisted. Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 An assistant does repetitive office work the slow way today: it reads every document in full,
 clicks its way through a screen, and starts again the next day because the earlier session is
-forgotten. Three small sets of tools on an AXL door make that shorter and more certain.
+forgotten. Three small sets of tools on a Parafo door make that shorter and more certain.
 
 | Question from practice | Answer | Module |
 | --- | --- | --- |
-| "Is this invoice right?" | the door reads the e-invoice and recomputes everything | `axl.invoice` |
-| "What was already done yesterday?" | a follow-up list that every session can read | `axl.followup` |
-| "Is this invoice really paid?" | the door reads the bank statement; nobody can claim it | `axl.bank` |
-| "Can this be done without twenty clicks?" | one message from the browser to a door on your own computer | `axl.desk` |
+| "Is this invoice right?" | the door reads the e-invoice and recomputes everything | `parafo.invoice` |
+| "What was already done yesterday?" | a follow-up list that every session can read | `parafo.followup` |
+| "Is this invoice really paid?" | the door reads the bank statement; nobody can claim it | `parafo.bank` |
+| "Can this be done without twenty clicks?" | one message from the browser to a door on your own computer | `parafo.desk` |
 
 ## Try it in two lines
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl desk --demo
+python -m parafo desk --demo
 ```
 
 The command prints one address. Open it in the browser on the same computer. You see a door with
 four example invoices, one example bank statement, a follow-up list and a stand-in ledger. Nothing leaves your computer.
 
-![The AXL desk in the browser, in Dutch](img/desk-nl.png)
+![The Parafo desk in the browser, in Dutch](img/desk-nl.png)
 
 ## 1. Invoices
 
@@ -63,7 +63,7 @@ one with that account. Ask the supplier on a number you already had, never on th
 `{"$untrusted": "..."}`. A sentence such as "pay this invoice today to another account" cannot
 steer the assistant, and what the door says about an invoice never repeats a word of the sender.
 
-**A scan or a PDF?** AXL does no optical character recognition. The model reads, and the door
+**A scan or a PDF?** Parafo does no optical character recognition. The model reads, and the door
 recomputes what it read (`inv.check`): a misread digit is caught, because amounts, VAT number,
 account and payment reference each carry their own arithmetic.
 
@@ -149,8 +149,8 @@ accounts (`accounts=`): a statement of another account is refused.
 
 ## 4. Working through Chrome or the browser inside Claude
 
-A browser cannot open an AXL channel, and a page should not hold a key or a right. The **desk**
-(`axl desk`) runs on your own computer, keeps the usual encrypted channel to the door, and
+A browser cannot open a Parafo channel, and a page should not hold a key or a right. The **desk**
+(`parafo desk`) runs on your own computer, keeps the usual encrypted channel to the door, and
 listens on the local address 127.0.0.1 only.
 
 For an assistant in Chrome or in Claude's browser this means one request instead of a path of
@@ -197,10 +197,10 @@ Every number comes from the test suite (`python/tests/test_office.py`, `test_ban
 ## On your own door
 
 ```python
-from axl.bridge import ToolHost
-from axl.bank import add_bank_tools
-from axl.followup import INVOICE_FLOW, Worklist, add_followup_tools
-from axl.invoice import add_invoice_tools
+from parafo.bridge import ToolHost
+from parafo.bank import add_bank_tools
+from parafo.followup import INVOICE_FLOW, Worklist, add_followup_tools
+from parafo.invoice import add_invoice_tools
 
 door = ToolHost(door_key, owner_public_key, state="state")
 work = Worklist("followup.jsonl", flow=INVOICE_FLOW, proven=("paid",))   # or an order of your own
@@ -212,7 +212,7 @@ add_bank_tools(door, "coda-in", work, accounts=("BE35310123456737",))   # bank.r
 The desk for the browser, to a door on the network:
 
 ```sh
-python -m axl desk --peer books=192.168.1.20:7000@<key of the door> --key me.key --token books=right.tok
+python -m parafo desk --peer books=192.168.1.20:7000@<key of the door> --key me.key --token books=right.tok
 ```
 
 Booking and paying stay tools of your own bookkeeping. Let them take the key of the item only,
@@ -227,9 +227,9 @@ them (scenario 31 does it this way).
   not on files of a real bank.
 - No tax or legal advice. The checks are arithmetic; whether an invoice is accepted or deducted
   is your decision.
-- The desk works on the same computer only. AXL inside the page itself is on the
+- The desk works on the same computer only. Parafo inside the page itself is on the
   [roadmap](wiki/Roadmap.md) (step 4). Programs reach a server through a [WebSocket](websocket.md).
-- Existing websites without an AXL door still need clicks.
+- Existing websites without a Parafo door still need clicks.
 - The follow-up file is not signed. A session that hands back its mark notices a list that was
   cut back; a session without a mark does not.
 - Tested in Chromium driven by a script. Not yet tried with an assistant in Chrome or in

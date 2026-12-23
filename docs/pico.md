@@ -1,24 +1,24 @@
-# Pico: AXL on an 8-bit chip of a few euros
+# Pico: Parafo on an 8-bit chip of a few euros
 
 *Also in [Nederlands](pico-vorm.md) and [français](forme-pico.md). Specification:
 [SPEC §5.7](../SPEC.md#57-pico-an-installed-key-instead-of-a-handshake). Decided by Stijn Mollemans
 on 2026-12-19 and built the same day. Measured in a simulator, not yet on a real chip; reviewed
 inside the project only.*
 
-An 8-bit chip, the kind in an Arduino Uno or in a cheap sensor, cannot do what every other AXL
+An 8-bit chip, the kind in an Arduino Uno or in a cheap sensor, cannot do what every other Parafo
 device does when a connection starts: agree on fresh keys with public-key arithmetic. We
 measured it. One step takes 4.5 seconds, checking one signature 6.1 seconds, and the code alone
 is three times the chip's memory. Until now such a chip needed an adapter next to it.
 
 The same chip seals a short message in 15 milliseconds. Pico uses only that. A key is written
 into the chip once, over a cable, when it is paired with its gateway. After that the chip
-speaks AXL itself.
+speaks Parafo itself.
 
 ## What you give up, in plain words
 
-Read this first. Pico is weaker than every other AXL profile in three ways, on purpose.
+Read this first. Pico is weaker than every other Parafo profile in three ways, on purpose.
 
-| | Every other AXL device | A Pico device |
+| | Every other Parafo device | A Pico device |
 | --- | --- | --- |
 | **If someone opens the device and reads its key** | They can use that device from then on. What they recorded earlier stays secret, because the keys of each session were thrown away. | They can also read **everything they ever recorded** from that device, and everything they record later. This is the main price. |
 | **Who the device can prove itself to** | Anyone, with a signature. | Only its own gateway, which holds the same key. |
@@ -32,7 +32,7 @@ What stays the same:
 - A stranger who sends an opening packet cuts nothing off.
 - One opened device exposes that device only: every device has its own key.
 - There is no public-key arithmetic, so nothing here can be broken by a quantum computer.
-- Rights, signed limits, exactly-once and the log work as everywhere in AXL; they live in the
+- Rights, signed limits, exactly-once and the log work as everywhere in Parafo; they live in the
   gateway.
 
 **Use Pico** for a chip that cannot run anything stronger, that measures or switches something
@@ -52,8 +52,8 @@ A session costs two short packets and no arithmetic worth naming:
 gateway                                             device
 open     0x50, label, 8 fresh random bytes   --->
          <---   0x51, label, 8 bytes that never repeat, proof     accept
-data     0x53, counter, sealed AXL message   --->
-         <---   0x54, counter, sealed AXL message                 data
+data     0x53, counter, sealed Parafo message   --->
+         <---   0x54, counter, sealed Parafo message                 data
 ```
 
 Every packet is sealed with XChaCha20-Poly1305 under the installed key. That is a standard
@@ -64,7 +64,7 @@ bytes are its boot counter and the number of the session since that boot, so no 
 used twice. The proof shows the gateway that the device holds the key and saw this very opening
 packet.
 
-Inside a data packet is an ordinary AXL message of at most 128 bytes. The device knows `call`
+Inside a data packet is an ordinary Parafo message of at most 128 bytes. The device knows `call`
 and answers `result` or `error`, in whole numbers (tenths of a degree, not 18.7).
 
 Sizes: 18 + 34 bytes to open a session, 21 bytes around each message.
@@ -127,7 +127,7 @@ The devices in these tests are simulated. No real chip has run this yet.
 Gateway, in Python:
 
 ```python
-from axl.pico import PicoLink, add_pico_tools, pair
+from parafo.pico import PicoLink, add_pico_tools, pair
 
 kid, key = pair()                         # once; write both into the device over a cable
 link = PicoLink(transport, kid, key)      # transport: send(packet), recv(timeout) -> packet
@@ -135,7 +135,7 @@ add_pico_tools(host, link, {
     "read":  {"to": "t", "doc": "Temperature of the freezer chest.", "scale": {"c": 0.1}},
     "alarm": {"to": "a", "doc": "Set the alarm limit.", "schema": "{c: num<-30..-12>}", "scale": {"c": 0.1}},
 }, prefix="chest")
-# tools for agents: chest.read, chest.alarm {c}, each behind signed rights like every AXL tool
+# tools for agents: chest.read, chest.alarm {c}, each behind signed rights like every Parafo tool
 ```
 
 Device, in C (the whole API is a dozen small functions, see [`c/include/axl.h`](../c/include/axl.h)):
@@ -144,7 +144,7 @@ Device, in C (the whole API is a dozen small functions, see [`c/include/axl.h`](
 axl_pico_device(&p, kid, key, boot);                 /* boot: see point 1 above */
 if (axl_pico_accept(&p, pkt, n, out) == AXL_OK) send(out, AXL_PICO_ACCEPT);
 else if (axl_pico_unseal(&p, pkt, n, pkt + 5, n, &len) == AXL_OK) {
-    /* pkt + 5 now holds an AXL message: axl_msg_decode, act, axl_msg_simple, axl_pico_seal */
+    /* pkt + 5 now holds a Parafo message: axl_msg_decode, act, axl_msg_simple, axl_pico_seal */
 }
 ```
 

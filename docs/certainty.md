@@ -7,7 +7,7 @@ Why these four: [landscape-2026-12-20.md](landscape-2026-12-20.md). Reviewed in
 AI-assisted, not external audits). Use at your own risk: [DISCLAIMER.md](../DISCLAIMER.md).
 
 A signed right with limits says what an agent may do in one call. Daily practice asks four more
-questions. Since AXL 0.7 the device itself answers them, also without a connection to anything
+questions. Since Parafo 0.7 the device itself answers them, also without a connection to anything
 else.
 
 | Question from practice | Answer | Where it lives |
@@ -23,7 +23,7 @@ Everything here is in the Python reference (since 0.7) and in the C core for sma
 ## 1. Budget
 
 ```python
-from axl.token import issue
+from parafo.token import issue
 
 day = issue(owner, agent.public, "pay.send", ["call"], exp=tonight, rsc=bank.public,
             lim={"amount": [0, 500]},                 # per payment
@@ -46,7 +46,7 @@ day = issue(owner, agent.public, "pay.send", ["call"], exp=tonight, rsc=bank.pub
 - Use whole numbers where you can (cents, millilitres). Decimal amounts are added exactly.
 - A call that does not fit gets `over_budget` and the text says what is left.
 
-Command line: `python -m axl.bridge issue ... --max-calls 40 --max-sum amount=5000 --per day`.
+Command line: `python -m parafo.bridge issue ... --max-calls 40 --max-sum amount=5000 --per day`.
 
 ## 2. A second signature on one action (four eyes)
 
@@ -60,7 +60,7 @@ missing signature and the hash of the call. The manager's app shows the call as 
 ([SPEC §15.6](../SPEC.md)) and signs it:
 
 ```python
-from axl.guard import approve
+from parafo.guard import approve
 
 ok = approve(manager, "pay.send", args, aud=agent.public, rsc=bank.public, exp=now + 300)
 # the agent repeats the same call with  ext = {"apr": ["b64:" + b64e(ok)]}
@@ -91,7 +91,7 @@ Command line: `issue ... --approver <key> --deputy <key> --signatures 2 --free a
 ## 3. Withdrawing a right
 
 ```python
-from axl.guard import revoke, revoke_args
+from parafo.guard import revoke, revoke_args
 
 record = revoke(owner, token)                       # 147 bytes, cannot be taken back
 # any connected party sends it:  call "axl.revoke" with revoke_args(record, [token])
@@ -108,7 +108,7 @@ record = revoke(owner, token)                       # 147 bytes, cannot be taken
   used up, the device withdraws the right above them instead and says so (`collapsed`). Nothing
   withdrawn comes back to life.
 
-Command line: `python -m axl.bridge revoke --key owner.key --token <token>` prints the record.
+Command line: `python -m parafo.bridge revoke --key owner.key --token <token>` prints the record.
 
 ## 4. A receipt
 
@@ -116,7 +116,7 @@ Ask with `meta.rcpt = true`. The result carries `meta.rcpt`, 284 bytes signed by
 who asked, which call, which result, when.
 
 ```python
-from axl.guard import verify_receipt
+from parafo.guard import verify_receipt
 
 verify_receipt(receipt, device_public_key, "return.file", args, result)   # raises if it does not fit
 ```
@@ -129,7 +129,7 @@ verify_receipt(receipt, device_public_key, "return.file", args, result)   # rais
   time stamp under the eIDAS regulation; its value depends on the applicable law and on who
   controls that key.
 
-Command line: `python -m axl.bridge receipt-verify --device <key> --receipt <receipt>`.
+Command line: `python -m parafo.bridge receipt-verify --device <key> --receipt <receipt>`.
 
 ## Running a host
 
@@ -145,7 +145,7 @@ could not count.
 
 ## On a chip
 
-Since AXL 0.8 the C core does the same on the chip itself, with no computer behind it
+Since Parafo 0.8 the C core does the same on the chip itself, with no computer behind it
 (`c/src/axl_guard.c`, example `c/examples/nano_pump.c`, details in
 [c/README.md](../c/README.md)). A dosing pump with a few kilobytes of memory counts its own
 millilitres, asks for the second signature, obeys a withdrawal and signs its own receipt.

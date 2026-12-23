@@ -27,7 +27,7 @@ The external audit comes last, so that it looks at the finished design.
 | 1 | Sound: real hardware | Planned | Yes. The sound binding has only been tested with audio passed in memory. | Test through real loudspeakers and microphones, test against a running Gibberlink agent, a C example for ESP32 and RP2040. Needs hardware from the owner. |
 | 2 | Hybrid protection in the C core | Done (v0.6.0) | Built. | Test on a real ESP32 and RP2040 (needs hardware from the owner). |
 | 3 | Certainty in the C core | Done (v0.8.0) | Built. A chip takes chains of at most 4 rights and counts whole numbers only. | Test on a real ESP32 and RP2040 with real flash (needs hardware from the owner). Budgets per period and approval by several people were added before 1.0 final. |
-| 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented, and the text form over HTTP for a browser on the same computer (SPEC §7.1, docs/office.md); the encrypted channel over a WebSocket is built in Python (SPEC §7.3, docs/websocket.md). The HTTP `POST` binding, serial and Bluetooth are in the spec only. | AXL in the browser, then serial and Bluetooth LE. The `POST` binding when somebody needs it. |
+| 4 | Phones, tablets and Macs: every usable port | Planned, plan below | Yes. Today TCP and sound are implemented, and the text form over HTTP for a browser on the same computer (SPEC §7.1, docs/office.md); the encrypted channel over a WebSocket is built in Python (SPEC §7.3, docs/websocket.md). The HTTP `POST` binding, serial and Bluetooth are in the spec only. | Parafo in the browser, then serial and Bluetooth LE. The `POST` binding when somebody needs it. |
 | 5 | Smaller hybrid and post-quantum messages | First round done (v0.6.0) | Every contact after the first costs 128 bytes. The first contact keeps its size: almost all of it is keys and signatures of fixed size. | Open: tickets that survive a restart, reopening over datagram links and sound, and the same for the new ports of step 4. |
 | 6 | Version 1.0 | Done (v1.0.0) | Built. The format is fixed (SPEC §10); the decision screen is still experimental and nobody has used it at real work yet. | People use it and say what is missing. Later: a screen on a telephone. |
 | 7 | External security audit | Planned, last | Yes. The internal AI-assisted audits are not independent. | Prepare the audit file (scope, threat model, frozen version). The owner picks the route and sends the request. |
@@ -43,7 +43,7 @@ hybrid (ML-KEM-1024 and ML-DSA-87 need a Core-class device).
 
 ## 4. Phones, tablets and Macs: plan per port
 
-| Port | Android phone or tablet | iPhone or iPad | Mac | AXL binding | State |
+| Port | Android phone or tablet | iPhone or iPad | Mac | Parafo binding | State |
 | --- | --- | --- | --- | --- | --- |
 | Wi-Fi and mobile data | yes | yes | yes | TCP, WebSocket, HTTP | TCP done; a local desk for the browser done (§7.1); encrypted WebSocket done in Python (§7.3); HTTP `POST` planned (4a) |
 | Speaker and microphone | yes | yes | yes | Sound (ggwave) | Done in Python; real hardware is step 1 |
@@ -57,7 +57,7 @@ Order of work:
 
 - **4a. WebSocket and HTTP binding** in the Python reference. The WebSocket is done (SPEC §7.3) and is
   the base for 4b; the `POST` binding is open.
-- **4b. AXL in the browser** (the C core compiled to WebAssembly, or a small JavaScript
+- **4b. Parafo in the browser** (the C core compiled to WebAssembly, or a small JavaScript
   implementation). One build then runs on Android, iPhone, iPad, Mac and Windows without an
   install: WebSocket and sound work in every current browser. Browser access to Bluetooth, serial
   and USB exists in Chrome on Android and on desktop; Safari on iPhone, iPad and Mac offers none of
@@ -75,12 +75,12 @@ Order of work:
 Checked on 2026-12-19. An AI cannot do this step: independence is the point, and the request has to
 come from the owner.
 
-| Route | What it gives | Fit for AXL |
+| Route | What it gives | Fit for Parafo |
 | --- | --- | --- |
 | Paid audit by a security firm | Full independent report | Works at any time. Cost is the obstacle: OSTIF's own example went from a quote of USD 143,000 to USD 71,000 after scoping. A narrow scope (Noise handshake, tokens, C core) is cheaper. |
-| OSTIF (ostif.org, "Get an audit") | Scoping, tender and management of an audit | OSTIF needs a funder for each audit. Realistic once AXL has users or a sponsor. |
-| NLnet Restack fund (deadline 3 January 2027, EUR 5,000 to 50,000) | Grant, and help with a security audit for grantees | Weak fit today. NLnet's generative-AI policy (v1.1) does not accept purely AI-generated results as payable work and asks for a prompt log; AXL was written with heavy AI assistance. |
-| OTF Security Lab | Free audits for internet-freedom tools | Weak fit: AXL is not a censorship or privacy tool. |
+| OSTIF (ostif.org, "Get an audit") | Scoping, tender and management of an audit | OSTIF needs a funder for each audit. Realistic once Parafo has users or a sponsor. |
+| NLnet Restack fund (deadline 3 January 2027, EUR 5,000 to 50,000) | Grant, and help with a security audit for grantees | Weak fit today. NLnet's generative-AI policy (v1.1) does not accept purely AI-generated results as payable work and asks for a prompt log; Parafo was written with heavy AI assistance. |
+| OTF Security Lab | Free audits for internet-freedom tools | Weak fit: Parafo is not a censorship or privacy tool. |
 | Public review | Comments from cryptographers and protocol people | Free and useful as a first step (Noise mailing list, IETF and CFRG lists). Not an audit. |
 
 What can be prepared now, for every route: one audit file with scope, threat model, the three

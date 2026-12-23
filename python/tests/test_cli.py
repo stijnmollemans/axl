@@ -1,4 +1,4 @@
-"""The `axl` command, the message checker, the demo and the files a model can read."""
+"""The `parafo` command, the message checker, the demo and the files a model can read."""
 import io
 import json
 import os
@@ -6,12 +6,12 @@ import runpy
 
 import pytest
 
-from axl import message as m
-from axl import primer_chat
-from axl.__main__ import ERRORS, main, primer
-from axl.plan import check_plan
-from axl.check import ALIASES, check, json_schema, render
-from axl.demo import T, run
+from parafo import message as m
+from parafo import primer_chat
+from parafo.__main__ import ERRORS, main, primer
+from parafo.plan import check_plan
+from parafo.check import ALIASES, check, json_schema, render
+from parafo.demo import T, run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
@@ -22,7 +22,7 @@ def test_a_valid_message_is_reported_with_its_sentence_and_size():
     r = check(json.dumps(GOOD), "nl")
     assert r == {"ok": True, "problems": [], "message": GOOD, "sentence": "Roep lamp.set aan met pct = 40 (#7).",
                  "bytes": len(m.to_binary(GOOD))}
-    assert render(r).startswith("valid AXL")
+    assert render(r).startswith("valid Parafo")
 
 
 def test_a_jsonrpc_tool_call_is_rewritten_as_the_same_call():
@@ -86,7 +86,7 @@ def test_a_message_that_cannot_be_repaired_gets_a_reason_that_helps():
 def test_what_cannot_be_repaired_is_not_repaired(bad):
     r = check(bad)
     assert not r["ok"] and r["problems"] and "fixed" not in r
-    assert render(r).startswith("not valid AXL")
+    assert render(r).startswith("not valid Parafo")
 
 
 def test_every_repair_is_itself_valid():
@@ -112,7 +112,7 @@ def test_the_schema_agrees_with_the_reference():
         try:
             m.validate(msg)
             ok = True
-        except m.AXLError:
+        except m.ParafoError:
             ok = False
         assert validator.is_valid(msg) == ok, msg
 
@@ -150,23 +150,23 @@ def test_the_demo_ends_every_step_the_way_it_says(lang):
 
 def test_the_commands(capsys):
     text = json.dumps(GOOD)
-    assert main(["version"]) == 0 and capsys.readouterr().out.startswith("axl ")
+    assert main(["version"]) == 0 and capsys.readouterr().out.startswith("parafo ")
     assert main(["encode", text]) == 0
     hexed = capsys.readouterr().out.strip()
     assert bytes.fromhex(hexed) == m.to_binary(GOOD)
     assert main(["decode", hexed]) == 0 and json.loads(capsys.readouterr().out) == GOOD
     assert main(["explain", "--lang", "fr", text]) == 0
     assert capsys.readouterr().out.strip() == "Appelle lamp.set avec pct = 40 (#7)."
-    assert main(["check", text]) == 0 and "valid AXL" in capsys.readouterr().out
+    assert main(["check", text]) == 0 and "valid Parafo" in capsys.readouterr().out
     assert main(["check", "--json", '{"tool":"lamp.set"}']) == 1
     assert json.loads(capsys.readouterr().out)["fixed"]["to"] == "lamp.set"
     assert main(["primer"]) == 0 and capsys.readouterr().out == primer()
     assert main(["errors", "--json"]) == 0 and json.loads(capsys.readouterr().out) == ERRORS
     assert main(["schema"]) == 0 and json.loads(capsys.readouterr().out) == json_schema()
-    assert main(["encode", '{"v":1}']) == 1 and "axl check" in capsys.readouterr().err
+    assert main(["encode", '{"v":1}']) == 1 and "parafo check" in capsys.readouterr().err
     assert main(["decode", "zz"]) == 1 and main(["nonsense"]) == 2
-    assert main([]) == 0 and "axl demo" in capsys.readouterr().out
-    assert main(["demo", "--lang", "nl"]) == 0 and "AXL-demo" in capsys.readouterr().out
+    assert main([]) == 0 and "parafo demo" in capsys.readouterr().out
+    assert main(["demo", "--lang", "nl"]) == 0 and "Parafo-demo" in capsys.readouterr().out
 
 
 def test_the_quickstart_example_runs(capsys):
@@ -180,7 +180,7 @@ def test_one_version_everywhere():
     import os
     import re
 
-    import axl
+    import parafo
 
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -195,6 +195,6 @@ def test_one_version_everywhere():
         "c/CMakeLists.txt": find(r"project\(axl VERSION (\S+)", "c", "CMakeLists.txt"),
     }
     # CMake knows three numbers only: a release candidate has the numbers of its release there
-    want = dict.fromkeys(found, axl.__version__)
-    want["c/CMakeLists.txt"] = axl.__version__.split("rc")[0]
+    want = dict.fromkeys(found, parafo.__version__)
+    want["c/CMakeLists.txt"] = parafo.__version__.split("rc")[0]
     assert found == want

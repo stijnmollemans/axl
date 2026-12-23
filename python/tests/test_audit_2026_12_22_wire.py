@@ -9,14 +9,14 @@ import time
 
 import pytest
 
-from axl import cbor
-from axl import message as m
-from axl.guard import act_hash
-from axl.legacy import LegacyError, LineDevice, ModbusRtu, _to_register, add_modbus_tools, crc16
-from axl.link import LinkError, Server, Tickets, connect, recv_frame
-from axl.noise import Handshake, KeyPair, NoiseError
-from axl.pico import Pico, PicoDevice, PicoLink, pair
-from axl.token import Signer, TokenError, _matches, _pattern_within, issue, verify_chain
+from parafo import cbor
+from parafo import message as m
+from parafo.guard import act_hash
+from parafo.legacy import LegacyError, LineDevice, ModbusRtu, _to_register, add_modbus_tools, crc16
+from parafo.link import LinkError, Server, Tickets, connect, recv_frame
+from parafo.noise import Handshake, KeyPair, NoiseError
+from parafo.pico import Pico, PicoDevice, PicoLink, pair
+from parafo.token import Signer, TokenError, _matches, _pattern_within, issue, verify_chain
 
 
 # ---- W-1, W-5: one question at a time --------------------------------------------------------
@@ -80,7 +80,7 @@ def test_W1_two_peers_never_get_each_others_line():
 
 
 def test_W5_no_pico_counter_is_used_twice(monkeypatch):
-    import axl.pico as pico
+    import parafo.pico as pico
 
     gateway, used = Pico.gateway(*pair()), []
     gateway.session = bytes(16)
@@ -222,7 +222,7 @@ def test_W4_a_value_between_two_steps_is_refused_before_anything_is_written():
         with pytest.raises(LegacyError, match="multiple of"):
             _to_register(value, point)
 
-    from axl.bridge import ToolHost
+    from parafo.bridge import ToolHost
     written = []
 
     class Bus:
@@ -275,11 +275,11 @@ def test_W12_what_one_form_carries_the_other_carries_too(inside, wire):
         data = cbor.encode({0: 1, 1: m.OP_CODE["call"], 2: 1, 3: "pay", 5: {"x": _nested(levels, wire)}})
         try:
             decoded = m.from_binary(data)
-        except m.AXLError:
+        except m.ParafoError:
             decoded = None
         try:
             encoded = m.to_binary(text)
-        except m.AXLError:
+        except m.ParafoError:
             encoded = None
         try:
             act_hash("pay", text["args"])
@@ -298,7 +298,7 @@ def test_W12_a_time_has_one_spelling_and_a_range():
     assert m.from_binary(m.to_binary(_call({"t": "t:1970-01-01T00:00:00Z"})))["args"] == {"t": "t:1970-01-01T00:00:00Z"}
     for text in ("t:1969-12-31T23:59:59Z", "t:0001-01-01T00:00:00Z", "t:2026-1-2T3:4:5Z", "t:2026-01-02T03:04:05",
                  "t:2026-01-02T03:04:05Z ", "t:2026-01-02 03:04:05Z", "t:٢٠٢٦-01-02T03:04:05Z", "t:2026-02-30T00:00:00Z"):
-        with pytest.raises(m.AXLError):
+        with pytest.raises(m.ParafoError):
             m.to_binary(_call({"t": text}))
 
 
@@ -354,7 +354,7 @@ def test_W7_the_socket_keeps_the_timeout_that_was_asked_for():
 # ---- W-8: only a right that was shown keeps a ticket ------------------------------------------
 
 def test_W8_a_worthless_right_does_not_push_out_a_known_peer():
-    from axl.bridge import ToolHost
+    from parafo.bridge import ToolHost
 
     owner, device, known = Signer(), Signer(), Signer()
     host = ToolHost(device, owner.public)
@@ -383,7 +383,7 @@ def test_W8_a_worthless_right_does_not_push_out_a_known_peer():
 # ---- W-9: the answer to a bad message is never too long itself --------------------------------
 
 def test_W9_a_very_long_bad_key_costs_one_error_not_the_channel():
-    from axl.bridge import ToolHost
+    from parafo.bridge import ToolHost
 
     device = Signer()
     host = ToolHost(device, Signer().public)
@@ -470,7 +470,7 @@ def test_W11_a_given_static_key_is_a_pin_for_xx_too():
 # ---- W-13: the replay window on sound is the one of SPEC 5.1 -----------------------------------
 
 def test_W13_sound_uses_the_window_of_the_specification():
-    from axl.sound import SoundPeer
+    from parafo.sound import SoundPeer
 
     class Modem:
         volume = 25
@@ -495,17 +495,17 @@ def test_W13_sound_uses_the_window_of_the_specification():
 
 def test_seq_counters_end_where_the_c_core_ends_them():
     """C keeps the next counter in 64 bits, so the last value has no next: both refuse it."""
-    from axl.session import accept_seq
+    from parafo.session import accept_seq
 
     report = {"v": 1, "op": "status", "id": 0, "meta": {"seq": 2**64 - 2}}
     assert accept_seq(0, report) == 2**64 - 1
     report["meta"]["seq"] += 1
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.ParafoError):
         accept_seq(0, report)
 
 
 def test_W1_the_car_adapter_answers_one_question_at_a_time():
-    from axl.car import Elm327
+    from parafo.car import Elm327
 
     class Port:
         """An adapter that mixes up two questions when they come through each other."""
@@ -532,7 +532,7 @@ def test_W1_the_car_adapter_answers_one_question_at_a_time():
 
 @pytest.mark.parametrize("scale", [1 / 128, 1 / 256, 1 / 3, 0.1])
 def test_R15_a_value_that_was_read_can_be_written_back(scale):
-    from axl.legacy import _from_register
+    from parafo.legacy import _from_register
     point = {"scale": scale, "signed": True}
     for raw in range(-0x8000, 0x8000, 7):
         assert _to_register(_from_register(raw & 0xFFFF, point), point) == raw & 0xFFFF
@@ -541,7 +541,7 @@ def test_R15_a_value_that_was_read_can_be_written_back(scale):
 
 
 def test_R16_one_answer_opens_one_pico_session(monkeypatch):
-    from axl import pico
+    from parafo import pico
     kid, key = pair()
     device, gate = Pico.device(kid, key, 1), Pico.gateway(kid, key)
     answer = device.accept(gate.open())

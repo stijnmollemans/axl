@@ -2,7 +2,7 @@ import pytest
 
 pytest.importorskip("noise", reason="pip install noiseprotocol==0.3.1 for the interop tests with that library")
 from noise.connection import NoiseConnection, Keypair  # noqa: E402
-from axl.noise import Handshake, KeyPair, NoiseError, PATTERNS
+from parafo.noise import Handshake, KeyPair, NoiseError, PATTERNS
 
 def run(pattern, si=None, sr=None):
     rs_i = sr.public if sr and pattern in ("KK", "IK", "N", "K") else None

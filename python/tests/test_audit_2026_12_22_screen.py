@@ -9,13 +9,13 @@ import time
 
 import pytest
 
-from axl import message as m
-from axl import person
-from axl.bridge import AuditLog, ToolFailure
-from axl.check import check
-from axl.explain import explain
-from axl.person import ANSWER, ASK, T, Demo, PersonError, Screen, _PAGE, shown
-from axl.token import Signer, issue
+from parafo import message as m
+from parafo import person
+from parafo.bridge import AuditLog, ToolFailure
+from parafo.check import check
+from parafo.explain import explain
+from parafo.person import ANSWER, ASK, T, Demo, PersonError, Screen, _PAGE, shown
+from parafo.token import Signer, issue
 
 A, B, D = b"A" * 32, b"B" * 32, b"D" * 32
 IBAN = "BE71096123456769"
@@ -104,7 +104,7 @@ def test_S3_a_withdrawal_is_still_delivered_after_resume(monkeypatch, tmp_path):
         address = ("127.0.0.1", 1)
         close = staticmethod(lambda: None)
     monkeypatch.setattr(person, "_config", lambda p: ({"listen": "127.0.0.1:0"}, None, None, {}, Stop()))
-    monkeypatch.setattr("axl.link.serve", lambda *a, **k: Server)
+    monkeypatch.setattr("parafo.link.serve", lambda *a, **k: Server)
 
     def sleep(n):
         raise KeyboardInterrupt

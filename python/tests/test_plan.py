@@ -4,11 +4,11 @@ import time
 
 import pytest
 
-from axl import message as m
-from axl.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
-from axl.explain import explain
+from parafo import message as m
+from parafo.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
+from parafo.explain import explain
 b64 = lambda b: "b64:" + m.b64e(b)  # noqa: E731
-from axl.token import Signer, issue, token_hash
+from parafo.token import Signer, issue, token_hash
 
 
 class FakeConn:

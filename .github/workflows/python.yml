@@ -59,10 +59,10 @@ jobs:
           pip install --no-deps wheelhouse/*.whl
           pip check
           cd "$RUNNER_TEMP"
-          axl version
-          axl demo --lang nl
-          axl check '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'
-          axl primer | wc -c
+          parafo version
+          parafo demo --lang nl
+          parafo check '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'
+          parafo primer | wc -c
 
   legacy-interop:
     # The adapters for cars and old equipment against emulators written by other people:
@@ -103,4 +103,4 @@ jobs:
           AXL_REQUIRE_PQ: "1"
         run: |
           python -m pytest -q tests/test_pq_interop.py tests/test_pq.py tests/test_pq_hybrid.py
-          python -m axl.security
+          python -m parafo.security
