@@ -7,9 +7,9 @@ import os
 
 import pytest
 
-from axl import guard, message as m, noise, token
-from axl.__main__ import ERRORS
-from axl.noise import Handshake, KeyPair
+from volmandaat import guard, message as m, noise, token
+from volmandaat.__main__ import ERRORS
+from volmandaat.noise import Handshake, KeyPair
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "frozen-1.0.json"), encoding="utf-8") as f:
     OLD = json.load(f)

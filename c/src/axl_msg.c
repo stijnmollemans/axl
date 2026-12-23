@@ -1,5 +1,5 @@
 /* AXL message codec (binary form). Accepts exactly what the Python reference
- * (python/axl/message.py: from_binary) accepts. Originated by Stijn Mollemans.
+ * (python/volmandaat/message.py: from_binary) accepts. Originated by Stijn Mollemans.
  * Apache-2.0. */
 #include "axl_internal.h"
 #include <string.h>

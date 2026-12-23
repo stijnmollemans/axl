@@ -8,15 +8,15 @@ import time
 
 import pytest
 
-from axl import message as m
-from axl import noise
-from axl.a2a import A2aClient, A2aError
-from axl.bridge import ToolHost, _safe, _suspicious
-from axl.explain import explain
-from axl.mcp import _lines
-from axl.plan import IdemStore
-from axl.schema import SchemaError, validate
-from axl.token import Signer, issue
+from volmandaat import message as m
+from volmandaat import noise
+from volmandaat.a2a import A2aClient, A2aError
+from volmandaat.bridge import ToolHost, _safe, _suspicious
+from volmandaat.explain import explain
+from volmandaat.mcp import _lines
+from volmandaat.plan import IdemStore
+from volmandaat.schema import SchemaError, validate
+from volmandaat.token import Signer, issue
 
 b64 = lambda b: "b64:" + m.b64e(b)  # noqa: E731
 
@@ -201,9 +201,9 @@ def test_p7_broken_schema_rejects_instead_of_crashing():
 
 
 def test_p7_text_form_parser_errors_are_axl_errors():
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.VolmandaatError):
         m.parse_text("[" * 100000)
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.VolmandaatError):
         m.parse_text('{"v":1,"op":"call","id":' + "9" * 5000 + "}")
 
 
@@ -215,13 +215,13 @@ def test_p8_overlong_lines_are_discarded_in_chunks():
 
 
 def test_p8_slow_handshake_hits_one_deadline():
-    from axl.link import serve_connection
-    from axl.noise import KeyPair
+    from volmandaat.link import serve_connection
+    from volmandaat.noise import KeyPair
     a, b = socket.socketpair()
     done = threading.Event()
     t = threading.Thread(target=lambda: (serve_connection(b, Signer(), KeyPair(), lambda c, x: None,
                                                           pattern="NN", on_error=lambda e: None), done.set()))
-    import axl.link as link
+    import volmandaat.link as link
     orig = link.accept
     link.accept = lambda *args, **kw: orig(*args, **dict(kw, timeout=1.0))
     try:
@@ -258,7 +258,7 @@ def test_p9_explain_shows_hidden_fields_and_quotes_tricky_keys():
 # ---- P11: an unpinned device is refused by default -----------------------------------
 
 def test_p11_peer_without_pin_is_refused():
-    from axl.bridge import main
+    from volmandaat.bridge import main
     with pytest.raises(SystemExit) as e:
         main(["serve-mcp", "--key", "/nonexistent", "--peer", "lamp=127.0.0.1:9"])
     assert "pin" in str(e.value) or e.value.code != 0

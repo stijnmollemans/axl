@@ -5,7 +5,7 @@
  * once, over a cable, when it was paired with its gateway (SPEC 5.7). It obeys whoever holds
  * that key, inside limits that are fixed in this program: the alarm limit can never be set
  * warmer than -12.0 degrees, whatever the gateway asks. Rights, signed limits and the log are
- * the gateway's work (python/axl/pico.py, add_pico_tools).
+ * the gateway's work (python/volmandaat/pico.py, add_pico_tools).
  *
  * The device knows two things, with short names to keep the packets small:
  *     "t"            -> {"c": temperature in tenths of a degree, "door": 0 or 1}

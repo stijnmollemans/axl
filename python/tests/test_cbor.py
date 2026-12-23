@@ -1,6 +1,6 @@
 import math
 import pytest
-from axl.cbor import encode, decode, Tag, CBORError
+from volmandaat.cbor import encode, decode, Tag, CBORError
 
 # RFC 8949 Appendix A vectors (subset)
 VECTORS = [

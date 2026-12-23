@@ -10,13 +10,13 @@ from decimal import Decimal
 import pytest
 
 from _office import Caller, door
-from axl.bank import add_bank_tools, example_coda, read_coda, settle
-from axl.car import add_car_tools
-from axl.followup import INVOICE_FLOW, FollowupError, Worklist, add_followup_tools
-from axl.guard import make_receipt
-from axl.invoice import add_invoice_tools, belgian_vat_ok, check, example_ubl, key, read_ubl, structured_ref
-from axl.till import Till, TillError, call_of, verify_day, verify_ticket
-from axl.token import Signer
+from volmandaat.bank import add_bank_tools, example_coda, read_coda, settle
+from volmandaat.car import add_car_tools
+from volmandaat.followup import INVOICE_FLOW, FollowupError, Worklist, add_followup_tools
+from volmandaat.guard import make_receipt
+from volmandaat.invoice import add_invoice_tools, belgian_vat_ok, check, example_ubl, key, read_ubl, structured_ref
+from volmandaat.till import Till, TillError, call_of, verify_day, verify_ticket
+from volmandaat.token import Signer
 
 IBAN, OTHER = "BE68539007547034", "BE43068999999501"
 REF = 909337554
@@ -218,7 +218,7 @@ def test_K2_the_statement_after_the_fiftieth_settles(tmp_path, monkeypatch):
     assert len(pages(c, "bank.list")) == 51
     res = c.res("bank.settle")
     assert res["paid"] == 1 and "more" not in res and work.items[number]["state"] == "paid"
-    monkeypatch.setattr("axl.bank.MAX_READ", 3000)
+    monkeypatch.setattr("volmandaat.bank.MAX_READ", 3000)
     res = c.res("bank.settle")
     assert res["more"] is True and res["statements"] < 51 and res["last"] < "s051.cod"
     assert c.res("bank.settle", {"after": "s050.cod"})["known"] == 1
@@ -516,7 +516,7 @@ def test_K11_a_new_account_of_a_known_supplier_is_a_problem(tmp_path, change):
     (tmp_path / "real.xml").write_bytes(example_ubl(**{**change, "nr": "F2026-0414"}))
     forged, real = c.res("inv.list")["items"]
     assert new in forged["problems"] and forged["ok"] is False and new not in real["problems"]
-    from axl import message as m
+    from volmandaat import message as m
     assert new in c.res("inv.read", {"xml": "b64:" + m.b64e(example_ubl(**{**change, "iban": OTHER}))})["problems"]
     scan = {"nr": "7", "date": "2026-12-01", "total": 10, "iban": "BE43 0689 9999 9501", "seller": {"vat": "BE 0123.456.749"}}
     assert c.res("inv.check", scan)["problems"] == [new]
@@ -718,7 +718,7 @@ def test_R10_a_day_in_which_an_older_till_followed_a_small_correction():
 
 def test_R11_a_busy_file_is_not_a_broken_one(tmp_path, monkeypatch):
     """What Windows says when another program holds the lock for more than ten seconds."""
-    from axl import followup
+    from volmandaat import followup
 
     class Msvcrt:
         LK_LOCK, LK_UNLCK, busy = 1, 0, True
@@ -749,7 +749,7 @@ def test_R12_what_the_standard_allows_is_not_a_problem():
     rec = read_ubl(raw.replace(b"</cac:PaymentMeans>", other % b"12345678", 1))
     assert rec["ok"] and any("not an IBAN" in n for n in rec["notes"])
     assert not read_ubl(raw.replace(b"</cac:PaymentMeans>", other % b"BE68539007547035", 1))["ok"]
-    from axl.invoice import _DECIMAL
+    from volmandaat.invoice import _DECIMAL
     assert all(_DECIMAL.fullmatch(x) for x in (".5", "5.", "-0.25", "3")) and not _DECIMAL.fullmatch(".")
     host, owner = door()
     add_invoice_tools(host)

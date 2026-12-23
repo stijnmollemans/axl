@@ -1,4 +1,4 @@
-"""AXL over sound and the Gibberlink translator, on real ggwave audio (in memory, no speaker).
+"""Volmandaat over sound and the Gibberlink translator, on real ggwave audio (in memory, no speaker).
 
 The modem is the vendored ggwave 0.4.3 (`make -C c sound`). Without that library the audio tests
 are skipped, unless AXL_REQUIRE_SOUND=1 (set in CI) makes a missing library a failure.
@@ -10,11 +10,11 @@ import struct
 
 import pytest
 
-from axl import gibberlink as gl
-from axl import message as m
-from axl import sound
-from axl.noise import KeyPair
-from axl.token import Signer
+from volmandaat import gibberlink as gl
+from volmandaat import message as m
+from volmandaat import sound
+from volmandaat.noise import KeyPair
+from volmandaat.token import Signer
 
 HAVE = sound.available()
 if os.environ.get("AXL_REQUIRE_SOUND") == "1" and not HAVE:
@@ -143,7 +143,7 @@ def test_spoken_form_never_carries_tokens():
     assert "s3cr3t" not in spoken and "b64" not in spoken
     assert gl.to_text(call, "nl").startswith("Roep hotel.book aan")
     assert gl.to_text(gl.to_axl(b"K7$Two nights please", 1)) == "Two nights please"
-    with pytest.raises(m.AXLError):
+    with pytest.raises(m.VolmandaatError):
         gl.to_text({"op": "call"})
 
 
@@ -311,7 +311,7 @@ def test_long_message_goes_in_pieces_and_a_lost_piece_costs_one_message(peers):
     assert [e[1] for e in pump(a, b)] == ["dropped", "dropped"]
     a.send(CALL)
     assert pump(a, b) == [("b", "message", CALL)]
-    with pytest.raises((sound.SoundError, m.AXLError)):
+    with pytest.raises((sound.SoundError, m.VolmandaatError)):
         a.send({"v": 1, "op": "event", "id": 9, "res": {"text": "x" * 600}})
 
 
@@ -423,7 +423,7 @@ def test_noise_in_the_room():
 def test_translator_both_directions():
     hotel, caller = gl.Translator(sender="H1"), gl.Translator(sender="K7", lang="nl")
     try:
-        # Gibberlink -> AXL
+        # Gibberlink -> Volmandaat
         pcm = caller.say("Do you have rooms on 14 June?")
         assert len(pcm) == 1
         heard = air(hotel, pcm[0])
@@ -431,7 +431,7 @@ def test_translator_both_directions():
                           "res": {"text": {"$untrusted": "Do you have rooms on 14 June?"},
                                   "from": {"$untrusted": "K7"}}}]
         assert air(caller, pcm[0]) == []                          # its own echo
-        # AXL -> Gibberlink: a structured message is spoken as its sentence form
+        # Volmandaat -> Gibberlink: a structured message is spoken as its sentence form
         result = {"v": 1, "op": "result", "id": 7, "res": {"rooms": 3, "price": 120}}
         said = hotel.say(result)
         back = air(caller, said[0])
@@ -455,7 +455,7 @@ def test_translator_ignores_axl_packets_and_peer_passes_text_on(peers):
     t = gl.Translator(modem=b.modem, sender="H1")
     a.start()
     handshake = a.outbox[0]
-    assert t.hear_payload(air(a.modem, handshake)[0]) is None    # an AXL packet is not a sentence
+    assert t.hear_payload(air(a.modem, handshake)[0]) is None    # a Volmandaat packet is not a sentence
     pump(a, b)
     a.send(CALL)
     events = air(b, a.outbox.pop(0)) + air(b, a.modem.encode(gl.pack("K7", "Is breakfast included?")))

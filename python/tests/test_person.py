@@ -7,12 +7,12 @@ import time
 
 import pytest
 
-from axl import message as m
-from axl.bridge import DeviceBridge, Peer, Pins, ToolFailure
-from axl.guard import GuardError, act_hash, open_approval, verify_receipt
-from axl.person import (ANSWER, ASK, MAX_OPEN_EACH, MAX_ROWS, T, TRIES, Asker, Demo, PersonError, PersonPage, Screen,
+from volmandaat import message as m
+from volmandaat.bridge import DeviceBridge, Peer, Pins, ToolFailure
+from volmandaat.guard import GuardError, act_hash, open_approval, verify_receipt
+from volmandaat.person import (ANSWER, ASK, MAX_OPEN_EACH, MAX_ROWS, T, TRIES, Asker, Demo, PersonError, PersonPage, Screen,
                         _is_iban, _mixed, _number, _words, shown, signed_call)
-from axl.token import Signer, issue
+from volmandaat.token import Signer, issue
 
 IBAN, OTHER = "BE71096123456769", "BE43068999999501"
 PAY = {"to_name": "Maes nv", "iban": IBAN, "eur": 222.64, "ref": "118"}
@@ -503,8 +503,8 @@ def test_a_deputy_is_asked_and_a_no_is_final():
 def test_several_people_are_asked_in_turn(monkeypatch):
     """A rule for two people against a real device: each is asked once and both signatures go together.
     A no ends it, a change makes the first one decide again, and a yes that ran out is not called done."""
-    from axl import guard, person
-    from axl.bridge import ToolHost
+    from volmandaat import guard, person
+    from volmandaat.bridge import ToolHost
     owner, device, agent, anna, bram = (Signer() for _ in range(5))
     paid, asked, now = [], [], [int(time.time())]
     host = ToolHost(device, owner.public)
@@ -550,7 +550,7 @@ def test_several_people_are_asked_in_turn(monkeypatch):
     # Anna's yes runs out while Bram is reading: nothing was done, and that is what is said
     r, note = go(4, Person(anna, life=30), Person(bram, takes=40))
     assert r["op"] == "error" and note["state"] == "lapsed" and note["by"] == m.b64e(anna.public) and paid == [1, 2]
-    from axl.bridge import DeviceBridge
+    from volmandaat.bridge import DeviceBridge
     assert "Not done now" in DeviceBridge.PERSON["lapsed"]
     r, note = go(5, Person(anna))                              # one of the two cannot be reached: nothing runs
     assert r["err"]["code"] == "approval_required" and note is None and paid == [1, 2]
@@ -630,8 +630,8 @@ def test_the_page_has_the_guards_of_the_desk_and_every_text_in_three_languages(d
 
 
 def test_the_command_reads_its_config(tmp_path, capsys):
-    from axl import bridge
-    from axl.person import _config, main
+    from volmandaat import bridge
+    from volmandaat.person import _config, main
     bridge.main(["keygen", str(tmp_path / "me.key")])
     capsys.readouterr()
     agent, dev = Signer(), Signer()
@@ -652,7 +652,7 @@ def test_the_command_reads_its_config(tmp_path, capsys):
 
 
 def test_the_bridge_takes_the_screen_from_its_command_line(demo, tmp_path, monkeypatch, capsys):
-    from axl import bridge
+    from volmandaat import bridge
     for name in ("claude", "bank", "me"):
         bridge.main(["keygen", str(tmp_path / name)])
     pub = {n: json.loads((tmp_path / n).read_text())["ed25519_pub"] for n in ("claude", "bank", "me")}

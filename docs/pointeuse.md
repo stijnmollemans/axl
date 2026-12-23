@@ -2,7 +2,7 @@
 
 English: [clock.md](clock.md). Nederlands: [klok.md](klok.md). Spécification :
 [SPEC §5.10 et §5.12](../SPEC.md) (signature d'une personne, reçus). Pourquoi et comment :
-[intents/0015-time-clock](intents/0015-time-clock/intent.md) (en anglais). AXL est expérimental et ses
+[intents/0015-time-clock](intents/0015-time-clock/intent.md) (en anglais). Volmandaat est expérimental et ses
 audits sont internes et assistés par IA. À vos propres risques : [DISCLAIMER.md](../DISCLAIMER.md).
 
 Anne pointe à 08:55. Son téléphone signe ce pointage, la pointeuse signe ce qu'elle a noté, et les deux
@@ -20,7 +20,7 @@ mêmes enregistrements signés. Toute personne qui a la clé publique de la poin
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl clock demo --lang fr
+python -m volmandaat clock demo --lang fr
 ```
 
 ```
@@ -45,7 +45,7 @@ HEURES 2026-12  BE0123456749 C1  (2027-01-04 09:00)
 ```
 
 Toute la démonstration tourne sur votre ordinateur. Pour vérifier un enregistrement ou une feuille que vous
-avez reçus : `python -m axl clock check <forme signée> --key <clé de la pointeuse> --lang fr`.
+avez reçus : `python -m volmandaat clock check <forme signée> --key <clé de la pointeuse> --lang fr`.
 
 ## Comment ça marche
 
@@ -87,7 +87,7 @@ semaine en un message, 1 418 octets aller et retour.
 ## Dans votre programme
 
 ```python
-from axl.clock import Clock, Mine, add_clock_tools, signed, verify_series, verify_sheet
+from volmandaat.clock import Clock, Mine, add_clock_tools, signed, verify_series, verify_sheet
 
 clock = Clock("BE0123456749", "C1-2027", key=device.public, staff={"17": ann.public},
               managers=[boss.public], path="clock.book")
@@ -170,4 +170,4 @@ signent tous les deux une correction, et où la paie ne voit que des minutes.
 - VeriDoc : https://veridocglobal.com/use-cases/timesheets/
 - OpenClockWork : https://github.com/patrickschiller/openclockwork
 
-AXL a été conçu par Stijn Mollemans. Voir [NOTICE](../NOTICE).
+Volmandaat a été conçu par Stijn Mollemans. Voir [NOTICE](../NOTICE).

@@ -1,6 +1,6 @@
 # Security policy
 
-AXL is a security protocol, so we take reports seriously and handle them quickly.
+Volmandaat is a security protocol, so we take reports seriously and handle them quickly.
 
 ## Supported versions
 
@@ -10,7 +10,7 @@ AXL is a security protocol, so we take reports seriously and handle them quickly
 | 1.0.0rc1 | No: update, the audit of 2026-12-22 found faults in it |
 | 0.x | No |
 
-AXL is experimental. Do not use it for safety-critical systems until an external audit is done.
+Volmandaat is experimental. Do not use it for safety-critical systems until an external audit is done.
 Use is at your own risk: see [DISCLAIMER.md](DISCLAIMER.md).
 
 ## Reporting a vulnerability

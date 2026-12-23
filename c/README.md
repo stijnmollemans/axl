@@ -4,7 +4,7 @@
 from a Cortex-M0 sensor to a server: the Nano profile and up.
 
 - No `malloc`, no global mutable state, all buffers owned by the caller.
-- Byte-compatible with the Python reference in `python/axl`, checked on every build.
+- Byte-compatible with the Python reference in `python/volmandaat`, checked on every build.
 - Cryptography from audited libraries only: [Monocypher 4](https://monocypher.org) (X25519, Ed25519,
   ChaCha20-Poly1305) and the official [BLAKE2](https://blake2.net) reference code (BLAKE2s).
   The C core composes them (HMAC, Noise) but implements no primitive itself. The hybrid
@@ -252,7 +252,7 @@ vectors. `fortran/test_axl.f90` runs an encrypted session that carries a `real(8
 
 The C decoder mirrors the reference exactly, including three permissive cases worth tightening in the spec:
 `to` may be a byte string or a time value; `cap.chain` items may be text; `args`, `meta` and `ext` may be
-an untrusted-text tag instead of a map. Each is accepted by `python/axl` today, so the C core accepts it too.
+an untrusted-text tag instead of a map. Each is accepted by `python/volmandaat` today, so the C core accepts it too.
 
 ## Layout
 
@@ -262,7 +262,7 @@ src/                     CBOR, messages, Noise, tokens, session, crypto wrappers
 asm/<arch>/axl_hot.S     optional hot paths
 fortran/                 Fortran binding and test
 tests/                   C test-suite, vectors.h (generated), differential tests (Python ctypes)
-tools/gen_vectors.py     regenerates tests/vectors.h from python/axl
+tools/gen_vectors.py     regenerates tests/vectors.h from python/volmandaat
 examples/nano_lamp.c     Nano device + host demo
 examples/pico_freezer.c  Pico device (8-bit chip, installed key) + host demo
 tools/avr_measure.c      what the cryptography costs on an 8-bit AVR (make avr-measure)

@@ -7,7 +7,7 @@ Waarom deze vier: [landschap-2026-12-20.md](landschap-2026-12-20.md). Nagekeken 
 ondersteund, geen externe audits). Gebruik op eigen risico: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Een ondertekend recht met grenzen zegt wat een agent in één aanroep mag doen. De dagelijkse
-praktijk stelt nog vier vragen. Sinds AXL 0.7 beantwoordt het toestel ze zelf, ook zonder
+praktijk stelt nog vier vragen. Sinds Volmandaat 0.7 beantwoordt het toestel ze zelf, ook zonder
 verbinding met iets anders.
 
 | Vraag uit de praktijk | Antwoord | Waar het staat |
@@ -23,7 +23,7 @@ zie [Op een chip](#op-een-chip) hieronder).
 ## 1. Budget
 
 ```python
-from axl.token import issue
+from volmandaat.token import issue
 
 dag = issue(eigenaar, agent.public, "pay.send", ["call"], exp=vanavond, rsc=bank.public,
             lim={"amount": [0, 500]},                 # per betaling
@@ -48,7 +48,7 @@ dag = issue(eigenaar, agent.public, "pay.send", ["call"], exp=vanavond, rsc=bank
   opgeteld.
 - Een aanroep die niet past, krijgt `over_budget`, en de tekst zegt wat er nog over is.
 
-Opdrachtregel: `python -m axl.bridge issue ... --max-calls 40 --max-sum amount=5000 --per day`.
+Opdrachtregel: `python -m volmandaat.bridge issue ... --max-calls 40 --max-sum amount=5000 --per day`.
 
 ## 2. Een tweede handtekening op één handeling (vier ogen)
 
@@ -62,7 +62,7 @@ ontbrekende handtekening en de hash van de aanroep. De app van de verantwoordeli
 aanroep als een zin ([SPEC §15.6](../SPEC.md)) en ondertekent die:
 
 ```python
-from axl.guard import approve
+from volmandaat.guard import approve
 
 ok = approve(verantwoordelijke, "pay.send", args, aud=agent.public, rsc=bank.public, exp=nu + 300)
 # de agent herhaalt dezelfde aanroep met  ext = {"apr": ["b64:" + b64e(ok)]}
@@ -94,7 +94,7 @@ Opdrachtregel: `issue ... --approver <sleutel> --deputy <sleutel> --signatures 2
 ## 3. Een recht intrekken
 
 ```python
-from axl.guard import revoke, revoke_args
+from volmandaat.guard import revoke, revoke_args
 
 bericht = revoke(eigenaar, token)                   # 147 bytes, kan niet teruggedraaid worden
 # om het even welke verbonden partij stuurt het:  call "axl.revoke" met revoke_args(bericht, [token])
@@ -112,7 +112,7 @@ bericht = revoke(eigenaar, token)                   # 147 bytes, kan niet terugg
   plaats op is, trekt het toestel in de plaats het recht erboven in en zegt het dat
   (`collapsed`). Niets wat ingetrokken was, komt opnieuw tot leven.
 
-Opdrachtregel: `python -m axl.bridge revoke --key eigenaar.key --token <token>` drukt het
+Opdrachtregel: `python -m volmandaat.bridge revoke --key eigenaar.key --token <token>` drukt het
 bericht af.
 
 ## 4. Een ontvangstbewijs
@@ -121,7 +121,7 @@ Vraag het met `meta.rcpt = true`. Het resultaat draagt `meta.rcpt`, 284 bytes on
 het toestel: wie het vroeg, welke aanroep, welk resultaat, wanneer.
 
 ```python
-from axl.guard import verify_receipt
+from volmandaat.guard import verify_receipt
 
 verify_receipt(bewijs, openbare_sleutel_toestel, "return.file", args, resultaat)   # fout als het niet past
 ```
@@ -136,7 +136,7 @@ verify_receipt(bewijs, openbare_sleutel_toestel, "return.file", args, resultaat)
   gekwalificeerde elektronische handtekening of tijdstempel volgens de eIDAS-verordening; de
   waarde ervan hangt af van het toepasselijke recht en van wie die sleutel beheert.
 
-Opdrachtregel: `python -m axl.bridge receipt-verify --device <sleutel> --receipt <bewijs>`.
+Opdrachtregel: `python -m volmandaat.bridge receipt-verify --device <sleutel> --receipt <bewijs>`.
 
 ## Een host draaien
 
@@ -152,7 +152,7 @@ het toestel voert nooit een aanroep uit die het niet kon tellen.
 
 ## Op een chip
 
-Sinds AXL 0.8 doet de C-kern hetzelfde op de chip zelf, zonder computer erachter
+Sinds Volmandaat 0.8 doet de C-kern hetzelfde op de chip zelf, zonder computer erachter
 (`c/src/axl_guard.c`, voorbeeld `c/examples/nano_pump.c`, details in
 [c/README.md](../c/README.md)). Een doseerpomp met enkele kilobytes geheugen telt zelf haar
 milliliters, vraagt de tweede handtekening, volgt een intrekking en ondertekent haar eigen

@@ -1,21 +1,21 @@
-# Premiers pas avec AXL, pour ceux qui utilisent un assistant IA
+# Premiers pas avec Volmandaat, pour ceux qui utilisent un assistant IA
 
 Ce guide s'adresse à vous si vous laissez un assistant comme Claude travailler avec vous au
-bureau, au magasin ou à la maison, et que vous voulez savoir ce qu'AXL fait pour vous. Il n'est
+bureau, au magasin ou à la maison, et que vous voulez savoir ce que Volmandaat fait pour vous. Il n'est
 pas nécessaire de savoir programmer pour le lire. Si vous développez, commencez plutôt par le
 [démarrage rapide pour développeurs](quickstart.md) (en anglais).
 [English](first-steps.md) · [Nederlands](eerste-stappen.md)
 
-## AXL en trois phrases
+## Volmandaat en trois phrases
 
 Un assistant qui fait réellement quelque chose pour vous, comme enregistrer une facture, baisser
-le chauffage ou préparer un paiement, doit pour cela parler à un programme ou à un appareil. AXL
+le chauffage ou préparer un paiement, doit pour cela parler à un programme ou à un appareil. Volmandaat
 est le langage de cette conversation. Il est toujours chiffré, et l'appareil ou le programme
 vérifie lui-même si l'assistant a le droit de faire ce qu'il demande.
 
 ## Ce que vous en voyez
 
-| Vous voulez | Comment cela se passe avec AXL |
+| Vous voulez | Comment cela se passe avec Volmandaat |
 | --- | --- |
 | Que l'assistant ne puisse pas faire plus que ce que vous autorisez | Vous lui donnez un droit avec des limites, par exemple « enregistrer des factures jusqu'à 5 000 euros, jusqu'à ce soir ». Tout ce qui en sort est refusé par l'appareil ou le programme lui-même, même si l'assistant se trompe ou se laisse tromper. |
 | Voir d'abord ce qui va se passer | Vous lisez la demande sous forme de phrase ordinaire, par exemple « Appelle ledger.book avec nr = 2026-0412, amount = 1210.0, vat_rate = 21 (une seule fois au plus) ». La phrase est produite à partir du message lui-même : ce que vous approuvez est ce qui part. Un essai à blanc vérifie tout sans rien exécuter. |
@@ -28,22 +28,22 @@ vérifie lui-même si l'assistant a le droit de faire ce qu'il demande.
 
 ## Est-ce pour vous aujourd'hui ?
 
-Soyons honnêtes : AXL est expérimental. C'est un langage ouvert avec une référence qui fonctionne,
+Soyons honnêtes : Volmandaat est expérimental. C'est un langage ouvert avec une référence qui fonctionne,
 pas un produit fini.
 
-- Il existe une [application](../app/README.md) qui montre AXL et vous permet de l'essayer. Relier un
+- Il existe une [application](../app/README.md) qui montre Volmandaat et vous permet de l'essayer. Relier un
   assistant à un vrai appareil est autre chose : quelqu'un qui a quelques connaissances techniques
   doit le mettre en place.
-- Les appareils ne sont pas vendus avec AXL aujourd'hui. En pratique, tout passe par un pont :
-  votre assistant parle au pont comme à n'importe quel autre connecteur, et le pont parle AXL à
+- Les appareils ne sont pas vendus avec Volmandaat aujourd'hui. En pratique, tout passe par un pont :
+  votre assistant parle au pont comme à n'importe quel autre connecteur, et le pont parle Volmandaat à
   l'appareil ou au programme. Pour les anciens appareils et les voitures, il existe un adaptateur.
 - Les cas pratiques testés tournent contre des systèmes simulés (banque, comptabilité,
   lampe, pompe). Les messages, les droits, le chiffrement et les journaux sont réels.
 - Les contrôles de sécurité ont été faits en interne, avec l'aide de l'IA. Il n'y a pas encore
-  d'audit externe indépendant. N'utilisez donc pas AXL là où une erreur met des personnes en
+  d'audit externe indépendant. N'utilisez donc pas Volmandaat là où une erreur met des personnes en
   danger, et lisez l'[avertissement](../DISCLAIMER.md) : vous l'utilisez à vos risques et périls.
 
-AXL est gratuit et open source. Il n'y a pas d'abonnement et aucune entreprise ne voit vos
+Volmandaat est gratuit et open source. Il n'y a pas d'abonnement et aucune entreprise ne voit vos
 données : tout tourne sur vos propres appareils.
 
 ## Voyez par vous-même, en cinq minutes
@@ -60,7 +60,7 @@ tapez ces deux lignes :
 
 ```
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl demo --lang fr
+python -m volmandaat demo --lang fr
 ```
 
 Vous voyez alors une courte histoire qui se passe réellement sur votre ordinateur : vous donnez à
@@ -69,7 +69,7 @@ un essai à blanc suit, la lampe signe un reçu, un inconnu muni d'un droit copi
 après le retrait du droit plus rien ne se passe. La lampe est simulée ; les clés, le chiffrement
 et les contrôles sont réels.
 
-Pour l'enlever : `pip uninstall axl-proto`.
+Pour l'enlever : `pip uninstall volmandaat`.
 
 ## Comment l'utiliser avec votre propre assistant
 
@@ -115,7 +115,7 @@ du [pont MCP](mcp-bridge.md) (en anglais) ; donnez-le à la personne qui l'insta
 
 ## Pour aller plus loin
 
-- [Pourquoi AXL](pourquoi-axl.md) : cas d'usage en comptabilité, commerce, robotique et droit, avec des mesures
+- [Pourquoi Volmandaat](pourquoi-volmandaat.md) : cas d'usage en comptabilité, commerce, robotique et droit, avec des mesures
 - [Formes compactes pour les petites puces](forme-pico.md)
 - [Les cas pratiques testés](scenarios.md) (en anglais)
 - [Le site](https://stijnmollemans.github.io/axl/?lang=fr)

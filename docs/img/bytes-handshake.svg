@@ -11,6 +11,6 @@
 <text class="s" x="16" y="44">Measured handshakes (lower is better).</text>
 <line class="ax" x1="260" x2="260" y1="58" y2="138"/>
 <g><title>TLS 1.3 + TCP (2 round trips): 4,268 B</title><text class="l" x="250" y="81" text-anchor="end">TLS 1.3 + TCP (2 round trips)</text><rect class="oth" x="260" y="66" width="284.0" height="22" rx="4"/><text class="v" x="552.0" y="82">4,268 B</text></g>
-<g><title>AXL Noise IK + hello (1 round trip): 444 B</title><text class="l" x="250" y="121" text-anchor="end">AXL Noise IK + hello (1 round trip)</text><rect class="axl" x="260" y="106" width="29.5" height="22" rx="4"/><text class="v" x="297.5" y="122">444 B  (−90%)</text></g>
-<text class="s" x="16" y="166">TLS measured with a small 2-certificate ECDSA chain; it authenticates only the server, AXL both sides.</text>
+<g><title>Volmandaat Noise IK + hello (1 round trip): 444 B</title><text class="l" x="250" y="121" text-anchor="end">Volmandaat Noise IK + hello (1 round trip)</text><rect class="axl" x="260" y="106" width="29.5" height="22" rx="4"/><text class="v" x="297.5" y="122">444 B  (−90%)</text></g>
+<text class="s" x="16" y="166">TLS measured with a small 2-certificate ECDSA chain; it authenticates only the server, Volmandaat both sides.</text>
 </svg>

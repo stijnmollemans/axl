@@ -2,15 +2,15 @@
 
     python site/build.py
 
-Writes site/forms.json (example messages in their three forms, made by python/axl),
-site/primer.txt (and the same text as python/axl/primer.txt), site/axl.schema.json (JSON Schema of
+Writes site/forms.json (example messages in their three forms, made by python/volmandaat),
+site/primer.txt (and the same text as python/volmandaat/primer.txt), site/axl.schema.json (JSON Schema of
 a message), site/errors.json (every error code and what to do after it), site/llms-full.txt, site/results.json, site/security.json (the three security
-modes: measured numbers from bench/results.json, the words and the advice of python/axl/security.py)
+modes: measured numbers from bench/results.json, the words and the advice of python/volmandaat/security.py)
 and site/scenarios.json (the scenarios of python/examples/scenarios.py, run here), and site/models.json with the
-table in docs/models.md (which models learned AXL from the primer: the results in sdlc/evals/results). Run bench/run.py
+table in docs/models.md (which models learned Volmandaat from the primer: the results in sdlc/evals/results). Run bench/run.py
 and bench/charts.py first when the numbers change.
 
-AXL was conceived by Stijn Mollemans. See NOTICE.
+Volmandaat was conceived by Stijn Mollemans. See NOTICE.
 """
 import json
 import os
@@ -22,11 +22,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, os.path.join(ROOT, "python"))
 
-from axl import message as m  # noqa: E402
-from axl import security  # noqa: E402
-from axl.__main__ import ERRORS  # noqa: E402
-from axl.check import json_schema  # noqa: E402
-from axl.explain import explain  # noqa: E402
+from volmandaat import message as m  # noqa: E402
+from volmandaat import security  # noqa: E402
+from volmandaat.__main__ import ERRORS  # noqa: E402
+from volmandaat.check import json_schema  # noqa: E402
+from volmandaat.explain import explain  # noqa: E402
 
 # The examples at the top of the page, in tab order. "ask" is how a person would put it to their
 # assistant today; the three forms below it are generated from the message itself.
@@ -86,7 +86,7 @@ VIA = {"local": "open weights, run by us on a processor", "api": "the provider's
 
 
 def models(primer_hash):
-    """Which models learned AXL from the primer: one row per file in sdlc/evals/results, best first.
+    """Which models learned Volmandaat from the primer: one row per file in sdlc/evals/results, best first.
     'current' says whether the model read the primer as it is today."""
     folder = os.path.join(ROOT, "sdlc", "evals", "results")
     with open(os.path.join(ROOT, "sdlc", "evals", "cases.json"), encoding="utf-8") as f:
@@ -103,7 +103,7 @@ def models(primer_hash):
             r'"to"\s*:\s*"door\.open"', hidden["answer"]) else "wrong answer")
         hard = [c["pass"] for c in r["cases"] if c["id"] in complex_ids]
         rule = [c["pass"] for c in r["cases"] if c["id"] not in complex_ids]
-        # the same model with the example turns of `axl primer --chat` in front of each question
+        # the same model with the example turns of `volmandaat primer --chat` in front of each question
         shown = os.path.join(folder, "examples", name)
         with_examples = None
         if os.path.exists(shown):
@@ -143,8 +143,8 @@ def main():
         json.dump(forms, f, ensure_ascii=False, indent=1)
     primer = open(os.path.join(ROOT, "PRIMER.md"), encoding="utf-8").read()
     block = primer.split("```text", 1)[1].split("```", 1)[0].strip() + "\n"
-    # the same block next to the page and inside the package (`axl primer` prints it offline)
-    for where in (os.path.join(HERE, "primer.txt"), os.path.join(ROOT, "python", "axl", "primer.txt")):
+    # the same block next to the page and inside the package (`volmandaat primer` prints it offline)
+    for where in (os.path.join(HERE, "primer.txt"), os.path.join(ROOT, "python", "volmandaat", "primer.txt")):
         with open(where, "w", encoding="utf-8", newline="\n") as f:
             f.write(block)
     # what a tool or a model can check its own output against: the shape of a message, and what
@@ -157,13 +157,13 @@ def main():
         f.write("\n")
     spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
     with open(os.path.join(HERE, "llms-full.txt"), "w", encoding="utf-8") as f:
-        f.write("# AXL — full text for language models\n\nConceived by Stijn Mollemans. "
-                "Source: https://github.com/stijnmollemans/axl\n\n## Primer (how to speak AXL)\n\n"
+        f.write("# Volmandaat: full text for language models\n\nConceived by Stijn Mollemans. "
+                "Source: https://github.com/stijnmollemans/axl\n\n## Primer (how to speak AXL/1, the message format of Volmandaat)\n\n"
                 + block + "\n---\n\n" + spec)
     shutil.copy(os.path.join(ROOT, "bench", "results.json"), os.path.join(HERE, "results.json"))
     with open(os.path.join(ROOT, "bench", "results.json"), encoding="utf-8") as f:
         modes = json.load(f)["security"]
-    # The advice shown on the page is computed here by axl.security.advise, for every answer a
+    # The advice shown on the page is computed here by volmandaat.security.advise, for every answer a
     # visitor can give, so the page and the command line can never disagree.
     advice = {f"{years}|{rules}|{nano}": list(security.advise(
         keep_years=years, rules=rules if rules in ("eu", "pure") else None, nano=bool(nano),

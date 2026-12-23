@@ -1,6 +1,6 @@
-# Contributing to AXL
+# Contributing to Volmandaat
 
-Thank you for helping. AXL was originated by Stijn Mollemans; contributions of all sizes are welcome.
+Thank you for helping. Volmandaat was originated by Stijn Mollemans; contributions of all sizes are welcome.
 
 ## Ground rules
 
@@ -11,7 +11,7 @@ Thank you for helping. AXL was originated by Stijn Mollemans; contributions of a
    the same test vectors.
 4. **New behaviour comes with tests** in the automated test suite. A security change needs a test
    that fails before the fix and passes after it.
-5. **No new mandatory dependencies.** AXL needs only a CBOR codec, X25519, Ed25519,
+5. **No new mandatory dependencies.** Volmandaat needs only a CBOR codec, X25519, Ed25519,
    ChaCha20-Poly1305 and BLAKE2s.
 
 ## Reporting a bug or asking for something

@@ -1,4 +1,4 @@
-"""A2A <-> AXL bridge tests (A2A v1.0, JSON-RPC binding). Standard library only;
+"""A2A <-> Volmandaat bridge tests (A2A v1.0, JSON-RPC binding). Standard library only;
 interop with the official a2a-sdk runs when it is installed."""
 import json
 import socket
@@ -7,12 +7,12 @@ import urllib.request
 
 import pytest
 
-from axl import message as m
-from axl.a2a import A2aClient, A2aError, A2aGateway, A2aServer
-from axl.bridge import AuditLog, DeviceBridge, Peer, Pins, ToolHost, verify_audit
-from axl.link import Server, connect
-from axl.noise import KeyPair
-from axl.token import Signer, issue
+from volmandaat import message as m
+from volmandaat.a2a import A2aClient, A2aError, A2aGateway, A2aServer
+from volmandaat.bridge import AuditLog, DeviceBridge, Peer, Pins, ToolHost, verify_audit
+from volmandaat.link import Server, connect
+from volmandaat.noise import KeyPair
+from volmandaat.token import Signer, issue
 
 b64 = lambda b: "b64:" + m.b64e(b)  # noqa: E731
 
@@ -151,7 +151,7 @@ def test_client_refuses_plain_http():
         A2aClient("http://agent.example.com")
 
 
-# ---- gateway: A2A agents -> AXL tools ----------------------------------------------
+# ---- gateway: A2A agents -> Volmandaat tools ----------------------------------------------
 
 def gateway_setup(server, tmp_path, pins=None, approve=True):
     owner, gw_id, gw_dh, agent = Signer(), Signer(), KeyPair(), Signer()
@@ -231,7 +231,7 @@ def test_gateway_blocks_changed_skill(server, tmp_path):
     assert not gw.tools["a2a.books.fin.invoice"].blocked
 
 
-# ---- full chain: A2A client -> A2aServer -> DeviceBridge -> AXL device ---------------
+# ---- full chain: A2A client -> A2aServer -> DeviceBridge -> Volmandaat device ---------------
 
 def test_full_chain_to_real_axl_device(tmp_path):
     owner, arm_id, arm_dh = Signer(), Signer(), KeyPair()

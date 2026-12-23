@@ -4,11 +4,11 @@ import time
 
 import pytest
 
-from axl import message as m
-from axl.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
-from axl.explain import explain
+from volmandaat import message as m
+from volmandaat.bridge import AuditLog, ToolFailure, ToolHost, verify_audit
+from volmandaat.explain import explain
 b64 = lambda b: "b64:" + m.b64e(b)  # noqa: E731
-from axl.token import Signer, issue, token_hash
+from volmandaat.token import Signer, issue, token_hash
 
 
 class FakeConn:

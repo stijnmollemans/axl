@@ -10,18 +10,18 @@ import time
 
 import pytest
 
-from axl import message as m
-from axl import noise
-from axl.a2a import A2aGateway, A2aServer
-from axl.bridge import (AuditLog, DeviceBridge, McpGateway, Peer, Pins, ToolFailure, ToolHost, _AxlValue,
+from volmandaat import message as m
+from volmandaat import noise
+from volmandaat.a2a import A2aGateway, A2aServer
+from volmandaat.bridge import (AuditLog, DeviceBridge, McpGateway, Peer, Pins, ToolFailure, ToolHost, _AxlValue,
                         _peers_from_args, describe_hash, main, verify_audit, MAX_CACHED_CAPS)
-from axl.explain import explain
-from axl.link import LinkError, Server, accept, connect
-from axl.mcp import McpError
-from axl.noise import KeyPair
-from axl.plan import IdemStore
-from axl.schema import MAX_VALIDATE_WORK, SchemaError, json_to_axl, to_mini, validate
-from axl.token import Signer, issue
+from volmandaat.explain import explain
+from volmandaat.link import LinkError, Server, accept, connect
+from volmandaat.mcp import McpError
+from volmandaat.noise import KeyPair
+from volmandaat.plan import IdemStore
+from volmandaat.schema import MAX_VALIDATE_WORK, SchemaError, json_to_axl, to_mini, validate
+from volmandaat.token import Signer, issue
 
 b64 = lambda b: "b64:" + m.b64e(b)  # noqa: E731
 
@@ -448,7 +448,7 @@ def test_rp10_capability_cache_keeps_only_a_few_chains():
         hashes.append(leaf)
     assert len(conn._axl_caps) == MAX_CACHED_CAPS
     # a forgotten chain is simply asked for again
-    from axl.token import token_hash
+    from volmandaat.token import token_hash
     r = h.handle(conn, call("lamp.set", {}, {"h": b64(token_hash(hashes[0]))}))
     assert r["err"]["code"] == "denied" and "send the full chain" in r["err"]["msg"]
     assert h.handle(conn, call("lamp.set", {}, {"h": b64(token_hash(hashes[-1]))}))["op"] == "result"
@@ -581,13 +581,13 @@ def test_p12_text_inside_structured_mcp_data_is_marked():
 # ---- R-C7 (Python side): one-way reports carry a counter the receiver checks -----------------
 
 def test_rc7_accept_seq_refuses_replays_and_reports_without_a_counter():
-    from axl.session import accept_seq
+    from volmandaat.session import accept_seq
     report = lambda n: {"v": 1, "op": "event", "id": 0, "res": {"t": 21}, "meta": {"seq": n}}  # noqa: E731
     nxt = accept_seq(0, report(0))
     nxt = accept_seq(nxt, report(5))          # gaps are fine (lost reports)
     assert nxt == 6
     for bad in (report(5), report(0), {"v": 1, "op": "event", "id": 0, "res": {}}, report(True), report(-1)):
-        with pytest.raises(m.AXLError):
+        with pytest.raises(m.VolmandaatError):
             accept_seq(nxt, bad)
 
 # ---- found by a random search on 2026-12-22 (1.0 rc1) ---------------------------------------
@@ -597,9 +597,9 @@ def test_half_a_character_is_not_text():
     for bad in ('{"v":1,"op":"call","id":1,"to":"x","args":{"a":"\\ud800"}}', '{"v":1,"op":"call","id":1,"to":"x\\udc00"}',
                 '{"v":1,"op":"call","id":1,"to":"x","args":{"\\ud800":1}}',
                 '{"v":1,"op":"result","id":1,"res":{"$untrusted":"\\ud800"}}'):
-        with pytest.raises(m.AXLError, match="surrogate"):
+        with pytest.raises(m.VolmandaatError, match="surrogate"):
             m.parse_text(bad)
-        with pytest.raises(m.AXLError, match="surrogate"):
+        with pytest.raises(m.VolmandaatError, match="surrogate"):
             m.to_binary(json.loads(bad))
     good = '{"v":1,"op":"call","id":1,"to":"x","args":{"a":"\\ud83d\\ude00"}}'      # a pair is one character
     assert m.from_binary(m.to_binary(m.parse_text(good)))["args"] == {"a": "\U0001f600"}
@@ -638,7 +638,7 @@ def test_a_call_that_cannot_be_written_is_refused_and_the_channel_stays():
         name = next(t["name"] for t in bridge.list_tools() if t["name"].endswith("note_add"))
         bad = bridge.call_tool(name, {"text": "half \ud800"})
         assert bad["isError"] and "cannot be sent" in bad["content"][0]["text"]
-        with pytest.raises(m.AXLError):
+        with pytest.raises(m.VolmandaatError):
             peer.request(call("note.add", {"text": "\ud800"}, {"chain": [b64(tok)]}))
         assert bridge.call_tool(name, {"text": "whole"})["structuredContent"] == {"text": "whole"} and opened == [1]
         peer.close() if hasattr(peer, "close") else None

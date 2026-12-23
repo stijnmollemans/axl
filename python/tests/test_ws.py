@@ -12,10 +12,10 @@ import time
 
 import pytest
 
-from axl import link, ws
-from axl.link import LinkError, Tickets
-from axl.noise import KemKeyPair, KeyPair
-from axl.token import PQSigner, Signer, pq_signatures_available
+from volmandaat import link, ws
+from volmandaat.link import LinkError, Tickets
+from volmandaat.noise import KemKeyPair, KeyPair
+from volmandaat.token import PQSigner, Signer, pq_signatures_available
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CALL = {"v": 1, "op": "call", "id": 1, "to": "echo", "args": {"n": 1}}
@@ -592,7 +592,7 @@ def test_a_look_at_the_connection_sees_a_goodbye_and_answers_pings(door, certifi
 def test_a_peer_of_the_bridge_goes_on_and_reconnects(door, certificate, over):
     """Many requests on one channel, with pings in between; after the device closed a silent channel the
     next call opens a new one and is not reported as lost."""
-    from axl.bridge import Peer
+    from volmandaat.bridge import Peer
     srv, opened = door(idle_timeout=0.8), []
     url, trust, front = srv.url, None, None
     if over == "wss":
@@ -624,18 +624,18 @@ def test_a_ticket_that_was_lost_leads_to_a_full_handshake(door):
 # ---- the command line -------------------------------------------------------------------------
 
 def test_the_bridge_over_a_websocket(tmp_path):
-    from axl.bridge import _peers_from_args, main
+    from volmandaat.bridge import _peers_from_args, main
     import argparse
     import json
     for who in ("owner", "gw", "agent"):
         main(["keygen", str(tmp_path / f"{who}.json")])
     keys = {w: json.loads((tmp_path / f"{w}.json").read_text()) for w in ("owner", "gw", "agent")}
     server = [sys.executable, os.path.join(HERE, "..", "examples", "finance_mcp_server.py")]
-    tok = subprocess.run([sys.executable, "-m", "axl.bridge", "issue", "--owner", str(tmp_path / "owner.json"),
+    tok = subprocess.run([sys.executable, "-m", "volmandaat.bridge", "issue", "--owner", str(tmp_path / "owner.json"),
                           "--holder", keys["agent"]["ed25519_pub"], "--target", "*", "--ops", "call,discover"],
                          capture_output=True, text=True, check=True).stdout
     (tmp_path / "tok").write_text(tok)
-    p = subprocess.Popen([sys.executable, "-m", "axl.bridge", "expose-mcp", "--key", str(tmp_path / "gw.json"), "--owner-pub",
+    p = subprocess.Popen([sys.executable, "-m", "volmandaat.bridge", "expose-mcp", "--key", str(tmp_path / "gw.json"), "--owner-pub",
                           keys["owner"]["ed25519_pub"], "--listen", "127.0.0.1:0", "--ws-listen", "127.0.0.1:0",
                           "--ws-origin", "https://office.example", "--tofu",
                           "--pins", str(tmp_path / "p.json"), "--", *server], stderr=subprocess.PIPE, text=True,

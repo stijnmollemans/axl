@@ -1,5 +1,5 @@
 /* Deterministic CBOR (RFC 8949 section 4.2.1): writer, validator, reader.
- * Mirrors python/axl/cbor.py exactly: shortest integers and floats, sorted map
+ * Mirrors python/volmandaat/cbor.py exactly: shortest integers and floats, sorted map
  * keys, no indefinite lengths, strict UTF-8, nesting depth <= 16.
  * Originated by Stijn Mollemans. Apache-2.0. */
 #include "axl_internal.h"

@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use AXL, please cite it as below and keep the originator credit."
-title: "AXL — Agent eXchange Language"
+message: "If you use Volmandaat, please cite it as below and keep the originator credit."
+title: "Volmandaat"
 abstract: "A compact, always-encrypted message language between AI agents and infrastructure, from IoT chips to servers."
 authors:
   - family-names: Mollemans

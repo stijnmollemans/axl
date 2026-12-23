@@ -209,7 +209,7 @@ def test_the_fresh_cases_use_no_tool_that_the_primer_or_the_other_cases_show():
     assert set(FRESH) == set(reference) and not set(FRESH) & (set(CASES) | set(HELDOUT))
     seen = json.dumps(CASES) + json.dumps(HELDOUT)
     for name in ("primer.txt", "primer_examples.json"):
-        with open(os.path.join(ROOT, "python", "axl", name), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "python", "volmandaat", name), encoding="utf-8") as f:
             seen += f.read()
     for name, case in FRESH.items():
         assert run.grade(case, reference[name])[0], name

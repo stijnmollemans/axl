@@ -2,7 +2,7 @@
 
 Nederlands: [kassa.md](kassa.md). Français : [caisse.md](caisse.md). Specification:
 [SPEC §5.12](../SPEC.md) (receipts). Why and how it was built:
-[intents/0007-signed-till-ticket](intents/0007-signed-till-ticket/intent.md). AXL is
+[intents/0007-signed-till-ticket](intents/0007-signed-till-ticket/intent.md). Volmandaat is
 experimental; the audits are internal and AI-assisted. Use at your own risk:
 [DISCLAIMER.md](../DISCLAIMER.md).
 
@@ -22,7 +22,7 @@ no network, no account, no till maker in between.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
-python -m axl ticket demo
+python -m volmandaat ticket demo
 ```
 
 ```
@@ -43,7 +43,7 @@ A ticket a model made up, signed with another key: refused (this ticket was not 
 ```
 
 The shop, the expense desk and the bookkeeper in the demo run on your own computer. To check a
-ticket you were given: `python -m axl ticket check <signed form> --key <the till's key>`.
+ticket you were given: `python -m volmandaat ticket check <signed form> --key <the till's key>`.
 
 ## How it works
 
@@ -120,8 +120,8 @@ anyone, in any later session, changes nothing and says who was first.
 ## In your own program
 
 ```python
-from axl.till import Till, add_till_tools, add_claim_tools, pack, verify_ticket, verify_day, EXPENSE_FLOW
-from axl.followup import Worklist
+from volmandaat.till import Till, add_till_tools, add_claim_tools, pack, verify_ticket, verify_day, EXPENSE_FLOW
+from volmandaat.followup import Worklist
 
 till = Till("BE0123456749", "K1", key=device.public, path="till.book")
 add_till_tools(door, till)                    # till.sell, till.refund, till.close, book.*
@@ -194,4 +194,4 @@ selling and refunding apart.
 These references explain why the case looks the way it does. They are not legal or tax advice:
 see [DISCLAIMER.md](../DISCLAIMER.md).
 
-AXL was conceived by Stijn Mollemans. See [NOTICE](../NOTICE).
+Volmandaat was conceived by Stijn Mollemans. See [NOTICE](../NOTICE).

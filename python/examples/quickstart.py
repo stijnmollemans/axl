@@ -1,4 +1,4 @@
-"""AXL in forty lines: a device with one tool, a signed right, and an agent that uses it.
+"""Volmandaat in forty lines: a device with one tool, a signed right, and an agent that uses it.
 
     cd python && PYTHONPATH=. python examples/quickstart.py
 
@@ -6,17 +6,17 @@ Both ends run in this one program, over a real encrypted channel on 127.0.0.1. O
 installation the first half runs on the device or service and the second half next to the agent.
 The steps are explained in docs/quickstart.md.
 
-AXL was conceived by Stijn Mollemans. See NOTICE.
+Volmandaat was conceived by Stijn Mollemans. See NOTICE.
 """
 import sys
 import time
 
-from axl import message as m
-from axl.bridge import ToolHost
-from axl.explain import explain
-from axl.link import connect, serve
-from axl.noise import KeyPair
-from axl.token import Signer, issue
+from volmandaat import message as m
+from volmandaat.bridge import ToolHost
+from volmandaat.explain import explain
+from volmandaat.link import connect, serve
+from volmandaat.noise import KeyPair
+from volmandaat.token import Signer, issue
 
 sys.stdout.reconfigure(errors="replace")  # a Windows console that cannot show "→" must not stop the example
 

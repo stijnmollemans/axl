@@ -8,7 +8,7 @@ description: Use when writing or changing text people read - the website, README
 1. Every number comes from `bench/results.json` or from a test, and the text says how it was
    measured when that is not obvious. An estimate is called an estimate.
 2. A scenario is on the site only when `python/tests/test_scenarios.py` runs it.
-3. Say what is not there yet: AXL is experimental, the audits are internal and AI-assisted, there
+3. Say what is not there yet: Volmandaat is experimental, the audits are internal and AI-assisted, there
    is no independent external audit, hardware claims measured in a simulator say so.
 4. A comparison with another protocol names the version compared and where the other is ahead.
 5. Write the way people talk: follow "How the site sounds" below. Link to a report or a guide
@@ -16,12 +16,12 @@ description: Use when writing or changing text people read - the website, README
 6. English, Dutch and French say the same thing. Change all three, or say which one is behind.
 7. No credit paragraph at the top of a document. The credit to Stijn Mollemans stays in NOTICE,
    the licences and the site footer, and is never removed.
-8. Site data is generated: change the source (`PRIMER.md`, `python/axl`, `bench`), then run
+8. Site data is generated: change the source (`PRIMER.md`, `python/volmandaat`, `bench`), then run
    `python site/build.py`.
 
 ## How the site sounds
 
-Stijn asked for this on 2026-12-22, and asked to keep the site up to date in this style whenever AXL
+Stijn asked for this on 2026-12-22, and asked to keep the site up to date in this style whenever Volmandaat
 changes. A change that people can notice updates `site/index.html` in the same pull request.
 
 Write as you would explain it to a client across the table: "u" in Dutch, "vous" in French, "you" in
