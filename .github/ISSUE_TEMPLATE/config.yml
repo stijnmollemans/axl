@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability (private)
-    url: https://github.com/stijnmollemans/axl/security/advisories/new
+    url: https://github.com/stijnmollemans/volmandaat/security/advisories/new
     about: Never report security problems in public issues.
   - name: Read the specification
-    url: https://github.com/stijnmollemans/axl/blob/main/SPEC.md
+    url: https://github.com/stijnmollemans/volmandaat/blob/main/SPEC.md
     about: Most questions are answered in SPEC.md and PRIMER.md.

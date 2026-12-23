@@ -8,15 +8,15 @@ a shorter guide: [first steps](first-steps.md) ([Nederlands](eerste-stappen.md),
 ## 1. Install and look
 
 ```sh
-git clone https://github.com/stijnmollemans/axl
-cd axl/python
+git clone https://github.com/stijnmollemans/volmandaat
+cd volmandaat/python
 pip install -e ".[test]"
 volmandaat demo                      # or: python -m volmandaat demo --lang nl
 ```
 
 Without git, one line does the same:
-`pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"`.
-Without installing at all, run from `axl/python` with `PYTHONPATH=.`
+`pip install "https://github.com/stijnmollemans/volmandaat/archive/refs/heads/main.zip#subdirectory=python"`.
+Without installing at all, run from `volmandaat/python` with `PYTHONPATH=.`
 (PowerShell: `$env:PYTHONPATH="."`), which needs only `pip install cryptography`.
 
 The demo plays one story over a real encrypted channel on your machine: an owner gives an
@@ -91,10 +91,10 @@ A model writes the JSON text form; your code converts and encrypts. Four files a
 
 | File | What it is |
 | --- | --- |
-| `volmandaat primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak Volmandaat |
-| `volmandaat schema`, or [axl.schema.json](https://stijnmollemans.github.io/axl/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
-| `volmandaat errors --json`, or [errors.json](https://stijnmollemans.github.io/axl/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
-| [llms.txt](https://stijnmollemans.github.io/axl/llms.txt) | the summary and the links, for a model that reads the site |
+| `volmandaat primer`, or [primer.txt](https://stijnmollemans.github.io/volmandaat/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak Volmandaat |
+| `volmandaat schema`, or [axl.schema.json](https://stijnmollemans.github.io/volmandaat/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
+| `volmandaat errors --json`, or [errors.json](https://stijnmollemans.github.io/volmandaat/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
+| [llms.txt](https://stijnmollemans.github.io/volmandaat/llms.txt) | the summary and the links, for a model that reads the site |
 
 A loop that holds up in practice:
 

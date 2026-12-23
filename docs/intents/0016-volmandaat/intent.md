@@ -29,8 +29,8 @@ lines of the README and the site did not say who it is for. Stijn aims it at Bel
 
 ## Open questions
 
-- The name of the repository, and with it every address with `/axl`. Only the owner can change it. GitHub
-  redirects a repository after a rename. It does not redirect its GitHub Pages site.
+- The repository gets the name `volmandaat` too. GitHub redirects the old repository address. It does not redirect
+  the old site, so every address here changes in one pull request that is merged right after the rename.
 - A search for "volmandaat" in the BOIP register on 2026-12-23 (Benelux, EU and international marks) gave no result.
   That is not legal advice, and a similar mark can still be an obstacle. An earlier choice, Parafo, was dropped:
   an app for signing PDF files has that name.

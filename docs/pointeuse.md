@@ -19,7 +19,7 @@ mêmes enregistrements signés. Toute personne qui a la clé publique de la poin
 ## Essayer
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/volmandaat/archive/refs/heads/main.zip#subdirectory=python"
 python -m volmandaat clock demo --lang fr
 ```
 

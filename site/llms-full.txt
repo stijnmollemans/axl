@@ -1,6 +1,6 @@
 # Volmandaat: full text for language models
 
-Conceived by Stijn Mollemans. Source: https://github.com/stijnmollemans/axl
+Conceived by Stijn Mollemans. Source: https://github.com/stijnmollemans/volmandaat
 
 ## Primer (how to speak AXL/1, the message format of Volmandaat)
 

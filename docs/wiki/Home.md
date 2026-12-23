@@ -7,9 +7,9 @@ each other, without loss and without man-in-the-middle attacks.
 Focus: repetitive work where **time savings and certainty** matter, in robotics and in
 white-collar processes such as administration, finance and legal.
 
-**Website:** https://stijnmollemans.github.io/axl/ · measured gains: −93 % tokens and ~15× faster for an
-agent booking 50 invoices, thanks to plans ([why Volmandaat](https://github.com/stijnmollemans/axl/blob/main/docs/why-volmandaat.md),
-[waarom Volmandaat](https://github.com/stijnmollemans/axl/blob/main/docs/waarom-volmandaat.md)).
+**Website:** https://stijnmollemans.github.io/volmandaat/ · measured gains: −93 % tokens and ~15× faster for an
+agent booking 50 invoices, thanks to plans ([why Volmandaat](https://github.com/stijnmollemans/volmandaat/blob/main/docs/why-volmandaat.md),
+[waarom Volmandaat](https://github.com/stijnmollemans/volmandaat/blob/main/docs/waarom-volmandaat.md)).
 
 ## Start here
 
@@ -22,4 +22,4 @@ agent booking 50 invoices, thanks to plans ([why Volmandaat](https://github.com/
 - [[Teach an AI Volmandaat]]: the prompt primer
 - [[Roadmap]] and [[FAQ]]
 
-The normative text is [SPEC.md](https://github.com/stijnmollemans/axl/blob/main/SPEC.md).
+The normative text is [SPEC.md](https://github.com/stijnmollemans/volmandaat/blob/main/SPEC.md).

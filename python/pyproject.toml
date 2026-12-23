@@ -15,8 +15,8 @@ pq = ["cryptography>=48"]  # hybrid and post-quantum modes: ML-KEM, ML-DSA (SPEC
 volmandaat = "volmandaat.__main__:main"
 
 [project.urls]
-Homepage = "https://stijnmollemans.github.io/axl/"
-Repository = "https://github.com/stijnmollemans/axl"
+Homepage = "https://stijnmollemans.github.io/volmandaat/"
+Repository = "https://github.com/stijnmollemans/volmandaat"
 
 [build-system]
 requires = ["setuptools>=69"]

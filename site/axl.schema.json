@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "https://stijnmollemans.github.io/axl/axl.schema.json",
+ "$id": "https://stijnmollemans.github.io/volmandaat/axl.schema.json",
  "title": "Volmandaat message, text form, version 1",
  "type": "object",
  "additionalProperties": false,

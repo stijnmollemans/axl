@@ -4,7 +4,7 @@ name: Publish on PyPI
 # and types the version to publish; an upload to PyPI cannot be replaced afterwards (docs/sdlc.md).
 #
 # There is no password or token: PyPI trusts this workflow by name ("trusted publishing"). That has
-# to be set once on PyPI, with owner stijnmollemans, repository axl, workflow publish.yml and
+# to be set once on PyPI, with owner stijnmollemans, repository volmandaat, workflow publish.yml and
 # environment pypi. Until then the last job fails and nothing is published. The upload carries a
 # signed attestation that says which commit and workflow made it.
 

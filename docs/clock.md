@@ -19,7 +19,7 @@ registrations. Anyone who has the clock's public key can check them.
 ## Try it
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/volmandaat/archive/refs/heads/main.zip#subdirectory=python"
 python -m volmandaat clock demo
 ```
 
