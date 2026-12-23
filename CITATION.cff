@@ -8,7 +8,7 @@ authors:
     role: originator
 type: software
 license: Apache-2.0
-repository-code: "https://github.com/stijnmollemans/axl"
+repository-code: "https://github.com/stijnmollemans/volmandaat"
 version: 1.0.0
 date-released: 2026-12-22
 keywords:

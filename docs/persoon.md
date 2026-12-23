@@ -9,7 +9,7 @@ Een assistent mag veel zelf doen. Voor de rest moet hij het u vragen, en het toe
 handtekening. De vraag komt binnen op een pagina op uw eigen computer.
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/volmandaat/archive/refs/heads/main.zip#subdirectory=python"
 python -m volmandaat person demo --lang nl
 ```
 

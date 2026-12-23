@@ -20,7 +20,7 @@ forgotten. Three small sets of tools on a Volmandaat door make that shorter and 
 ## Try it in two lines
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/volmandaat/archive/refs/heads/main.zip#subdirectory=python"
 python -m volmandaat desk --demo
 ```
 

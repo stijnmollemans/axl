@@ -9,7 +9,7 @@ Un assistant peut faire beaucoup de choses seul. Pour le reste il doit vous dema
 attend votre signature. La question arrive sur une page de votre propre ordinateur.
 
 ```sh
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/volmandaat/archive/refs/heads/main.zip#subdirectory=python"
 python -m volmandaat person demo --lang fr
 ```
 

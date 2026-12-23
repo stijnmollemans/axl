@@ -1,4 +1,4 @@
-# Volmandaat
+# Volmandaat: signed limits for AI agents
 
 > Volmandaat is a compact, always-encrypted message language between AI agents, computers, servers, websites and IoT devices, conceived by Stijn Mollemans. Its message format is called AXL/1 (Agent eXchange Language), the name you see in the primer and the specification; until December 2026 the whole project was called AXL. One message has three exact forms: binary (deterministic CBOR) for machines, JSON text for AIs, and a sentence for people. Rights are signed capability tokens with limits, checked by the device itself. For repetitive work an agent sends one plan (`axl.plan`) instead of many tool calls; measured on booking 50 invoices this cuts the agent's input tokens by 93 % and its time about 15x.
 
@@ -8,40 +8,40 @@ Security modes: the user chooses classic (X25519), hybrid (X25519 + ML-KEM-768; 
 
 ## Docs
 
-- [Security modes: post-quantum or hybrid](https://github.com/stijnmollemans/axl/blob/main/docs/security-modes.md): how to choose, costs, what authorities recommend (also in Dutch and French)
-- [Message schema](https://stijnmollemans.github.io/axl/axl.schema.json): JSON Schema (2020-12) of one message in text form; check your output against it
-- [Error codes](https://stijnmollemans.github.io/axl/errors.json): for every err.code what it means, what to do next, and whether sending the same call again is safe
-- [App and installers](https://github.com/stijnmollemans/axl/blob/main/app/README.md): the command `volmandaat` and a window with 13 jobs from daily work to try (bookkeeping, a shop, contracts, the office), a checker for messages and e-invoices, and the primer, for Windows, macOS and Linux without Python; not signed with a paid certificate
-- [Quickstart](https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md): install, `volmandaat demo`, `volmandaat check` (names what is wrong with a message and returns the repair), a device with a signed right in forty lines
-- [First steps for users](https://github.com/stijnmollemans/axl/blob/main/docs/first-steps.md): what Volmandaat does for a person who uses an assistant, what it cannot do yet and what each refusal means (also in Dutch and French)
-- [Primer](https://stijnmollemans.github.io/axl/primer.txt): the ~1,000-token block that teaches a model to speak Volmandaat; which models learned it, measured: https://stijnmollemans.github.io/axl/models.json
-- [Full text for models](https://stijnmollemans.github.io/axl/llms-full.txt): primer plus the full specification
-- [Specification](https://github.com/stijnmollemans/axl/blob/main/SPEC.md): message format, verbs, security, transports, plans (§15)
-- [Why Volmandaat](https://github.com/stijnmollemans/axl/blob/main/docs/why-volmandaat.md): use cases in finance, retail IoT, robotics and legal, with measured gains
-- [Old equipment](https://github.com/stijnmollemans/axl/blob/main/docs/old-devices.md): which old devices run Volmandaat as it is, which need an adapter (8-bit chips, Modbus controllers, serial devices), with measurements
-- [Cars](https://github.com/stijnmollemans/axl/blob/main/docs/cars.md): reading a dashboard and fault codes through an OBD-II adapter; what is open and what is locked
-- [Certainty around one action](https://github.com/stijnmollemans/axl/blob/main/docs/certainty.md): budgets over many calls (token field bud; bud.per for a day, week or month), the signature of one or more other people on one exact call (apr, apr.n, ext.apr), withdrawing a right (axl.revoke) and receipts signed by the device (meta.rcpt); SPEC 5.9 to 5.12; in Python and in the C core for chips (chains of at most 4 rights, whole numbers only)
-- [The person decides](https://github.com/stijnmollemans/axl/blob/main/docs/person.md): the screen on which a person answers yes, no or another value (tools person.ask {to, args, rsc, why?, open?} and person.answer {id, wait?}); the bridge asks for an MCP client, which makes one ordinary call; SPEC 7.2
-- [Office work](https://github.com/stijnmollemans/axl/blob/main/docs/office.md): e-invoices (Peppol BIS 3, UBL) read and recomputed by the device (tools inv.read, inv.check, inv.list), bank statements (CODA) read and recomputed, where an invoice becomes paid only from a line of a statement (bank.read, bank.list, bank.settle), a follow-up list that a later session picks up (todo.add, todo.step, todo.open, todo.get), and a local door for a browser or an assistant in one (volmandaat desk, SPEC 7.1)
-- [A till ticket that proves itself](https://github.com/stijnmollemans/axl/blob/main/docs/till.md): a shop's till signs every sale, refund and daily report with the receipt of SPEC 5.12 (tools till.sell, till.refund, till.close, book.report, book.day, book.ticket); the signed form of a ticket is a few hundred bytes and is checked offline with the till's public key (volmandaat ticket check); exp.claim takes a ticket in once; not a registered cash system, no tax advice
-- [A time clock that worker and employer can both prove](https://github.com/stijnmollemans/axl/blob/main/docs/clock.md): each punch is an approval of the worker (SPEC 5.10) and a receipt of the clock (SPEC 5.12), chained per worker (tools clock.punch, clock.ask, clock.mine, clock.sheet, staff.now, staff.asked, staff.decide, pay.sheet, view.staff, view.book, view.flags); a correction needs the worker's and a manager's signature; payroll gets minutes per day; everything is checked offline (volmandaat clock check)
-- [What else exists](https://github.com/stijnmollemans/axl/blob/main/docs/landscape-2026-12-20.md): comparison of 2026-12-20 with MCP, A2A, DCP, µACP, LAP, SLIM, IronMesh and the IETF agentproto drafts
-- [Cases the others do not have](https://github.com/stijnmollemans/axl/blob/main/docs/more-use-cases-2026-12-20.md): nine tested cases that only work when the device itself checks (scenarios 22 to 30), and eight cases Volmandaat cannot do yet
-- [Re-evaluation](https://github.com/stijnmollemans/axl/blob/main/docs/re-evaluation-2026-12-19.md): comparison of 2026-12-19 with MCP, A2A, µACP, CoAP and others, and what changed in Volmandaat as a result
+- [Security modes: post-quantum or hybrid](https://github.com/stijnmollemans/volmandaat/blob/main/docs/security-modes.md): how to choose, costs, what authorities recommend (also in Dutch and French)
+- [Message schema](https://stijnmollemans.github.io/volmandaat/axl.schema.json): JSON Schema (2020-12) of one message in text form; check your output against it
+- [Error codes](https://stijnmollemans.github.io/volmandaat/errors.json): for every err.code what it means, what to do next, and whether sending the same call again is safe
+- [App and installers](https://github.com/stijnmollemans/volmandaat/blob/main/app/README.md): the command `volmandaat` and a window with 13 jobs from daily work to try (bookkeeping, a shop, contracts, the office), a checker for messages and e-invoices, and the primer, for Windows, macOS and Linux without Python; not signed with a paid certificate
+- [Quickstart](https://github.com/stijnmollemans/volmandaat/blob/main/docs/quickstart.md): install, `volmandaat demo`, `volmandaat check` (names what is wrong with a message and returns the repair), a device with a signed right in forty lines
+- [First steps for users](https://github.com/stijnmollemans/volmandaat/blob/main/docs/first-steps.md): what Volmandaat does for a person who uses an assistant, what it cannot do yet and what each refusal means (also in Dutch and French)
+- [Primer](https://stijnmollemans.github.io/volmandaat/primer.txt): the ~1,000-token block that teaches a model to speak Volmandaat; which models learned it, measured: https://stijnmollemans.github.io/volmandaat/models.json
+- [Full text for models](https://stijnmollemans.github.io/volmandaat/llms-full.txt): primer plus the full specification
+- [Specification](https://github.com/stijnmollemans/volmandaat/blob/main/SPEC.md): message format, verbs, security, transports, plans (§15)
+- [Why Volmandaat](https://github.com/stijnmollemans/volmandaat/blob/main/docs/why-volmandaat.md): use cases in finance, retail IoT, robotics and legal, with measured gains
+- [Old equipment](https://github.com/stijnmollemans/volmandaat/blob/main/docs/old-devices.md): which old devices run Volmandaat as it is, which need an adapter (8-bit chips, Modbus controllers, serial devices), with measurements
+- [Cars](https://github.com/stijnmollemans/volmandaat/blob/main/docs/cars.md): reading a dashboard and fault codes through an OBD-II adapter; what is open and what is locked
+- [Certainty around one action](https://github.com/stijnmollemans/volmandaat/blob/main/docs/certainty.md): budgets over many calls (token field bud; bud.per for a day, week or month), the signature of one or more other people on one exact call (apr, apr.n, ext.apr), withdrawing a right (axl.revoke) and receipts signed by the device (meta.rcpt); SPEC 5.9 to 5.12; in Python and in the C core for chips (chains of at most 4 rights, whole numbers only)
+- [The person decides](https://github.com/stijnmollemans/volmandaat/blob/main/docs/person.md): the screen on which a person answers yes, no or another value (tools person.ask {to, args, rsc, why?, open?} and person.answer {id, wait?}); the bridge asks for an MCP client, which makes one ordinary call; SPEC 7.2
+- [Office work](https://github.com/stijnmollemans/volmandaat/blob/main/docs/office.md): e-invoices (Peppol BIS 3, UBL) read and recomputed by the device (tools inv.read, inv.check, inv.list), bank statements (CODA) read and recomputed, where an invoice becomes paid only from a line of a statement (bank.read, bank.list, bank.settle), a follow-up list that a later session picks up (todo.add, todo.step, todo.open, todo.get), and a local door for a browser or an assistant in one (volmandaat desk, SPEC 7.1)
+- [A till ticket that proves itself](https://github.com/stijnmollemans/volmandaat/blob/main/docs/till.md): a shop's till signs every sale, refund and daily report with the receipt of SPEC 5.12 (tools till.sell, till.refund, till.close, book.report, book.day, book.ticket); the signed form of a ticket is a few hundred bytes and is checked offline with the till's public key (volmandaat ticket check); exp.claim takes a ticket in once; not a registered cash system, no tax advice
+- [A time clock that worker and employer can both prove](https://github.com/stijnmollemans/volmandaat/blob/main/docs/clock.md): each punch is an approval of the worker (SPEC 5.10) and a receipt of the clock (SPEC 5.12), chained per worker (tools clock.punch, clock.ask, clock.mine, clock.sheet, staff.now, staff.asked, staff.decide, pay.sheet, view.staff, view.book, view.flags); a correction needs the worker's and a manager's signature; payroll gets minutes per day; everything is checked offline (volmandaat clock check)
+- [What else exists](https://github.com/stijnmollemans/volmandaat/blob/main/docs/landscape-2026-12-20.md): comparison of 2026-12-20 with MCP, A2A, DCP, µACP, LAP, SLIM, IronMesh and the IETF agentproto drafts
+- [Cases the others do not have](https://github.com/stijnmollemans/volmandaat/blob/main/docs/more-use-cases-2026-12-20.md): nine tested cases that only work when the device itself checks (scenarios 22 to 30), and eight cases Volmandaat cannot do yet
+- [Re-evaluation](https://github.com/stijnmollemans/volmandaat/blob/main/docs/re-evaluation-2026-12-19.md): comparison of 2026-12-19 with MCP, A2A, µACP, CoAP and others, and what changed in Volmandaat as a result
 
 ## Data
 
-- [Tested scenarios](https://stijnmollemans.github.io/axl/scenarios.json): scenarios from daily practice with every check and its result, from finance, retail and the home to care, industry, cars and small chips; the backends are simulated, the messages, rights and encryption are real; code in python/examples/scenarios.py, description in https://github.com/stijnmollemans/axl/blob/main/docs/scenarios.md
-- [Benchmark results](https://stijnmollemans.github.io/axl/results.json): tokens, time, bytes, handshake, sound
-- [Benchmark method](https://github.com/stijnmollemans/axl/blob/main/bench/README.md)
+- [Tested scenarios](https://stijnmollemans.github.io/volmandaat/scenarios.json): scenarios from daily practice with every check and its result, from finance, retail and the home to care, industry, cars and small chips; the backends are simulated, the messages, rights and encryption are real; code in python/examples/scenarios.py, description in https://github.com/stijnmollemans/volmandaat/blob/main/docs/scenarios.md
+- [Benchmark results](https://stijnmollemans.github.io/volmandaat/results.json): tokens, time, bytes, handshake, sound
+- [Benchmark method](https://github.com/stijnmollemans/volmandaat/blob/main/bench/README.md)
 
 ## Code
 
-- [Repository](https://github.com/stijnmollemans/axl): Python reference implementation, C core for microcontrollers (C99, no malloc), Fortran binding, assembly hot paths, MCP and A2A bridges
-- [MCP bridge](https://github.com/stijnmollemans/axl/blob/main/docs/mcp-bridge.md) and [A2A bridge](https://github.com/stijnmollemans/axl/blob/main/docs/a2a-bridge.md)
+- [Repository](https://github.com/stijnmollemans/volmandaat): Python reference implementation, C core for microcontrollers (C99, no malloc), Fortran binding, assembly hot paths, MCP and A2A bridges
+- [MCP bridge](https://github.com/stijnmollemans/volmandaat/blob/main/docs/mcp-bridge.md) and [A2A bridge](https://github.com/stijnmollemans/volmandaat/blob/main/docs/a2a-bridge.md)
 
 ## Optional
 
-- Status: experimental. Six internal, AI-assisted audits, with every finding and what was done about it: https://github.com/stijnmollemans/axl/tree/main/docs/audits . No independent external audit and no certification. Do not use for safety-critical systems.
-- Disclaimer: use at your own risk; offered as is, without warranty or liability to the extent the law allows: https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md
+- Status: experimental. Six internal, AI-assisted audits, with every finding and what was done about it: https://github.com/stijnmollemans/volmandaat/tree/main/docs/audits . No independent external audit and no certification. Do not use for safety-critical systems.
+- Disclaimer: use at your own risk; offered as is, without warranty or liability to the extent the law allows: https://github.com/stijnmollemans/volmandaat/blob/main/DISCLAIMER.md
 - License: code Apache 2.0 (keep the NOTICE crediting Stijn Mollemans), specification CC BY 4.0.

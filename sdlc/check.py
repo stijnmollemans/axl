@@ -141,7 +141,7 @@ def check_evals(problems):
 def check_badge_answers(problems):
     """.bestpractices.json proposes answers to bestpractices.dev: known values, and links that still lead somewhere."""
     answers = json.loads(read(".bestpractices.json"))
-    here = "https://github.com/stijnmollemans/axl/blob/main/"
+    here = "https://github.com/stijnmollemans/volmandaat/blob/main/"
     for key, value in answers.items():
         name, _, kind = key.rpartition("_")
         if kind == "status":

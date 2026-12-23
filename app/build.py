@@ -181,7 +181,7 @@ Replaces: axl-app
 Conflicts: axl-app
 Section: utils
 Priority: optional
-Homepage: https://stijnmollemans.github.io/axl/
+Homepage: https://stijnmollemans.github.io/volmandaat/
 Description: Volmandaat, a language between AI assistants and devices (app and command)
  The app shows Volmandaat at work on this machine, checks a message and holds the
  primer for an assistant. The command `volmandaat` does the same in a terminal.

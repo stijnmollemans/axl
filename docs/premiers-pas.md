@@ -48,7 +48,7 @@ données : tout tourne sur vos propres appareils.
 
 ## Voyez par vous-même, en cinq minutes
 
-Le plus simple est l'application : [téléchargez-la](https://stijnmollemans.github.io/axl/?lang=fr#download) pour Windows, macOS ou
+Le plus simple est l'application : [téléchargez-la](https://stijnmollemans.github.io/volmandaat/?lang=fr#download) pour Windows, macOS ou
 Linux, installez-la comme n'importe quel programme et choisissez une des 13 tâches du
 quotidien. Les fichiers
 ne sont pas signés avec un certificat payant, Windows et macOS avertissent donc au premier
@@ -59,7 +59,7 @@ ouvrez une fenêtre de commande (Windows : « Terminal » ou « PowerShell » ; 
 tapez ces deux lignes :
 
 ```
-pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
+pip install "https://github.com/stijnmollemans/volmandaat/archive/refs/heads/main.zip#subdirectory=python"
 python -m volmandaat demo --lang fr
 ```
 
@@ -118,4 +118,4 @@ du [pont MCP](mcp-bridge.md) (en anglais) ; donnez-le à la personne qui l'insta
 - [Pourquoi Volmandaat](pourquoi-volmandaat.md) : cas d'usage en comptabilité, commerce, robotique et droit, avec des mesures
 - [Formes compactes pour les petites puces](forme-pico.md)
 - [Les cas pratiques testés](scenarios.md) (en anglais)
-- [Le site](https://stijnmollemans.github.io/axl/?lang=fr)
+- [Le site](https://stijnmollemans.github.io/volmandaat/?lang=fr)

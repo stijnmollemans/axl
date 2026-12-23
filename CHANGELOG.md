@@ -10,6 +10,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   settings `AXL_BROWSER` and `AXL_GGWAVE_LIB` start with `VOLMANDAAT_`. The app and its installers carry the new name.
   The message format is still AXL/1 and no byte of it changed: devices and rights in use go on working. The C
   core keeps its names.
+- The repository and the website moved to `stijnmollemans/volmandaat` and https://stijnmollemans.github.io/volmandaat/.
+  The `$id` of the message schema moved with them. The schema itself is the same.
 - The README and the website start with what a Belgian office or shop does with it. The choice of encryption
   comes later on the page.
 

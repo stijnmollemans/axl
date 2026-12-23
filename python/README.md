@@ -14,13 +14,13 @@ python -m pytest -q
 
 Without installing, `PYTHONPATH=. python -m volmandaat demo` does the same.
 
-- Start here: [quickstart for developers](https://github.com/stijnmollemans/axl/blob/main/docs/quickstart.md)
-- For people who use an assistant: [first steps](https://github.com/stijnmollemans/axl/blob/main/docs/first-steps.md)
-- Specification: [SPEC.md](https://github.com/stijnmollemans/axl/blob/main/SPEC.md)
-- Website: https://stijnmollemans.github.io/axl/
+- Start here: [quickstart for developers](https://github.com/stijnmollemans/volmandaat/blob/main/docs/quickstart.md)
+- For people who use an assistant: [first steps](https://github.com/stijnmollemans/volmandaat/blob/main/docs/first-steps.md)
+- Specification: [SPEC.md](https://github.com/stijnmollemans/volmandaat/blob/main/SPEC.md)
+- Website: https://stijnmollemans.github.io/volmandaat/
 
 Experimental. Internal AI-assisted audits only, no independent external audit: do not use it for
 anything safety-critical. Use at your own risk, see the
-[disclaimer](https://github.com/stijnmollemans/axl/blob/main/DISCLAIMER.md).
+[disclaimer](https://github.com/stijnmollemans/volmandaat/blob/main/DISCLAIMER.md).
 
 Volmandaat was conceived by Stijn Mollemans. Code under Apache 2.0 (keep the NOTICE).

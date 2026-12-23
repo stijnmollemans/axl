@@ -15,6 +15,6 @@
 | Prompt injection via tools | Tool descriptions hashed and pinned; outside text tagged `$untrusted` |
 | Malformed input | Strict deterministic CBOR decoder, schema checks, size limits per profile |
 
-Which mode to choose: [security modes](https://github.com/stijnmollemans/axl/blob/main/docs/security-modes.md) ([Nederlands](https://github.com/stijnmollemans/axl/blob/main/docs/beveiligingsmodi.md), [français](https://github.com/stijnmollemans/axl/blob/main/docs/modes-de-securite.md)).
+Which mode to choose: [security modes](https://github.com/stijnmollemans/volmandaat/blob/main/docs/security-modes.md) ([Nederlands](https://github.com/stijnmollemans/volmandaat/blob/main/docs/beveiligingsmodi.md), [français](https://github.com/stijnmollemans/volmandaat/blob/main/docs/modes-de-securite.md)).
 
-Report vulnerabilities privately: see [SECURITY.md](https://github.com/stijnmollemans/axl/blob/main/SECURITY.md).
+Report vulnerabilities privately: see [SECURITY.md](https://github.com/stijnmollemans/volmandaat/blob/main/SECURITY.md).

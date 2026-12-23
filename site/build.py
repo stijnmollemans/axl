@@ -158,7 +158,7 @@ def main():
     spec = open(os.path.join(ROOT, "SPEC.md"), encoding="utf-8").read()
     with open(os.path.join(HERE, "llms-full.txt"), "w", encoding="utf-8") as f:
         f.write("# Volmandaat: full text for language models\n\nConceived by Stijn Mollemans. "
-                "Source: https://github.com/stijnmollemans/axl\n\n## Primer (how to speak AXL/1, the message format of Volmandaat)\n\n"
+                "Source: https://github.com/stijnmollemans/volmandaat\n\n## Primer (how to speak AXL/1, the message format of Volmandaat)\n\n"
                 + block + "\n---\n\n" + spec)
     shutil.copy(os.path.join(ROOT, "bench", "results.json"), os.path.join(HERE, "results.json"))
     with open(os.path.join(ROOT, "bench", "results.json"), encoding="utf-8") as f:
