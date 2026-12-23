@@ -1,6 +1,6 @@
 # Volmandaat
 
-**Your AI assistant does the work. You sign.**
+**Signed limits for AI agents.** Your AI assistant does the work. You sign.
 
 [![Security checks](https://github.com/stijnmollemans/volmandaat/actions/workflows/security.yml/badge.svg)](https://github.com/stijnmollemans/volmandaat/actions/workflows/security.yml)
 [![CodeQL](https://github.com/stijnmollemans/volmandaat/actions/workflows/codeql.yml/badge.svg)](https://github.com/stijnmollemans/volmandaat/actions/workflows/codeql.yml)

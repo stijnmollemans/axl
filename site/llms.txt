@@ -1,4 +1,4 @@
-# Volmandaat
+# Volmandaat: signed limits for AI agents
 
 > Volmandaat is a compact, always-encrypted message language between AI agents, computers, servers, websites and IoT devices, conceived by Stijn Mollemans. Its message format is called AXL/1 (Agent eXchange Language), the name you see in the primer and the specification; until December 2026 the whole project was called AXL. One message has three exact forms: binary (deterministic CBOR) for machines, JSON text for AIs, and a sentence for people. Rights are signed capability tokens with limits, checked by the device itself. For repetitive work an agent sends one plan (`axl.plan`) instead of many tool calls; measured on booking 50 invoices this cuts the agent's input tokens by 93 % and its time about 15x.
 

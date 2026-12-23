@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Volmandaat: your AI assistant works, you sign</title>
+<title>Volmandaat: signed limits for AI agents</title>
 <meta name="description" content="Volmandaat lets an AI assistant check e-invoices, book them and prepare payments within limits that you sign. For Belgian accounting offices and shops. Open source and experimental. Conceived by Stijn Mollemans.">
 <meta name="author" content="Stijn Mollemans">
-<meta property="og:title" content="Volmandaat: your AI assistant works, you sign">
+<meta property="og:title" content="Volmandaat: signed limits for AI agents">
 <meta property="og:description" content="You decide what an AI assistant may do with your invoices and payments. The program checks it and waits for your signature. Open source.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://stijnmollemans.github.io/volmandaat/">
@@ -734,7 +734,7 @@ cd ../c && make test                    # the C version for chips</span></pre>
     document.querySelectorAll('[data-set-lang]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.setLang===l)});
     try{localStorage.setItem('volmandaat-lang',l)}catch(e){}
     try{var u=new URL(location.href);if(u.searchParams.get('lang')!==l&&(u.searchParams.has('lang')||picked)){u.searchParams.set('lang',l);history.replaceState(null,'',u)}}catch(e){}
-    document.title={en:'Volmandaat: your AI assistant works, you sign',nl:'Volmandaat: uw AI-assistent werkt, u tekent',fr:'Volmandaat\u00a0: votre assistant IA travaille, vous signez'}[l];
+    document.title={en:'Volmandaat: signed limits for AI agents',nl:'Volmandaat: uw AI-assistent werkt, u tekent',fr:'Volmandaat\u00a0: votre assistant IA travaille, vous signez'}[l];
     render();renderSecurity();}
   var picked=false;
   document.querySelectorAll('[data-set-lang]').forEach(function(b){b.addEventListener('click',function(){picked=true;setLang(b.dataset.setLang)})});

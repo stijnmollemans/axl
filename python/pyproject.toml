@@ -1,7 +1,7 @@
 [project]
 name = "volmandaat"
 version = "1.0.0"
-description = "Volmandaat: an AI assistant works within limits that a person signs and the device checks. Reference implementation of the message format AXL/1, originated by Stijn Mollemans"
+description = "Volmandaat: signed limits for AI agents. An AI assistant works within limits that a person signs and the device checks. Reference implementation of the message format AXL/1, originated by Stijn Mollemans"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
