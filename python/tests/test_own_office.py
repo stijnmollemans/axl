@@ -366,3 +366,18 @@ def test_claude_keeps_its_other_settings(tmp_path):
     assert path.read_text() == "{broken"
     with pytest.raises(OfficeError):
         connect_claude(str(tmp_path / "o"), [])
+
+
+def test_the_window_and_the_assistant_are_two_programs_on_one_folder(office, ai):
+    window = Office(office.folder, clock=lambda: NOW)
+    assert window.waiting() == {} and window.client(1).view()["proposals"] == []
+    ai.res("book.propose", {"client": 1, "lines": [{"key": KEY, "account": "604000"}]})
+    assert window.waiting() == {1: 1}
+    window.client(1).answer(1, [KEY])
+    with pytest.raises(OfficeError, match="already answered"):
+        office.client(1).answer(1, [KEY])
+    assert ai.res("pay.propose", {"client": 1, "keys": [KEY]})["lines"] == 1       # booked by the other program
+    window.client(1).answer(2, [KEY])
+    assert ai.res("pay.propose", {"client": 1, "keys": [KEY]})["lines"] == 0
+    window.change_client(1, assistant=False)
+    assert ai.err("inv.list", {"client": 1})["msg"] == "there is no such client file"
