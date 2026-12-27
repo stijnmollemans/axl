@@ -29,8 +29,9 @@ qu'il demande.
 
 Vous pouvez l'essayer. Volmandaat est encore expérimental et il n'existe pas encore de produit fini.
 
-- L'[application](../app/README.md) contient des exemples à essayer. Pour relier votre assistant à un vrai
-  appareil, il vous faut quelqu'un qui a quelques connaissances techniques.
+- L'[application](../app/README.md) contient des exemples à essayer. Dans
+  [Mon bureau](mon-bureau.md), vous travaillez avec vos propres dossiers clients. Pour relier votre assistant à un
+  autre programme ou appareil, il vous faut quelqu'un qui a quelques connaissances techniques.
 - Vous ne pouvez pas encore acheter d'appareils équipés de Volmandaat. Votre assistant parle à un pont, comme
   à n'importe quel autre connecteur, et le pont parle au programme ou à l'appareil. Pour les anciens
   appareils et les voitures, il existe un adaptateur.

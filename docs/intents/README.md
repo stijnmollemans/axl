@@ -53,3 +53,4 @@ What nobody has decided yet.
 | 0014 | [Good practices for an open project, and a higher Scorecard](0014-good-practices/intent.md) | built |
 | 0015 | [A time clock that worker and employer can both prove](0015-time-clock/intent.md) | built |
 | 0016 | [AXL becomes Volmandaat](0016-volmandaat/intent.md) | built |
+| 0018 | [An office that works with its own files](0018-own-office/intent.md) | built |

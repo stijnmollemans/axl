@@ -67,7 +67,8 @@ ERRORS = {
 }
 
 _FORWARD = {"bridge": "bridge", "security": "security", "gibberlink": "gibberlink", "car": "car", "ticket": "till",
-            "clock": "clock", "demo": "demo", "app": "app", "desk": "desk", "person": "person"}
+            "clock": "clock", "demo": "demo", "app": "app", "desk": "desk", "person": "person",
+            "office": "office"}
 
 
 def _source(args):

@@ -27,8 +27,9 @@ and the program or device checks for itself whether the assistant may do what it
 
 You can try it. Volmandaat is still experimental and there is no finished product yet.
 
-- The [app](../app/README.md) has examples you can try. To connect your assistant to a real device, you need
-  someone with some technical knowledge.
+- The [app](../app/README.md) has examples you can try. In
+  [My office](own-office.md) you work with your own client files. To connect your assistant to another program or
+  device, you need someone with some technical knowledge.
 - You cannot buy devices with Volmandaat in them yet. Your assistant talks to a bridge, as it does with any
   other connector, and the bridge talks to the program or device. For old equipment and cars there is an
   adapter.

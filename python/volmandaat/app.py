@@ -2,7 +2,8 @@
 
     python -m volmandaat app            (after `pip install`: volmandaat app)
 
-The installers in app/ start this same window. It shows Volmandaat at work on jobs from daily work
+The installers in app/ start this same window. It holds your own client files (office.py,
+officeview.py) and shows Volmandaat at work on jobs from daily work
 (questions you decide, an inbox of invoices, limits an assistant cannot cross), checks a message, checks your own e-invoices and holds
 the primer to paste into an assistant. English, Nederlands and français.
 
@@ -31,6 +32,8 @@ from . import message as m
 from .appcases import ASKS, ASSISTANT, DEVICES, FIELDS, ITEMS, LIMITS, STORY, WORK, ask_words, say
 from .apptext import T, finding
 from .desk import LocalPage
+from .office import Office
+from .officeview import OfficeView
 
 SITE = "https://stijnmollemans.github.io/axl/"
 REPO = "https://github.com/stijnmollemans/axl"
@@ -537,7 +540,7 @@ class AppPage(LocalPage):
     set and the app stops."""
 
     images = "data:"
-    limits = {"own": 2 * OWN_MAX}
+    limits = {"own": 2 * OWN_MAX, "office": 2 * OWN_MAX}
     LINKS = {"site": SITE, "repo": REPO, "download": DOWNLOAD, "guide": REPO + "/blob/main/docs/{guide}",
              "bridge": REPO + "/blob/main/docs/quickstart.md"}
 
@@ -545,6 +548,8 @@ class AppPage(LocalPage):
         self.folder, self.test, self.results = folder, test, {}
         self.settings = load_settings(folder) if folder else {}
         self.lang = lang if lang in T else self.settings.get("lang") or guess_lang()
+        self._temp = None if folder else tempfile.mkdtemp(prefix="volmandaat-office-")
+        self.office = OfficeView(Office(os.path.join(folder or self._temp, "office")), lambda: self.lang)
         self.theme = self.settings.get("theme", "system")
         self._parts, self._lock = {}, threading.RLock()
         self.heard = 0            # requests so far: the main loop reads it to see that the window is open
@@ -554,7 +559,7 @@ class AppPage(LocalPage):
             "home": self._home, "again": self._again, "set": self._set, "open": self._open, "bye": self._bye,
             "ask": lambda a: {"state": self.part("person").more(a.get("which"))}, "answers": lambda a: self.part("person").answers[-20:],
             "books": self._books, "own": lambda a: read_own(str(a["xml"]), self.lang), "limits": self._limits,
-            "check": self._check, "update": lambda a: {"text": update_text(build_info(), fetch_latest(), self.lang)},
+            "office": self.office.post, "office-waiting": self.office.waiting, "check": self._check, "update": lambda a: {"text": update_text(build_info(), fetch_latest(), self.lang)},
             "result": self._result}.items()}
         for name in ("state", "yes", "no", "check", "stop", "resume"):
             self.posts["person-" + name] = self._person(name)
@@ -577,6 +582,8 @@ class AppPage(LocalPage):
     def close(self):
         super().close()
         self.drop()
+        if self._temp:
+            shutil.rmtree(self._temp, ignore_errors=True)
 
     # ---- posts
 
@@ -672,6 +679,12 @@ class AppPage(LocalPage):
         self.bye = True
         return {}
 
+    @staticmethod
+    def _sample():  # the self-test: an invoice and a statement to drop in a client file
+        from .bank import example_coda
+        from .invoice import example_ubl
+        return {"peeters.xml": base64.b64encode(example_ubl()).decode(), "december.cod": base64.b64encode(example_coda()).decode()}
+
     def _result(self, a):  # the self-test: what one walk through the window gave
         if self.test:
             self.results[self.lang] = a
@@ -719,7 +732,7 @@ class AppPage(LocalPage):
             mark = "data:image/webp;base64," + base64.b64encode(f.read()).decode()
         data = {"t": t, "lang": self.lang, "langs": LANGS, "theme": self.theme, "themes": THEMES, "primer": primer(),
                 "errors": {k: {"means": e["means"], "do": e["do"]} for k, e in ERRORS.items()}, "version": version_text(self.lang),
-                "short": __version__, "test": self.test, "ownmax": OWN_MAX, "work": WORK, "asks": ask_words(self.lang),
+                "short": __version__, "test": self.test, "sample": self._sample() if self.test else None, "ownmax": OWN_MAX, "work": WORK, "asks": ask_words(self.lang),
                 "limits": {k: {n: c.get(n) for n in ("range", "choices", "sum", "arg")} | {"tries": {i: x[1] for i, x in c["tries"].items()}}
                            for k, c in LIMITS.items()}, "items": {k: v[self.lang] for k, v in ITEMS.items()}}
         person = dict(PERSON[self.lang], lang=self.lang, title="Volmandaat", path="person-", comma=self.lang != "en", gave=t["gave"],
