@@ -27,8 +27,8 @@ is versleuteld, en het programma of toestel kijkt zelf na of de assistent mag do
 
 U kunt het proberen. Volmandaat is nog experimenteel, en er is nog geen afgewerkt product.
 
-- In de [app](../app/README.md) kunt u het uitproberen met voorbeelden. Om uw assistent met een echt toestel
-  te verbinden, hebt u iemand met wat technische kennis nodig.
+- In de [app](../app/README.md) kunt u het uitproberen met voorbeelden. In [Mijn kantoor](eigen-kantoor.md)
+  werkt u met uw eigen klantdossiers. Om uw assistent met een ander programma of toestel te verbinden, hebt u iemand met wat technische kennis nodig.
 - U kunt nog geen toestellen kopen waar Volmandaat in zit. Uw assistent praat met een brug, zoals met elke
   andere koppeling, en die brug praat met het programma of toestel. Voor oude toestellen en wagens is er
   een adapter.

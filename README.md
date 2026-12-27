@@ -27,6 +27,9 @@ and shops. It works with Claude and other MCP clients through [the bridge](docs/
 | [Bank statements](docs/office.md) (CODA) | An invoice is marked as paid when there is a line for it on the statement. The assistant's word is not enough |
 | [Till tickets](docs/till.md) and [time clock](docs/clock.md) | The till signs each ticket, and the clock and the worker both sign each punch. Others can check those signatures |
 
+The [app](docs/own-office.md) has a view for your own client files. Your assistant proposes bookings and payments there, you
+approve them as one list, and then you get a file for your bookkeeping or your bank.
+
 The customers and invoices in the examples are made up. We test every job again with each change, see the [scenarios](docs/scenarios.md).
 
 ## The name

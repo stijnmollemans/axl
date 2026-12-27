@@ -4,6 +4,16 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **My office, for your own client files** ([guide](docs/own-office.md), intent 0018; Python). The app has a new view with
+  a file for each client. An assistant reads and checks invoices there and proposes bookings and payments. A person
+  approves up to 100 lines at once. Approved bookings give a CSV file, approved payments a SEPA file
+  (`pain.001.001.09`) that a person signs at the bank. `volmandaat office mcp` is the server for Claude, and a button in the app
+  connects it.
+- `add_invoice_tools(buyer=, suppliers=)`: an invoice for another company, of a supplier that is not on the list or
+  with an account that nobody confirmed comes back with a problem. A record says `means` when an invoice is paid by
+  card or direct debit.
+
 ### Changed
 - The README, the wiki, the first steps, the page with examples and measurements, and the quickstart are rewritten
   in spoken language, in the languages they have ([intent 0017](docs/intents/0017-guides-in-spoken-language/intent.md)).

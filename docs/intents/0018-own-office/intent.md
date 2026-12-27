@@ -1,7 +1,7 @@
 # An office that works with its own files
 
 Author: Stijn Mollemans (asked on 2026-12-27, after an independent review of what is missing; written down by Claude)
-Status: accepted
+Status: built
 
 ## Problem
 

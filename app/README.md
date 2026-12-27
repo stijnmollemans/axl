@@ -17,11 +17,13 @@ https://stijnmollemans.github.io/axl/#download
   contract), an inbox of invoices, and things the assistant may do alone up to your limit (small
   purchases, refunds, one customer file, a lamp). It checks a message, recomputes your own e-invoices (Peppol, UBL), and holds the
   primer to paste into an assistant.
+- **My office**: your own client files. Drop e-invoices and bank statements (CODA) into them, let your
+  assistant propose bookings and payments, and approve them as one list ([guide](../docs/own-office.md)).
 - **The command `volmandaat`** for a terminal, the same one `pip install` gives: `volmandaat demo`,
   `volmandaat check`, `volmandaat bridge` and the rest ([quickstart](../docs/quickstart.md)).
 
-The devices, the invoices and the bank in the examples are stand-ins. Connecting an assistant to a real device still
-goes through the bridge and takes some technical knowledge ([first steps](../docs/first-steps.md)).
+The devices, the invoices and the bank in the examples are stand-ins. In "My office" one button connects the Claude app. Connecting an assistant to
+another program or device still goes through the bridge and takes some technical knowledge ([first steps](../docs/first-steps.md)).
 
 Not packed: the sound binding (it needs the ggwave library) and pyserial for a car adapter on a
 serial port. For those, use the Python package.
@@ -33,8 +35,8 @@ Chrome or Chromium, without an address bar and with a profile of its own. Withou
 opens a tab in the browser you normally use. The page exists on your computer only, behind an
 address that is new at every start ([SPEC §7.1](../SPEC.md)). Volmandaat stops when you close the window.
 
-Your choice of language and colours, and that browser profile, are kept in `%LOCALAPPDATA%\Volmandaat`,
-`~/Library/Application Support/Volmandaat` or `~/.local/share/axl`.
+Your choice of language and colours, the client files of "My office" and that browser profile are kept in `%LOCALAPPDATA%\Volmandaat`,
+`~/Library/Application Support/Volmandaat` or `~/.local/share/volmandaat`.
 
 ## What to expect at the first start
 
