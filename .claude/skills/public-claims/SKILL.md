@@ -44,8 +44,9 @@ a click. New use cases go at the end of the list under "Show all the other cases
 the number of cases from `site/scenarios.json`. The part for investors says what works, what is
 missing and how to help, and offers no shares or returns.
 
-`python sdlc/check.py` finds the dashes, the semicolons, a missing language and the worst words. It does
-not hear whether a sentence sounds natural. You do.
+`python sdlc/check.py` finds the dashes, the semicolons and the worst words on the site, in the README, in the
+guides without a date and in `docs/wiki`, and a missing language on the site. A new guide in Dutch or French goes
+in its list `GUIDE_LANGUAGES`. It does not hear whether a sentence sounds natural. You do.
 
 Before you report, run this and include its output:
 

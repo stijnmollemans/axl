@@ -190,10 +190,55 @@ def check_site_text(problems, page=None):
     return sum(numbers.values())
 
 
+GUIDE_LANGUAGES = {  # guides that are not in English, by file name
+    "nl": ("beveiligingsmodi", "eerste-stappen", "geluid", "kantoor", "kassa", "klok", "oude-toestellen", "persoon",
+           "pico-vorm", "waarom-volmandaat", "wagens", "zekerheid"),
+    "fr": ("bureau", "caisse", "forme-pico", "modes-de-securite", "personne", "pointeuse", "pourquoi-volmandaat",
+           "premiers-pas"),
+}
+
+
+def guide_files():
+    """The README, the guides without a date in their name (those are reports) and the wiki source."""
+    out = [("README.md",)]
+    for folder in (("docs",), ("docs", "wiki")):
+        out += [(*folder, name) for name in sorted(os.listdir(os.path.join(ROOT, *folder)))
+                if name.endswith(".md") and not re.search(r"\d{4}-\d\d-\d\d", name)]
+    return out
+
+
+def guide_text(markdown):
+    """The running text of a guide, a string per paragraph, without code, comments, tags and link targets."""
+    lines, fenced, code = [], False, False
+    for line in re.sub(r"<!--.*?-->", "", markdown, flags=re.S).splitlines():
+        if line.lstrip().startswith("```"):
+            fenced, line = not fenced, ""
+        # four spaces start a block of code after an empty line, and go on with a list item after text
+        code = line.startswith("    ") and (code or not lines or not lines[-1].strip())
+        lines.append("" if fenced or code else line)
+    text = re.sub(r"`[^`]*`", "`", "\n".join(lines))
+    text = re.sub(r"\]\([^)]*\)|<[^>]+>", "", text)
+    return [" ".join(html.unescape(part).split()) for part in re.split(r"\n\s*\n", text) if part.strip()]
+
+
+def check_guides(problems, files=None):
+    count = 0
+    languages = {name: lang for lang, names in GUIDE_LANGUAGES.items() for name in names}
+    for parts in guide_files() if files is None else files:
+        lang = languages.get(parts[-1][:-len(".md")], "en")
+        for text in guide_text(read(*parts)):
+            count += 1
+            for bad in SITE_WORDS[lang] + ("\u2014", ";"):
+                at = text.lower().find(bad)
+                if at >= 0:
+                    problems.append(f"{'/'.join(parts)}: {bad!r} in {text[max(0, at - 40):at + 30]!r}, see the skill public-claims")
+    return count
+
+
 def main():
     problems, count = [], 0
     for check in (check_claude_md, check_skills_and_agents, check_hooks, check_intents, check_evals, check_badge_answers,
-                  check_site_text):
+                  check_site_text, check_guides):
         try:
             count += check(problems)
         except (OSError, ValueError) as e:

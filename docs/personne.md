@@ -1,4 +1,4 @@
-# La personne décide
+# Répondre à ce qu'un assistant demande
 
 English: [person.md](person.md). Nederlands: [persoon.md](persoon.md). Spécification :
 [SPEC §7.2](../SPEC.md). Pourquoi : [intention 0008](intents/0008-the-person-decides/intent.md).
@@ -14,7 +14,7 @@ python -m volmandaat person demo --lang fr
 ```
 
 Ouvrez l'adresse affichée. Un assistant veut fixer une remise et faire un paiement. La banque et le
-rayon sont simulés ; les clés, le canal et votre signature sont réels.
+rayon sont simulés. Les clés, le canal et votre signature sont réels.
 
 ![Une question à l'écran](img/person-fr.png)
 
@@ -34,15 +34,15 @@ rayon sont simulés ; les clés, le canal et votre signature sont réels.
 - **Ce qui est nouveau se voit** : un nom jamais approuvé, un montant plus élevé que jamais, un texte
   avec des caractères cachés ou des lettres d'un autre alphabet.
 - **Un nouveau numéro de compte, vous le comparez vous-même.** Ses quatre derniers caractères sont
-  cachés. Vous les tapez depuis votre dossier ou contrat, pas depuis le message. Dans le scénario, la
-  fausse facture échoue à cet endroit.
-- **Vous fixez le nombre de questions.** Le droit de demander est un budget : 40 questions, puis fin.
-  Un assistant ne peut pas le transmettre à un autre.
+  cachés. Vous les tapez depuis votre dossier ou votre contrat, jamais depuis le message. Dans le
+  scénario, la fausse facture échoue à cet endroit.
+- **Vous fixez le nombre de questions.** Après 40 questions, par exemple, le droit de demander prend
+  fin. Un assistant ne peut pas le transmettre à un autre.
 - **Arrêter** refuse toute question d'un assistant, retient un oui qu'il n'avait pas encore reçu et
   retire les droits que vous lui avez donnés, sur les appareils mêmes.
 - **Un clic répond à une seule question.** Quand une question se ferme et que la suivante remonte, ses
   boutons attendent une seconde.
-- **La journée d'un coup d'œil** : ce qui a été demandé, vos réponses et la rapidité de vos oui.
+- **Un aperçu de la journée** : ce qui a été demandé, vos réponses et la rapidité de vos oui.
 
 ## Votre propre écran
 
@@ -70,7 +70,8 @@ rayon sont simulés ; les clés, le canal et votre signature sont réels.
 nommez-le :
 `python -m volmandaat.bridge serve-mcp ... --peer moi=127.0.0.1:7420@<vous> --token moi=demande.tok --token moi=reponse.tok --person moi`.
 Claude fait un seul appel ordinaire. Il apprend le résultat et ne détient jamais de signature. S'il
-vous faut plus de 50 secondes, il apprend que la question attend ; le même appel la reprend plus tard.
+vous faut plus de 50 secondes, il apprend que la question attend. S'il refait le même appel plus
+tard, la question reprend.
 
 En Python, `volmandaat.person.signed_call` fait la même chose pour votre propre agent.
 
@@ -83,4 +84,5 @@ En Python, `volmandaat.person.signed_call` fait la même chose pour votre propre
 - Votre non ne lie pas votre suppléant. Les deux réponses figurent dans les journaux.
 - Une question, une action. Pas encore d'application pour téléphone ni d'avis hors de la page.
 - Le journal sur votre ordinateur contient ce que vous avez approuvé, noms et montants compris.
+  Gardez-le aussi soigneusement que vos autres papiers.
 - L'écran a été testé par des scripts, pas encore avec des personnes au travail.

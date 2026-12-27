@@ -1,4 +1,4 @@
-# The person decides
+# Answering what an assistant asks
 
 Nederlands: [persoon.md](persoon.md). Français : [personne.md](personne.md). Specification:
 [SPEC §7.2](../SPEC.md). Why: [intent 0008](intents/0008-the-person-decides/intent.md). Experimental
@@ -13,7 +13,7 @@ python -m volmandaat person demo
 ```
 
 Open the address it prints. An assistant wants a markdown and a payment. The bank and the shelf are
-stand-ins; the keys, the channel and your signature are real.
+imitated. The keys, the channel and your signature are real.
 
 ![A question on the screen](img/person-en.png)
 
@@ -33,15 +33,15 @@ stand-ins; the keys, the channel and your signature are real.
 - **New things stand out**: a name you never approved, an amount higher than ever, text with hidden
   characters or with letters of another alphabet.
 - **A new account number you compare yourself.** Its last four characters are hidden. You type them
-  from your own file or contract, not from the message. In the scenario the forged invoice fails
-  there.
-- **You set the number of questions.** The right to ask is a budget: 40 questions, then it ends. An
+  from your own file or contract and never from the message. In the scenario the forged invoice
+  fails at that point.
+- **You set the number of questions.** After 40 questions, for example, the right to ask ends. An
   assistant cannot pass it on to another one.
 - **Stop** refuses every question of an assistant, holds back a yes it had not collected yet, and
   withdraws the rights you gave it, on the devices themselves.
 - **One click answers one question.** When a question closes and the next one moves up, its buttons
   wait a second.
-- **The day in one look**: what was asked, what you answered, and how fast your yes came.
+- **An overview of the day**: what was asked, what you answered, and how fast your yes came.
 
 ## Your own screen
 
@@ -64,10 +64,12 @@ stand-ins; the keys, the channel and your signature are real.
    prints two rights, one to ask and one to collect the answers.
 5. Start: `python -m volmandaat person run --config person.json`.
 
-**With Claude or another MCP client** the bridge asks for you. Add your screen as a peer and name it:
+**With Claude or another MCP client** the bridge asks for you. Add your screen as a peer and name
+it:
 `python -m volmandaat.bridge serve-mcp ... --peer me=127.0.0.1:7420@<you> --token me=ask.tok --token me=answer.tok --person me`.
 Claude makes one ordinary call. It learns the outcome and never holds a signature. When you need
-longer than 50 seconds, it is told that the question is waiting; the same call later continues it.
+longer than 50 seconds, it is told that the question is waiting. When it makes the same call later,
+it goes on from there.
 
 In Python: `volmandaat.person.signed_call` does the same for your own agent.
 
@@ -79,5 +81,6 @@ In Python: `volmandaat.person.signed_call` does the same for your own agent.
   An assistant can also put a hint in a value that you do see ("ends in 67, then 69").
 - A no from you does not bind your deputy. Both answers are in the logs.
 - One question is one call. No telephone app and no notification outside the page yet.
-- The log on your computer holds what you approved, with names and amounts. Treat it as such.
+- The log on your computer holds what you approved, with names and amounts. Keep it as safe as your
+  other papers.
 - It was tested by scripts, not yet with people at work.
