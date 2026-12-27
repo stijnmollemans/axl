@@ -4,16 +4,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-### Changed
-- **AXL is now called Volmandaat** ([intent 0016](docs/intents/0016-volmandaat/intent.md)). The Python package and its
-  import are `volmandaat` (were `axl-proto` and `axl`), the command is `volmandaat`, `AXLError` is `VolmandaatError`, and the
-  settings `AXL_BROWSER` and `AXL_GGWAVE_LIB` start with `VOLMANDAAT_`. The app and its installers carry the new name.
-  The message format is still AXL/1 and no byte of it changed: devices and rights in use go on working. The C
-  core keeps its names.
-- The README and the website start with what a Belgian office or shop does with it. The choice of encryption
-  comes later on the page.
-
-## [1.0.0] - 2026-12-22
+## [1.0.0] - 2026-12-27
 
 The first version with a fixed format. What SPEC §10 lists as fixed does not change in a way that breaks a
 device in use without a new major version. The person's tools, the WebSocket, sound, Pico and the `pq`
@@ -21,6 +12,15 @@ mode are still experimental. There is no independent external audit.
 
 A new audit of the whole release candidate ([report](docs/audits/2026-12-22-rc1-audit.md): 73 findings,
 9 of them high; and 16 more in the first version of the repairs). Update from 1.0.0rc1.
+
+### Changed: the name
+- **AXL is now called Volmandaat** ([intent 0016](docs/intents/0016-volmandaat/intent.md)). The Python package and its
+  import are `volmandaat` (were `axl-proto` and `axl`), the command is `volmandaat`, `AXLError` is `VolmandaatError`, and the
+  settings `AXL_BROWSER` and `AXL_GGWAVE_LIB` start with `VOLMANDAAT_`. The app and its installers carry the new name.
+  The message format is still AXL/1 and no byte of it changed: devices and rights in use go on working. The C
+  core keeps its names.
+- The README and the website start with what a Belgian office or shop does with it. The choice of encryption
+  comes later on the page.
 
 ### Added
 - **A new window for the app** (intent 0012), with 13 jobs from daily work to try: eight questions you
