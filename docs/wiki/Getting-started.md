@@ -3,26 +3,27 @@
 ## The app, without Python
 
 [Download the app](https://stijnmollemans.github.io/axl/#download) for Windows, macOS (Apple silicon)
-or Linux. It installs a window with 13 jobs from daily work to try, a checker for messages
-and your own e-invoices, the primer, and the command `volmandaat`. The files are not signed with a paid certificate, so Windows and macOS warn at the first
-start: [what to expect](https://github.com/stijnmollemans/axl/blob/main/app/README.md).
+or Linux. You can try 13 jobs from daily work in it, check a message or your own e-invoices, and copy the
+primer. The command `volmandaat` is installed along with it.
 
-## See it work, with Python
+We have no paid certificate for the files, so Windows and macOS show a warning at the first start. Read
+[what you will see](https://github.com/stijnmollemans/axl/blob/main/app/README.md).
 
-Requirements: Python 3.10 or newer, on Windows, Linux or macOS, ARM or x86.
+## The demo, with Python
+
+You need Python 3.10 or newer, on Windows, Linux or macOS, ARM or x86.
 
 ```sh
 pip install "https://github.com/stijnmollemans/axl/archive/refs/heads/main.zip#subdirectory=python"
 python -m volmandaat demo          # --lang nl or --lang fr
 ```
 
-The demo plays one story over a real encrypted channel on your machine: an owner gives an
-assistant a right on a lamp, up to 60 % brightness. The lamp carries out 40 %, refuses 90 %,
-checks a trial run without running it, signs a receipt, refuses a stranger who copied the right,
-and refuses everything once the right is withdrawn. The lamp is a stand-in; the keys, the
-encryption and the checks are real.
+An owner gives an assistant a right to set a lamp to at most 60 % brightness. The lamp does 40 % and
+refuses 90 %. It checks a trial run without carrying it out, and signs a receipt. A stranger who copied the
+right is refused. When the owner withdraws the right, the lamp refuses everything. The lamp is simulated.
+The keys, the encryption and the checks are real.
 
-## Work on it
+## Work on the code
 
 ```sh
 git clone https://github.com/stijnmollemans/axl
@@ -47,10 +48,10 @@ wire = to_binary(msg)        # 15 bytes
 assert from_binary(wire) == msg
 ```
 
-`volmandaat check` also says what is wrong with a message and prints the repair, for example when a
-model writes a tool call in the format of another protocol.
+If a message is wrong, `volmandaat check` says why and prints the repair. That also works when a model wrote
+the tool call in the format of another protocol.
 
 ## Read on
 
-- For developers: [quickstart](../quickstart.md), with a device, a signed right and an agent
+- For developers: the [quickstart](../quickstart.md), with a device, a signed right and an agent
 - For people who use an assistant: [first steps](../first-steps.md) ([Nederlands](../eerste-stappen.md), [français](../premiers-pas.md))

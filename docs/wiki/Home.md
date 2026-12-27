@@ -1,25 +1,28 @@
 # Volmandaat
 
-**Originated by Stijn Mollemans.** Volmandaat is a compact, always-encrypted language that lets AI agents
-(Claude, Grok, local and spawned agents) talk to machines, computers, websites, IoT devices and
-each other, without loss and without man-in-the-middle attacks.
+With Volmandaat an AI assistant such as Claude can do work in your bookkeeping package, on a website or
+on a machine. You sign what it may do. The program or device checks every request itself, and all traffic
+is encrypted.
 
-Focus: repetitive work where **time savings and certainty** matter, in robotics and in
-white-collar processes such as administration, finance and legal.
+It is made for Belgian accounting offices and shops. The same language also works for robots, sensors
+and other devices. In our benchmark an assistant needs 93 % fewer tokens to book 50 invoices than with
+the leanest use of MCP, and is about 15 times faster (an estimate). Read how that comes about in
+[why Volmandaat](https://github.com/stijnmollemans/axl/blob/main/docs/why-volmandaat.md) or
+[waarom Volmandaat](https://github.com/stijnmollemans/axl/blob/main/docs/waarom-volmandaat.md).
 
-**Website:** https://stijnmollemans.github.io/axl/ · measured gains: −93 % tokens and ~15× faster for an
-agent booking 50 invoices, thanks to plans ([why Volmandaat](https://github.com/stijnmollemans/axl/blob/main/docs/why-volmandaat.md),
-[waarom Volmandaat](https://github.com/stijnmollemans/axl/blob/main/docs/waarom-volmandaat.md)).
+Volmandaat is experimental and has had no independent audit yet.
+
+**Website:** https://stijnmollemans.github.io/axl/
 
 ## Start here
 
-- New here and not a programmer: [first steps](../first-steps.md) ([Nederlands](../eerste-stappen.md), [français](../premiers-pas.md))
-- [[Getting started]]: see the demo in two lines, then run the reference implementation
-- Developers: the [quickstart](../quickstart.md), with a device, a signed right and an agent
-- [[How Volmandaat works]]: the five layers in one page
-- [[Use cases]]: robotics, admin, finance, legal, IoT
-- [[Security model]]: what Volmandaat protects against, and how
-- [[Teach an AI Volmandaat]]: the prompt primer
+- You are not a programmer: [first steps](../first-steps.md) ([Nederlands](../eerste-stappen.md), [français](../premiers-pas.md))
+- You want to try it: [[Getting started]]
+- You are a developer: the [quickstart](../quickstart.md) and [[How Volmandaat works]]
+- [[Use cases]]: what we tested, by sector
+- [[Security model]]: which attacks it stops, and how
+- [[Teach an AI Volmandaat]]: the text you give to a model
 - [[Roadmap]] and [[FAQ]]
 
-The normative text is [SPEC.md](https://github.com/stijnmollemans/axl/blob/main/SPEC.md).
+The exact rules are in [SPEC.md](https://github.com/stijnmollemans/axl/blob/main/SPEC.md).
+Volmandaat was created by Stijn Mollemans.

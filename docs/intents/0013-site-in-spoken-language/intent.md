@@ -30,4 +30,4 @@ project, what is missing and how to help. Later changes keep the page up to date
 ## Open questions
 
 - Decided on 2026-12-22: investors can reach Stijn by e-mail, at the address in the section `#invest`.
-- The guides, the README and the wiki still have the older style.
+- The guides, the README and the wiki follow in [intent 0017](../0017-guides-in-spoken-language/intent.md).

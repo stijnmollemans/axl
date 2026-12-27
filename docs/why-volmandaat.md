@@ -1,13 +1,11 @@
-# Why Volmandaat: practical use cases and what they gain
+# Why Volmandaat: examples and measurements
 
-Originated by **Stijn Mollemans**. Numbers from [`bench/`](../bench/README.md), reproducible.
-Nederlandse versie: [waarom-volmandaat.md](waarom-volmandaat.md). Version française : [pourquoi-volmandaat.md](pourquoi-volmandaat.md).
-Choosing between post-quantum and hybrid: [security-modes.md](security-modes.md).
+Nederlands: [waarom-volmandaat.md](waarom-volmandaat.md). Français : [pourquoi-volmandaat.md](pourquoi-volmandaat.md).
+The numbers come from [`bench/`](../bench/README.md), where you can run them again yourself.
 
-## Volmandaat is an interpreter
+## One message, three forms
 
-People, AIs and machines each need a different form of the same message. Volmandaat gives one message
-three exact forms:
+A person, an AI and a machine each read a message in their own way. Volmandaat has a form for each:
 
 | For | Form | Example |
 | --- | --- | --- |
@@ -15,11 +13,27 @@ three exact forms:
 | an AI | JSON text | `{"v":1,"op":"call","id":7,"to":"ledger.book","args":{"nr":"2026-0412","amount":1210.0,"vat_rate":21},"meta":{"idem":"2026-0412"}}` |
 | a machine | 72 bytes of binary, then encrypted | `a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b …` |
 
-Binary and JSON convert into each other without loss. The sentence is for reading and approving.
-A model learns Volmandaat from the [primer](../PRIMER.md) (about 1,300 tokens), and how well differs
-per model ([measured](models.md)); a 40 kB chip speaks the binary form; a person reads the sentence.
+You can convert between binary and JSON without losing anything. The sentence is there for you to read
+before you approve something. A model learns the JSON form from the [primer](../PRIMER.md), about 1,300
+tokens. Some models do that much better than others, see [what we measured](models.md). A chip of 40 kB
+uses the binary form.
 
-## Where the gain comes from
+## What we measured
+
+| Measure | MCP-style | Volmandaat | Difference |
+| --- | --- | --- | --- |
+| Tokens the AI reads to book 50 invoices (best case for MCP) | 28,420 | 2,069 | −93 % |
+| The same with one tool call per turn | 902,022 | 2,069 | −99.8 % |
+| Time for that task (estimate) | 85 s (358 s) | 6 s | ~15× (~60×) faster |
+| Tokens to show 20 bookkeeping tools | 1,430 | 649 (178 with a limited right) | −55 % (−88 %) |
+| Bytes for one booking, encrypted | 1,116 | 180 | −84 % |
+| Bytes to open a secure channel | 4,268, 2 round trips | 444, 1 round trip | −90 % |
+| One sensor request over sound | 5.4 s | 2.4 s | −56 % |
+
+Most of the gain comes from plans. The assistant sends the whole routine in one message, the server checks
+every step and only the summary comes back. The model does not have to read everything in between. The binary
+form makes messages smaller on the network, but it saves the model nothing, because a model never sees it.
+More about that in the [re-evaluation](re-evaluation-2026-12-19.md).
 
 ![Tokens to book 50 invoices](img/tokens-workflow.svg)
 
@@ -33,104 +47,102 @@ per model ([measured](models.md)); a 40 kB chip speaks the binary form; a person
 
 ![Seconds over sound](img/sound.svg)
 
-## Use cases
+## Where you can use it
 
-### 1. Month-end bookkeeping for retail clients (finance)
+In all these examples the bank, the ledger and the devices are simulated. The [scenarios](scenarios.md) show
+what we tested.
 
-An accounting firm receives its retail clients' purchase invoices through Peppol (mandatory for
-Belgian B2B invoices since 1 January 2026; near real-time e-reporting is planned from 2028).
-An agent must list the invoices, check the VAT rate (0, 6, 12 or 21 %) and the structured
-communication, book them and prepare payments.
+### 1. Closing the month for shops
+
+An accounting firm receives its clients' purchase invoices through Peppol. E-invoices between Belgian
+VAT-registered businesses have been mandatory since 1 January 2026, and e-reporting is planned from 2028. An
+assistant lists the invoices, checks the VAT rate (0, 6, 12 or 21 %) and the structured communication, books
+them and prepares the payments.
 
 | | Without Volmandaat | With Volmandaat |
 | --- | --- | --- |
-| Model work for 50 invoices | 101 tool calls through the model: 28,000–900,000 input tokens, 4–102 turns | one plan: ~2,100 tokens, 2 turns |
-| Time (estimate) | 1.5–6 minutes | ~6 seconds |
-| Double booking after a timeout | possible | impossible: `meta.idem` per invoice or per run |
-| Amount limits | in the agent's prompt | in the signed capability (`amount: [0, 5000]`), checked by the ledger itself |
-| Preview before month close | none | `meta.dry` checks rights and arguments of the whole plan |
-| Proof for the auditor | logs of the AI host | hash-chained audit log of every step, readable as sentences |
+| Work for the model with 50 invoices | 101 tool calls, 28,000 to 900,000 tokens, 4 to 102 turns | one plan, about 2,100 tokens, 2 turns |
+| Time (estimate) | 1.5 to 6 minutes | about 6 seconds |
+| The connection drops and the assistant tries again | an invoice can be booked twice | the ledger recognises the key (`meta.idem`) and books it once |
+| Limits on amounts | in the assistant's prompt | in the signed right (`amount: [0, 5000]`), and the ledger checks them |
+| Checking before the month is closed | nothing | a trial run (`meta.dry`) checks the rights and arguments of the whole plan |
+| Proof for the auditor | the logs of the AI program | a log of every step that you can read as sentences, where later changes show |
 
-### 2. Cold chain and stock in shops (IoT, administration)
+### 2. Fridges and shelves in a shop
 
-Fridges in a supermarket report temperatures for the food-safety log; shelves report stock. A
-chip of a few euros runs the Volmandaat Nano profile (40 kB flash, ~6 kB RAM measured) and sends one-way
-encrypted reports (Noise K) with a counter, so a replayed or forged reading is rejected. An agent
-reads the log with a capability that can only read, never change, the readings.
+The fridges in a supermarket report their temperature for the food safety log, and the shelves report their
+stock. A chip of a few euros can do that with the Nano profile (we measured 40 kB of flash and about 6 kB of
+RAM). Each report is encrypted and carries a counter, so a repeated or forged reading is refused. The assistant
+gets a right to read the log and cannot change it.
 
-### 3. Warehouse robots (robotics)
+### 3. Robots in a warehouse
 
-A planner agent sends pick-and-place jobs to a robot arm. The capability limits zone and speed
-(`speed: [0, 0.5]`), so even a confused or manipulated agent cannot move the arm outside them.
-A whole pick sequence goes as one plan, can be dry-run first, and the datagram mode keeps working
-when Wi-Fi packets are lost or reordered. Every move is encrypted: 150 bytes per command over UDP
-instead of about 1 kB for JSON over HTTPS.
+An assistant sends pick-and-place jobs to a robot arm. The right limits the zone and the speed
+(`speed: [0, 0.5]`), and the arm refuses anything outside them. The whole series goes in one plan, and you can
+do a trial run first. It also works when Wi-Fi packets get lost or arrive in the wrong order. A command is
+150 bytes over UDP. As JSON over HTTPS it is about 1 kB.
 
-### 4. Contract work (legal)
+### 4. Contracts
 
-An agent collects clauses from contracts and files them. Text from documents is marked untrusted,
-so instructions hidden in a contract are not obeyed. Tool descriptions are hashed and pinned: if a
-tool changes its description ("rug pull"), it is blocked until a person approves it again. Filing
-uses an idempotency key, so a retry does not create a second record.
+An assistant collects clauses from contracts and files them. The text of a contract is marked as coming from
+outside, and the assistant is told not to obey orders in it. If a tool suddenly gets another description, it is
+blocked until a person approves it again. When filing is tried again, no second copy appears.
 
-### 5. Agent to agent
+### 5. Two assistants on the phone
 
-Two agents that meet over a phone line switch from speech to encrypted data over sound: one sensor
-request takes 2.4 seconds instead of 5.4, and both identities are proven. Agents that already
-speak MCP or A2A reach Volmandaat devices through the bridges.
+Two assistants that meet on a phone line switch from speech to encrypted data over sound. A sensor request
+then takes 2.4 seconds instead of 5.4, and both prove who they are. We tested this with audio in memory.
+Assistants that speak MCP or A2A reach Volmandaat devices through the bridges.
 
-### 6. Beyond the office: home, farm, care, factory, logistics, IT
+### 6. At home, on the farm, in care, in a factory
 
-The same building blocks carry over to other sectors. Each of these runs end to end in the test
-suite, with simulated backends ([scenarios.md](scenarios.md)):
+- **Home (Home Assistant).** The evening routine goes in one message. You sign how high the heating may go.
+  The assistant cannot use the locks and does not even see them.
+- **Farm.** An encrypted soil reading is 51 bytes and fits the smallest LoRaWAN frame. The valve refuses more
+  minutes of water than you signed.
+- **Care.** A night round of 24 rooms only returns the alerts. A medicine drawer opens once, with a right that
+  the nurse passes on for five minutes.
+- **Factory.** A maintenance firm gets a right for one machine during one maintenance window. Whoever passes
+  that right on can only make it smaller.
+- **Parcels.** A locker opens once, for one courier, during ten minutes.
+- **IT.** An assistant only sees and uses staging. A plan that touches production fails in the trial run.
 
-- **Home (Home Assistant)**: the evening routine in one message; heating limits in the signed
-  right; the agent cannot reach or even see the locks; a tool that changes after an update is
-  blocked until the owner approves it.
-- **Agriculture**: an encrypted soil reading is 51 bytes and fits the smallest LoRaWAN frame;
-  the valve refuses more minutes of water than the signed limit.
-- **Care**: a night round over 24 rooms returns only the alerts; a medicine drawer opens once,
-  with a right the nurse passes on for five minutes.
-- **Industry**: a contractor's right is bound to one machine and one maintenance window, and
-  every level of delegation can only narrow it.
-- **Logistics**: a parcel locker compartment opens exactly once, for one courier, for ten minutes.
-- **IT operations**: an agent sees and uses staging only; a plan that touches production fails
-  its dry run; a spawned helper gets less than its parent.
+### 7. Data that has to stay secret for years
 
-### 7. Data that must stay secret for a long time
+Annual accounts, contracts and care records have to stay secret for years. Someone who records the traffic
+today may be able to decrypt it later with a quantum computer. That is why you can choose per connection:
 
-Annual accounts, contracts or care records must stay secret for years. Whoever records the
-traffic today could decrypt it on the day a quantum computer exists. Volmandaat lets you choose per
-connection: classic, hybrid (X25519 and ML-KEM-768 together) or post-quantum (ML-KEM-1024 and
-ML-DSA-87). Opening a channel costs 468 bytes in classic, 2,756 in hybrid and 24,264 in
-post-quantum; after that, messages are the same size, and the same pair reopens its channel later
-in 128 bytes in every mode. Small and old devices stay on classic, if needed with a pre-shared key
-or behind a gateway with a separate classic door; the C core for chips speaks hybrid too. How to
-choose: [security-modes.md](security-modes.md).
+| Mode | Key exchange | Opening a channel |
+| --- | --- | --- |
+| classic | X25519 | 468 bytes |
+| hybrid | X25519 and ML-KEM-768 together | 2,756 bytes |
+| post-quantum | ML-KEM-1024, with ML-DSA-87 for identities | 24,264 bytes |
+
+After that the messages are the same size in every mode, and the same two parties reopen the channel later
+with 128 bytes. The C core for chips does classic and hybrid. Small and old devices stay on classic, if needed
+with a shared key or behind a gateway with a separate entrance. How to choose: [security modes](security-modes.md).
 
 ![Bytes to open a channel in each security mode](img/bytes-security.svg)
 
-### 8. Certainty around one action
+### 8. Budgets, second signatures, withdrawal and receipts
 
-Four cases come back in every office and workshop, and a comparison with the other protocols
-([landscape-2026-12-20.md](landscape-2026-12-20.md)) showed that almost none of them solves these
-on the device itself. Volmandaat does, in the Python reference since 0.7 and on small chips (the C core)
-since 0.8, where it costs about 13 kB of program memory:
+We [compared](landscape-2026-12-20.md) the other protocols, and almost none of them does these four on the
+device itself. Volmandaat does them in Python and on small chips, where they take about 13 kB of program memory.
 
-- **A budget over many calls**: at most 500 euro a day in a right for a year, at most 200 ml on this order. The device
-  counts, also after a restart, and helpers share the same budget.
-- **A second signature**: above a threshold a second person signs one exact action. The signature
-  (247 bytes) fits nothing else and works once.
-- **Withdrawing a right**: a stolen laptop is stopped with one signed message of 147 bytes, with
-  everything that was passed on from its right.
-- **A receipt**: the service signs what was done, the answer and the time (284 bytes). A client or
-  an auditor checks it later with only the public key of the service.
+- **A budget.** At most 500 euro a day, for example, or at most 200 ml on this order. The device counts, also
+  after a restart, and assistants that help each other share the same budget.
+- **A second signature.** Above your limit a second person signs one action. That signature is 247 bytes, works
+  once and does not fit any other action.
+- **Withdrawing a right.** One signed message of 147 bytes stops a stolen laptop, and everything that was
+  passed on from its right.
+- **A receipt.** The device signs what it did, the answer and the time, in 284 bytes. A client or an auditor can
+  check it later with the device's public key.
 
-How to use them, and what they do not do: [certainty.md](certainty.md).
+How to use them and what they do not do: [certainty.md](certainty.md).
 
-## What Volmandaat is not
+## What Volmandaat does not do
 
-- Not a replacement for MCP or A2A: it bridges to them and adds a secure, compact layer.
-- Not a way for models to exchange raw thoughts: models share no vector space; Volmandaat stays readable.
-- Not audited by a third party: internal, AI-assisted audits were done
-  ([reports](audits/)), no independent external audit. Experimental, not for safety-critical use.
+- It does not replace MCP or A2A. It connects to them through bridges.
+- Models cannot exchange raw "thoughts" with it. Messages stay readable.
+- There has been no independent audit. We reviewed it ourselves, with the help of AI ([reports](audits/)). It is
+  experimental, so do not use it where a mistake can put people in danger.
