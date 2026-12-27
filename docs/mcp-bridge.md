@@ -1,10 +1,12 @@
 # MCP ⇄ Volmandaat bridge
 
-Originated by **Stijn Mollemans** as part of Volmandaat. Code: `python/volmandaat/bridge.py`, `python/volmandaat/mcp.py`,
-`python/volmandaat/schema.py`, `python/volmandaat/link.py`. Standard library + `cryptography` only; the official
-MCP SDK is not needed (it is used in the tests to prove interoperability).
+MCP is the protocol through which Claude and other assistants use tools. This bridge connects it to
+Volmandaat in both directions. An agent that speaks Volmandaat can use an MCP server, and Claude can
+use a Volmandaat device. The same rules hold both ways, as the table shows.
 
-The bridge works in both directions with one rule set:
+The code is in `python/volmandaat/bridge.py`, `mcp.py`, `schema.py` and `link.py`. It needs only the
+standard library and `cryptography`. The tests use the official MCP SDK to show that the two work
+together, but you do not have to install it.
 
 | | MCP server → Volmandaat (`McpGateway`) | Volmandaat device → MCP (`DeviceBridge`) |
 | --- | --- | --- |
@@ -12,8 +14,8 @@ The bridge works in both directions with one rule set:
 | Who checks the capability | the gateway (owner's token, bound to the gateway with `rsc`) | the device (the bridge holds the token) |
 | Schema check | before the MCP server sees the call | in the bridge and again on the device |
 | Who sees which tools | `discover`/`describe` list only tools the peer's capability covers | the bridge discovers with its own tokens |
-| Approval by a person | every MCP tool is blocked until approved; a changed description blocks it again | every device tool is hidden until approved; a change hides it again |
-| Untrusted text | MCP descriptions and text results are wrapped as `{"$untrusted": ...}` | results keep their `$untrusted` marker; descriptions carry a warning |
+| Approval by a person | every MCP tool is blocked until approved, and a changed description blocks it again | every device tool is hidden until approved, and a change hides it again |
+| Untrusted text | MCP descriptions and text results are wrapped as `{"$untrusted": ...}` | results keep their `$untrusted` marker, and descriptions carry a warning |
 | Audit | hash-chained JSON lines log | hash-chained JSON lines log |
 
 ```
@@ -126,42 +128,44 @@ Claude Desktop / Claude Code configuration for direction 2:
 | `{a: T, b?: U}` / `{a: T, ...}` | closed object (`additionalProperties: false`) / open object |
 | `0\|6\|12\|21`, `"on"`, `T\|null` | `enum`, `const`, `anyOf` |
 
-Annotations (`title`, `description`, `examples`, `default`) are dropped from the mini-notation; the JSON
-Schema keeps them. Anything else the notation cannot say (`pattern`, `oneOf`, recursive `$ref`, ...)
-makes `discover` mark the item `"exact": false`; `describe` then returns the full JSON Schema
+Annotations (`title`, `description`, `examples`, `default`) are dropped from the mini-notation. The
+JSON Schema keeps them. Anything else the notation cannot say (`pattern`, `oneOf`, recursive `$ref`,
+...) makes `discover` mark the item `"exact": false`. `describe` then returns the full JSON Schema
 (`jsonschema`), and the bridge always validates against the full JSON Schema.
 
-**Values.** MCP sends plain JSON; Volmandaat text form escapes strings starting with `~`, `b64:` or `t:` and
-keys starting with `$` or `~` with one extra `~`. The bridge converts both ways, so values arrive
-unchanged. Where the schema says `bytes` or `time`, the value becomes a real Volmandaat byte string or time.
+**Values.** MCP sends plain JSON. The text form of Volmandaat escapes strings starting with `~`,
+`b64:` or `t:` and keys starting with `$` or `~` with one extra `~`. The bridge converts both ways,
+so values arrive unchanged. Where the schema says `bytes` or `time`, the value becomes a real
+Volmandaat byte string or time.
 
 **Results.** MCP `structuredContent` becomes Volmandaat `res.data`. Text content becomes
-`res.text = {"$untrusted": ...}`. `isError` becomes Volmandaat error `tool_error`. Everything an MCP server
-says in words is outside text: the text of an error and every text value inside `structuredContent`
-are marked `{"$untrusted": ...}` as well (numbers and booleans are not text and stay plain). For an
-MCP server you run yourself, `McpGateway(..., mark_data=False)` leaves structured data unmarked.
-In the other direction the bridge builds each MCP result itself: a device value that looks like an
-MCP result (content blocks, resource links) is shown as data, never passed through.
+`res.text = {"$untrusted": ...}`. `isError` becomes Volmandaat error `tool_error`. All words from an
+MCP server count as text from outside. The text of an error and every text value inside
+`structuredContent` are therefore marked `{"$untrusted": ...}` as well. Numbers and booleans stay
+plain. For an MCP server you run yourself, `McpGateway(..., mark_data=False)` leaves structured data
+unmarked. In the other direction the bridge builds each MCP result itself. A device value that looks
+like an MCP result (content blocks, resource links) is shown as data and never passed through.
 
-**No silent repeats.** The bridge replaces a connection that the device closed before it sends
-anything. Once a `call` has left and no reply comes back, it is not sent again: the answer to the
-model says that the call may or may not have run. Use `idem` in a plan, or check the state, before
-repeating. `discover`, `describe` and dry runs are repeated once.
+**A call is never repeated without telling you.** If the device closed the connection, the bridge
+opens a new one before it sends anything. When a `call` has left and no reply comes back, the bridge
+does not send it again. It tells the model that the call may or may not have run. Use `idem` in a
+plan, or check the state, before repeating. `discover`, `describe` and dry runs are repeated once.
 
 **Error codes** returned by the gateway: `denied` (capability), `invalid_args` (schema),
 `changed` (description changed or not yet approved), `not_found`, `tool_error`, `unavailable`
 (MCP server failed).
 
-**MCP versions.** Server side answers `initialize` (2024-11-05 to 2025-11-25) and the stateless
-2026-07-28 revision (`server/discover`, per-request `_meta`). Client side uses `initialize` and falls
-back to `server/discover`. Tested against the official MCP Python SDK in both eras and both roles.
+**MCP versions.** The server side answers `initialize` (2024-11-05 to 2025-11-25) and the stateless
+2026-07-28 revision (`server/discover`, per-request `_meta`). The client side uses `initialize` and
+falls back to `server/discover`. We tested both roles against the official MCP Python SDK, with the
+old and the new revision.
 
 ## Plans through MCP (v0.4)
 
-For every device with approved tools the bridge also offers one MCP tool `<alias>__axl_plan`. Claude
-(or any MCP client) sends a whole routine in one call instead of dozens of tool calls; the device runs
-the steps and returns only `return`. This is where most of the token and time savings come from
-(see `bench/`).
+For every device with approved tools the bridge also offers one MCP tool `<alias>__axl_plan`.
+Claude, or any MCP client, sends a whole routine in one call and no longer needs dozens of tool
+calls. The device runs the steps and sends back only what `return` asks for. Most of the savings in
+tokens and time come from this (see `bench/`).
 
 ```json
 {"steps": [
@@ -172,35 +176,36 @@ the steps and returns only `return`. This is where most of the token and time sa
 ```
 
 - Step targets use the Volmandaat names listed in the tool description (`inv.list`, not `books__inv_list`).
-- Only tools that are exposed and approved may appear in a plan; others are refused before the device is
-  contacted. One capability must cover every step.
+- Only tools that are exposed and approved may appear in a plan. Others are refused before the
+  device is contacted. One capability must cover every step.
 - `dry: true` and `idem: "<key>"` map to `meta.dry` and `meta.idem` (SPEC §15).
 
 ## Security notes
 
 - Every tool must be approved by a person before first use (`approve`), and again after any change
-  to its description or schema. `approve` shows the short schema computed from the JSON Schema that
-  the pinned hash covers (never a short form supplied by the device), and the full JSON Schema
-  whenever the short form leaves something out or the schema holds descriptions or defaults, because
-  a model reads those too. Names and texts from the other side are shown with control and direction
-  characters escaped. `--tofu` (trust on first use) exists for low-risk set-ups only; do
-  not use it for finance, legal or safety-relevant tools.
+  to its description or schema. `approve` shows a short schema. It computes that itself from the
+  JSON Schema that the pinned hash covers, and never takes a short form from the device. It shows
+  the full JSON Schema when the short form leaves something out, or when the schema holds
+  descriptions or defaults, because a model reads those too. Names and texts from the other side are
+  shown with control and direction characters escaped. `--tofu` (trust on first use) exists for
+  low-risk set-ups only. Do not use it for finance, legal work or tools that can hurt someone.
 - `discover` and `describe` show a tool only to a peer whose capability covers it (ops `call`,
   `discover` or `describe`). A token with only `discover` lets an agent see tools without calling
   them. A `call` without rights is answered `denied` before the tool is looked up, so unknown and
   hidden tools look the same. `ToolHost.add_tool(..., public=True)` lists a tool without a capability.
 - Capability `lim` bounds only top-level numeric arguments. Use the schema for everything else.
 - The audit log stores arguments in clear by default and results as a hash. Arguments can hold
-  personal data: under the GDPR, use `AuditLog(path, log_args=False)` where clear arguments are not
-  needed, and set a retention period (the text of a refusal is then stored as a hash too, because it
-  can quote the refused value). The hash chain makes edits and deletions detectable, not impossible;
-  copy the last hash to a second place (for example a daily e-mail or a signed timestamp) to anchor it.
-  If an entry cannot be written, the finished call is still answered truthfully, the failure is
-  reported on stderr and no further tool runs until the log is repaired and the host restarted.
-- A `--peer` needs a real pin (`@` followed by the 32-byte Ed25519 key); an empty pin is refused.
+  personal data. Under the GDPR, use `AuditLog(path, log_args=False)` where you do not need them in
+  clear, and set a retention period. The text of a refusal is then stored as a hash too, because it
+  can quote the refused value.
+- The hash chain shows edits and deletions afterwards, but does not stop them. Copy the last hash to
+  a second place, for example in a daily e-mail or a signed timestamp. If an entry cannot be
+  written, the finished call still gets its true answer and the failure is reported on stderr. No
+  further tool runs until the log is repaired and the host restarted.
+- A `--peer` needs a real pin (`@` followed by the 32-byte Ed25519 key). An empty pin is refused.
 - A JSON Schema from an MCP server or device is applied within a work budget, and a `pattern` only
   when its worst case is bounded. `^(a+)+$` and similar patterns make every value fail with a clear
-  message instead of stalling the host; rewrite such a pattern on the server.
+  message, so that they cannot stall the host. Rewrite such a pattern on the server.
 - `link.Server` closes a connection after 300 s of silence and takes at most 32 connections from one
   IP address (256 in total). Anyone who can reach the port can complete a handshake, so put a
   firewall or allow-list in front of a host that must stay reachable.

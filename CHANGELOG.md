@@ -15,8 +15,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   card or direct debit.
 
 ### Changed
-- The README, the wiki, the first steps, the page with examples and measurements, and the quickstart are rewritten
-  in spoken language, in the languages they have ([intent 0017](docs/intents/0017-guides-in-spoken-language/intent.md)).
+- The README, the wiki and the guides are rewritten in spoken language, in the languages they have
+  ([intent 0017](docs/intents/0017-guides-in-spoken-language/intent.md)). `python sdlc/check.py` checks them for the
+  writing rules of the site.
 
 ## [1.0.0] - 2026-12-27
 

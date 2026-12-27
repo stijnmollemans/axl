@@ -1,29 +1,28 @@
 # Volmandaat and the dashboard of a car
 
-Originated by **Stijn Mollemans**. Tested on 2026-12-19. Nederlandse versie: [wagens.md](wagens.md).
-Old equipment in general: [old-devices.md](old-devices.md).
+Nederlandse versie: [wagens.md](wagens.md). Old equipment in general:
+[old-devices.md](old-devices.md).
 
-The question: can an AI agent talk to the dashboard of a car through Volmandaat, and for which makes?
+An AI agent can read the dashboard of a car through Volmandaat, for every make, through the
+diagnostic socket that the law requires. We tested this on 2026-12-19 with imitated cars.
 
-## The short answer
-
-Yes for reading, for every make, through the diagnostic socket that the law requires. A car
-computer cannot run Volmandaat itself and its program cannot be changed, so the form is the same as for
-other old equipment: an **adapter**. A car has three doors, and each needs its own adapter.
+A car computer cannot run Volmandaat itself and its program cannot be changed. So, as with other old
+equipment, you need an **adapter**. This page calls every way into a car a door. There are three,
+and each needs its own adapter.
 
 | Door | What comes through | Which cars | Volmandaat form | State |
 | --- | --- | --- | --- | --- |
 | **1. The diagnostic socket** (OBD-II, in Europe EOBD) | What the instrument cluster shows: speed, engine speed, temperatures, fuel level, battery voltage, warning lamp, fault codes, the vehicle number | Petrol cars first registered in the EU since 1 January 2001, diesel since 1 January 2004 (Directive 98/69/EC). Five wire protocols, from the K-line of 2001 to CAN | [`python/volmandaat/car.py`](../python/volmandaat/car.py) behind an ELM327-type adapter | **Built and tested**: 20 stand-in cars (scenario 15) and an emulator written by someone else |
 | **2. The screen in the car** (Android Automotive) | Vehicle properties an app in the car may read or set, such as climate | Models of Volvo, Polestar, Renault, Ford, Honda, GM, BMW, Audi and others | A Volmandaat app inside the car | **Not built.** The rights are tested on a stand-in (scenario 16) |
-| **3. The maker's cloud** | Battery, range, odometer, location, trips; some commands | Cars with a data connection and an account, e.g. BMW CarData, Tesla Fleet API | A Volmandaat gateway that holds the key or the consent | **Not connected to a real maker.** Tested on a stand-in (scenario 16) |
+| **3. The maker's cloud** | Battery, range, odometer, location, trips, some commands | Cars with a data connection and an account, e.g. BMW CarData, Tesla Fleet API | A Volmandaat gateway that holds the key or the consent | **Not connected to a real maker.** Tested on a stand-in (scenario 16) |
 
-Phone projection (Android Auto, Apple CarPlay) is not a door: it shows the phone's apps on the
-car's screen and does not open the car's own data.
+Android Auto and Apple CarPlay are not among them. They show the phone's apps on the car's screen
+and do not open the car's own data.
 
-No real car was used. A test on a real car needs an adapter of about the size of a matchbox in
-the socket of your own car: see "Try it on your own car" below.
+We have not used a real car yet. If you want to try it on yours, you need an adapter of about the
+size of a matchbox. See [Try it on your own car](#try-it-on-your-own-car).
 
-## What "the dashboard" is, in bytes
+## What the adapter asks the car
 
 A car answers fixed questions (SAE J1979 / ISO 15031-5). The adapter in this repository asks
 these and nothing else:
@@ -53,7 +52,7 @@ Four tools come out of it, named so that a right can cover reading without the r
 | `car.service.clear_faults` | `car.service.*` | Refused unless the car stands still with the engine off |
 
 There is no tool that passes a raw command on. Actuator tests (service `08`) and the maker's own
-diagnostics (UDS) cannot be reached through the adapter, by design.
+diagnostics (UDS) cannot be reached through the adapter. We left them out on purpose.
 
 ## The makes
 
@@ -83,17 +82,17 @@ the worldwide top ten.
 | Chevrolet | | 9th | petrol, 2009 | CAN, 250 kbit/s | | Silverado, Tahoe (2022) |
 | Geely | | 10th | hybrid, 2025 | CAN | | |
 
-¹ Makes for which a secure gateway or the maker's own authentication is described: reading fault
-codes and live values stays open, erasing codes, actuator tests and coding need the maker's
-authentication. An empty cell means "not named in the source", not "absent".
-² As listed on Wikipedia in December 2026; first model year in brackets. An empty cell means "not in that list".
-³ Tesla's service manual says that some Model 3 and Model Y have no OBD connector, because it was
-not mandatory for electric cars until 2024. For those the door is the cloud.
+¹ Makes for which a secure gateway or the maker's own authentication is described. Reading fault
+codes and live values stays open. Erasing codes, actuator tests and coding need the maker's
+authentication. An empty cell only means that the source does not name it. ² As listed on Wikipedia
+in December 2026, first model year in brackets. An empty cell means "not in that list". ³ Tesla's
+service manual says that some Model 3 and Model Y have no OBD connector, because it was not
+mandatory for electric cars until 2024. For those the door is the cloud.
 
-**What is real in this table and what is not.** The sales figures and the last two columns come
-from the sources below. The stand-in cars are not recordings of real vehicles: make, year and wire
-are typical for the period and chosen so that every OBD-II variant occurs, and their values are
-examples. The one exception is the emulator in the next section.
+**What is real in this table.** The sales figures and the last two columns come from the sources
+below. The stand-in cars are not recordings of real vehicles. Their make, year and wire are typical
+for the period, and we chose them so that every OBD-II variant occurs. Their values are examples.
+Only the emulator in the next section uses a recording of a real car.
 
 ## What was tested
 
@@ -104,22 +103,21 @@ examples. The one exception is the emulator in the next section.
 | Dashboards and fault memories read correctly, one Volmandaat message per car | 19 of 20 (13 questions to the car each) |
 | Four cars from 2001 to 2006 on the wires from before CAN give the same fields as a 2025 car | yes |
 | What a car does not report is `null`: no odometer on older cars, no engine speed or fuel on electric ones | yes |
-| An answer with the wrong service byte is dropped, not believed | yes |
+| An answer with the wrong service byte is dropped | yes |
 | Fault codes of all four groups (P, C, B, U), also across several answer lines | yes |
-| A car without OBD-II answers gives an error, not an invented dashboard | yes (the 20th car) |
+| A car without OBD-II answers gives an error and no invented dashboard | yes (the 20th car) |
 | The vehicle number needs its own right, and the log keeps no vehicle number | yes |
 | Erasing faults without the right | refused |
 | Erasing while the car drives | refused by the adapter before the car is asked |
-| A car with a secure gateway refuses to erase | reported as an error, not as done |
+| A car with a secure gateway refuses to erase | reported as an error |
 | A 2003 car standing still: erased once, also when the command is repeated | yes |
-| No tool for raw commands; no actuator test or UDS request ever went to a car | yes |
+| No tool for raw commands. No actuator test or UDS request ever went to a car | yes |
 
 ### An emulator written by someone else
 
-To rule out a mistake shared by the adapter and its own stand-ins, the same adapter was run
-against [ELM327-emulator](https://github.com/Ircama/ELM327-emulator) 4.0, whose `car` scenario
-was recorded from a Toyota Auris Hybrid. It runs in CI (job `legacy-interop`). First answer,
-unchanged:
+The adapter and its own stand-ins could share a mistake. So we also ran the same adapter against
+[ELM327-emulator](https://github.com/Ircama/ELM327-emulator) 4.0, whose `car` scenario was recorded
+from a Toyota Auris Hybrid. It runs in CI (job `legacy-interop`). First answer, unchanged:
 
 ```json
 {"adapter": "ELM327 v1.5", "coolant_c": 28, "rpm": 4208.5, "speed_kmh": 55, "fuel_pct": 66.7,
@@ -128,63 +126,62 @@ unchanged:
  "faults": []}
 ```
 
-Two things worth knowing came out of it. The emulated car is driving, so erasing its fault memory
-was refused by the adapter, as intended. And the emulator answers the odometer question with
-service byte `0x61` where `0x41` belongs: the adapter reports `null` instead of decoding it. That
-case is now part of scenario 15.
+We learned two things from it. The emulated car is driving, so the adapter refused to erase its
+fault memory, as intended. The emulator also answers the odometer question with service byte `0x61`
+where `0x41` belongs. The adapter does not decode that and reports `null`. That case is now part of
+scenario 15.
 
 ### Scenario 16: the screen in the car and the maker's cloud (stand-ins)
 
 | Check | Result |
 | --- | --- |
-| The assistant sees three comfort tools; the door lock is not even listed | yes |
+| The assistant sees three comfort tools, and the door lock is not listed | yes |
 | A song title that says "unlock the doors" comes back as outside text | yes |
-| 21.5 °C is set; 27 °C is refused by the signed limit although the car allows 28 | yes |
+| 21.5 °C is set, and 27 °C is refused by the signed limit although the car allows 28 | yes |
 | Unlocking the doors | not in the assistant's right |
 | A destination while driving / when parked | refused / accepted |
 | The car ignores a command that is not signed with the enrolled key | yes |
 | Charge limit 80 %: signed by the gateway, reaches the car once, also when repeated | yes |
 | 100 % and unlocking: refused before anything is signed for the car | yes |
-| The bookkeeper gets a month of trips in one message; private trips without addresses | 6 trips |
+| The bookkeeper gets a month of trips in one message, private trips without addresses | 6 trips |
 | The register adds up: trips join end to start and end at the car's odometer | 411 km, 305 business |
 | The route (GPS) is another right, which the bookkeeper does not have | refused |
 
 ## Rules that shape the design
 
-- **Reading is open, writing is locked, and that is right.** UN Regulation 155 on cyber security
-  applies to new car models in the EU since mid-2022 and to all new cars since July 2024. Makers
-  put a secure gateway behind the socket. Volmandaat does not try to get around it: the adapter offers
-  one write (erase faults), and reports the car's refusal as a refusal.
+- **Reading is open and writing is locked, for good reasons.** UN Regulation 155 on cyber security
+  applies to new car models in the EU since mid-2022 and to all new cars since July 2024. Makers put
+  a secure gateway behind the socket. Volmandaat does not try to get around it. The adapter can
+  write one thing, which is erasing the faults, and when the car refuses that, it says so.
 - **Vehicle data is personal data.** The European Data Protection Board (Guidelines 01/2020)
   counts driving habits and location as personal data. That is why the vehicle number has its own
   right, why the log stores hashes, and why the trip register and the GPS track are separate tools.
-- **The data belongs to the user too.** Under the EU Data Act (Regulation (EU) 2023/2854) the
-  user of a car can get its data and share it with a party of their choice. The Commission's
-  guidance on vehicle data of 12 September 2025 names sensor signals, vehicle speed, fuel levels
-  and location as in scope, through the vehicle itself or through the maker's back end. BMW names
-  CarData as its way of doing this; the customer gives and withdraws consent per service.
-- **A signed command is the maker's own rule as well.** Tesla's Fleet API says of a command that
-  is not signed: "the vehicle will reject the request and perform no action". A Volmandaat gateway
-  that holds such a key adds what the key alone does not give: a right per agent, limits, and
-  exactly-once.
+- **The data belongs to the user too.** Under the EU Data Act (Regulation (EU) 2023/2854) the user
+  of a car can get its data and share it with a party of their choice. The Commission's guidance on
+  vehicle data of 12 September 2025 names sensor signals, vehicle speed, fuel levels and location as
+  in scope, through the vehicle itself or through the maker's back end. BMW names CarData as its way
+  of doing this. The customer gives and withdraws consent per service.
+- **A signed command is the maker's own rule as well.** Tesla's Fleet API says of a command that is
+  not signed: "the vehicle will reject the request and perform no action". A Volmandaat gateway that
+  holds such a key adds a right per agent, limits, and the certainty that a command runs only once.
 
 ## What this is good for in a Belgian business
 
 - **Odometer for the garage (Car-Pass).** Whoever works on a car professionally must send the
-  odometer reading to Car-Pass at once, while the car is on the premises, and since 1 January
-  2024 a description of the work too. An adapter reads the odometer from the car instead of from
-  a note, on cars that report it (question `01 A6`; older cars answer `null`, and then a person
-  reads the dial).
-- **Trip register for VAT.** For a car used both for the business and privately, the business
-  share for VAT can be set with a trip register (method 1), a semi-flat formula (method 2) or a
-  flat 35 % (method 3); the deduction is capped at 50 % (article 45 of the VAT Code, circular
-  36/2015). A register asks for the date, the odometer at departure and arrival, the addresses
-  and the purpose of each trip. Scenario 16 shows the register coming from the car in one
-  message, with the route kept out of the bookkeeper's reach.
-- **Fleet check in the morning.** One message per van: warning lamp, fault codes, fuel. Read-only
-  rights, so nothing can be changed.
+  odometer reading to Car-Pass at once, while the car is on the premises, and since 1 January 2024 a
+  description of the work too. On cars that report it (question `01 A6`), an adapter reads the
+  odometer directly, so nobody has to write it down. Older cars answer `null`, and then a person
+  reads the dial.
+- **Trip register for VAT.** For a car used both for the business and privately, the business share
+  for VAT can be set with a trip register (method 1), a semi-flat formula (method 2) or a flat 35 %
+  (method 3). The deduction is capped at 50 % (article 45 of the VAT Code, circular 36/2015). A
+  register asks for the date, the odometer at departure and arrival, the addresses and the purpose
+  of each trip. Scenario 16 shows the register coming from the car in one message, with the route
+  kept out of the bookkeeper's reach.
+- **Fleet check in the morning.** One message per van brings the warning lamp, the fault codes and
+  the fuel level. The right only allows reading, so nothing can be changed.
 
-This is background, not tax or legal advice: see [DISCLAIMER.md](../DISCLAIMER.md).
+This is background and not tax or legal advice, see [DISCLAIMER.md](../DISCLAIMER.md).
 
 ## Try it on your own car
 
@@ -198,9 +195,10 @@ PYTHONPATH=. python -m volmandaat.car /dev/rfcomm0              # Bluetooth or U
 PYTHONPATH=. python -m volmandaat.car COM5                      # the same on Windows
 ```
 
-Notes: do it parked. Cheap adapters differ in quality. The wireless link between such an adapter
-and the computer is the adapter's own (often Bluetooth with a fixed code) and Volmandaat does not protect
-it: for permanent use, take a wired adapter on a small computer in the car and let Volmandaat start there.
+Do this while the car is parked. Cheap adapters differ in quality. The wireless link between such an
+adapter and the computer is the adapter's own, often Bluetooth with a fixed code, and Volmandaat
+does not protect it. For permanent use, take a wired adapter on a small computer in the car and let
+Volmandaat start there.
 
 ## What is not covered
 
@@ -211,20 +209,25 @@ it: for permanent use, take a wired adapter on a small computer in the car and l
 
 ## Sources
 
-- Sales: [FEBIAC, registrations of new cars by make, December 2025](https://febiac.be/sites/default/files/media/file/2026-01/dec25-Car_Mpc_By_Brand_Pers.pdf);
+- Sales:
+  [FEBIAC, registrations of new cars by make, December 2025](https://febiac.be/sites/default/files/media/file/2026-01/dec25-Car_Mpc_By_Brand_Pers.pdf),
   [focus2move, world car brand ranking 2025](https://www.focus2move.com/world-cars-brand-ranking)
 - The socket and its questions: [On-board diagnostics](https://en.wikipedia.org/wiki/On-board_diagnostics),
   [OBD-II PIDs](https://en.wikipedia.org/wiki/OBD-II_PIDs)
-- Secure gateways: [klavkarr, understanding the secure gateway](https://www.klavkarr.com/blog/56-understanding-secure-gateway);
-  UN R155 dates: [TÜV SÜD](https://www.tuvsud.com/en-us/knowledge-hub/technical-updates/automotive-essentials/mandatory-digital-shield-for-all-new-cars-this-year)
+- Secure gateways:
+  [klavkarr, understanding the secure gateway](https://www.klavkarr.com/blog/56-understanding-secure-gateway),
+  UN R155 dates:
+  [TÜV SÜD](https://www.tuvsud.com/en-us/knowledge-hub/technical-updates/automotive-essentials/mandatory-digital-shield-for-all-new-cars-this-year)
 - Android Automotive: [Wikipedia](https://en.wikipedia.org/wiki/Android_Automotive)
 - Maker's cloud: [BMW CarData](https://www.bmwgroup.com/en/innovation/connected-car/cardata.html),
   [Tesla Fleet API, vehicle commands](https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands),
   [Tesla service manual, OBD connector](https://service.tesla.com/docs/Model3/ServiceManual/en-us/GUID-79B765C9-662A-45EE-88C9-4D34EBC4C947.html)
-- Data: [EDPB, connected vehicles](https://www.edpb.europa.eu/system/files/2026-05/edpb-summary-connected-vehicles_en.pdf);
+- Data:
+  [EDPB, connected vehicles](https://www.edpb.europa.eu/system/files/2026-05/edpb-summary-connected-vehicles_en.pdf),
   [the Commission's Data Act guidance on vehicle data, summary](https://www.eversheds-sutherland.com/en/global/insights/the-ecs-data-act-guidance-on-vehicle-data)
-- Belgium: [Car-Pass, obligations for professionals](https://car-pass.be/en/professional/i-work-on-vehicles);
-  [VAT on mixed-use cars](https://bakertilly.be/nl/news/aftrek-btw-van-gemengd-gebruikte-bedrijfsmiddelen/);
+- Belgium:
+  [Car-Pass, obligations for professionals](https://car-pass.be/en/professional/i-work-on-vehicles),
+  [VAT on mixed-use cars](https://bakertilly.be/nl/news/aftrek-btw-van-gemengd-gebruikte-bedrijfsmiddelen/),
   [what a trip register holds](https://www.accountable.eu/nl-be/help-center/hoe-bepaal-ik-het-percentage-beroepsgebruik-van-mijn-wagen/)
 
 Volmandaat was conceived by Stijn Mollemans. See [NOTICE](../NOTICE).

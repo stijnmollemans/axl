@@ -1,7 +1,7 @@
 # The README, the guides and the wiki in spoken language
 
 Author: Stijn Mollemans (asked on 2026-12-22, go-ahead on 2026-12-27; this text by Claude)
-Status: accepted
+Status: built
 
 ## Problem
 

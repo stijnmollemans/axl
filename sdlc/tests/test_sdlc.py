@@ -129,6 +129,23 @@ def test_the_text_of_the_site_is_checked():
         assert len(problems) == 1 and why in problems[0]
 
 
+def test_the_text_of_the_guides_is_checked():
+    check = load("sdlc_check_guides", "sdlc", "check.py")
+    code = "One line `a; b` and [a link](x;y).\n\n    a; b\n    c; d\n\n- item\n  - deeper\n    text\n\n```c\nx = 1;\n```\n<!-- a; b -->"
+    assert check.guide_text(code) == ["One line ` and [a link.", "- item - deeper text"]
+    texts = {"good": code, "fast": "It is fast; it is safe.", "dash": "Fast \u2014 and safe.",
+             "list": "- item\n    goes on; and on", "persoon": "Dat is niet\nalleen snel.", "caisse": "Un point crucial."}
+    check.read = lambda *parts: texts[parts[-1][:-3]]
+    for name, bad in (("good", None), ("fast", "';'"), ("dash", "\\u2014"), ("list", "';'"), ("persoon", "niet alleen"),
+                      ("caisse", "crucial")):
+        problems = []
+        assert check.check_guides(problems, [("docs", name + ".md")]) > 0
+        assert [bad.strip("\\") in ascii(p) for p in problems] == ([True] if bad else []), problems
+    names = [parts[-1] for parts in check.guide_files()]
+    assert {"README.md", "zekerheid.md", "FAQ.md"} <= set(names) and "landscape-2026-12-20.md" not in names
+    assert {n + ".md" for group in check.GUIDE_LANGUAGES.values() for n in group} <= set(names)
+
+
 def test_check_helpers():
     check = load("sdlc_check", "sdlc", "check.py")
     assert check.front_matter("---\nname: x\ndescription: when: to use\n---\nbody") == {"name": "x", "description": "when: to use"}

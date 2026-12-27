@@ -1,22 +1,21 @@
 # Pico: Volmandaat on an 8-bit chip of a few euros
 
 *Also in [Nederlands](pico-vorm.md) and [français](forme-pico.md). Specification:
-[SPEC §5.7](../SPEC.md#57-pico-an-installed-key-instead-of-a-handshake). Decided by Stijn Mollemans
-on 2026-12-19 and built the same day. Measured in a simulator, not yet on a real chip; reviewed
-inside the project only.*
+[SPEC §5.7](../SPEC.md#57-pico-an-installed-key-instead-of-a-handshake). Measured in a simulator and
+not yet on a real chip, and reviewed inside the project only.*
 
-An 8-bit chip, the kind in an Arduino Uno or in a cheap sensor, cannot do what every other Volmandaat
-device does when a connection starts: agree on fresh keys with public-key arithmetic. We
-measured it. One step takes 4.5 seconds, checking one signature 6.1 seconds, and the code alone
-is three times the chip's memory. Until now such a chip needed an adapter next to it.
+Every other Volmandaat device agrees on fresh keys when a connection starts, with public-key
+arithmetic. An 8-bit chip, the kind in an Arduino Uno or in a cheap sensor, is too small for that.
+We measured it. One step takes 4.5 seconds, checking one signature takes 6.1 seconds, and the code
+alone is three times the chip's memory. Without Pico such a chip needs an adapter next to it.
 
-The same chip seals a short message in 15 milliseconds. Pico uses only that. A key is written
-into the chip once, over a cable, when it is paired with its gateway. After that the chip
-speaks Volmandaat itself.
+The same chip can encrypt and seal a short message with a shared key in 15 milliseconds. Pico uses
+only that. A key is written into the chip once, over a cable, when it is paired with its gateway.
+After that the chip speaks Volmandaat itself.
 
-## What you give up, in plain words
+## What you give up
 
-Read this first. Pico is weaker than every other Volmandaat profile in three ways, on purpose.
+Read this first. Pico is weaker than every other Volmandaat profile, and the table shows where.
 
 | | Every other Volmandaat device | A Pico device |
 | --- | --- | --- |
@@ -30,23 +29,25 @@ What stays the same:
 - Nobody without the key can read a packet, change it, or play a recording again. A recording
   of yesterday opens nothing today, also after a power cut.
 - A stranger who sends an opening packet cuts nothing off.
-- One opened device exposes that device only: every device has its own key.
+- One opened device exposes that device only, because every device has its own key.
 - There is no public-key arithmetic, so nothing here can be broken by a quantum computer.
-- Rights, signed limits, exactly-once and the log work as everywhere in Volmandaat; they live in the
+- Rights, signed limits, exactly-once and the log work as everywhere in Volmandaat. They live in the
   gateway.
 
-**Use Pico** for a chip that cannot run anything stronger, that measures or switches something
-small, and that is not worth opening with a soldering iron: a freezer thermometer, a door
-contact, a pump, a light. **Do not use Pico** for a device that can run the Nano profile (any
-32-bit microcontroller: it must use Nano), for anything where a recording of years must stay
-secret even if a device is stolen, or for a device that must prove who it is to others.
+**Use Pico** for a chip that cannot run anything stronger and that measures or switches something
+small. Nobody should gain much by opening it with a soldering iron. Examples are a freezer
+thermometer, a door contact, a pump or a light.
+
+**Do not use Pico** for a 32-bit microcontroller, because that must use the Nano profile. Do not use
+it either when recordings must stay secret for years even if a device is stolen, or when the device
+must prove to others who it is.
 
 ## How it works
 
-Pairing, once, over a cable on the bench: the gateway makes 32 random bytes (the key) and 8
-random bytes (a label, not secret) and writes both into the device.
+You pair the device once, over a cable on the bench. The gateway makes 32 random bytes (the key) and
+8 random bytes (a label, not secret) and writes both into the device.
 
-A session costs two short packets and no arithmetic worth naming:
+A session then costs two short packets and hardly any arithmetic:
 
 ```
 gateway                                             device
@@ -56,16 +57,16 @@ data     0x53, counter, sealed Volmandaat message   --->
          <---   0x54, counter, sealed Volmandaat message                 data
 ```
 
-Every packet is sealed with XChaCha20-Poly1305 under the installed key. That is a standard
-cipher (the one in libsodium and Monocypher), used as it is. What is ours is small: how the
-nonce is put together and when a new session replaces the old one. The 24-byte nonce is
-the gateway's 8 bytes, the device's 8 bytes, the packet type and the counter. The device's 8
-bytes are its boot counter and the number of the session since that boot, so no nonce is ever
-used twice. The proof shows the gateway that the device holds the key and saw this very opening
-packet.
+Every packet is sealed with XChaCha20-Poly1305 under the installed key. That is a standard cipher,
+the one in libsodium and Monocypher, and we use it as it is. We only decided how the nonce is put
+together and when a new session replaces the old one. A nonce is a number that may be used once
+only. Here it has 24 bytes: the gateway's 8 bytes, the device's 8 bytes, the packet type and the
+counter. The device's 8 bytes are its boot counter and the number of the session since that boot, so
+no nonce is ever used twice. The proof shows the gateway that the device holds the key and has seen
+this opening packet.
 
 Inside a data packet is an ordinary Volmandaat message of at most 128 bytes. The device knows `call`
-and answers `result` or `error`, in whole numbers (tenths of a degree, not 18.7).
+and answers `result` or `error`, in whole numbers. It sends 187 tenths of a degree for 18.7.
 
 Sizes: 18 + 34 bytes to open a session, 21 bytes around each message.
 
@@ -84,21 +85,21 @@ memory, 2 kB of RAM, 16 MHz. `make -C c avr-pico` repeats it (needs `gcc-avr`, `
 | Request, act, answer | 30 ms | about the same, once a session exists |
 | Bytes to open a session | 52 | 96 and more |
 
-The times and the stack come from the simulator `simavr` running the same code on an
-ATmega1284P (the same 8-bit core with more memory, because the test packets do not fit in 2 kB
-next to the device). The sizes are for avr-gcc 7.3; a newer compiler gives slightly other
-numbers. In that run the chip gets the packets that the Python reference made and must answer
-each of them with exactly the bytes the Python model of the device answers. It does.
+The times and the stack come from the simulator `simavr` running the same code on an ATmega1284P
+(the same 8-bit core with more memory, because the test packets do not fit in 2 kB next to the
+device). The sizes are for avr-gcc 7.3, and a newer compiler gives slightly other numbers. In that
+run the chip got the packets that the Python reference made, and it answered each of them with
+exactly the same bytes as the Python model of the device.
 
 ## Tested
 
 | What | How much |
 | --- | --- |
-| The cipher is the published one | the test vectors of the XChaCha draft, in C and in Python; Python compared with libsodium and Monocypher on random input |
+| The cipher is the published one | the test vectors of the XChaCha draft, in C and in Python. Python compared with libsodium and Monocypher on random input |
 | C core (`make -C c test`) | 976 checks: every packet byte for byte as Python makes it, every single changed bit refused (and nothing changed by it), replays, out of order, other key, other boot, counter that went back, counters that end |
 | Python (`tests/test_pico.py`) | 28 tests, the link and the tools on the gateway included |
-| Python against C (`c/tests/test_differential.py`) | live sessions with either side in C; damaged packets judged the same by both |
-| Fuzzing (`c/fuzz/fuzz_pico.c`) | 14 million inputs in 4 minutes without a finding; runs on every push |
+| Python against C (`c/tests/test_differential.py`) | live sessions with either side in C. Damaged packets judged the same by both |
+| Fuzzing (`c/fuzz/fuzz_pico.c`) | 14 million inputs in 4 minutes without a finding. Runs on every push |
 | 8-bit build | the example device under `simavr` against the Python packets |
 | Scenario 17 ([scenarios.md](scenarios.md)) | 13 checks, among them one that shows the price: with the key, a recorded request is read back |
 
@@ -106,20 +107,19 @@ The devices in these tests are simulated. No real chip has run this yet.
 
 ## If you build a Pico device
 
-1. **The boot counter is what everything rests on.** At power-up: read it from permanent
-   memory, add one, store it, read it back, and only then answer anything. Keep two copies, so
-   that a power cut during the write leaves one good copy. Keep it next to the key, so that
-   what erases one erases the other. If a value is ever used twice, recorded commands can be
+1. **Take care of the boot counter, because everything rests on it.** At power-up, read it from
+   permanent memory, add one, store it and read it back. Answer nothing before that. Keep two
+   copies, so that a power cut during the write leaves one good copy. Keep it next to the key, so
+   that what erases one erases the other. If a value is ever used twice, recorded commands can be
    played again and the encryption of the device's answers breaks.
    [`c/tools/avr_pico.c`](../c/tools/avr_pico.c) shows it for EEPROM.
-2. **One key per device.** Never one key for a batch.
-3. **Put the hard limits in the program.** The example refuses an alarm limit warmer than
-   -12.0 degrees whatever the gateway asks. The gateway checks first; the chip is the second line.
+2. **Give each device its own key.** Never use one key for a batch.
+3. **Put the hard limits in the program.** The example refuses an alarm limit warmer than -12.0
+   degrees whatever the gateway asks. The gateway checks first, and the chip checks again.
 4. **Pair on the bench**, over a cable, and switch off the chip's read-out (lock bits) if it
    has that.
-5. **Keep the gateway's copy of the keys as you keep passwords**, and let the gateway remember
-   the highest session number it has seen from each device: it then notices a counter that
-   went back.
+5. **Keep the gateway's copy of the keys as you keep passwords**, and let the gateway remember the
+   highest session number it has seen from each device. It then notices a counter that went back.
 6. **When a device is lost or opened**, delete its key at the gateway. Nothing else needs to change.
 
 ## Use
@@ -150,20 +150,20 @@ else if (axl_pico_unseal(&p, pkt, n, pkt + 5, n, &len) == AXL_OK) {
 
 ## Where this is useful
 
-- **Shops**: a thermometer in every freezer chest and cold counter for a few euros each,
-  logging through one gateway into the self-checking register; door and lid contacts; the
-  light and the buzzer of an alarm. The limits in the example are example values, not legal ones.
+- **Shops**: a thermometer in every freezer chest and cold counter for a few euros each, logging
+  through one gateway into the self-checking register. Also door and lid contacts, and the light and
+  the buzzer of an alarm. The limits in the example are example values and not the legal ones.
 - **Buildings and farms**: pumps, valves, soil and water sensors on a cable or one radio hop.
 - **Workshops and classrooms**: anything built on an Arduino-class board.
 
 ## Not done yet
 
 - A run on a real chip (an Arduino Uno is enough).
-- Code for the serial framing (packets over a UART need a length and a checksum; the example
+- Code for the serial framing (packets over a UART need a length and a checksum, and the example
   firmware uses one length byte).
-- Forward secrecy per boot, by moving the key one step forward at every start. The device
-  already writes its boot counter then; the open question is what happens when gateway and
-  device lose step.
+- Forward secrecy per boot, by moving the key one step forward at every start. The device already
+  writes its boot counter then. We still have to find out what must happen when the gateway and the
+  device are no longer at the same step.
 - Changing a key without a cable.
 - A review by someone outside the project. Until then: use at your own risk
   ([DISCLAIMER](../DISCLAIMER.md)).

@@ -3,19 +3,19 @@
 *Ook in het [English](security-modes.md) en [français](modes-de-securite.md). Specificatie:
 [SPEC §5.5 en §5.6](../SPEC.md#55-security-modes-classic-hybrid-post-quantum).*
 
-Volmandaat versleutelt elke verbinding. Sinds versie 0.5 kiest u zelf **hoe**, uit drie modi. Sinds versie
-0.6 kan de klassieke modus een vooraf gedeelde sleutel krijgen, draait de hybride modus ook in de
-C-kern voor chips, en wordt een kanaal dat één keer geopend is in elke modus heropend in 128 bytes. Volmandaat kiest
-niet in uw plaats, en twee toestellen spreken de modus nooit onderling af: u stelt hem aan beide
-kanten in. Dat is bewust zo. Als toestellen de modus over de lijn konden afspreken, kon een
-aanvaller die ertussen zit hen de zwakste aanpraten.
+Volmandaat versleutelt elke verbinding, en u kiest in welke van drie modi. U stelt de modus aan
+beide kanten in. Twee toestellen spreken hem nooit onderling af, want dan zou een aanvaller die
+ertussen zit hen de zwakste kunnen aanpraten.
 
-## De vraag in één minuut
+Sinds versie 0.6 kan de klassieke modus een vooraf gedeelde sleutel krijgen en draait de hybride
+modus ook in de C-kern voor chips. Een kanaal dat al eens open was, heropent in elke modus met 128
+bytes.
+
+## Hoe lang moet het geheim blijven?
 
 De versleuteling van vandaag (X25519) is veilig tegen de computers van vandaag. Een grote
-kwantumcomputer, als die er komt, kan ze breken. Niemand weet wanneer. Wat wel vaststaat: een
-aanvaller kan **uw verkeer vandaag opnemen en later ontcijferen**. De vraag is dus niet "bestaat er
-nu een kwantumcomputer?" maar "hoe lang moet wat ik verstuur geheim blijven?".
+kwantumcomputer kan ze breken. Niemand weet wanneer die er komt, maar een aanvaller kan **uw verkeer
+vandaag opnemen en later ontcijferen**. Vraag u dus af hoe lang wat u verstuurt geheim moet blijven.
 
 - Een commando voor een lamp is morgen niets meer waard. Klassiek volstaat.
 - Facturen, lonen, contracten en medische of persoonsgegevens moeten vaak jaren vertrouwelijk
@@ -46,27 +46,28 @@ nu een kwantumcomputer?" maar "hoe lang moet wat ik verstuur geheim blijven?".
 De cijfers zijn gemeten met de Python-referentie (`bench/results.json`, sleutel `security`). U kan
 ze op uw eigen machine meten: `python -m volmandaat.security --lang nl`.
 
-## Hoe weegt u af
+## Welke modus kiest u?
 
 **Kies hybride als** uw gegevens jaren geheim moeten blijven en geen regel u iets anders oplegt.
-Dit is de veilige middenweg. ML-KEM is in 2024 gestandaardiseerd en dus jong; X25519 heeft twintig
-jaar aanvallen doorstaan maar bezwijkt voor een kwantumcomputer. Bij hybride moeten ze **allebei**
-falen voor iemand uw verkeer kan lezen. Het is wat de Europese richtlijnen vragen (het Duitse BSI
-en het Franse ANSSI raden de combinatie aan, en de afgesproken mechanismen van de EU zeggen dat
-ML-KEM niet op zichzelf gebruikt hoort te worden: "should not be used in a standalone way"), en wat webbrowsers en Signal al doen. Het kost
-ongeveer 2,3 kB en een kwart milliseconde, één keer per verbinding.
+X25519 heeft twintig jaar aanvallen doorstaan, maar een kwantumcomputer kan het breken. ML-KEM kan
+daar wel tegen, maar het is nog jong, want de standaard dateert van 2024. Bij hybride moeten ze
+**allebei** falen voor iemand uw verkeer kan lezen. De Europese richtlijnen vragen die combinatie.
+Het Duitse BSI en het Franse ANSSI raden ze aan, en volgens de afgesproken mechanismen van de EU
+hoort ML-KEM niet op zichzelf gebruikt te worden ("should not be used in a standalone way").
+Webbrowsers en Signal werken al zo. Het kost ongeveer 2,3 kB en een kwart milliseconde, één keer per
+verbinding.
 
 **Kies post-quantum als** één van deze punten geldt:
 
 - Uw klant of toezichthouder vraagt post-quantumalgoritmen zonder klassiek deel. De Amerikaanse
   regels voor nationale veiligheidssystemen (CNSA 2.0) en het Australische overheidshandboek (ISM)
   vragen ML-KEM-1024 en ML-DSA-87 en willen geen hybride.
-- U wil dat ook de toestelsleutels, de identiteiten en de rechten bestand zijn tegen een
-  kwantumcomputer, niet alleen het opgenomen verkeer. In deze modus kan niets vervalst worden met
-  alleen een elliptische-curvesleutel.
-- U wil helemaal niet van elliptische curven afhangen.
+- U wilt dat naast het opgenomen verkeer ook de toestelsleutels, de identiteiten en de rechten
+  bestand zijn tegen een kwantumcomputer. In deze modus kan niets vervalst worden met alleen een
+  elliptische-curvesleutel.
+- U wilt helemaal niet van elliptische curven afhangen.
 
-Weet wat u opgeeft: de geheimhouding van het kanaal steunt dan op ML-KEM alleen. Wordt er een fout
+U geeft ook iets op. De geheimhouding van het kanaal steunt dan op ML-KEM alleen. Wordt er een fout
 in ML-KEM gevonden, dan is er geen tweede slot. U betaalt ook meer: ongeveer 24 kB om een kanaal te
 openen en 7,5 kB per recht, omdat post-quantumsleutels en -handtekeningen groot zijn.
 
@@ -81,35 +82,36 @@ als ML-DSA. Alleen de toestelsleutels in de handshake blijven klassiek.
 
 ## Kleine, oudere of andere toestellen: klassiek blijft
 
-Niet elk toestel kan meer aan. Een sensorchip met 8 kB geheugen, een sturing uit 2010, een toestel
-waarvan u de software niet kan aanpassen, een radioverbinding die 50 bytes per keer draagt: ze
-blijven werken in klassiek. Dat verandert niet. Klassiek is de standaard, de C-kern bouwt zonder de
-grotere handshakes (`make HYBRID=0`) en geen enkele andere modus schakelt het uit.
+Sommige toestellen kunnen niet meer aan dan klassiek. Denk aan een sensorchip met 8 kB geheugen, een
+sturing uit 2010, een toestel waarvan u de software niet kunt aanpassen, of een radioverbinding die
+50 bytes per keer draagt. Ze blijven werken in klassiek, en dat verandert niet. Klassiek is de
+standaard, de C-kern bouwt zonder de grotere handshakes (`make HYBRID=0`) en geen enkele andere
+modus schakelt het uit.
 
-Drie manieren om zo'n toestel meer bescherming te geven zonder er meer van te vragen dan het kan:
+U kunt zo'n toestel toch beter beschermen, op drie manieren:
 
 1. **Een vooraf gedeelde sleutel.** Beide kanten bewaren een geheime sleutel van 32 bytes, één keer
    geplaatst bij het koppelen, en mengen die in de klassieke handshake. Wie het verkeer opneemt en
    later X25519 breekt met een kwantumcomputer, mist die sleutel nog altijd. Het kost geen extra
-   bytes (16 in twee van de zes vormen), ongeveer 0,6 kB programma en geen extra geheugen. De prijs
-   zit in het beheer: de sleutel moet willekeurig zijn, veilig geplaatst worden en bewaard worden
-   als een privésleutel. In twee van de vormen beschermt hij de inhoud, maar niet de namen van wie
-   er praat (SPEC §5.5.3 zegt wat gedekt is).
+   bytes (16 in twee van de zes vormen), ongeveer 0,6 kB programma en geen extra geheugen. U moet
+   wel goed voor de sleutel zorgen. Hij moet willekeurig zijn, veilig geplaatst worden en bewaard
+   worden als een privésleutel. In twee van de vormen beschermt hij de inhoud, maar niet de namen
+   van wie er praat (SPEC §5.5.3 zegt wat gedekt is).
 2. **Hybride op de chip zelf**, als er plaats is. De C-kern spreekt nu ook hybride: ongeveer 9 kB
-   meer programma en ongeveer 20 kB vrij geheugen tijdens de handshake (gemeten voor een
-   Cortex-M4). Een ESP32 of een Raspberry Pi Pico heeft dat; een chip met 8 kB geheugen niet.
+   meer programma en ongeveer 20 kB vrij geheugen tijdens de handshake (gemeten voor een Cortex-M4).
+   Een ESP32 of een Raspberry Pi Pico heeft dat, een chip met 8 kB geheugen niet.
 3. **Een gateway met twee deuren.** De gateway spreekt hybride of post-quantum met agenten en
    servers en heeft een aparte klassieke deur voor de toestellen die niet meer kunnen. U noemt de
-   functies die langs de klassieke deur bereikbaar zijn; zolang u dat niet doet, is er niets
-   bereikbaar. Een aanvaller kan een hybride klant niet langs de klassieke deur duwen: elke kant is
-   op zijn modus ingesteld en de twee handshakes passen niet op elkaar.
+   functies die langs de klassieke deur bereikbaar zijn, en zolang u dat niet doet, is er niets
+   bereikbaar. Een aanvaller kan een hybride klant niet langs de klassieke deur duwen, want elke
+   kant is op zijn modus ingesteld en de twee handshakes passen niet op elkaar.
 
-## De grote handshake één keer betalen: een kanaal heropenen
+## Een kanaal heropenen met een ticket
 
 Het eerste contact in hybride of post-quantum is groot omdat de sleutels en handtekeningen groot
-zijn. Hun grootte ligt vast in de standaarden, dus dat kan niet krimpen. Wat wel kan: na één
-volledige handshake bewaren beide kanten een **ticket**, en de volgende verbinding wordt daarmee
-heropend in 128 bytes, in elke modus.
+zijn. Hun grootte ligt vast in de standaarden, dus het eerste contact kan niet kleiner. De volgende
+wel. Na één volledige handshake bewaren beide kanten een **ticket**, en daarmee opent de volgende
+verbinding in 128 bytes, in elke modus.
 
 | | Klassiek | Hybride | Post-quantum |
 | --- | --- | --- | --- |
@@ -119,15 +121,14 @@ heropend in 128 bytes, in elke modus.
 
 Wat u moet weten voor u het inschakelt:
 
-- Een ticket werkt één keer; elk heropend kanaal geeft het volgende. Het staat alleen in het
+- Een ticket werkt één keer. Elk heropend kanaal geeft het volgende. Het staat alleen in het
   geheugen en vervalt 12 uur na de volledige handshake (instelbaar, tot 7 dagen). Daarna loopt de
   volledige handshake opnieuw.
 - Een heropend kanaal krijgt verse sleutels, maar geen verse ML-KEM-uitwisseling. De bescherming
-  tegen een kwantumcomputer komt van het ticket, dat afstamt van de eerste handshake. Dat is de
-  ruil: veel minder bytes, in ruil voor vertrouwen in het geheugen van beide kanten zolang het
-  ticket geldt.
+  tegen een kwantumcomputer komt van het ticket, en dus van de eerste handshake. U spaart veel bytes
+  uit, en in ruil vertrouwt u op het geheugen van beide kanten zolang het ticket geldt.
 - Klopt er iets niet aan een ticket (onbekend, gebruikt, vervallen, andere instellingen), dan loopt
-  de volledige handshake. Heropenen maakt een verbinding goedkoper, nooit zwakker.
+  de volledige handshake. Een slecht ticket maakt een verbinding nooit zwakker.
 - Rechten worden bij elke oproep gecontroleerd, precies zoals voordien.
 - Het staat uit tot u het inschakelt, aan beide kanten.
 
@@ -135,16 +136,16 @@ Wat u moet weten voor u het inschakelt:
 
 | Wie | Standpunt |
 | --- | --- |
-| EU, gecoördineerd stappenplan (juni 2025) | Lidstaten starten de overgang tegen eind 2026; toepassingen met hoog risico beschermd tegen eind 2030. Hybride is de aanvaarde weg daarheen. |
+| EU, gecoördineerd stappenplan (juni 2025) | Lidstaten starten de overgang tegen eind 2026. Toepassingen met hoog risico beschermd tegen eind 2030. Hybride is de aanvaarde weg daarheen. |
 | Duitsland, BSI TR-02102-1 | Raadt hybride aan (ML-KEM samen met een klassiek algoritme). |
 | Frankrijk, ANSSI | Hybride sterk aanbevolen. |
 | Afgesproken cryptografische mechanismen van de EU (ECCG) | ML-KEM en ML-DSA niet op zichzelf gebruiken ("should not be used in a standalone way"). |
 | Verenigd Koninkrijk, NCSC | Hybride als tussenstap naar alleen post-quantum. |
-| Verenigde Staten, NSA CNSA 2.0 | Alleen post-quantum, ML-KEM-1024 en ML-DSA-87; hybride niet vereist. |
-| Australië, ASD ISM | Verwacht alleen post-quantum; verkiest ML-KEM-1024. |
-| België | Het CCB vraagt organisaties zich nu voor te bereiden (inventaris, crypto-wendbaarheid) en volgt de EU-mijlpalen; het BIPT legde een stappenplan vast voor telecomoperatoren (meest kritieke systemen tegen 2030). Geen van beide schrijft hybride of alleen post-quantum voor. |
+| Verenigde Staten, NSA CNSA 2.0 | Alleen post-quantum, ML-KEM-1024 en ML-DSA-87. Hybride niet vereist. |
+| Australië, ASD ISM | Verwacht alleen post-quantum. Verkiest ML-KEM-1024. |
+| België | Het CCB vraagt organisaties zich nu voor te bereiden (inventaris, crypto-wendbaarheid) en volgt de EU-mijlpalen. Het BIPT legde een stappenplan vast voor telecomoperatoren (meest kritieke systemen tegen 2030). Geen van beide schrijft hybride of alleen post-quantum voor. |
 
-Standpunten veranderen. Kijk na welke regels voor u gelden voor u beslist; deze tabel is een
+Standpunten veranderen. Kijk na welke regels voor u gelden voor u beslist. Deze tabel is een
 samenvatting en geen juridisch advies.
 
 ## Hoe schakelt u het in
@@ -210,7 +211,7 @@ In C: `axl_hs_set_psk` (of `axl_hs_set_psk_fn` om de sleutel per oproeper te kie
 `AXL_NOISE_*HFS` voor hybride, en `axl_hs_ticket` met `AXL_NOISE_NNPSK2` om te heropenen
 ([c/README.md](../c/README.md)).
 
-Vraag advies voor uw geval (het is advies; er wordt niets gewijzigd):
+U kunt ook advies vragen voor uw geval. Dit commando wijzigt niets:
 
 ```sh
 python -m volmandaat.security --lang nl --keep-years 10 --rules eu   # -> hybride
@@ -225,17 +226,17 @@ U hebt `cryptography` 48 of nieuwer nodig (`pip install "volmandaat[pq]"`).
 - De vier post-quantumpatronen (`pqNN`, `pqXX`, `pqIK`, `pqKK`) worden byte per byte gecontroleerd
   tegen een onafhankelijke implementatie, de Rust-bibliotheek `clatter`, in beide rollen, bij elke
   wijziging.
-- 73 tests dekken de drie modi: modi mengen geeft nooit een kanaal, beschadigde of afgekapte
-  handshakeberichten falen, een recht dat alleen met een gestolen Ed25519-sleutel is vervalst wordt
-  geweigerd, een weggehaalde post-quantumhandtekening wordt geweigerd.
+- 73 tests dekken de drie modi. Modi mengen geeft nooit een kanaal, en beschadigde of afgekapte
+  handshakeberichten falen. Een recht dat alleen met een gestolen Ed25519-sleutel vervalst is, wordt
+  geweigerd, en ook een recht waarvan de post-quantumhandtekening is weggehaald.
 - Scenario 13 in [scenarios.md](scenarios.md) archiveert hetzelfde document in de drie modi.
 - De vormen met een vooraf gedeelde sleutel en de handshake voor het heropenen komen overeen met
   een onafhankelijke bibliotheek (`noiseprotocol`), vanuit Python en vanuit C. De hybride handshake
   in C geeft dezelfde bytes als de Python-referentie, en zijn ML-KEM is vergeleken met OpenSSL en
   met `kyber-py`.
-- 68 tests dekken de vooraf gedeelde sleutel, het heropenen en de twee deuren: een ticket werkt
-  één keer, een vreemde die de naam van een ticket van de lijn las kan het niet gebruiken en niet
-  vernietigen, een vervallen of vreemd ticket leidt naar de volledige handshake, de klassieke deur
+- 68 tests dekken de vooraf gedeelde sleutel, het heropenen en de twee deuren. Een ticket werkt één
+  keer. Een vreemde die de naam van een ticket van de lijn las, kan het niet gebruiken en niet
+  vernietigen. Een vervallen of vreemd ticket leidt naar de volledige handshake. De klassieke deur
   bereikt alleen wat u toeliet.
 - De C-kern slaagt voor zijn 16.512 controles met en zonder hybride, ook op een Cortex-M4 en een
   Cortex-M0 onder emulatie.
@@ -249,13 +250,13 @@ U hebt `cryptography` 48 of nieuwer nodig (`pip install "volmandaat[pq]"`).
 
 - De post-quantummodus zit nog niet in de C-kern (klassiek en hybride wel). Daarvoor is voorlopig
   de Python-referentie nodig.
-- Tickets staan in het geheugen: na een herstart is de eerste verbinding weer een volledige
+- Tickets staan alleen in het geheugen. Na een herstart is de eerste verbinding weer een volledige
   handshake.
 - Hybride in C is getest onder emulatie, nog niet op een echte ESP32 of Pico.
 - Eenrichtingsberichten (sensormetingen) hebben geen post-quantumvorm.
-- Niemand buiten het project heeft dit ontwerp nagekeken. De algoritmen zijn NIST-standaarden
-  (FIPS 203 en 204) en de handshake volgt gepubliceerd werk (Noise HFS, PQNoise), maar het gebruik
-  ervan in Volmandaat is nieuw. Gebruik op eigen risico; zie de [disclaimer](../DISCLAIMER.md).
+- Niemand buiten het project heeft dit ontwerp nagekeken. De algoritmen zijn NIST-standaarden (FIPS
+  203 en 204) en de handshake volgt gepubliceerd werk (Noise HFS, PQNoise), maar het gebruik ervan
+  in Volmandaat is nieuw. Gebruik op eigen risico, zie de [disclaimer](../DISCLAIMER.md).
 
 Bronnen: zie de [Engelse versie](security-modes.md#sources).
 

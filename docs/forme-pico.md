@@ -1,24 +1,23 @@
 # Pico : Volmandaat sur une puce 8 bits à quelques euros
 
 *Aussi en [anglais](pico.md) et en [néerlandais](pico-vorm.md). Spécification :
-[SPEC §5.7](../SPEC.md#57-pico-an-installed-key-instead-of-a-handshake). Décidé par Stijn Mollemans
-le 2026-12-19 et construit le même jour. Mesuré dans un simulateur, pas encore sur une vraie
-puce ; relu uniquement au sein du projet.*
+[SPEC §5.7](../SPEC.md#57-pico-an-installed-key-instead-of-a-handshake). Mesuré dans un simulateur
+et pas encore sur une vraie puce, et relu uniquement au sein du projet.*
 
-Une puce 8 bits, du genre de celle d'un Arduino Uno ou d'un capteur bon marché, ne peut pas faire
-ce que fait tout autre appareil Volmandaat au début d'une connexion : convenir de clés fraîches par un
-calcul à clé publique. Nous l'avons mesuré. Une étape prend 4,5 secondes, la vérification d'une
-signature 6,1 secondes, et le code seul fait trois fois la mémoire de la puce. Jusqu'ici, une
-telle puce avait besoin d'un adaptateur à côté d'elle.
+Au début d'une connexion, tout autre appareil Volmandaat convient de clés fraîches par un calcul à
+clé publique. Une puce 8 bits, du genre de celle d'un Arduino Uno ou d'un capteur bon marché, est
+trop petite pour cela. Nous l'avons mesuré. Une étape prend 4,5 secondes, la vérification d'une
+signature 6,1 secondes, et le code seul fait trois fois la mémoire de la puce. Sans Pico, une telle
+puce a besoin d'un adaptateur à côté d'elle.
 
-La même puce scelle un court message en 15 millisecondes. Pico n'utilise que cela. Une clé est
-écrite dans la puce une seule fois, par un câble, au moment où elle est appairée avec sa
-passerelle. Ensuite, la puce parle Volmandaat elle-même.
+La même puce peut chiffrer et sceller un court message avec une clé partagée en 15 millisecondes.
+Pico n'utilise que cela. Vous appairez la puce une seule fois avec sa passerelle, par un câble, et
+la clé y est alors écrite. Ensuite, la puce parle Volmandaat elle-même.
 
-## Ce à quoi vous renoncez, en mots simples
+## Ce à quoi vous renoncez
 
-Lisez ceci d'abord. Pico est plus faible que tous les autres profils Volmandaat sur trois points, et
-c'est un choix.
+Lisez ceci d'abord. Pico est plus faible que tous les autres profils Volmandaat, et le tableau
+montre où.
 
 | | Tout autre appareil Volmandaat | Un appareil Pico |
 | --- | --- | --- |
@@ -32,25 +31,26 @@ Ce qui ne change pas :
 - Sans la clé, personne ne peut lire un paquet, le modifier ou rejouer un enregistrement. Un
   enregistrement d'hier n'ouvre rien aujourd'hui, même après une coupure de courant.
 - Un inconnu qui envoie un paquet d'ouverture ne coupe rien.
-- Un appareil ouvert n'expose que cet appareil : chaque appareil a sa propre clé.
+- Un appareil ouvert n'expose que cet appareil, car chaque appareil a sa propre clé.
 - Il n'y a aucun calcul à clé publique, donc rien ici qu'un ordinateur quantique puisse casser.
-- Les droits, les limites signées, l'exécution unique et le journal fonctionnent comme partout
-  dans Volmandaat ; ils se trouvent dans la passerelle.
+- Les droits, les limites signées, l'exécution unique et le journal fonctionnent comme partout dans
+  Volmandaat. Ils se trouvent dans la passerelle.
 
-**Utilisez Pico** pour une puce qui ne peut rien faire de plus fort, qui mesure ou commute
-quelque chose de petit, et qui ne vaut pas la peine d'être ouverte au fer à souder : un
-thermomètre de congélateur, un contact de porte, une pompe, une lampe. **N'utilisez pas Pico**
-pour un appareil capable du profil Nano (tout microcontrôleur 32 bits : il doit utiliser Nano),
-pour ce dont un enregistrement de plusieurs années doit rester secret même si un appareil est
-volé, ni pour un appareil qui doit prouver son identité à d'autres.
+**Utilisez Pico** pour une puce qui ne peut rien faire de plus fort et qui mesure ou commute quelque
+chose de petit. Personne ne doit avoir beaucoup à gagner en l'ouvrant au fer à souder. C'est le cas
+d'un thermomètre de congélateur, d'un contact de porte, d'une pompe ou d'une lampe.
+
+**N'utilisez pas Pico** pour un microcontrôleur 32 bits, car il doit utiliser le profil Nano. Ne
+l'utilisez pas non plus si des enregistrements doivent rester secrets pendant des années même en cas
+de vol, ou si l'appareil doit prouver son identité à d'autres.
 
 ## Comment cela fonctionne
 
-Appairage, une seule fois, par un câble sur l'établi : la passerelle produit 32 octets
+Vous appairez l'appareil une seule fois, par un câble sur l'établi. La passerelle produit 32 octets
 aléatoires (la clé) et 8 octets aléatoires (une étiquette, non secrète) et écrit les deux dans
 l'appareil.
 
-Une session coûte deux courts paquets et aucun calcul notable :
+Une session coûte ensuite deux courts paquets et presque aucun calcul :
 
 ```
 passerelle                                          appareil
@@ -60,16 +60,18 @@ data     0x53, compteur, message Volmandaat scellé          --->
          <---   0x54, compteur, message Volmandaat scellé                           data
 ```
 
-Chaque paquet est scellé avec XChaCha20-Poly1305 sous la clé installée. C'est un chiffre
-standard (celui de libsodium et de Monocypher), utilisé tel quel. Ce qui est à nous est petit :
-la façon de composer le nonce et le moment où une nouvelle session remplace l'ancienne. Le nonce
-de 24 octets se compose des 8 octets de la passerelle, des 8 octets de l'appareil, du type de
-paquet et du compteur. Les 8 octets de l'appareil sont son compteur de démarrage et le numéro de
-la session depuis ce démarrage, de sorte qu'aucun nonce n'est jamais utilisé deux fois. La
-preuve montre à la passerelle que l'appareil détient la clé et a vu ce paquet d'ouverture précis.
+Chaque paquet est scellé avec XChaCha20-Poly1305 sous la clé installée. C'est un chiffre standard,
+celui de libsodium et de Monocypher, et nous l'utilisons tel quel. Nous avons seulement décidé
+comment composer le nonce et quand une nouvelle session remplace l'ancienne. Un nonce est un nombre
+qui ne peut servir qu'une fois. Ici il compte 24 octets : les 8 octets de la passerelle, les 8
+octets de l'appareil, le type de paquet et le compteur. Les 8 octets de l'appareil sont son compteur
+de démarrage et le numéro de la session depuis ce démarrage, de sorte qu'aucun nonce n'est jamais
+utilisé deux fois. La preuve montre à la passerelle que l'appareil détient la clé et a vu ce paquet
+d'ouverture.
 
-Un paquet de données contient un message Volmandaat ordinaire de 128 octets au plus. L'appareil connaît
-`call` et répond par `result` ou `error`, en nombres entiers (des dixièmes de degré, pas 18,7).
+Un paquet de données contient un message Volmandaat ordinaire de 128 octets au plus. L'appareil
+connaît `call` et répond par `result` ou `error`, en nombres entiers. Pour 18,7 degrés, il envoie
+187 dixièmes.
 
 Tailles : 18 + 34 octets pour ouvrir une session, 21 octets autour de chaque message.
 
@@ -88,22 +90,21 @@ thermomètre de congélateur avec un seuil d'alarme) compilé comme micrologicie
 | Demande, exécution, réponse | 30 ms | à peu près pareil, une fois la session ouverte |
 | Octets pour ouvrir une session | 52 | 96 et plus |
 
-Les temps et la pile viennent du simulateur `simavr`, qui exécute le même code sur un
-ATmega1284P (le même cœur 8 bits avec plus de mémoire, parce que les paquets de test ne tiennent
-pas dans 2 ko à côté de l'appareil). Les tailles valent pour avr-gcc 7.3 ; un compilateur plus
-récent donne des chiffres légèrement différents. Dans cet essai, la puce reçoit les paquets
-produits par la référence Python et doit répondre à chacun par exactement les octets que répond
-le modèle Python de l'appareil. C'est le cas.
+Les temps et la pile viennent du simulateur `simavr`, qui exécute le même code sur un ATmega1284P
+(le même cœur 8 bits avec plus de mémoire, parce que les paquets de test ne tiennent pas dans 2 ko à
+côté de l'appareil). Les tailles valent pour avr-gcc 7.3, et un compilateur plus récent donne des
+chiffres légèrement différents. Dans cet essai, la puce a reçu les paquets produits par la référence
+Python. Elle a répondu à chacun par exactement les mêmes octets que le modèle Python de l'appareil.
 
 ## Testé
 
 | Quoi | Combien |
 | --- | --- |
-| Le chiffre est bien celui qui est publié | les vecteurs de test du projet XChaCha, en C et en Python ; Python comparé à libsodium et à Monocypher sur des entrées aléatoires |
+| Le chiffre est bien celui qui est publié | les vecteurs de test du projet XChaCha, en C et en Python. Python comparé à libsodium et à Monocypher sur des entrées aléatoires |
 | Cœur C (`make -C c test`) | 976 contrôles : chaque paquet octet pour octet comme Python le produit, chaque bit modifié refusé (sans que rien ne change), rejeux, désordre, autre clé, autre démarrage, compteur revenu en arrière, compteurs épuisés |
 | Python (`tests/test_pico.py`) | 28 tests, y compris la liaison et les outils sur la passerelle |
-| Python contre C (`c/tests/test_differential.py`) | sessions réelles avec l'un ou l'autre côté en C ; paquets abîmés jugés de la même façon par les deux |
-| Fuzzing (`c/fuzz/fuzz_pico.c`) | 14 millions d'entrées en 4 minutes sans anomalie ; exécuté à chaque push |
+| Python contre C (`c/tests/test_differential.py`) | sessions réelles avec l'un ou l'autre côté en C. Paquets abîmés jugés de la même façon par les deux |
+| Fuzzing (`c/fuzz/fuzz_pico.c`) | 14 millions d'entrées en 4 minutes sans anomalie. Exécuté à chaque push |
 | Compilation 8 bits | l'appareil d'exemple sous `simavr` face aux paquets de Python |
 | Scénario 17 ([scenarios.md](scenarios.md)) | 13 contrôles, dont un qui montre le prix : avec la clé, une demande enregistrée est relue |
 
@@ -111,22 +112,22 @@ Les appareils de ces tests sont simulés. Aucune vraie puce n'a encore exécuté
 
 ## Si vous construisez un appareil Pico
 
-1. **Tout repose sur le compteur de démarrage.** À la mise sous tension : lisez-le dans la
-   mémoire permanente, ajoutez un, enregistrez-le, relisez-le, et seulement ensuite répondez à
-   quoi que ce soit. Gardez-en deux copies, pour qu'une coupure de courant pendant l'écriture en
-   laisse une bonne. Gardez-le à côté de la clé, pour que ce qui efface l'un efface l'autre. Si
-   une valeur est un jour utilisée deux fois, des commandes enregistrées peuvent être rejouées
-   et le chiffrement des réponses de l'appareil est cassé.
-   [`c/tools/avr_pico.c`](../c/tools/avr_pico.c) le montre pour l'EEPROM.
-2. **Une clé par appareil.** Jamais une clé pour toute une série.
-3. **Mettez les limites dures dans le programme.** L'exemple refuse un seuil d'alarme plus chaud
-   que -12,0 degrés, quoi que demande la passerelle. La passerelle vérifie d'abord ; la puce est
-   la seconde ligne.
+1. **Prenez soin du compteur de démarrage, car tout repose sur lui.** À la mise sous tension,
+   lisez-le dans la mémoire permanente, ajoutez un, enregistrez-le et relisez-le. Ne répondez à rien
+   avant cela. Gardez-en deux copies, pour qu'une coupure de courant pendant l'écriture en laisse
+   une bonne. Gardez-le à côté de la clé, pour que ce qui efface l'un efface l'autre. Si une valeur
+   est un jour utilisée deux fois, des commandes enregistrées peuvent être rejouées et le
+   chiffrement des réponses de l'appareil est cassé. [`c/tools/avr_pico.c`](../c/tools/avr_pico.c)
+   le montre pour l'EEPROM.
+2. **Donnez à chaque appareil sa propre clé.** N'utilisez jamais une seule clé pour toute une série.
+3. **Mettez les limites dures dans le programme.** L'exemple refuse un seuil d'alarme plus chaud que
+   -12,0 degrés, quoi que demande la passerelle. La passerelle vérifie d'abord, et la puce vérifie
+   encore une fois.
 4. **Appairez sur l'établi**, par un câble, et désactivez la relecture de la puce (lock bits) si
    elle le permet.
-5. **Gardez la copie des clés dans la passerelle comme vous gardez des mots de passe**, et
-   laissez la passerelle retenir, pour chaque appareil, le numéro de session le plus élevé
-   qu'elle a vu : elle remarque ainsi un compteur revenu en arrière.
+5. **Gardez la copie des clés dans la passerelle comme vous gardez des mots de passe**, et laissez
+   la passerelle retenir, pour chaque appareil, le numéro de session le plus élevé qu'elle a vu.
+   Elle remarque ainsi un compteur revenu en arrière.
 6. **Quand un appareil est perdu ou ouvert**, effacez sa clé dans la passerelle. Rien d'autre ne
    doit changer.
 
@@ -159,9 +160,9 @@ else if (axl_pico_unseal(&p, pkt, n, pkt + 5, n, &len) == AXL_OK) {
 ## Où c'est utile
 
 - **Magasins** : un thermomètre dans chaque congélateur coffre et chaque comptoir réfrigéré pour
-  quelques euros pièce, qui écrit par une seule passerelle dans le registre d'autocontrôle ; des
-  contacts de porte et de couvercle ; la lampe et le buzzer d'une alarme. Les limites de
-  l'exemple sont des valeurs d'exemple, pas les valeurs légales.
+  quelques euros pièce, qui écrit par une seule passerelle dans le registre d'autocontrôle. Aussi
+  des contacts de porte et de couvercle, et la lampe et le buzzer d'une alarme. Les limites de
+  l'exemple sont des valeurs d'exemple et non les valeurs légales.
 - **Bâtiments et agriculture** : pompes, vannes, capteurs de sol et d'eau sur un câble ou un
   seul saut radio.
 - **Ateliers et salles de classe** : tout ce qui est construit sur une carte de la classe Arduino.
@@ -170,10 +171,10 @@ else if (axl_pico_unseal(&p, pkt, n, pkt + 5, n, &len) == AXL_OK) {
 
 - Un essai sur une vraie puce (un Arduino Uno suffit).
 - Le code du tramage série (des paquets sur un UART ont besoin d'une longueur et d'une somme de
-  contrôle ; le micrologiciel d'exemple utilise un octet de longueur).
-- La confidentialité persistante par démarrage, en faisant avancer la clé d'un pas à chaque mise
-  en route. L'appareil écrit de toute façon son compteur de démarrage à ce moment-là ; la
-  question ouverte est ce qui se passe quand la passerelle et l'appareil perdent le pas.
+  contrôle, et le micrologiciel d'exemple utilise un octet de longueur).
+- La confidentialité persistante par démarrage, en faisant avancer la clé d'un pas à chaque mise en
+  route. L'appareil écrit de toute façon son compteur de démarrage à ce moment-là. Il nous reste à
+  trouver ce qui doit se passer quand la passerelle et l'appareil ne sont plus à la même étape.
 - Changer une clé sans câble.
 - Une relecture par quelqu'un d'extérieur au projet. D'ici là : utilisation à vos propres risques
   ([DISCLAIMER](../DISCLAIMER.md)).
