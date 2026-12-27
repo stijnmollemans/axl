@@ -8,9 +8,9 @@ bewijs van wie spreekt, rechten die gecontroleerd kunnen worden en bescherming t
 opnieuw worden afgespeeld.
 
 Stand: Python-referentie, toegevoegd op 19 december 2026. Getest op echte ggwave-audio die in het
-geheugen wordt doorgegeven, met en zonder toegevoegde ruis. **Nog niet getest via echte
-luidsprekers en microfoons, en nog niet tegen een draaiende Gibberlink-agent**; de vertaler volgt
-de gepubliceerde broncode van de demo.
+geheugen wordt doorgegeven, met en zonder toegevoegde ruis. **We hebben het nog niet getest via
+echte luidsprekers en microfoons, en ook niet tegen een draaiende Gibberlink-agent.** De vertaler
+volgt de gepubliceerde broncode van de demo.
 
 ## Bouwen en proberen
 
@@ -20,18 +20,18 @@ de gepubliceerde broncode van de demo.
     PYTHONPATH=. python -m volmandaat.gibberlink say "Twee nachten, 240 euro in totaal." hallo.wav
     PYTHONPATH=. python -m volmandaat.gibberlink listen hallo.wav
 
-Met `--wav out` wordt elke uitzending als WAV-bestand bewaard. Speel een van de
-Gibberlink-bestanden af naast een gsm met een ggwave-ontvanger (bijvoorbeeld de app Waver van het
-ggwave-project): de zin zou daar moeten verschijnen. Dat is de snelste manier om de vertaler op
-echte toestellen na te kijken.
+Met `--wav out` wordt elke uitzending als WAV-bestand bewaard. Speel een van de Gibberlink-bestanden
+af naast een gsm met een ggwave-ontvanger, bijvoorbeeld de app Waver van het ggwave-project. De zin
+zou daar moeten verschijnen. Dat is de snelste manier om de vertaler op echte toestellen na te
+kijken.
 
-ggwave zit in `c/third_party/ggwave` (versie 0.4.3), er wordt dus niets gedownload. De
-Python-module laadt de gebouwde bibliotheek met `ctypes` en heeft geen extra Python-afhankelijkheid.
-Gebouwd en getest in CI op Linux (x86-64 en ARM64) en macOS. Op Windows moet de bibliotheek met de
-hand gebouwd worden (`make sound SOUNDLIB=build/ggwave.dll` met MinGW); dat is niet getest.
+ggwave zit in `c/third_party/ggwave` (versie 0.4.3), dus er wordt niets gedownload. De Python-module
+laadt de gebouwde bibliotheek met `ctypes` en heeft geen extra Python-afhankelijkheid. Gebouwd en
+getest in CI op Linux (x86-64 en ARM64) en macOS. Op Windows moet de bibliotheek met de hand gebouwd
+worden (`make sound SOUNDLIB=build/ggwave.dll` met MinGW). Dat hebben we niet getest.
 
-De module opent zelf geen geluidskaart. Ze geeft 16-bit mono-audio om af te spelen en neemt de
-audio die je hebt opgenomen, en werkt dus met elke audiobibliotheek of met bestanden.
+De module opent zelf geen geluidskaart. Ze geeft 16-bit mono-audio om af te spelen en neemt de audio
+die u hebt opgenomen, en werkt dus met elke audiobibliotheek of met bestanden.
 
 ## Wat het kost in tijd
 
@@ -55,15 +55,15 @@ op een netwerkverbinding als die er is (SPEC §8, stap 5).
 
 - Alleen de klassieke beveiligingsmodus past. Een hybride of post-quantumsleutel (1.184 bytes of
   meer) zou minuten geluid kosten. Gebruik `hybrid` of `pq` na de overstap naar een netwerk.
-- `hello` staat standaard aan. `NN` met `hello=False` geeft een versleuteld maar anoniem kanaal;
-  aanvaard daarop geen tokens.
+- `hello` staat standaard aan. `NN` met `hello=False` geeft een versleuteld maar anoniem kanaal.
+  Aanvaard daarop geen tokens.
 - Tussen onbekenden bewijst `hello` dat één en dezelfde partij het hele gesprek lang een sleutel
   bezit. Het zegt niet wie die partij is. Leg de sleutel vast (`expect_peer`) of vraag een token
   wanneer dat belangrijk is.
 - Een opname die opnieuw wordt afgespeeld wordt geweigerd, net als een pakket waarvan bytes
   veranderd zijn. Beide zijn getest.
-- Twee toestellen mogen niet tegelijk spelen. De handshake wisselt vanzelf af; daarna moet je
-  toepassing afwisselen.
+- Twee toestellen mogen niet tegelijk spelen. De handshake wisselt vanzelf af. Daarna moet uw
+  toepassing dat doen.
 - Een toestel hoort zijn eigen luidspreker. Zijn eigen pakketten worden herkend en genegeerd.
 
 ## Wat we over ggwave geleerd hebben
@@ -78,33 +78,37 @@ zonder foutmelding:
 | 8 bytes | 4 van 100 | 5 van 100 |
 | 15, 20 en 33 bytes | telkens 0 van 300 | telkens 0 van 300 |
 
-Volmandaat-pakketten zijn minstens 33 bytes en worden door de versleuteling gecontroleerd: een fout pakket
-wordt weggegooid en nooit uitgevoerd. Het baken is om die reden 16 bytes lang gemaakt, met een
-eigen controle. Gibberlink heeft zo'n controle niet: een korte Gibberlink-zin kan als een andere
+Volmandaat-pakketten zijn minstens 33 bytes en worden door de versleuteling gecontroleerd. Een fout
+pakket wordt dus weggegooid en nooit uitgevoerd. Daarom is ook het baken 16 bytes lang, met een
+eigen controle. Gibberlink heeft zo'n controle niet, dus een korte Gibberlink-zin kan als een andere
 zin aankomen. De vertaler vult zijn eigen korte zinnen aan tot 15 bytes, en alles wat hij ontvangt
 krijgt het merk "onbetrouwbaar".
 
-ggwave mist af en toe ook een hele uitzending: 10 van 17.000 pakketten van 33 tot 140 bytes op een
-zuivere lus, ongeveer één op 1.700. Welke hangt af van de exacte samples. Op "ultrasound-normal"
-stuurden we daarna 12.999 pakketten, elk tot vier keer: 19 gingen de eerste keer verloren, en 7
-daarvan (één pakket op 1.900) elke keer, hoe vaak ze ook op hetzelfde volume werden afgespeeld. Alle
-7 kwamen door op elk van twaalf andere volumes. `SoundPeer.retry()` herhaalt de handshake en `hello`
-daarom enkele milliseconden verschoven en iets zachter of luider; daarna herhaalt je toepassing een verzoek dat geen antwoord kreeg, met
+ggwave mist af en toe ook een hele uitzending. Op een zuivere lus gingen 10 van 17.000 pakketten van
+33 tot 140 bytes verloren, ongeveer één op 1.700. Welke dat zijn, hangt af van de exacte samples. Op
+"ultrasound-normal" stuurden we daarna 12.999 pakketten, elk tot vier keer. De eerste keer gingen er
+19 verloren. Daarvan gingen er 7 (één pakket op 1.900) elke keer verloren, hoe vaak we ze ook op
+hetzelfde volume afspeelden. Alle 7 kwamen door op elk van twaalf andere volumes.
+
+`SoundPeer.retry()` herhaalt daarom de handshake en `hello` enkele milliseconden verschoven en iets
+zachter of luider. Daarna moet uw toepassing een verzoek dat geen antwoord kreeg herhalen, met
 `meta.idem` als het maar één keer mag gebeuren.
 
 In een simulatie met toegevoegde witte ruis, van 20 dB stiller dan het signaal tot 5 dB luider,
 kwamen 299 van de 300 pakketten van 64 bytes aan. Een gesimuleerde telefoonlijn (300 tot 3.400 Hz)
-hield alle 40 pakketten tegen: de hoorbare tonen van ggwave liggen tussen 1,9 en 6,3 kHz. Geluid
-over een klassiek telefoongesprek vraagt dus andere tonen; dat staat als open vraag op de roadmap.
+hield alle 40 pakketten tegen, want de hoorbare tonen van ggwave liggen tussen 1,9 en 6,3 kHz.
+Geluid over een klassiek telefoongesprek vraagt dus andere tonen. Dat staat als open vraag op de
+roadmap.
 
 ## De Gibberlink-vertaler
 
 Gibberlink zet gewone tekst in de lucht: een afzender van twee tekens, een `$` en een zin
-(`K7$Do you have rooms on 14 June?`). Geen versleuteling, geen identiteit, geen controle.
+(`K7$Do you have rooms on 14 June?`). Het heeft geen versleuteling, geen identiteit en geen
+controle.
 
 | Richting | Wat er gebeurt |
 | --- | --- |
-| Gibberlink naar Volmandaat | De zin wordt een Volmandaat-`event` naar `gibberlink`. Tekst en afzender krijgen het merk `$untrusted`: het is iets wat een onbekende partij zei, nooit een opdracht en nooit een bewijs van een recht. |
+| Gibberlink naar Volmandaat | De zin wordt een Volmandaat-`event` naar `gibberlink`. Tekst en afzender krijgen het merk `$untrusted`, want een onbekende partij zei het. Het is nooit een opdracht en nooit een bewijs van een recht. |
 | Volmandaat naar Gibberlink | Een `event` naar `gibberlink` wordt uitgesproken als zijn tekst. Elk ander bericht wordt uitgesproken in zijn zinsvorm, bijvoorbeeld `Roep hotel.book aan met nights = 2 (#7).` Tokens en `ext` worden nooit uitgesproken, want iedereen in de ruimte kan meeluisteren. |
 
 Volmandaat-pakketten en Gibberlink-zinnen kunnen dezelfde luidspreker delen. Een Volmandaat-pakket kan nooit als

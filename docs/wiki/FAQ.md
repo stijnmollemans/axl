@@ -36,7 +36,7 @@ does so anyway, it still cannot do more than you allowed, because the device che
 
 ## For developers
 
-**Why not just use MCP?** MCP works well between AI apps and servers. It needs JSON and HTTP, and usually
+**Why not use MCP?** MCP works well between AI apps and servers. It needs JSON and HTTP, and usually
 OAuth, and that does not fit on a microcontroller. You can use the two together: the bridge translates in both
 directions.
 

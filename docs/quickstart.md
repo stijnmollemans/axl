@@ -140,7 +140,7 @@ Builds for ARM, RISC-V, Windows and old processors, and the examples for a lamp,
 
 | You see | Cause | Do |
 | --- | --- | --- |
-| `discover needs a capability` | no `cap` in the message | add `"cap": {"chain": [...]}`; a device shows nothing to a stranger |
+| `discover needs a capability` | no `cap` in the message | add `"cap": {"chain": [...]}`. A device shows nothing to a stranger |
 | `token not addressed to this peer` | the right names another agent key (`aud`) | issue the right for the key that opened the channel |
 | `unknown capability hash` | `{"h": ...}` was sent before the full chain on this channel | send `{"chain": [...]}` once per channel, the hash after that |
 | `denied: argument ... outside [...]` | the call is outside the limits of the right | if you want to allow it, issue a wider right |
