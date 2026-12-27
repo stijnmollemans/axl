@@ -28,7 +28,7 @@ and shops. It works with Claude and other MCP clients through [the bridge](docs/
 | [Till tickets](docs/till.md) and [time clock](docs/clock.md) | The till signs each ticket, and the clock and the worker both sign each punch. Others can check those signatures |
 
 The [app](docs/own-office.md) has a view for your own client files. Your assistant proposes bookings and payments there, you
-approve them as one list, in the window or on your telephone, and then you get a file for your bookkeeping or your bank.
+approve them as one list, and then you get a file for your bookkeeping or your bank.
 
 The customers and invoices in the examples are made up. We test every job again with each change, see the [scenarios](docs/scenarios.md).
 

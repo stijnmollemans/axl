@@ -3,6 +3,17 @@
 Author: Stijn Mollemans (asked on 2026-12-27, from the list of what was still missing; written down by Claude)
 Status: built
 
+The bank part is in use. The telephone is switched off (`READY` in `phone.py`).
+
+## What went wrong
+
+On 2026-12-27, after this was merged, we tried it with the real ntfy.sh. It refuses messages sent by web pages of others,
+[since 2026-12-16](https://blog.ntfy.sh/2026/12/16/abuse-cross-site-publishing/) and because of abuse. The computer can send
+and the telephone can read, but the telephone cannot answer, so linking stops with an error. Our own copy of the ntfy program
+has no such rule, and its documentation, which names the rule, was not read well enough. The rule is theirs to
+make and we do not go around it. The telephone needs a service that accepts the page: one of the office's own, or a small one of
+the project. That costs somebody an account and upkeep, so Stijn Mollemans decides.
+
 ## Problem
 
 The view "My office" exists on one computer. A person who is with a client cannot approve a payment list, so the list

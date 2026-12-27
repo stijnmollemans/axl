@@ -434,7 +434,7 @@ function ofSide(c) {
   const more = el("details"); more.append(el("summary", "", t.of_claude_text), el("pre", "mono code", of.config));
   const row = el("div", "row"); row.append(job(t.of_claude, "", "primer", () => office({do: "claude"})));
   if ("Notification" in window) row.append(job(t.of_notify, "", "", async () => { toast(await Notification.requestPermission() === "granted" ? t.of_notify_on : t.of_notify_no); }));
-  ai.append(el("h2", "", t.of_ai), l, el("p", "small", t.of_ai_d), row, more); box.append(ofPhone(of.phone), sup, ai); return box;
+  ai.append(el("h2", "", t.of_ai), l, el("p", "small", t.of_ai_d), row, more); if (of.phone) box.append(ofPhone(of.phone)); box.append(sup, ai); return box;
 }
 function ofRead(rows) {  // what was read, to hold against the paper of the bank
   const d = el("div", "card"), tb = el("table", "lines read"), n = s => el("td", "n", s); tb.append(heads(...t.of_st_cols.map((c, i) => [c, i > 1 ? "n" : ""])));
@@ -638,7 +638,7 @@ async function walk() {
       im().querySelector(".lines input[type=checkbox]").click(); await press("of-main", t.of_topay_go); await press("of-main", t.of_yes); expect($("of-said").textContent.includes(".xml"), "no payment file");
       await ofTake([file("december.cod")]); expect(of.client.count.paid === 1, "the statement paid nothing"); expect(im().textContent.includes(t.of_st) && of.client.statements[0].ok, "the statement is not shown");
       await office({do: "trial", account: "BE68539007547034"}); expect($("of-said").textContent.includes("trial-"), "no trial file");
-      await press("of-main", t.of_ph_go); expect(im().querySelector(".qr path").getAttribute("d").length > 2000, "no QR code"); expect(document.documentElement.scrollWidth <= innerWidth, "too wide: a QR code"); await press("of-main", t.of_ph_stop); expect(of.phone.state === "off", "still linking"); }
+      if (of.phone) { await press("of-main", t.of_ph_go); expect(im().querySelector(".qr path").getAttribute("d").length > 2000, "no QR code"); expect(document.documentElement.scrollWidth <= innerWidth, "too wide: a QR code"); await press("of-main", t.of_ph_stop); expect(of.phone.state === "off", "still linking"); } }
     expect(of.client.done.length === 2, "the answers are gone"); expect(document.documentElement.scrollWidth <= innerWidth, "too wide: a full office");
     await go("check"); await check(); expect($("report").textContent.includes(t.repaired), "the message was not repaired");
   } catch (e) { errors.push("walk: " + e); }

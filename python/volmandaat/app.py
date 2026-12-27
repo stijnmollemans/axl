@@ -34,7 +34,7 @@ from .apptext import T, finding
 from .desk import LocalPage
 from .office import Office
 from .officeview import OfficeView
-from .phone import Relay
+from .phone import READY, Relay
 
 SITE = "https://stijnmollemans.github.io/axl/"
 REPO = "https://github.com/stijnmollemans/axl"
@@ -550,7 +550,7 @@ class AppPage(LocalPage):
         self.settings = load_settings(folder) if folder else {}
         self.lang = lang if lang in T else self.settings.get("lang") or guess_lang()
         self._temp = None if folder else tempfile.mkdtemp(prefix="volmandaat-office-")
-        self.office = OfficeView(Office(os.path.join(folder or self._temp, "office")), lambda: self.lang, None if test else Relay())
+        self.office = OfficeView(Office(os.path.join(folder or self._temp, "office")), lambda: self.lang, Relay() if READY and not test else None)
         self.theme = self.settings.get("theme", "system")
         self._parts, self._lock = {}, threading.RLock()
         self.heard = 0            # requests so far: the main loop reads it to see that the window is open

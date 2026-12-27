@@ -4,6 +4,8 @@
     phone.link()            # the window shows phone.view()["qr"], the telephone's camera reads it
     phone.code("123456")    # the digits that the telephone shows, typed by the person
 
+Switched off in the app (READY): ntfy.sh does not accept what the telephone's page sends.
+
 The computer and the telephone never meet: both make outgoing HTTPS connections to a public message
 service (ntfy.sh), and the telephone shows a page of the website (site/phone). So neither the service
 nor the network is trusted. Everything is sealed with a key that only the two of them have, and an
@@ -50,6 +52,8 @@ RP_ID = "stijnmollemans.github.io"
 ORIGIN = "https://" + RP_ID
 PAGE = ORIGIN + "/axl/phone/"
 RELAY = "https://ntfy.sh"
+READY = False           # ntfy.sh refuses messages sent by web pages of others since 2026-12-16, so the telephone cannot
+                        # answer. The window offers no linking until there is a service that takes them (intent 0019).
 
 PIECE = 2900            # bytes of one piece; the service takes messages of at most 4096 characters
 MAX_PIECES = 20

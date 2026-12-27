@@ -14,10 +14,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   with an account that nobody confirmed comes back with a problem. A record says `means` when an invoice is paid by
   card or direct debit.
 
-- **Approve on your telephone** ([guide](docs/own-office.md), intent 0019; Python and `site/phone`). A person links one telephone
-  with a QR code and six digits. It then shows each waiting proposal, and an approval is a signature of its passkey, made
-  after a fingerprint, a face or its code. Everything between the two goes sealed through ntfy.sh. Off until a telephone is
-  linked.
+- Approving on a telephone (intent 0019; Python and `site/phone`): built, but switched off. It passed every test with our own
+  copy of ntfy. The real ntfy.sh refuses messages that a web page of somebody else sends
+  ([since 16 December 2026](https://blog.ntfy.sh/2026/12/16/abuse-cross-site-publishing/)), so the telephone could not
+  answer. The app offers no linking until there is another service in between.
 - A trial payment file of 0.01 euro, and a table with the balances of each bank statement that was read. A statement that
   could not be used is now said in the window, with the reason. Before, the window kept silent about it.
 
