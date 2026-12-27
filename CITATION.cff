@@ -10,7 +10,7 @@ type: software
 license: Apache-2.0
 repository-code: "https://github.com/stijnmollemans/axl"
 version: 1.0.0
-date-released: 2026-12-22
+date-released: 2026-12-27
 keywords:
   - ai-agents
   - protocol
