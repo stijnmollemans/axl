@@ -1,5 +1,5 @@
 # Wiki source
 
-These pages are the source of the GitHub wiki. To publish them, enable the wiki in the repository
-settings, create the first page once in the browser, then push this folder to
-`https://github.com/stijnmollemans/axl.wiki.git`.
+The GitHub wiki is a copy of these pages. Change a page here first, then copy it to
+[the wiki](https://github.com/stijnmollemans/axl/wiki). Links that start with `../` become full links to
+`https://github.com/stijnmollemans/axl/blob/main/docs/` there.
