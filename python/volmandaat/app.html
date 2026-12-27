@@ -55,7 +55,7 @@ input:not([type]),input[type=text],textarea,select{border:1px solid var(--line);
 .say{display:flex;gap:.6rem;border-radius:9px;padding:.6rem .85rem;margin:0 0 .6rem;align-items:flex-start} .say .i{margin-top:.12rem;width:18px;height:18px} .say>div{min-width:0;overflow-wrap:anywhere} .sender{background:var(--surface-2);border-radius:9px;padding:.6rem .85rem;margin:0 0 .8rem;overflow-wrap:anywhere;unicode-bidi:isolate}
 .lines{width:100%;border-collapse:collapse;margin:0 0 .9rem} .lines th{text-align:left;font-size:.8rem;font-weight:500;color:var(--ink-2);padding:.3rem .8rem .3rem 0} .lines td{border-top:1px solid var(--line);padding:.5rem .8rem .5rem 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums} .lines .n{text-align:right;padding-right:0;white-space:nowrap} .lines td.t,.lines th.t,.q .lines td.t{width:30px} .row+details,#of-main input+.small{margin-top:.7rem} #of-main,#of-main .stack{grid-template-columns:minmax(0,1fr)} #of-main .inv .form{max-width:16rem} #of-main .inv .body>div>button{margin:0 .5rem .3rem 0} #of-main .small:last-child{margin-bottom:0} .lines input[type=text]{width:8.5rem} .q.ask4{margin:0} .q .lines td:first-child{color:inherit} @media (max-width:560px){#of-main .card,#of-main .q{overflow-x:auto} .lines td,.lines th{padding-right:.4rem;font-size:.86rem}}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;margin:0 0 1rem} .form label{display:grid;gap:.25rem;font-size:.86rem;color:var(--ink-2)} .form input{color:var(--ink);font-size:.95rem} input[type=date]{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:.35rem .6rem}
-.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;background:var(--surface-2);transition:.12s} .drop.over{border-color:var(--accent);background:var(--accent-soft)} .drop .chip{margin:0 auto .6rem}
+.lines.read td:not(:first-child){white-space:nowrap} .lines.read .n{padding-left:.9rem} .lines.read tr.note td{border:0;padding-top:0} #of-main .card:has(.read){overflow-x:auto} .qr{position:relative;z-index:6;display:block;width:min(100%,250px);background:#fff;border-radius:10px;margin:0 0 .8rem} .qr path{fill:#000} #of-main .card>*+.small{margin-top:.7rem} .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;background:var(--surface-2);transition:.12s} .drop.over{border-color:var(--accent);background:var(--accent-soft)} .drop .chip{margin:0 auto .6rem}
 
 /* Stijn Mollemans' logo as a watermark over every view: too faint to be in the way of a letter, and never in the way of a click */
 main::after{content:"";position:fixed;z-index:5;pointer-events:none;inset:0 0 0 248px;background:url("@MARK@") center/min(62vh,56vw) no-repeat;opacity:.07}
@@ -187,7 +187,7 @@ VIEWS.forEach(v => {
   if (v === "office") b.append(ofBadge);
   navs[v] = b; $("nav").append(b);
 });
-{ const f = el("div", "foot"), d = el("div"); d.append(icon("lock"), el("span", "", t.local)); f.append(d, el("p", "", "Volmandaat " + D.short)); f.lastChild.id = "ver"; $("nav").append(f); }
+{ const f = el("div", "foot"), d = el("div"); d.append(icon("lock"), Object.assign(el("span", "", t.local), {id: "local"})); f.append(d, el("p", "", "Volmandaat " + D.short)); f.lastChild.id = "ver"; $("nav").append(f); }
 let view = "";
 async function go(v) {
   view = v;
@@ -329,18 +329,18 @@ async function office(what, keep) {
   const turn = ++ofAsked, r = await api("office", Object.assign({client: of && of.client ? of.client.n : null}, what));
   if (what && !keep) ofSay(r);
   if (turn < ofSeen) return r;  // a slow answer must not put an older picture over a newer one
-  ofSeen = turn; of = r;
-  const shape = JSON.stringify([of.clients, of.client, ofForm, of.broken]); if (shape !== ofShown) { ofShown = shape; drawOffice(); }
+  ofSeen = turn; of = r; if (r.phone) $("local").textContent = r.phone.state === "on" ? t.local_phone : t.local;
+  const shape = JSON.stringify([of.clients, of.client, ofForm, of.broken, of.phone]); if (shape !== ofShown) { ofShown = shape; drawOffice(); }
   return r;
 }
 function ofSay(r) {
   const box = $("of-said"); box.replaceChildren();
-  const words = {added: t.of_added, confirmed: t.of_confirmed, refused: t.of_refused, claude: t.of_claude_ok};
+  const words = {added: t.of_added, confirmed: t.of_confirmed, refused: t.of_refused, claude: t.of_claude_ok, phone: t.of_ph_linked, trial: fill(t.of_trial_ok, r)};
   if (r.bad) box.append(say("bad", "no", r.bad));
   if (words[r.said]) box.append(say("good", "ok", words[r.said]));
   if (r.said === "file") { const s = say("good", "ok", fill(t.of_made, {file: r.file})); s.lastChild.append(el("div"), job(t.of_folder, "plain", "", () => office({do: "folder"}, true))); box.append(s); }
   if (r.said === "imported") box.append(say("info", "ok", fill(t.of_imported, r.import)));
-  if (r.bank) { if (r.bank.paid) box.append(say("good", "bank", paid(r.bank.paid))); for (const f of r.bank.flags) box.append(say("bad", "eye", money(Math.abs(f.amount)) + COLON + f.text)); if (!r.bank.paid && !r.bank.flags.length) box.append(say("info", "bank", t.bank_0)); }
+  if (r.bank) { if (r.bank.paid) box.append(say("good", "bank", paid(r.bank.paid))); for (const f of r.bank.flags) box.append(say("bad", "eye", money(Math.abs(f.amount)) + COLON + f.text)); if (r.bank.held) box.append(say("bad", "eye", fill(t.of_held, {n: r.bank.held}))); if (!r.bank.paid && !r.bank.flags.length && !r.bank.held) box.append(say("info", "bank", t.bank_0)); }
 }
 function drawOffice() {
   const box = $("of-main"), acts = $("of-acts"), c = of.client; box.replaceChildren(); acts.replaceChildren();
@@ -366,7 +366,8 @@ function drawOffice() {
     const d = el("div", "card"), tb = el("table", "lines"); for (const r of c.disputed) { const go = el("td", "n"); go.append(job(t.of_restore, "plain", "", () => office({do: "restore", key: r.key}))); tb.append(tr(r.name, r.nr, money(r.total, r.cur), go)); }
     d.append(el("h2", "", t.of_disputed), tb); box.append(d);
   }
-  const two = el("div", "two"); two.append(ofDone(c), ofSide(c)); box.append(two);
+  if (c.statements.length) box.append(ofRead(c.statements));
+  const two = el("div", "two"), left = el("div", "stack"); left.append(ofDone(c), ofTrial()); two.append(left, ofSide(c)); box.append(two);
 }
 function tr(...cells) { const r = el("tr"); for (const x of cells) r.append(x instanceof Node ? x : el("td", "", x === null || x === undefined ? "" : String(x))); return r; }
 function heads(...names) { const r = el("tr"); for (const [n, cls] of names) r.append(el("th", cls || "", n)); return r; }
@@ -418,7 +419,7 @@ function ofDone(c) {
   const d = el("div", "card"), ul = el("ul", "feed"); d.append(el("h2", "", t.of_done));
   for (const p of c.done) {
     const li = el("li"), text = p.state === "refused" ? t.of_done_no : p.state === "back" ? t.of_done_back : fill(t["of_done_" + p.kind], {yes: p.yes, no: p.no, day: day(p.day)}), s = el("span", "", text);
-    if (p.state === "approved") s.append(el("div", "small mono", p.file));
+    if (p.state === "approved") s.append(el("div", "small mono", p.file)); if (p.by === "phone") s.append(el("div", "small", t.of_by_phone));
     if (p.state === "approved" && p.kind === "pay" && !p.paid) s.append(el("div"), job(t.of_back, "plain", "", () => office({do: "back", id: p.id})));
     li.append(dot(p.state === "approved"), s, el("time", "", day(new Date(p.t * 1000).toISOString().slice(0, 10)))); ul.append(li);
   }
@@ -433,7 +434,35 @@ function ofSide(c) {
   const more = el("details"); more.append(el("summary", "", t.of_claude_text), el("pre", "mono code", of.config));
   const row = el("div", "row"); row.append(job(t.of_claude, "", "primer", () => office({do: "claude"})));
   if ("Notification" in window) row.append(job(t.of_notify, "", "", async () => { toast(await Notification.requestPermission() === "granted" ? t.of_notify_on : t.of_notify_no); }));
-  ai.append(el("h2", "", t.of_ai), l, el("p", "small", t.of_ai_d), row, more); box.append(sup, ai); return box;
+  ai.append(el("h2", "", t.of_ai), l, el("p", "small", t.of_ai_d), row, more); box.append(ofPhone(of.phone), sup, ai); return box;
+}
+function ofRead(rows) {  // what was read, to hold against the paper of the bank
+  const d = el("div", "card"), tb = el("table", "lines read"), n = s => el("td", "n", s); tb.append(heads(...t.of_st_cols.map((c, i) => [c, i > 1 ? "n" : ""])));
+  for (const s of rows) {
+    const first = el("td", "", s.date ? day(s.date) : s.file), why = el("td"); why.colSpan = 7; if (s.account) first.append(el("div", "small", iban(s.account)));
+    if (!s.ok) why.append(pill(t.of_st_bad, "bad", "no")); for (const w of [...s.why, ...s.notes]) why.append(el("div", "small", w));
+    if (s.date) tb.append(tr(first, s.nr, ...[s.old, s.in, s.out, s.new].map(x => n(money(x, s.cur || "EUR"))), n(String(s.count)))); else { first.colSpan = 7; tb.append(tr(first)); }
+    if (why.childNodes.length) { const row = tr(why); row.className = "note"; tb.append(row); }
+  }
+  d.append(el("h2", "", t.of_st), el("p", "muted", t.of_st_d), tb); return d;
+}
+function ofTrial() {
+  const d = el("div", "card"), f = field("trial", t.of_trial_to, "BE.. .... .... ...."), row = el("div", "form"); row.append(f);
+  d.append(el("h2", "", t.of_trial), el("p", "small", t.of_trial_d), row, job(t.of_trial_go, "", "bank", () => office({do: "trial", account: f.input.value}))); return d;
+}
+function ofPhone(p) {
+  const d = el("div", "card"); d.append(el("h2", "", t.of_ph));
+  if (p.state === "off") d.append(el("p", "", t.of_ph_d), job(t.of_ph_go, "", "key", () => office({do: "phone-link"})));
+  if (p.state === "linking") {
+    const NS = "http://www.w3.org/2000/svg", n = p.qr.length, s = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path"), f = field("phone", t.of_ph_code), form = el("div", "form"), m = el("details"), row = el("div", "row"); form.append(f); f.input.inputMode = "numeric"; f.input.autocomplete = "off";
+    s.setAttribute("viewBox", `-4 -4 ${n + 8} ${n + 8}`); s.setAttribute("class", "qr"); s.setAttribute("role", "img"); s.setAttribute("aria-label", "QR"); path.setAttribute("d", p.qr.flatMap((r, y) => [...r].map((x, i) => x === "1" ? `M${i} ${y}h1v1h-1z` : "")).join("")); s.append(path);
+    m.append(el("summary", "", t.of_ph_url), el("p", "mono code", p.url)); row.append(job(t.of_ph_ok, "main", "ok", async () => { const r = await office({do: "phone-code", code: f.input.value}); if (!r.bad) ofTyped.delete("phone"); }), job(t.of_ph_stop, "", "", () => office({do: "phone-stop"})));
+    d.append(el("p", "", t.of_ph_1), s, el("p", p.seen ? "say info" : "", p.seen ? t.of_ph_seen : t.of_ph_2), form, row, m);
+  }
+  if (p.state === "on") {
+    d.append(el("p", "", fill(t.of_ph_on, {name: p.name || t.of_ph_any, day: day(new Date(p.added * 1000).toISOString().slice(0, 10))})), el("p", "small", fill(t.of_ph_heard, {time: clock(p.heard)})), el("p", "small", fill(t.of_ph_open, {page: p.page})), job(t.of_ph_remove, "", "no", () => office({do: "phone-remove"})));
+  }
+  if (p.problem) d.append(say("bad", "eye", t.of_ph_net)); d.append(el("p", "small", t.of_ph_what)); return d;
 }
 function ofDrop() {
   const d = el("div", "drop"), p = el("input"), c = el("span", "chip"); p.type = "file"; p.accept = ".xml,.cod,.coda"; p.multiple = true; p.hidden = true; c.append(icon("up"));
@@ -447,7 +476,7 @@ async function ofTake(files) {
     if (r.bad) bad.push([f.name, r.bad]); else if (r.said === "known") known++; else n++;
     if (r.bank) banks.push(r.bank);
   }
-  const box = $("of-said"); if (banks.length) ofSay({bank: {paid: banks.reduce((s, b) => s + b.paid, 0), flags: banks.flatMap(b => b.flags)}}); else box.replaceChildren();
+  const box = $("of-said"); if (banks.length) ofSay({bank: {paid: banks.reduce((s, b) => s + b.paid, 0), flags: banks.flatMap(b => b.flags), held: banks[banks.length - 1].held}}); else box.replaceChildren();
   if (n || known) box.prepend(say("info", "ok", [n ? fill(t.of_got, {n}) : "", known ? fill(t.of_got_known, {n: known}) : ""].filter(Boolean).join(" ")));
   for (const [name, why] of bad) box.append(say("bad", "no", name + COLON + why));
 }
@@ -607,7 +636,9 @@ async function walk() {
       await ofTake([file("peeters.xml")]); expect(im().textContent.includes("????"), "the account of a stranger is not asked for"); put([...im().querySelectorAll(".inv input")][0], "7034"); await press("of-main", t.of_confirm_go);
       put(im().querySelector(".lines input"), "604000"); await press("of-main", t.of_ready_go); expect(of.client.waiting.length === 1, "no booking waits"); await press("of-main", t.of_yes); expect(of.client.count.booked === 1, "nothing was booked");
       im().querySelector(".lines input[type=checkbox]").click(); await press("of-main", t.of_topay_go); await press("of-main", t.of_yes); expect($("of-said").textContent.includes(".xml"), "no payment file");
-      await ofTake([file("december.cod")]); expect(of.client.count.paid === 1, "the statement paid nothing"); }
+      await ofTake([file("december.cod")]); expect(of.client.count.paid === 1, "the statement paid nothing"); expect(im().textContent.includes(t.of_st) && of.client.statements[0].ok, "the statement is not shown");
+      await office({do: "trial", account: "BE68539007547034"}); expect($("of-said").textContent.includes("trial-"), "no trial file");
+      await press("of-main", t.of_ph_go); expect(im().querySelector(".qr path").getAttribute("d").length > 2000, "no QR code"); expect(document.documentElement.scrollWidth <= innerWidth, "too wide: a QR code"); await press("of-main", t.of_ph_stop); expect(of.phone.state === "off", "still linking"); }
     expect(of.client.done.length === 2, "the answers are gone"); expect(document.documentElement.scrollWidth <= innerWidth, "too wide: a full office");
     await go("check"); await check(); expect($("report").textContent.includes(t.repaired), "the message was not repaired");
   } catch (e) { errors.push("walk: " + e); }

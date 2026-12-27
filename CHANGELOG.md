@@ -14,6 +14,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
   with an account that nobody confirmed comes back with a problem. A record says `means` when an invoice is paid by
   card or direct debit.
 
+- **Approve on your telephone** ([guide](docs/own-office.md), intent 0019; Python and `site/phone`). A person links one telephone
+  with a QR code and six digits. It then shows each waiting proposal, and an approval is a signature of its passkey, made
+  after a fingerprint, a face or its code. Everything between the two goes sealed through ntfy.sh. Off until a telephone is
+  linked.
+- A trial payment file of 0.01 euro, and a table with the balances of each bank statement that was read. A statement that
+  could not be used is now said in the window, with the reason. Before, the window kept silent about it.
+
 ### Changed
 - The README, the wiki and the guides are rewritten in spoken language, in the languages they have
   ([intent 0017](docs/intents/0017-guides-in-spoken-language/intent.md)). `python sdlc/check.py` checks them for the

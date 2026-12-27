@@ -336,7 +336,7 @@ def test_every_refusal_has_words_in_each_language():
     import volmandaat
     from volmandaat.apptext import refusal
     said = set()
-    for name in ("office", "officeview", "suppliers", "sepa"):
+    for name in ("office", "officeview", "suppliers", "sepa", "phone"):
         with open(os.path.join(os.path.dirname(volmandaat.__file__), name + ".py"), encoding="utf-8") as f:
             source = f.read()
         said |= {t for _, t in re.findall(r'(Office|Supplier|Sepa)Error\(f?"([^"]+)"', source)}
@@ -382,3 +382,61 @@ def test_the_window_and_the_assistant_are_two_programs_on_one_folder(office, ai)
     assert ai.res("pay.propose", {"client": 1, "keys": [KEY]})["lines"] == 0
     window.change_client(1, assistant=False)
     assert ai.err("inv.list", {"client": 1})["msg"] == "there is no such client file"
+
+
+# ---- a first try at the bank
+
+def test_the_window_shows_what_was_read_in_each_statement(office):
+    from volmandaat.apptext import finding
+    c = office.client(1)
+    assert c.statements() == []
+    c.store("good.cod", example_coda())
+    c.store("wrong.cod", example_coda(off="1", nr=25))
+    c.store("other.cod", example_coda(account=IBAN, nr=26, moves=()))
+    c.store("half.cod", example_coda()[:260])
+    c.store("letter.cod", b"Dear client\r\n")
+    rows = {r["file"].split("-")[0]: r for r in c.statements()}
+    good = rows["good"]
+    assert good["ok"] and (good["nr"], good["date"], good["old"], good["new"], good["out"], good["in"], good["count"]) == (
+        24, "2026-12-15", 12500, 11901.93, 598.07, 0, 1) and good["account"] == OWN
+    assert [rows[k]["ok"] for k in ("wrong", "other", "half", "letter")] == [False] * 4
+    said = {k: [finding(w, "nl") for w in rows[k]["why"]] for k in rows}
+    assert said["wrong"] == ["Het eindsaldo klopt niet: 12500,00 + 0,00 - 598,07 is 11901,93, niet 11902,93."]
+    assert said["other"] == ["Deze rekening staat niet in dit klantdossier."]
+    assert said["half"] == ["Het bestand is niet volledig. Haal het opnieuw op bij uw bank."]
+    assert said["letter"] == ["Dit is geen CODA-bestand: lijn 1 telt 11 tekens in plaats van 128."]
+    office.change_client(1, accounts=[OWN, IBAN])
+    assert {r["file"].split("-")[0]: r["ok"] for r in office.client(1).statements()}["other"]
+    assert len(c.statements(most=2)) == 2
+
+
+def test_the_trial_file_is_one_cent_and_on_no_list(office):
+    c = office.client(1)
+    name = c.trial(IBAN)
+    with open(os.path.join(c.out, name), "rb") as f:
+        root = ET.fromstring(f.read())
+    ns = {"p": "urn:iso:std:iso:20022:tech:xsd:pain.001.001.09"}
+    assert [e.text for e in root.iterfind(".//p:InstdAmt", ns)] == ["0.01"]
+    assert [e.text for e in root.iterfind(".//p:IBAN", ns)] == [OWN, IBAN]
+    assert not c.work.items and not c.proposals.all()
+    for bad in (OWN, "BE68539007547035", "", "US00"):
+        with pytest.raises(OfficeError):
+            c.trial(bad)
+
+
+def test_the_window_links_a_telephone_and_shows_it(office):
+    from _phone import SoftPhone
+
+    from volmandaat.officeview import OfficeView
+    view = OfficeView(office, lambda: "nl")
+    before = view.waiting({"client": 1})["stamp"]
+    assert view.post({})["phone"] == {"state": "off"}
+    v = view.post({"do": "phone-link"})["phone"]
+    assert v["state"] == "linking" and view.waiting({"client": 1})["stamp"] != before
+    assert view.post({"do": "phone-code", "code": "000 000"})["bad"].startswith("Geen enkele telefoon")
+    soft = SoftPhone()
+    view.phone._linking.hear(soft.link(v["url"])[1])
+    r = view.post({"do": "phone-code", "code": soft.code})
+    assert r["said"] == "phone" and r["phone"]["state"] == "on" and r["phone"]["name"] == "iPhone"
+    assert view.post({"do": "phone-remove"})["phone"] == {"state": "off"}
+    assert view.post({"do": "trial", "client": 1, "account": "BE68 5390 0754 7034"})["said"] == "trial"
