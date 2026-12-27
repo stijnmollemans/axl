@@ -140,7 +140,8 @@ def test_S6_another_question_does_not_show_the_hidden_characters():
     other = s.put({"article": "nr " + IBAN, "note": "b"}, to="shelf.x", why="account BE71 0961 2345 67 69")
     third = s.put({"a": 1}, to="tool.6769")
     s.no(s.put({"text": "see " + IBAN}, to="shelf.y"))
-    seen = json.dumps(s.state()["questions"]) + json.dumps(s.state()["report"])
+    questions = [{k: v for k, v in q.items() if k != "id"} for q in s.state()["questions"]]     # an id is random hex
+    seen = json.dumps(questions) + json.dumps(s.state()["report"])
     assert "6769" not in seen.replace(" ", "")
     s.clock.t += 5
     assert code(s.yes, other) == "retype"  # nothing is signed while a part of it is hidden
