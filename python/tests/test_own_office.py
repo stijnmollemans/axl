@@ -121,8 +121,9 @@ def test_an_invoice_that_changed_on_disk_is_not_booked(office, ai):
     c = office.client(1)
     ai.res("book.propose", {"client": 1, "lines": [{"key": KEY, "account": "604000"}]})
     path = os.path.join(c.inbox, os.listdir(c.inbox)[0])
-    with open(path, "wb") as f:
-        f.write(example_ubl(lines=((1, "x", "4.99", 6),)))
+    with open(path, "r+b") as f:
+        f.seek(f.read().index(b"2026-12-28"))
+        f.write(b"2026-12-27")                                      # another due date
     with pytest.raises(OfficeError, match="changed after the proposal"):
         c.answer(1, [KEY])
 
