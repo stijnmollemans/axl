@@ -50,6 +50,7 @@ _DECIMAL = re.compile(r"-?([0-9]{1,12}(\.[0-9]{0,20})?|\.[0-9]{1,20})")     # a 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 BELGIAN_RATES = (0, 6, 12, 21)
+PAID_OTHERWISE = {"48": "card", "49": "debit", "54": "card", "55": "card", "59": "debit"}    # not by a transfer
 NO_TAX = ("AE", "E", "G", "K", "O", "Z")    # reverse charge, exempt, export, within the EU, outside VAT, zero rate
 
 
@@ -668,6 +669,9 @@ def read_ubl(data, items=False):
     if note:
         rec["note"] = _outside(_clip(note, MAX_NOTE))
     text("order", "cac:OrderReference/cbc:ID", _IDENT)
+    means = {p.value("cbc:PaymentMeansCode") for p in pays} & set(PAID_OTHERWISE)
+    if means:
+        rec["means"] = PAID_OTHERWISE[sorted(means)[0]]
 
     lines = root.all("cac:InvoiceLine") + root.all("cac:CreditNoteLine")
     rec["lines"] = len(lines)
@@ -751,7 +755,32 @@ def _known_accounts(used, record):
     return used.get(("name", name), set())
 
 
-def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
+def whose(record, buyer):
+    """The problem when an invoice is not addressed to this VAT or enterprise number, else None."""
+    to = record.get("buyer") if isinstance(record.get("buyer"), dict) else {}
+    named = {_squeeze(str(_plain(to[k]))).upper() for k in ("vat", "nr") if to.get(k)}
+    if not named:
+        return "buyer: no number of the customer on the invoice"
+    want = _squeeze(str(buyer)).upper()
+    if any(n == want or (want.startswith("BE") and n == want[2:]) for n in named):
+        return None
+    return "buyer: addressed to another company"
+
+
+def unconfirmed(record, suppliers):
+    """The problem when the sender or its account is not on a suppliers.Suppliers list, else None."""
+    number, _ = _seller(record)
+    if not number:
+        return "supplier: no number to look up on the supplier list"
+    known = suppliers.accounts(number)
+    if known is None:
+        return "supplier: not on the supplier list"
+    if not _accounts(record) <= known:
+        return "account: not confirmed for this supplier"
+    return None
+
+
+def add_invoice_tools(host, inbox=None, work=None, prefix="inv.", buyer=None, suppliers=None):
     """Give a ToolHost the invoice tools.
 
     <prefix>read   an e-invoice sent in the call, as a checked record
@@ -767,6 +796,10 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
     on the list before comes back with a problem too, from every tool: ask the sender, on a
     number you already had, before anything is paid there.
 
+    buyer: the VAT number of the company whose invoices these are; one that is addressed to
+    another comes back with a problem. suppliers: a suppliers.Suppliers list, which then decides
+    which accounts are known instead of the follow-up list.
+
     A file name is never a path: only regular .xml files directly in the inbox, with names of
     letters, digits, dot, dash and underscore, are read. Nothing is moved or deleted."""
     from .bridge import ToolFailure, _AxlValue
@@ -776,6 +809,11 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
         rec["ok"], rec["problems"] = False, rec["problems"] + [problem]
 
     def new_account(rec, used, answer):
+        for problem in (buyer and whose(rec, buyer), suppliers is not None and unconfirmed(rec, suppliers)):
+            if problem:
+                flag(answer, problem)
+        if suppliers is not None:
+            return
         known = _known_accounts(used, rec)
         if known and not _accounts(rec) <= known:
             flag(answer, "account: another account than this supplier used before")
@@ -798,8 +836,8 @@ def add_invoice_tools(host, inbox=None, work=None, prefix="inv."):
         """One record that came in a call, held against the accounts on the list."""
         if work is not None:
             refresh()
-            if not on_list(rec)[1]:
-                new_account(rec, _used_accounts(work), answer)
+        if not on_list(rec)[1]:
+            new_account(rec, _used_accounts(work) if work is not None else {}, answer)
         return answer
 
     def read(a):

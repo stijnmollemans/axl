@@ -53,6 +53,8 @@ input:not([type]),input[type=text],textarea,select{border:1px solid var(--line);
 .inv{padding:0;overflow:hidden;margin-bottom:.7rem} .inv>button{width:100%;border:0;border-radius:0;background:none;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 9.5rem 7.5rem 20px;gap:1rem;text-align:left;padding:.85rem 1.2rem;align-items:center;justify-content:stretch;font-weight:400} .inv>button b{display:block;font-weight:620;overflow-wrap:anywhere} .inv .amount{text-align:right;font-weight:650;font-variant-numeric:tabular-nums} .inv>button>.i{transition:transform .15s;color:var(--ink-2)} .inv>button[aria-expanded=true]>.i{transform:rotate(90deg)}
 .track{display:flex;gap:4px;margin-top:.35rem} .track i{height:4px;flex:1;border-radius:3px;background:var(--line)} .track i.on{background:var(--good)} .body{border-top:1px solid var(--line);padding:1rem 1.2rem 1.15rem} .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:.7rem 1.2rem;margin:0 0 .9rem} .facts dt{font-size:.8rem;color:var(--ink-2)} .facts dd{margin:0;font-weight:550;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .say{display:flex;gap:.6rem;border-radius:9px;padding:.6rem .85rem;margin:0 0 .6rem;align-items:flex-start} .say .i{margin-top:.12rem;width:18px;height:18px} .say>div{min-width:0;overflow-wrap:anywhere} .sender{background:var(--surface-2);border-radius:9px;padding:.6rem .85rem;margin:0 0 .8rem;overflow-wrap:anywhere;unicode-bidi:isolate}
+.lines{width:100%;border-collapse:collapse;margin:0 0 .9rem} .lines th{text-align:left;font-size:.8rem;font-weight:500;color:var(--ink-2);padding:.3rem .8rem .3rem 0} .lines td{border-top:1px solid var(--line);padding:.5rem .8rem .5rem 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums} .lines .n{text-align:right;padding-right:0;white-space:nowrap} .lines td.t,.lines th.t,.q .lines td.t{width:30px} .row+details,#of-main input+.small{margin-top:.7rem} #of-main,#of-main .stack{grid-template-columns:minmax(0,1fr)} #of-main .inv .form{max-width:16rem} #of-main .inv .body>div>button{margin:0 .5rem .3rem 0} #of-main .small:last-child{margin-bottom:0} .lines input[type=text]{width:8.5rem} .q.ask4{margin:0} .q .lines td:first-child{color:inherit} @media (max-width:560px){#of-main .card,#of-main .q{overflow-x:auto} .lines td,.lines th{padding-right:.4rem;font-size:.86rem}}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;margin:0 0 1rem} .form label{display:grid;gap:.25rem;font-size:.86rem;color:var(--ink-2)} .form input{color:var(--ink);font-size:.95rem} input[type=date]{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:.35rem .6rem}
 .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;background:var(--surface-2);transition:.12s} .drop.over{border-color:var(--accent);background:var(--accent-soft)} .drop .chip{margin:0 auto .6rem}
 
 /* Stijn Mollemans' logo as a watermark over every view: too faint to be in the way of a letter, and never in the way of a click */
@@ -81,6 +83,7 @@ textarea{width:100%;min-height:210px;resize:vertical;display:block;padding:.8rem
 </style></head><body>
 <svg id="icons" width="0" height="0" aria-hidden="true"><defs>
 <symbol id="home" viewBox="0 0 24 24"><path d="M4 11.2 12 4l8 7.2M6 9.8V20h12V9.8M10 20v-5.5h4V20"/></symbol>
+<symbol id="office" viewBox="0 0 24 24"><path d="M3.5 7.5V19h17V7.5H12L10 5H3.5v2.5ZM8 13h8M8 16h5"/></symbol>
 <symbol id="decide" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.9 7 9.8 4.1-1.9 7-5.2 7-9.8V5.8L12 3Z"/><path d="m8.8 12 2.3 2.3 4.2-4.6"/></symbol>
 <symbol id="books" viewBox="0 0 24 24"><path d="M6 3h12v18l-2.4-1.6L13.2 21 12 20l-1.2 1-2.4-1.6L6 21V3ZM9 8h6M9 11.5h6M9 15h3.5"/></symbol>
 <symbol id="limits" viewBox="0 0 24 24"><path d="M4 18a8.5 8.5 0 1 1 16 0M12 15l4-5"/><circle cx="12" cy="16" r="1.4"/></symbol>
@@ -107,6 +110,8 @@ textarea{width:100%;min-height:210px;resize:vertical;display:block;padding:.8rem
  <div class="stack"><div class="card"><h2 data-t="work"></h2><div class="jobs" id="jobs"></div></div>
  <div class="card"><h2 data-t="how"></h2><ol class="steps" id="how"></ol></div>
  <div class="card"><h2 data-t="happened"></h2><ul class="feed" id="feed"></ul></div></div></section>
+<section id="v-office" hidden><div class="top"><div><h1 data-t="of_title"></h1><p data-t="of_sub"></p></div><div class="acts" id="of-acts"></div></div>
+ <div id="of-said" aria-live="polite"></div><div class="stack" id="of-main"></div></section>
 <section id="v-decide" hidden><div class="top"><div><h1 data-t="decide_title"></h1><p data-t="decide_sub"></p></div><div class="acts" id="decide-acts"></div></div>
  <div class="pick" id="picks"></div><p class="say info" id="decide-hint"></p>
  <div id="none" class="card empty" data-t="decide_none" hidden></div><div id="open" aria-live="polite"></div>
@@ -171,13 +176,15 @@ function job(text, cls, name, fn) { const b = act(text, cls, name, async () => {
 for (const e of document.querySelectorAll("[data-t]")) e.textContent = t[e.dataset.t];
 
 // ---- the menu
-const VIEWS = ["home", "decide", "books", "limits", "check", "primer", "about"], navs = {};
-const badge = el("span", "badge");
+const VIEWS = ["home", "office", "decide", "books", "limits", "check", "primer", "about"], navs = {};
+const badge = el("span", "badge"), ofBadge = el("span", "badge"); ofBadge.hidden = true;
 VIEWS.forEach(v => {
+  if (v === "office") $("nav").append(el("div", "group", t.group_own));
   if (v === "decide") $("nav").append(el("div", "group", t.group_see));
   if (v === "check") $("nav").append(el("div", "group", t.group_use));
   const b = button("", "", () => go(v)); b.append(icon(v), el("span", "l", t["nav_" + v])); b.title = t["nav_" + v];
   if (v === "decide") b.append(badge);
+  if (v === "office") b.append(ofBadge);
   navs[v] = b; $("nav").append(b);
 });
 { const f = el("div", "foot"), d = el("div"); d.append(icon("lock"), el("span", "", t.local)); f.append(d, el("p", "", "Volmandaat " + D.short)); f.lastChild.id = "ver"; $("nav").append(f); }
@@ -312,6 +319,148 @@ for (const n of ["dragover", "drop"]) addEventListener(n, e => e.preventDefault(
 $("drop").addEventListener("dragover", () => $("drop").classList.add("over")); $("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
 $("drop").addEventListener("drop", e => { $("drop").classList.remove("over"); take([...e.dataTransfer.files]); });
 
+// ---- my office: your own client files. Nothing here is a tool: only this window can approve
+let of = null, ofShown = "", ofForm = false, ofAsked = 0, ofSeen = 0;
+const ofTicks = new Map(), ofTyped = new Map();   // what you ticked and typed stays when the view is drawn again
+const field = (id, label, hint) => { const l = el("label", "", label), i = el("input"); i.type = "text"; i.value = ofTyped.get(id) || ""; if (hint) i.placeholder = hint; i.addEventListener("input", () => ofTyped.set(id, i.value)); l.append(i); l.input = i; return l; };
+async function b64(file) { const u = new Uint8Array(await file.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }
+const many = (k, n, sum) => fill(n === 1 ? t[k + "_1"] : t[k + "_n"], {n, sum});
+async function office(what, keep) {
+  const turn = ++ofAsked, r = await api("office", Object.assign({client: of && of.client ? of.client.n : null}, what));
+  if (what && !keep) ofSay(r);
+  if (turn < ofSeen) return r;  // a slow answer must not put an older picture over a newer one
+  ofSeen = turn; of = r;
+  const shape = JSON.stringify([of.clients, of.client, ofForm, of.broken]); if (shape !== ofShown) { ofShown = shape; drawOffice(); }
+  return r;
+}
+function ofSay(r) {
+  const box = $("of-said"); box.replaceChildren();
+  const words = {added: t.of_added, confirmed: t.of_confirmed, refused: t.of_refused, claude: t.of_claude_ok};
+  if (r.bad) box.append(say("bad", "no", r.bad));
+  if (words[r.said]) box.append(say("good", "ok", words[r.said]));
+  if (r.said === "file") { const s = say("good", "ok", fill(t.of_made, {file: r.file})); s.lastChild.append(el("div"), job(t.of_folder, "plain", "", () => office({do: "folder"}, true))); box.append(s); }
+  if (r.said === "imported") box.append(say("info", "ok", fill(t.of_imported, r.import)));
+  if (r.bank) { if (r.bank.paid) box.append(say("good", "bank", paid(r.bank.paid))); for (const f of r.bank.flags) box.append(say("bad", "eye", money(Math.abs(f.amount)) + COLON + f.text)); if (!r.bank.paid && !r.bank.flags.length) box.append(say("info", "bank", t.bank_0)); }
+}
+function drawOffice() {
+  const box = $("of-main"), acts = $("of-acts"), c = of.client; box.replaceChildren(); acts.replaceChildren();
+  if (of.broken) { box.append(say("bad", "no", fill(t.of_broken, {folder: of.folder}))); return; }
+  if (of.clients.length) {
+    const s = el("select"); s.setAttribute("aria-label", t.of_file);
+    for (const x of of.clients) { const o = el("option", "", x.n + ". " + x.name + (x.waiting ? " (" + x.waiting + ")" : "")); o.value = x.n; o.selected = c && x.n === c.n; s.append(o); }
+    s.addEventListener("change", () => office({client: +s.value})); acts.append(s, act(t.of_new, "", "", () => { ofForm = !ofForm; office(); }));
+  }
+  if (!c || ofForm) box.append(ofNew());
+  if (!c) return;
+  for (const p of c.waiting) box.append(ofProposal(p));
+  if (!c.waiting.length) box.append(say("info", "decide", t.of_wait_0));
+  box.append(ofDrop());
+  if (c.look.length) {
+    const d = el("div"); d.append(el("h2", "", t.of_look + " (" + c.count.look + ")"));
+    for (const r of c.look) d.append(bill(r, "of" + r.file, pill(t.st_look, "warn", "eye"), ofLook(r)));
+    box.append(d);
+  }
+  if (c.clean.length) box.append(ofReady(c.clean));
+  if (c.booked.length) box.append(ofToPay(c.booked));
+  if (c.disputed.length) {
+    const d = el("div", "card"), tb = el("table", "lines"); for (const r of c.disputed) { const go = el("td", "n"); go.append(job(t.of_restore, "plain", "", () => office({do: "restore", key: r.key}))); tb.append(tr(r.name, r.nr, money(r.total, r.cur), go)); }
+    d.append(el("h2", "", t.of_disputed), tb); box.append(d);
+  }
+  const two = el("div", "two"); two.append(ofDone(c), ofSide(c)); box.append(two);
+}
+function tr(...cells) { const r = el("tr"); for (const x of cells) r.append(x instanceof Node ? x : el("td", "", x === null || x === undefined ? "" : String(x))); return r; }
+function heads(...names) { const r = el("tr"); for (const [n, cls] of names) r.append(el("th", cls || "", n)); return r; }
+function ofNew() {
+  const d = el("div", "card"), f = el("div", "form"), a = field("name", t.of_name), b = field("vat", t.of_vat, "BE0123.456.789"), k = field("account", t.of_account, "BE.. .... .... ....");
+  f.append(a, b, k); d.append(el("h2", "", t.of_new), ...(of.clients.length ? [] : [el("p", "muted", t.of_none)]), f);
+  d.append(job(t.of_make, "main", "ok", async () => { const r = await office({do: "add", name: a.input.value, vat: b.input.value, account: k.input.value}); if (!r.bad) { ofForm = false; for (const x of ["name", "vat", "account"]) ofTyped.delete(x); await office(); } }));
+  return d;
+}
+function ofProposal(p) {  // one answer for a whole list, and still a tick for each line
+  const d = el("div", "q ask4"), pay = p.kind === "pay", tb = el("table", "lines"), boxes = [], total = el("p", "phrase"), id = of.client.n + "/" + p.id;
+  const off = ofTicks.get(id) || new Set(); ofTicks.set(id, off);
+  const all = el("input"); all.type = "checkbox"; all.setAttribute("aria-label", t.of_all);
+  const yes = job(t.of_yes, "main", "ok", () => office({do: "answer", id: p.id, yes: p.rows.filter(r => !off.has(r.key)).map(r => r.key), day: pay ? date.value : undefined}));
+  const date = el("input"); date.type = "date"; date.value = ofTyped.get(id) || of.client.today; date.min = of.client.today; date.addEventListener("change", () => ofTyped.set(id, date.value)); date.setAttribute("aria-label", t.of_day);
+  const show = () => { const on = p.rows.filter(r => !off.has(r.key)); all.checked = !off.size; yes.disabled = !on.length; total.textContent = many(pay ? "of_pay" : "of_book", on.length, pay ? money(on.reduce((n, r) => n + Math.round(r.eur * 100), 0) / 100) : ""); };
+  const top = heads(["", "t"], [t.supplier], [t.number], [pay ? t.of_to : t.of_ledger], [t.of_due], [t.of_amount, "n"]); top.firstChild.append(all); tb.append(top);
+  for (const r of p.rows) {
+    const b = el("input"), first = el("td", "t"); b.type = "checkbox"; b.checked = !off.has(r.key); b.setAttribute("aria-label", r.name + " " + r.nr); b.addEventListener("change", () => { if (b.checked) off.delete(r.key); else off.add(r.key); show(); }); first.append(b); boxes.push(b);
+    tb.append(tr(first, r.name, r.nr + (r.kind === "credit" ? " (" + t.of_credit + ")" : ""), pay ? iban(r.iban) : r.account, day(r.due), el("td", "n", money(pay ? r.eur : r.total, pay ? "EUR" : r.cur))));
+  }
+  all.addEventListener("change", () => { for (const [i, b] of boxes.entries()) { b.checked = all.checked; if (all.checked) off.delete(p.rows[i].key); else off.add(p.rows[i].key); } show(); });
+  const row = el("div", "row"); if (pay) { const l = el("label", "row small", t.of_day); l.append(date); row.append(l); }
+  row.append(yes, job(t.of_no, "", "no", () => office({do: "answer", id: p.id, yes: []})));
+  d.append(el("h3", "", t.of_wait), total, tb, row, el("p", "small", pay ? t.of_yes_pay : t.of_yes_book)); show(); return d;
+}
+function ofLook(r) {
+  const d = el("div");
+  if (r.confirm) { const f = field("d" + r.file, t.of_digits), row = el("div", "form"); f.input.maxLength = 4; f.input.inputMode = "numeric"; row.append(f); d.append(el("p", "retype", t.of_confirm), row, job(t.of_confirm_go, "main", "ok", () => office({do: "confirm", file: r.file, digest: r.digest, digits: f.input.value}))); }
+  if (r.key) d.append(job(t.of_accept, "", "", () => office({do: "accept", file: r.file, digest: r.digest})));
+  return d;
+}
+function ofReady(rows) {
+  const d = el("div", "card"), tb = el("table", "lines"), ins = []; tb.append(heads([t.supplier], [t.number], [t.of_due], [t.of_amount, "n"], [t.of_ledger, "n"]));
+  for (const r of rows) { const f = field("a" + r.key, ""), cell = el("td", "n"); f.input.setAttribute("aria-label", t.of_ledger + " " + r.nr); cell.append(f.input); ins.push([r.key, f.input]); tb.append(tr(r.name, r.nr + (r.kind === "credit" ? " (" + t.of_credit + ")" : ""), day(r.due), el("td", "n", money(r.total, r.cur)), cell)); }
+  d.append(el("h2", "", t.of_ready), el("p", "muted", t.of_ready_d), tb, job(t.of_ready_go, "", "books", () => { const lines = ins.filter(([, i]) => i.value.trim()).slice(0, 100).map(([key, i]) => ({key, account: i.value})); if (lines.length) return office({do: "propose", kind: "book", lines}); }));
+  return d;
+}
+function ofToPay(rows) {
+  const d = el("div", "card"), tb = el("table", "lines"), on = new Set(); tb.append(heads(["", "t"], [t.supplier], [t.number], [t.of_due], [t.of_amount, "n"], [""]));
+  for (const r of rows) {
+    const b = el("input"), first = el("td", "t"), last = el("td", "n"); b.type = "checkbox"; b.disabled = !!r.why; b.setAttribute("aria-label", r.name + " " + r.nr); b.addEventListener("change", () => { if (b.checked) on.add(r.key); else on.delete(r.key); }); first.append(b);
+    last.append(job(t.of_dispute, "plain", "", () => office({do: "dispute", key: r.key}))); const nr = el("td", "", r.nr); if (r.why) nr.append(el("div", "small", r.why));
+    tb.append(tr(first, r.name, nr, day(r.due), el("td", "n", money(r.eur, r.cur)), last));
+  }
+  d.append(el("h2", "", t.of_topay), tb, job(t.of_topay_go, "", "bank", () => { if (on.size) return office({do: "propose", kind: "pay", lines: [...on].slice(0, 100).map(key => ({key}))}); })); return d;
+}
+function ofDone(c) {
+  const d = el("div", "card"), ul = el("ul", "feed"); d.append(el("h2", "", t.of_done));
+  for (const p of c.done) {
+    const li = el("li"), text = p.state === "refused" ? t.of_done_no : p.state === "back" ? t.of_done_back : fill(t["of_done_" + p.kind], {yes: p.yes, no: p.no, day: day(p.day)}), s = el("span", "", text);
+    if (p.state === "approved") s.append(el("div", "small mono", p.file));
+    if (p.state === "approved" && p.kind === "pay" && !p.paid) s.append(el("div"), job(t.of_back, "plain", "", () => office({do: "back", id: p.id})));
+    li.append(dot(p.state === "approved"), s, el("time", "", day(new Date(p.t * 1000).toISOString().slice(0, 10)))); ul.append(li);
+  }
+  if (!c.done.length) ul.append(el("li", "muted", t.of_done_0));
+  d.append(ul, job(t.of_folder, "", "", () => office({do: "folder"}, true))); return d;
+}
+function ofSide(c) {
+  const box = el("div", "stack"), sup = el("div", "card"), ai = el("div", "card"), f = el("input"); f.type = "file"; f.accept = ".csv,.txt"; f.hidden = true;
+  f.addEventListener("change", async () => { if (f.files[0]) await office({do: "import", data: await b64(f.files[0])}); });
+  sup.append(el("h2", "", t.of_list), el("p", "", fill(t.of_list_d, {n: c.suppliers})), act(t.of_import, "", "up", () => f.click()), f, el("p", "small", t.of_import_d));
+  const on = el("input"), l = el("label", "tick2"); on.type = "checkbox"; on.checked = of.clients.find(x => x.n === c.n).assistant; on.addEventListener("change", () => office({do: "assistant", on: on.checked})); l.append(on, t.of_ai_on);
+  const more = el("details"); more.append(el("summary", "", t.of_claude_text), el("pre", "mono code", of.config));
+  const row = el("div", "row"); row.append(job(t.of_claude, "", "primer", () => office({do: "claude"})));
+  if ("Notification" in window) row.append(job(t.of_notify, "", "", async () => { toast(await Notification.requestPermission() === "granted" ? t.of_notify_on : t.of_notify_no); }));
+  ai.append(el("h2", "", t.of_ai), l, el("p", "small", t.of_ai_d), row, more); box.append(sup, ai); return box;
+}
+function ofDrop() {
+  const d = el("div", "drop"), p = el("input"), c = el("span", "chip"); p.type = "file"; p.accept = ".xml,.cod,.coda"; p.multiple = true; p.hidden = true; c.append(icon("up"));
+  p.addEventListener("change", () => ofTake([...p.files])); d.append(c, el("p", "", t.of_drop), act(t.of_pick, "", "", () => p.click()), p);
+  d.addEventListener("dragover", () => d.classList.add("over")); d.addEventListener("dragleave", () => d.classList.remove("over")); d.addEventListener("drop", e => { d.classList.remove("over"); ofTake([...e.dataTransfer.files]); }); return d;
+}
+async function ofTake(files) {
+  let n = 0, known = 0; const bad = [], banks = [];
+  for (const f of files) {
+    const r = f.size > D.ownmax ? {bad: t.own_big} : await office({do: "file", name: f.name, data: await b64(f)}, true);
+    if (r.bad) bad.push([f.name, r.bad]); else if (r.said === "known") known++; else n++;
+    if (r.bank) banks.push(r.bank);
+  }
+  const box = $("of-said"); if (banks.length) ofSay({bank: {paid: banks.reduce((s, b) => s + b.paid, 0), flags: banks.flatMap(b => b.flags)}}); else box.replaceChildren();
+  if (n || known) box.prepend(say("info", "ok", [n ? fill(t.of_got, {n}) : "", known ? fill(t.of_got_known, {n: known}) : ""].filter(Boolean).join(" ")));
+  for (const [name, why] of bad) box.append(say("bad", "no", name + COLON + why));
+}
+let ofWaits = null, ofStamp = "";
+async function ofBeat() {  // the number in the menu and the title, and a message when it grew
+  const r = await api("office-waiting", {client: of && of.client ? of.client.n : null}), grew = ofWaits !== null && r.waiting > ofWaits; ofWaits = r.waiting;
+  ofBadge.textContent = r.waiting; ofBadge.hidden = !r.waiting; document.title = (r.waiting ? "(" + r.waiting + ") " : "") + "Volmandaat";
+  if (grew && "Notification" in window && Notification.permission === "granted") { const m = new Notification("Volmandaat", {body: t.of_new_1}); m.addEventListener("click", () => { focus(); go("office"); }); }
+  if (grew && view !== "office") toast(t.of_new_1);
+  const busy = document.activeElement && $("v-office").contains(document.activeElement) && document.activeElement.matches("input,select");
+  if (view === "office" && !busy && r.stamp !== ofStamp) { ofStamp = r.stamp; await office(); }
+}
+
 // ---- limits: what the assistant may do alone
 let which = "buy", shownRight = "", shownTalk = "";
 const chosen = {}, most = k => chosen[k] ?? (D.limits[k].range ? D.limits[k].range[3] : D.limits[k].choices[0]);
@@ -426,13 +575,14 @@ $("version").textContent = D.version;
 for (const k of ["site", "guide", "download", "repo"]) $("links").append(act(t["open_" + k], "", "", () => api("open", {what: k})));
 
 // ---- the beat: questions, the badge, and a sign that the window is still open
-const draw = {home, decide: answers, books, limits: () => limits(), check};
+const draw = {home, office: () => office(), decide: answers, books, limits: () => limits(), check};
 let missed = 0;
 async function beat() {
   try { const r = await fetch("person-state", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}); if (!r.ok) throw new Error("state"); missed = 0; } catch (e) { if (++missed >= 3) $("over").hidden = false; return; }
   $("over").hidden = true;
   await Person.refresh(); badge.textContent = Person.cards.size; badge.hidden = !Person.cards.size;
   if (view === "home") await home(); if (view === "decide") await answers(); if (view === "limits") await limits();
+  await ofBeat();
 }
 addEventListener("pagehide", () => navigator.sendBeacon("bye", new Blob(["{}"], {type: "application/json"})));
 
@@ -452,6 +602,13 @@ async function walk() {
     }
     expect($("pct").textContent === "40 %", "the lamp went over the limit");
     await go("books"); await press("books-acts", t.books_work); await press("books-acts", t.books_bank); expect($("books-said").textContent.includes(paid(1)), "no invoice was paid");
+    await go("office"); const put = async (i, v) => { i.value = v; i.dispatchEvent(new Event("input")); }, file = n => new File([Uint8Array.from(atob(D.sample[n]), c => c.charCodeAt(0))], n), im = () => $("of-main");
+    if (!of.client) { const f = im().querySelectorAll(".form input"); put(f[0], "Buurtwinkel Janssens bv"); put(f[1], "BE0456.789.034"); put(f[2], "BE35 3101 2345 6737"); await press("of-main", t.of_make); expect(of.client && $("of-said").textContent.includes(t.of_added), "no client file");
+      await ofTake([file("peeters.xml")]); expect(im().textContent.includes("????"), "the account of a stranger is not asked for"); put([...im().querySelectorAll(".inv input")][0], "7034"); await press("of-main", t.of_confirm_go);
+      put(im().querySelector(".lines input"), "604000"); await press("of-main", t.of_ready_go); expect(of.client.waiting.length === 1, "no booking waits"); await press("of-main", t.of_yes); expect(of.client.count.booked === 1, "nothing was booked");
+      im().querySelector(".lines input[type=checkbox]").click(); await press("of-main", t.of_topay_go); await press("of-main", t.of_yes); expect($("of-said").textContent.includes(".xml"), "no payment file");
+      await ofTake([file("december.cod")]); expect(of.client.count.paid === 1, "the statement paid nothing"); }
+    expect(of.client.done.length === 2, "the answers are gone"); expect(document.documentElement.scrollWidth <= innerWidth, "too wide: a full office");
     await go("check"); await check(); expect($("report").textContent.includes(t.repaired), "the message was not repaired");
   } catch (e) { errors.push("walk: " + e); }
   await api("result", {errors, seen, agent: navigator.userAgent});
