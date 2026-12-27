@@ -18,7 +18,7 @@ https://stijnmollemans.github.io/axl/#download
   purchases, refunds, one customer file, a lamp). It checks a message, recomputes your own e-invoices (Peppol, UBL), and holds the
   primer to paste into an assistant.
 - **My office**: your own client files. Drop e-invoices and bank statements (CODA) into them, let your
-  assistant propose bookings and payments, and approve them as one list, here or on your telephone ([guide](../docs/own-office.md)).
+  assistant propose bookings and payments, and approve them as one list ([guide](../docs/own-office.md)).
 - **The command `volmandaat`** for a terminal, the same one `pip install` gives: `volmandaat demo`,
   `volmandaat check`, `volmandaat bridge` and the rest ([quickstart](../docs/quickstart.md)).
 
@@ -53,10 +53,9 @@ To be sure a file is the one this repository built, compare it with `SHA256SUMS`
 of the release too, `volmandaat-app.intoto.jsonl` (build provenance, signed through Sigstore with the
 identity of the workflow run): add `--bundle volmandaat-app.intoto.jsonl` to check against that file.
 
-Volmandaat contacts the internet in two cases. When you press "Look for a newer version" under *Settings*, it
-reads one small file from GitHub and shows what it says. It never downloads or starts anything by itself. When you
-link a telephone in "My office", the proposals that wait go sealed through ntfy.sh to that telephone
-([how](../docs/own-office.md)). Without a linked telephone, the examples and your own invoices stay on your machine (127.0.0.1).
+Volmandaat contacts the internet in one case. When you press "Look for a newer version" under *Settings*, it
+reads one small file from GitHub and shows what it says. It never downloads or starts anything by itself.
+The examples and your own invoices stay on your machine (127.0.0.1).
 The browser that shows the window is its maker's program and may look for its own updates.
 
 ## Removing it

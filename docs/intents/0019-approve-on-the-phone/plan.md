@@ -25,6 +25,7 @@ From [spec.md](spec.md).
 
 - A forged approval. Tests change each part of a true answer and expect a refusal.
 - Somebody else links a telephone. It needs the digits typed in the window, and those need the key.
+- **It happened:** the real ntfy.sh refuses the page (see the intent). A copy of a service proves nothing about its rules.
 - The free service stops or limits the office. The window keeps working and says that the telephone cannot be reached.
 
 ## Proof

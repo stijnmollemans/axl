@@ -50,29 +50,6 @@ Si vous n'avez finalement pas envoyé un fichier de paiement à la banque, chois
 ensuite faire payer ces factures de nouveau. Une facture qui figure dans un fichier de paiement ne peut pas
 aller dans un deuxième.
 
-## Approuver sur votre téléphone
-
-Vous pouvez lier un téléphone, un iPhone ou un Android.
-
-1. Choisissez « Lier un téléphone » sur votre ordinateur et dirigez l'appareil photo du téléphone vers le code.
-2. Appuyez sur « Lier » dans la page qui s'ouvre. Le téléphone crée une clé d'accès et affiche six chiffres.
-3. Tapez ces chiffres sur votre ordinateur.
-
-Une nouvelle proposition figure ensuite aussi sur cette page, avec toutes ses lignes. Vous décochez ce que vous ne
-voulez pas et vous approuvez le reste avec votre empreinte, votre visage ou le code du téléphone. Votre ordinateur
-vérifie chaque ligne de nouveau, comme pour le bouton dans la fenêtre. Le fichier pour votre banque ou votre
-comptabilité est créé sur l'ordinateur.
-
-- La fenêtre de Volmandaat doit rester ouverte. Si elle est fermée, votre réponse attend douze heures au plus.
-- Pour recevoir un avis sur votre téléphone, installez l'application gratuite ntfy. La page explique comment. Cet
-  avis ne contient ni noms ni montants.
-- Les propositions passent chiffrées par le service public [ntfy.sh](https://ntfy.sh). Il voit votre adresse
-  internet, le moment et la taille des envois, mais pas leur contenu. Si vous ne liez pas de téléphone, rien n'est
-  envoyé.
-- Téléphone perdu ? Choisissez « Retirer ce téléphone » dans la fenêtre. Il ne peut alors plus rien approuver.
-- Un téléphone peut copier ses clés d'accès vers vos autres appareils, par exemple avec iCloud. Ceux-ci peuvent alors
-  approuver aussi.
-
 ## Essayer auprès de votre banque
 
 Nous n'avons pas de compte dans votre banque, vous faites donc cette partie vous-même. Elle coûte un centime au plus.
@@ -121,14 +98,12 @@ dossier à votre sauvegarde. Vous recevez un avis pour une nouvelle proposition 
 
 - Il n'y a pas encore de lien direct avec un logiciel comptable. Le CSV est un fichier général, et vous
   associez les colonnes dans votre logiciel.
-- Nous avons essayé l'approbation dans un navigateur qui imite un téléphone, avec une copie du service ntfy sur notre propre
-  ordinateur. Elle n'a pas encore été essayée sur un vrai téléphone. Un seul téléphone peut être lié à la fois.
-- Celui qui contrôle notre site contrôle la page sur votre téléphone. Vérifiez donc encore le montant quand vous signez
-  à la banque.
+- L'approbation se fait seulement sur l'ordinateur. Sur le téléphone, elle ne fonctionne pas encore : ntfy.sh, le service de
+  messages que nous avions choisi, refuse les messages de notre page. L'application ne la proposera qu'une fois ce point résolu.
 - Nous n'avons pas encore essayé CODA ni le fichier de paiement auprès d'une vraie banque. Le fichier de
   paiement est conforme au schéma officiel ISO 20022. Commencez par le fichier de test ci-dessus.
 - Le fichier de paiement sert aux paiements en euros dans la zone SEPA.
-- Un programme qui peut écrire dans le dossier du bureau peut aussi écrire une approbation ou lier un téléphone. Ne donnez donc pas
+- Un programme qui peut écrire dans le dossier du bureau peut aussi écrire une approbation. Ne donnez donc pas
   accès à ce dossier à votre assistant. Votre signature à la banque reste le dernier contrôle.
 - Aucune partie indépendante n'a encore audité la sécurité.
 

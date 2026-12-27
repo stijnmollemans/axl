@@ -46,26 +46,6 @@ invoice it is about.
 If you did not send a payment file to the bank after all, choose "take back". You can then have those invoices
 paid again. An invoice that is in a payment file cannot go in a second one.
 
-## Approving on your telephone
-
-You can link one telephone, for example your iPhone or Android phone.
-
-1. Choose "Link a telephone" on your computer and point the camera of the telephone at the code.
-2. Press "Link" on the page that opens. The telephone makes a passkey and shows six digits.
-3. Type those digits on your computer.
-
-A new proposal is then also on that page, with every line. You untick what you do not want and approve with your
-fingerprint, your face or the code of the telephone. Your computer checks every line again, as it does for the
-button in the window. The file for your bank or bookkeeping is made on the computer.
-
-- The window of Volmandaat has to stay open. When it is closed, your answer waits for at most twelve hours.
-- For a message on your telephone you install the free app ntfy. The page tells you how. That message holds no
-  names or amounts.
-- The proposals travel sealed through the public service [ntfy.sh](https://ntfy.sh). It sees your internet address,
-  when something is sent and how much, but not what it says. If you link no telephone, nothing is sent.
-- Lost your telephone? Choose "Remove this telephone" in the window. It can then approve nothing.
-- A telephone can copy its passkeys to your other devices, for example through iCloud. Those can approve too.
-
 ## Trying it at your bank
 
 We have no account at your bank, so you do this part yourself. It costs one cent at most.
@@ -112,14 +92,12 @@ folder in your backup. You get a message about a new proposal as long as the win
 
 - There is no direct link with a bookkeeping package. The CSV is a general file, and you match the columns in
   your package.
-- We tried approving on a telephone in a browser that imitates one, with a copy of the ntfy service on our own computer. We
-  have not tried it on a real telephone yet. Only one telephone can be linked at a time.
-- Whoever controls our website controls the page on your telephone. So look at the amount again when you sign at the
-  bank.
+- You approve on the computer only. Approving on a telephone is built but does not work yet: the message service we chose, ntfy.sh,
+  refuses messages from our page. The app does not offer it until that is solved.
 - We have not tried CODA or the payment file at a real bank. The payment file is valid against the official ISO
   20022 schema. Start with the trial file above.
 - The payment file is for payments in euro inside the SEPA area.
-- A program that may write in the office folder can write an approval or link a telephone too. So do not give your assistant access
+- A program that may write in the office folder can write an approval too. So do not give your assistant access
   to that folder. Your signature at the bank remains the last check.
 - No independent party has audited the security yet.
 

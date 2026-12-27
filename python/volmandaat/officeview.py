@@ -14,7 +14,7 @@ import threading
 
 from .apptext import finding, refusal
 from .office import MAX_LINES, OfficeError, claude_config, connect_claude
-from .phone import Phone
+from .phone import READY, Phone
 
 SHOWN = 200         # rows of one list on the screen
 DIGITS = 4          # of an account that the person types from a source of their own
@@ -30,14 +30,15 @@ def _open_folder(path):
 
 class OfficeView:
     """The posts of the view. office: an office.Office; lang() gives the language of the window; relay: a phone.Relay
-    for the telephone of the person, or None to stay off the internet."""
+    for the telephone of the person, or None to stay off the internet; telephone: offer to link one."""
 
-    def __init__(self, office, lang, relay=None):
+    def __init__(self, office, lang, relay=None, telephone=READY):
         self.office, self.lang, self.lock = office, lang, threading.RLock()
-        self.phone = Phone(office, self.lock, lang, relay)
+        self.phone = Phone(office, self.lock, lang, relay) if telephone else None
 
     def close(self):
-        self.phone.close()
+        if self.phone:
+            self.phone.close()
 
     def waiting(self, a=None):
         with self.lock:
@@ -57,7 +58,8 @@ class OfficeView:
                 out.append(os.stat(os.path.join(folder, name)).st_mtime_ns)
             except OSError:
                 out.append(0)
-        out.append(json.dumps({k: v for k, v in self.phone.view().items() if k not in ("qr", "url")}))
+        if self.phone:
+            out.append(json.dumps({k: v for k, v in self.phone.view().items() if k not in ("qr", "url")}))
         return "-".join(map(str, out))
 
     def post(self, a):
@@ -66,7 +68,7 @@ class OfficeView:
             out, number = {}, a.get("client")
             do = a.get("do")
             if do is not None:
-                if do not in self.DO:
+                if do not in self.DO or do.startswith("phone-") and not self.phone:
                     raise ValueError("no such action")
                 try:
                     out = self.DO[do](self, a) or {}
@@ -84,7 +86,7 @@ class OfficeView:
         rows = [{"n": n, "name": c["name"], "vat": c["vat"], "accounts": c["accounts"], "assistant": c["assistant"] is True,
                  "waiting": waits.get(n, 0)} for n, c in clients.items()]
         out = {"clients": rows, "folder": self.office.folder, "config": claude_config(self.office.folder), "client": None,
-               "phone": self.phone.view()}
+               "phone": self.phone.view() if self.phone else None}
         if number not in clients:
             number = next((n for n, k in waits.items() if k), next(iter(clients), None))
         if number is None:

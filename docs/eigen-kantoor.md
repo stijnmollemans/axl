@@ -46,28 +46,6 @@ ziet u bij welke factuur.
 Stuurde u een betaalbestand toch niet naar de bank, kies dan "intrekken". Daarna kunt u die facturen opnieuw
 laten betalen. Een factuur die al in een betaalbestand zit, kan niet in een tweede.
 
-## Goedkeuren op uw telefoon
-
-U kunt één telefoon koppelen, een iPhone of een Android.
-
-1. Kies "Telefoon koppelen" op uw computer en richt de camera van de telefoon op de code.
-2. Druk op "Koppelen" op de pagina die opengaat. De telefoon maakt een toegangssleutel en toont zes cijfers.
-3. Typ die cijfers op uw computer.
-
-Een nieuw voorstel staat daarna ook op die pagina, met elke lijn erbij. U vinkt uit wat u niet wilt en keurt de
-rest goed met uw vingerafdruk, uw gezicht of de code van de telefoon. Uw computer kijkt elke lijn opnieuw na,
-net als bij de knop in het venster. Het bestand voor uw bank of boekhouding komt op de computer te staan.
-
-- Het venster van Volmandaat moet openblijven. Is het dicht, dan wacht uw antwoord hooguit twaalf uur.
-- Wilt u een melding op uw telefoon, installeer dan de gratis app ntfy. Op de pagina staat hoe dat gaat. In die
-  melding staan geen namen of bedragen.
-- De voorstellen gaan versleuteld langs de openbare dienst [ntfy.sh](https://ntfy.sh). Die ziet uw internetadres,
-  wanneer er iets verstuurd wordt en hoeveel, maar niet wat erin staat. Koppelt u geen telefoon, dan wordt er
-  niets verstuurd.
-- Telefoon kwijt? Kies "Deze telefoon verwijderen" in het venster. Hij kan dan niets meer goedkeuren.
-- Een telefoon kan zijn toegangssleutels kopiëren naar uw andere toestellen, bijvoorbeeld via iCloud. Die kunnen
-  dan ook goedkeuren.
-
 ## Uitproberen bij uw bank
 
 Wij hebben geen rekening bij uw bank, dus dit deel doet u zelf. Het kost u hooguit één cent.
@@ -115,14 +93,12 @@ uw back-up. Een melding van een nieuw voorstel krijgt u zolang het venster opens
 
 - Er is nog geen rechtstreekse koppeling met een boekhoudpakket. De CSV is een algemeen bestand en u stelt de
   kolommen in uw pakket in.
-- Goedkeuren op de telefoon hebben we geprobeerd in een browser die een telefoon nabootst, met een kopie van de dienst ntfy
-  op onze eigen computer. Op een echte telefoon is het nog niet geprobeerd. U kunt één telefoon tegelijk koppelen.
-- Wie onze website beheert, beheert ook de pagina op uw telefoon. Kijk het bedrag dus nog eens na als u bij de bank
-  ondertekent.
+- Goedkeuren kan alleen op de computer. Op de telefoon werkt het nog niet: de berichtendienst die we kozen, ntfy.sh, weigert
+  berichten van onze pagina. De app biedt het pas aan als dat opgelost is.
 - We hebben CODA en het betaalbestand nog niet bij een echte bank geprobeerd. Het betaalbestand klopt met het
   officiële schema van ISO 20022. Begin met het proefbestand hierboven.
 - Het betaalbestand is voor betalingen in euro binnen de SEPA-zone.
-- Een programma dat in de map van het kantoor mag schrijven, kan ook een goedkeuring schrijven of een telefoon koppelen. Geef uw
+- Een programma dat in de map van het kantoor mag schrijven, kan ook een goedkeuring schrijven. Geef uw
   assistent dus geen toegang tot die map. De handtekening bij uw bank blijft de laatste controle.
 - Er is nog geen veiligheidsaudit door een onafhankelijke partij.
 

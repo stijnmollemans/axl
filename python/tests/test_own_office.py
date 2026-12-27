@@ -424,11 +424,26 @@ def test_the_trial_file_is_one_cent_and_on_no_list(office):
             c.trial(bad)
 
 
+def test_the_window_offers_no_telephone_while_the_service_refuses_its_page(office):
+    """ntfy.sh refuses what a web page of others sends: linking could only fail."""
+    from volmandaat import app, phone
+    from volmandaat.officeview import OfficeView
+    view = OfficeView(office, lambda: "nl")
+    assert phone.READY is False and view.phone is None and view.post({})["phone"] is None
+    for do in ("phone-link", "phone-code", "phone-stop", "phone-remove"):
+        with pytest.raises(ValueError):
+            view.post({"do": do, "code": "123456"})
+    page = app.AppPage(lang="nl")
+    assert page.office.phone is None
+    page.office.close()
+    assert not os.path.exists(os.path.join(office.folder, "phone.json"))
+
+
 def test_the_window_links_a_telephone_and_shows_it(office):
     from _phone import SoftPhone
 
     from volmandaat.officeview import OfficeView
-    view = OfficeView(office, lambda: "nl")
+    view = OfficeView(office, lambda: "nl", telephone=True)
     before = view.waiting({"client": 1})["stamp"]
     assert view.post({})["phone"] == {"state": "off"}
     v = view.post({"do": "phone-link"})["phone"]
