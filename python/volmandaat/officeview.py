@@ -6,6 +6,7 @@ its guards (SPEC 7.1), and no tool for an assistant leads to them.
 Volmandaat was conceived by Stijn Mollemans. See NOTICE.
 """
 import base64
+import json
 import os
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import threading
 
 from .apptext import finding, refusal
 from .office import MAX_LINES, OfficeError, claude_config, connect_claude
+from .phone import Phone
 
 SHOWN = 200         # rows of one list on the screen
 DIGITS = 4          # of an account that the person types from a source of their own
@@ -27,10 +29,15 @@ def _open_folder(path):
 
 
 class OfficeView:
-    """The posts of the view. office: an office.Office; lang() gives the language of the window."""
+    """The posts of the view. office: an office.Office; lang() gives the language of the window; relay: a phone.Relay
+    for the telephone of the person, or None to stay off the internet."""
 
-    def __init__(self, office, lang):
+    def __init__(self, office, lang, relay=None):
         self.office, self.lang, self.lock = office, lang, threading.RLock()
+        self.phone = Phone(office, self.lock, lang, relay)
+
+    def close(self):
+        self.phone.close()
 
     def waiting(self, a=None):
         with self.lock:
@@ -50,6 +57,7 @@ class OfficeView:
                 out.append(os.stat(os.path.join(folder, name)).st_mtime_ns)
             except OSError:
                 out.append(0)
+        out.append(json.dumps({k: v for k, v in self.phone.view().items() if k not in ("qr", "url")}))
         return "-".join(map(str, out))
 
     def post(self, a):
@@ -75,7 +83,8 @@ class OfficeView:
         clients, waits = self.office.clients(), self.office.waiting()
         rows = [{"n": n, "name": c["name"], "vat": c["vat"], "accounts": c["accounts"], "assistant": c["assistant"] is True,
                  "waiting": waits.get(n, 0)} for n, c in clients.items()]
-        out = {"clients": rows, "folder": self.office.folder, "config": claude_config(self.office.folder), "client": None}
+        out = {"clients": rows, "folder": self.office.folder, "config": claude_config(self.office.folder), "client": None,
+               "phone": self.phone.view()}
         if number not in clients:
             number = next((n for n, k in waits.items() if k), next(iter(clients), None))
         if number is None:
@@ -105,8 +114,12 @@ class OfficeView:
             "done": [dict(self._proposal(p, False), file=c.file_name(p) if p["yes"] else None,
                           paid=any(items[k]["state"] == "paid" for k in p["yes"] if k in items))
                      for p in reversed(v["proposals"]) if p["state"] != "waiting"][:20],
+            "statements": [self._statement(s) for s in c.statements()],
             "suppliers": len(c.suppliers.view()), "today": c.today()}
         return out
+
+    def _statement(self, s):
+        return dict(s, why=[finding(w, self.lang()) for w in s["why"]], notes=[finding(w, self.lang()) for w in s["notes"]])
 
     @staticmethod
     def _row(rec, key=None):
@@ -126,7 +139,7 @@ class OfficeView:
     @staticmethod
     def _proposal(p, rows=True):
         out = {"id": p["id"], "kind": p["kind"], "state": p["state"], "t": p["t"], "yes": len(p["yes"]), "no": len(p["no"]),
-               "day": p.get("day")}
+               "day": p.get("day"), "by": p.get("by", "window")}
         if rows:
             out["rows"] = [r if p["kind"] == "pay" else
                            dict(OfficeView._row(r["data"], r["key"]), account=r["account"]) for r in p["rows"]]
@@ -152,7 +165,7 @@ class OfficeView:
 
     def _settle(self, c):
         r = c.settle()
-        return r and {"paid": r["paid"], "flags": [{"n": f.get("n"), "statement": f.get("statement"), "amount": f.get("amount"),
+        return r and {"paid": r["paid"], "held": len(r["held_back"]), "flags": [{"n": f.get("n"), "statement": f.get("statement"), "amount": f.get("amount"),
                                                     "text": finding(f["problem"], self.lang())} for f in r["flagged"]]}
 
     def bank(self, a):
@@ -210,6 +223,23 @@ class OfficeView:
         connect_claude(self.office.folder)
         return {"said": "claude"}
 
+    def trial(self, a):
+        return {"said": "trial", "file": self._client(a).trial("".join(str(a["account"]).split()).upper())}
+
+    def phone_link(self, a):
+        self.phone.link()
+
+    def phone_code(self, a):
+        self.phone.code(str(a["code"])[:20])
+        return {"said": "phone"}
+
+    def phone_stop(self, a):
+        self.phone.stop()
+
+    def phone_remove(self, a):
+        self.phone.remove()
+
     DO = {"add": add, "assistant": assistant, "file": file, "bank": bank, "import": import_list, "confirm": confirm, "accept": accept,
           "dispute": dispute, "restore": restore, "propose": propose, "answer": answer, "back": take_back, "folder": folder,
-          "claude": claude}
+          "claude": claude, "trial": trial, "phone-link": phone_link, "phone-code": phone_code, "phone-stop": phone_stop,
+          "phone-remove": phone_remove}

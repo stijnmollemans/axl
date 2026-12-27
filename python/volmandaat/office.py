@@ -31,8 +31,8 @@ import sys
 import threading
 import time
 
+from .bank import BankError, _read_file, add_bank_tools
 from .bank import _names as _statement_names
-from .bank import add_bank_tools
 from .followup import INVOICE_FLOW, LineFile, Worklist, _canon, _check_data, _hash, add_followup_tools
 from .invoice import _FILE, _plain, _squeeze, add_invoice_tools, iban_ok
 from .sepa import SepaError, credit_transfer
@@ -123,7 +123,7 @@ class Proposals(LineFile):
         item = self.items[e["id"]]
         if e["op"] == "answer" and item["state"] == "waiting":
             item.update(state="approved" if e["yes"] else "refused", yes=e["yes"], no=e["no"], day=e.get("day"),
-                        lang=e.get("lang", "en"), at=e["t"])
+                        lang=e.get("lang", "en"), at=e["t"], by=e.get("by", "window"))
         elif e["op"] == "back" and item["state"] == "approved" and item["kind"] == "pay":
             item["state"] = "back"
         elif e["op"] == "done" and item["state"] == "approved":
@@ -181,6 +181,7 @@ class ClientFile:
         self.work = Worklist(os.path.join(folder, "followup.jsonl"), INVOICE_FLOW, clock=clock, proven=("paid",))
         self.suppliers = Suppliers(os.path.join(folder, "suppliers.jsonl"), clock)
         self.proposals = Proposals(os.path.join(folder, "proposals.jsonl"), clock)
+        self._read = {}         # of a statement file: (size and time, what was read)
         host = _Tools()
         add_invoice_tools(host, self.inbox, self.work, buyer=self.vat, suppliers=self.suppliers)
         add_followup_tools(host, self.work)
@@ -287,8 +288,9 @@ class ClientFile:
     def today(self):
         return datetime.date.fromtimestamp(self.clock()).isoformat()
 
-    def answer(self, number, yes, day=None, lang="en"):
-        """Approve the lines with these keys and refuse the others. Returns the name of the file."""
+    def answer(self, number, yes, day=None, lang="en", by="window"):
+        """Approve the lines with these keys and refuse the others. by: where the person did it, window or phone.
+        Returns the name of the file."""
         with self.proposals._lock, self.proposals._held():
             p = self.proposals.get(number)
             if p["state"] != "waiting":
@@ -313,7 +315,7 @@ class ClientFile:
                         raise OfficeError("the day of payment is today or later, within a year")
                     self._xml([r for r in p["rows"] if r["key"] in yes], day, number)
             self.proposals._write({"op": "answer", "id": number, "yes": yes, "no": [k for k in keys if k not in yes],
-                                   "day": day if p["kind"] == "pay" else None, "lang": lang if lang in HEAD else "en"})
+                                   "day": day if p["kind"] == "pay" else None, "lang": lang if lang in HEAD else "en", "by": by})
             return self._finish(p) if yes else None
 
     def resume(self):
@@ -452,6 +454,54 @@ class ClientFile:
             if not r.get("more"):
                 return _bare(res)
             after = r["last"]
+
+    def statements(self, most=12):
+        """What was read in the newest statement files, to hold against the paper of the bank. Each: file, ok, why not,
+        and when it could be read the account, number, date, both balances, in, out and how many movements."""
+        if not os.path.isdir(self.bank):
+            return []
+        out, kept = [], {}
+        for name in _statement_names(self.bank):
+            try:
+                about = os.lstat(os.path.join(self.bank, name))
+                mark = (about.st_size, about.st_mtime_ns)
+            except OSError:
+                mark = None
+            old = self._read.get(name)
+            if old is None or old[0] != mark or mark is None:
+                old = (mark, self._statement(name))
+            kept[name] = old
+            out += old[1]
+        self._read = kept
+        for row in out:         # the accounts of the client may have changed since
+            if row.get("account") and row["account"] not in self.accounts:
+                row.update(ok=False, why=[*(w for w in row["why"] if not w.startswith("account:")), "account: not an account of this client file"])
+        return sorted(out, key=lambda r: (r.get("date") or "9999", r.get("nr") or 0, r["file"]), reverse=True)[:most]
+
+    def _statement(self, name):
+        try:
+            return [{"file": name, "ok": st["ok"], "why": list(st["problems"]), "notes": st["notes"], "cur": st.get("cur"),
+                     "account": st["account"] if isinstance(st["account"], str) else None,
+                     **{k: st[k] for k in ("nr", "date", "old", "new", "in", "out", "count")}} for st in _read_file(self.bank, name)]
+        except BankError as e:
+            return [{"file": name, "ok": False, "why": ["file: " + str(e)], "notes": []}]
+
+    def trial(self, iban, day=None):
+        """A payment file of one cent to another account of this client, to try at the bank. It is on no list, so it
+        books and pays nothing here. Returns the name of the file."""
+        if not self.accounts:
+            raise OfficeError("this client file has no bank account of its own")
+        now = datetime.datetime.fromtimestamp(self.clock())
+        stamp = now.strftime("%Y%m%d-%H%M%S")
+        try:
+            data = credit_transfer(self.name, self.accounts[0], day or self.today(),
+                                   [{"id": "TRIAL", "name": self.name, "iban": iban, "eur": 0.01, "ref": "Test Volmandaat"}],
+                                   f"VM-{self.number}-TRIAL-{stamp}", now)
+        except SepaError as e:
+            raise OfficeError(str(e)) from None
+        os.makedirs(self.out, mode=0o700, exist_ok=True)
+        _write(os.path.join(self.out, f"trial-{stamp}.xml"), data)
+        return f"trial-{stamp}.xml"
 
     def view(self):
         """What the window shows: what needs a look, what is in order, and what is on the list."""

@@ -50,6 +50,52 @@ Si vous n'avez finalement pas envoyé un fichier de paiement à la banque, chois
 ensuite faire payer ces factures de nouveau. Une facture qui figure dans un fichier de paiement ne peut pas
 aller dans un deuxième.
 
+## Approuver sur votre téléphone
+
+Vous pouvez lier un téléphone, un iPhone ou un Android.
+
+1. Choisissez « Lier un téléphone » sur votre ordinateur et dirigez l'appareil photo du téléphone vers le code.
+2. Appuyez sur « Lier » dans la page qui s'ouvre. Le téléphone crée une clé d'accès et affiche six chiffres.
+3. Tapez ces chiffres sur votre ordinateur.
+
+Une nouvelle proposition figure ensuite aussi sur cette page, avec toutes ses lignes. Vous décochez ce que vous ne
+voulez pas et vous approuvez le reste avec votre empreinte, votre visage ou le code du téléphone. Votre ordinateur
+vérifie chaque ligne de nouveau, comme pour le bouton dans la fenêtre. Le fichier pour votre banque ou votre
+comptabilité est créé sur l'ordinateur.
+
+- La fenêtre de Volmandaat doit rester ouverte. Si elle est fermée, votre réponse attend douze heures au plus.
+- Pour recevoir un avis sur votre téléphone, installez l'application gratuite ntfy. La page explique comment. Cet
+  avis ne contient ni noms ni montants.
+- Les propositions passent chiffrées par le service public [ntfy.sh](https://ntfy.sh). Il voit votre adresse
+  internet, le moment et la taille des envois, mais pas leur contenu. Si vous ne liez pas de téléphone, rien n'est
+  envoyé.
+- Téléphone perdu ? Choisissez « Retirer ce téléphone » dans la fenêtre. Il ne peut alors plus rien approuver.
+- Un téléphone peut copier ses clés d'accès vers vos autres appareils, par exemple avec iCloud. Ceux-ci peuvent alors
+  approuver aussi.
+
+## Essayer auprès de votre banque
+
+Nous n'avons pas de compte dans votre banque, vous faites donc cette partie vous-même. Elle coûte un centime au plus.
+
+**Le fichier de paiement**
+
+1. Choisissez « Créer le fichier de test » et indiquez un autre compte du même client. Le fichier s'appelle
+   `trial-<date>-<heure>.xml` et contient un paiement de 0,01 euro.
+2. Déposez-le dans votre banque en ligne, à l'endroit prévu pour les fichiers de paiement (SEPA, `pain.001`). Vérifiez que
+   vous voyez un paiement, avec le bon nom, le bon compte et le bon jour.
+3. Si c'est correct, votre banque accepte nos fichiers. Vous pouvez signer le paiement ou l'effacer.
+4. Si la banque refuse le fichier, copiez le texte de l'erreur et
+   [transmettez-le](https://github.com/stijnmollemans/axl/issues). Demandez à votre banque quelle version de
+   `pain.001` elle accepte. La nôtre est `pain.001.001.09`.
+
+**L'extrait de compte**
+
+1. Demandez à votre banque ou à votre logiciel comptable un extrait en CODA (`.cod`) et glissez-le dans le dossier.
+2. Sous « Extraits de compte lus », vous voyez le solde initial, le solde final et le nombre de mouvements. Mettez le PDF du
+   même extrait à côté.
+3. Si tout est égal, le fichier a été bien lu. Sinon, transmettez la raison affichée. Ne nous envoyez jamais le fichier
+   lui-même, car il contient de vrais noms et de vrais comptes.
+
 ## Connecter Claude
 
 Choisissez « Connecter Claude sur cet ordinateur » et relancez l'application Claude. Demandez par exemple :
@@ -75,14 +121,17 @@ dossier à votre sauvegarde. Vous recevez un avis pour une nouvelle proposition 
 
 - Il n'y a pas encore de lien direct avec un logiciel comptable. Le CSV est un fichier général, et vous
   associez les colonnes dans votre logiciel.
-- Vous ne pouvez pas approuver sur votre téléphone. La page n'existe que sur votre ordinateur.
+- Nous avons essayé l'approbation dans un navigateur qui imite un téléphone, avec une copie du service ntfy sur notre propre
+  ordinateur. Elle n'a pas encore été essayée sur un vrai téléphone. Un seul téléphone peut être lié à la fois.
+- Celui qui contrôle notre site contrôle la page sur votre téléphone. Vérifiez donc encore le montant quand vous signez
+  à la banque.
 - Nous n'avons pas encore essayé CODA ni le fichier de paiement auprès d'une vraie banque. Le fichier de
-  paiement est conforme au schéma officiel ISO 20022. Faites contrôler le premier fichier par votre banque
-  avant de le signer.
+  paiement est conforme au schéma officiel ISO 20022. Commencez par le fichier de test ci-dessus.
 - Le fichier de paiement sert aux paiements en euros dans la zone SEPA.
-- Un programme qui peut écrire dans le dossier du bureau peut aussi écrire une approbation. Ne donnez donc pas
+- Un programme qui peut écrire dans le dossier du bureau peut aussi écrire une approbation ou lier un téléphone. Ne donnez donc pas
   accès à ce dossier à votre assistant. Votre signature à la banque reste le dernier contrôle.
 - Aucune partie indépendante n'a encore audité la sécurité.
 
-Pour les développeurs : `python/volmandaat/office.py`, `suppliers.py` et `sepa.py`, et la
-[spécification](intents/0018-own-office/spec.md) (en anglais).
+Pour les développeurs : `python/volmandaat/office.py`, `suppliers.py`, `sepa.py` et `phone.py`,
+et les spécifications du [bureau](intents/0018-own-office/spec.md) et du
+[téléphone](intents/0019-approve-on-the-phone/spec.md) (en anglais).
