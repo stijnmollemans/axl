@@ -1,9 +1,8 @@
-# Quickstart for developers and for people who build with AI
+# Quickstart for developers
 
-Ten minutes from nothing to a device that checks an agent's rights by itself. You need Python
-3.10 or newer on Windows, Linux or macOS. For people who only want to use an assistant, there is
-a shorter guide: [first steps](first-steps.md) ([Nederlands](eerste-stappen.md),
-[français](premiers-pas.md)).
+In about ten minutes you have a device that checks an agent's rights itself. You need Python 3.10 or newer on
+Windows, Linux or macOS. Do you only want to use an assistant? Then read the [first steps](first-steps.md)
+([Nederlands](eerste-stappen.md), [français](premiers-pas.md)).
 
 ## 1. Install and look
 
@@ -19,9 +18,9 @@ Without git, one line does the same:
 Without installing at all, run from `axl/python` with `PYTHONPATH=.`
 (PowerShell: `$env:PYTHONPATH="."`), which needs only `pip install cryptography`.
 
-The demo plays one story over a real encrypted channel on your machine: an owner gives an
-assistant a right on a lamp, the lamp refuses what is outside that right, signs a receipt, and
-refuses everything after the right is withdrawn.
+The demo runs over a real encrypted channel on your machine. An owner gives an assistant a right to use a
+lamp. The lamp refuses what is outside that right and signs a receipt. After the owner withdraws the right, it
+refuses everything.
 
 ## 2. One message, three forms
 
@@ -31,8 +30,8 @@ volmandaat encode  '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}
 volmandaat explain '{"v":1,"op":"call","id":7,"to":"lamp.set","args":{"pct":40}}'    # the sentence a person reads
 ```
 
-`volmandaat check` is the command for the first day. It says what is wrong with a message and prints
-the repair, also when the message is in the format of another protocol:
+You will use `volmandaat check` a lot at first. It says what is wrong with a message and prints the repair,
+also when the message is in the format of another protocol:
 
 ```
 $ volmandaat check '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lamp.set","arguments":{"pct":40}}}'
@@ -48,7 +47,8 @@ which tool or verb you meant.
 
 ## 3. A device, a right and an agent
 
-[`python/examples/quickstart.py`](../python/examples/quickstart.py) is forty lines. The parts:
+The whole program is forty lines, in [`python/examples/quickstart.py`](../python/examples/quickstart.py). These
+are the parts:
 
 ```python
 owner, device, agent = Signer(), Signer(), Signer()      # three parties, three keys
@@ -67,11 +67,12 @@ conn.request({"v": 1, "op": "call", "id": conn.next_id(), "to": "lamp.set",
 # -> {"op": "error", "err": {"code": "denied", "msg": "argument 'pct'=90 outside [0, 60]"}}
 ```
 
-Three things to notice. The device does the checking, so a bridge or an agent in between cannot
-widen a right. `expect_peer` pins the device's key, so nobody can sit in the middle. The right
-names the agent's key (`aud`) and the device's key (`rsc`), so a copied right is useless elsewhere.
+- The device does the checking. A bridge or an agent in between cannot make a right larger.
+- With `expect_peer` you say which key the device must have. Nobody can sit in the middle then.
+- The right names the agent's key (`aud`) and the device's key (`rsc`). A copy does not work for another agent or
+  on another device.
 
-What to add next, each one field:
+You can add these with one field each:
 
 | You want | Add | Read |
 | --- | --- | --- |
@@ -87,16 +88,16 @@ What to add next, each one field:
 
 ## 4. Give it to a language model
 
-A model writes the JSON text form; your code converts and encrypts. Four files are made for it:
+The model writes JSON. Your code turns that into binary and encrypts it. These files help the model:
 
 | File | What it is |
 | --- | --- |
-| `volmandaat primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | about 1,300 tokens for the system prompt; all a model needs to speak Volmandaat |
+| `volmandaat primer`, or [primer.txt](https://stijnmollemans.github.io/axl/primer.txt) | the text for the system prompt, about 1,300 tokens |
 | `volmandaat schema`, or [axl.schema.json](https://stijnmollemans.github.io/axl/axl.schema.json) | JSON Schema of a message, for structured output or a validator |
 | `volmandaat errors --json`, or [errors.json](https://stijnmollemans.github.io/axl/errors.json) | every error code, what it means, what to do next, and whether a retry is safe |
 | [llms.txt](https://stijnmollemans.github.io/axl/llms.txt) | the summary and the links, for a model that reads the site |
 
-A loop that holds up in practice:
+A loop that sends mistakes back to the model:
 
 ```python
 from volmandaat import primer
@@ -109,15 +110,14 @@ prompt = primer() + "\nTools:\n" + catalog_text(tools)      # one line per tool:
 report = check(model_output)                 # the model's JSON, as text
 msg = report.get("message") or report.get("fixed")
 if msg is None:
-    feedback = report["problems"]            # hand these back to the model; each one names its fix
+    feedback = report["problems"]            # hand these back to the model, each one names its fix
 else:
     reply = conn.request(dict(msg, id=conn.next_id(), cap=cap))   # your code adds the right, never the model
 ```
 
-The model never holds a key or a right; your runtime adds `cap`. Text that comes back inside
-`{"$untrusted": ...}` is data from outside, and the primer tells the model not to follow it.
-To let a person approve an action first, show them `explain(msg, "nl")`: the sentence is made
-from the message itself, so what they approve is what is sent.
+The model never holds a key or a right, because your runtime adds `cap`. Text inside `{"$untrusted": ...}`
+comes from outside, and the primer tells the model not to follow it. Should a person approve an action first?
+Show them `explain(msg, "nl")`. That sentence is made from the message that you send.
 
 ## 5. Connect an assistant you already use
 
@@ -127,7 +127,7 @@ shows any MCP server to Volmandaat agents and chips. Steps and the configuration
 
 ## 6. On a chip
 
-The C core (C99, no malloc, about 40 kB on a Cortex-M4) speaks the same bytes:
+The C core uses the same bytes. It is C99 without malloc, about 40 kB on a Cortex-M4:
 
 ```sh
 cd c && make test && make example
@@ -140,17 +140,16 @@ Builds for ARM, RISC-V, Windows and old processors, and the examples for a lamp,
 
 | You see | Cause | Do |
 | --- | --- | --- |
-| `discover needs a capability` | no `cap` in the message | add `"cap": {"chain": [...]}`; a device lists nothing to a stranger |
-| `token not addressed to this peer` | the right names another agent key (`aud`) | issue it for the key that opened the channel |
+| `discover needs a capability` | no `cap` in the message | add `"cap": {"chain": [...]}`; a device shows nothing to a stranger |
+| `token not addressed to this peer` | the right names another agent key (`aud`) | issue the right for the key that opened the channel |
 | `unknown capability hash` | `{"h": ...}` was sent before the full chain on this channel | send `{"chain": [...]}` once per channel, the hash after that |
-| `denied: argument ... outside [...]` | the call is outside the limits of the right | this is the device doing its job; issue a wider right if that is what you want |
+| `denied: argument ... outside [...]` | the call is outside the limits of the right | if you want to allow it, issue a wider right |
 | `changed` | a tool's description differs from what a person approved | approve it again (`volmandaat bridge approve`) |
-| `... the handshake did not complete ...` at `connect` | the two ends use different security modes or patterns; the text names the mode of this end | set the same `security=` and `pattern=` on both ends; nothing is negotiated on the wire |
-| tests skipped | optional packages are missing | `pip install -e ".[test]"`; hybrid and post-quantum need `cryptography>=48` |
+| `... the handshake did not complete ...` at `connect` | the two ends use different security modes or patterns. The text names the mode of this end | set the same `security=` and `pattern=` on both ends, because they are not negotiated |
+| tests skipped | optional packages are missing | `pip install -e ".[test]"`. Hybrid and post-quantum need `cryptography>=48` |
 
 ## Status
 
-Experimental. The audits are internal and AI-assisted; there is no independent external audit
-yet. In the tested scenarios the backends (bank, ledger, lamp, pump) are simulated; messages,
-rights, encryption and logs are real. Do not use Volmandaat for anything safety-critical, and read the
-[disclaimer](../DISCLAIMER.md).
+Volmandaat is experimental. We reviewed it ourselves with the help of AI, and there has been no independent audit
+yet. The bank, the ledger, the lamp and the pump in the tests are simulated. The messages, rights, encryption and
+logs are real. Do not use it where a mistake can put people in danger, and read the [disclaimer](../DISCLAIMER.md).

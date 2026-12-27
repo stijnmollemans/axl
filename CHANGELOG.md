@@ -4,6 +4,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- The README, the wiki, the first steps, the page with examples and measurements, and the quickstart are rewritten
+  in spoken language, in the languages they have ([intent 0017](docs/intents/0017-guides-in-spoken-language/intent.md)).
+
 ## [1.0.0] - 2026-12-27
 
 The first version with a fixed format. What SPEC §10 lists as fixed does not change in a way that breaks a

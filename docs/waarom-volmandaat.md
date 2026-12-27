@@ -1,13 +1,11 @@
-# Waarom Volmandaat: praktische toepassingen en wat ze opleveren
+# Waarom Volmandaat: voorbeelden en metingen
 
-Bedacht door **Stijn Mollemans**. Cijfers uit [`bench/`](../bench/README.md), reproduceerbaar.
-English version: [why-volmandaat.md](why-volmandaat.md). Version française : [pourquoi-volmandaat.md](pourquoi-volmandaat.md).
-Kiezen tussen post-quantum en hybride: [beveiligingsmodi.md](beveiligingsmodi.md).
+English: [why-volmandaat.md](why-volmandaat.md). Français : [pourquoi-volmandaat.md](pourquoi-volmandaat.md).
+De cijfers komen uit [`bench/`](../bench/README.md). U kunt ze daar zelf opnieuw laten berekenen.
 
-## Volmandaat is een tolk
+## Eén bericht, drie vormen
 
-Mensen, AI's en machines hebben elk een andere vorm van hetzelfde bericht nodig. Volmandaat geeft één
-bericht drie exacte vormen:
+Een mens, een AI en een machine lezen een bericht elk op hun eigen manier. Volmandaat heeft voor elk een vorm:
 
 | Voor | Vorm | Voorbeeld |
 | --- | --- | --- |
@@ -15,130 +13,127 @@ bericht drie exacte vormen:
 | een AI | JSON-tekst | `{"v":1,"op":"call","id":7,"to":"ledger.book","args":{"nr":"2026-0412","amount":1210.0,"vat_rate":21},"meta":{"idem":"2026-0412"}}` |
 | een machine | 72 bytes binair, daarna versleuteld | `a6 00 01 01 03 02 07 03 6b 6c 65 64 67 65 72 2e 62 6f 6f 6b …` |
 
-Binair en JSON zetten zich zonder verlies in elkaar om. De zin is om te lezen en goed te keuren.
-Een model leert Volmandaat uit de [primer](../PRIMER.md) (zo'n 1.300 tokens), en hoe goed verschilt per
-model ([gemeten](models.md)); een chip van 40 kB spreekt de binaire vorm; een mens leest de zin.
+Van binair naar JSON en terug gaat er niets verloren. De zin is er zodat u kunt nalezen wat u goedkeurt. Een
+model leert de JSON-vorm uit de [primer](../PRIMER.md), zo'n 1.300 tokens. Het ene model doet dat een stuk
+beter dan het andere, zie [wat we gemeten hebben](models.md). Een chip van 40 kB gebruikt de binaire vorm.
 
-## Waar de winst vandaan komt
+## Wat we gemeten hebben
 
-| Meting | MCP-stijl | Volmandaat | Winst |
+| Meting | MCP-stijl | Volmandaat | Verschil |
 | --- | --- | --- | --- |
 | Tokens die de AI leest om 50 facturen te boeken (gunstigste geval voor MCP) | 28.420 | 2.069 | −93 % |
-| … met één tool-aanroep per beurt | 902.022 | 2.069 | −99,8 % |
-| Geschatte tijd | 85 s (358 s) | 6 s | ~15× (~60×) sneller |
-| Tokens om 20 boekhoudtools te tonen | 1.430 | 649 (178 met beperkte bevoegdheid) | −55 % (−88 %) |
+| Hetzelfde met één aanroep per beurt | 902.022 | 2.069 | −99,8 % |
+| Tijd voor die taak (schatting) | 85 s (358 s) | 6 s | ~15× (~60×) sneller |
+| Tokens om 20 boekhoudfuncties te tonen | 1.430 | 649 (178 met een beperkt recht) | −55 % (−88 %) |
 | Bytes voor één boeking, versleuteld | 1.116 | 180 | −84 % |
 | Bytes om een beveiligd kanaal te openen | 4.268, 2 rondes | 444, 1 ronde | −90 % |
 | Eén sensorvraag via geluid | 5,4 s | 2,4 s | −56 % |
 
-De grafieken staan in [why-volmandaat.md](why-volmandaat.md) en op de website.
+De meeste winst komt van plannen. De assistent stuurt de hele routine in één bericht, de server kijkt elke
+stap na en alleen de samenvatting komt terug. Het model hoeft dus niet alles te lezen wat ertussen gebeurt.
+De binaire vorm maakt berichten kleiner op het netwerk, maar het model heeft daar niets aan, want dat ziet nooit
+binair. Meer daarover in de [herevaluatie](re-evaluation-2026-12-19.md) (Engels). De grafieken staan in de
+[Engelse versie](why-volmandaat.md) en op [de website](https://stijnmollemans.github.io/axl/?lang=nl).
 
-**Belangrijk inzicht uit de herevaluatie:** het binaire formaat maakt berichten veel kleiner op het
-netwerk, maar een AI-model ziet nooit binair. De grote winst voor AI komt van *plannen*: één bericht
-met de hele routine, waarbij de server elke stap controleert en alleen de samenvatting terugstuurt.
-Tussenresultaten gaan dus niet meer door het model. Zie [de herevaluatie](re-evaluation-2026-12-19.md).
+## Waar u het kunt gebruiken
 
-## Toepassingen
+In al deze voorbeelden zijn de bank, de boekhouding en de toestellen nagebootst. In de [scenario's](scenarios.md)
+(Engels) leest u wat we getest hebben.
 
-### 1. Maandafsluiting voor retailklanten (finance)
+### 1. De maandafsluiting voor winkels
 
-Een boekhoudkantoor ontvangt de aankoopfacturen van zijn retailklanten via Peppol (verplicht voor
-Belgische B2B-facturen sinds 1 januari 2026; boetes van € 1.500, € 3.000 en € 5.000 bij herhaling;
-bijna-realtime e-rapportering gepland vanaf 2028). Een agent moet de facturen oplijsten, het
-btw-tarief (0, 6, 12 of 21 %) en de gestructureerde mededeling controleren, boeken en betalingen
-voorbereiden.
+Een boekhoudkantoor krijgt de aankoopfacturen van zijn klanten via Peppol. Sinds 1 januari 2026 zijn e-facturen
+tussen Belgische btw-plichtige ondernemingen verplicht, en vanaf 2028 is e-rapportering gepland. Een assistent
+lijst de facturen op, kijkt het btw-tarief (0, 6, 12 of 21 %) en de gestructureerde mededeling na, boekt ze en
+zet de betalingen klaar.
 
 | | Zonder Volmandaat | Met Volmandaat |
 | --- | --- | --- |
-| Werk voor het model bij 50 facturen | 101 aanroepen via het model: 28.000 tot 900.000 tokens, 4 tot 102 beurten | één plan: ~2.100 tokens, 2 beurten |
-| Tijd (schatting) | 1,5 tot 6 minuten | ~6 seconden |
-| Dubbele boeking na een time-out | mogelijk | onmogelijk: `meta.idem` per factuur of per run |
-| Bedraglimieten | in de prompt van de agent | in de ondertekende bevoegdheid (`amount: [0, 5000]`), gecontroleerd door het boekhoudsysteem zelf |
-| Controle vóór de afsluiting | geen | `meta.dry` controleert rechten en argumenten van het hele plan |
-| Bewijs voor de revisor | logs van de AI-omgeving | audit-log met hash-keten van elke stap, leesbaar als zinnen |
+| Werk voor het model bij 50 facturen | 101 aanroepen, 28.000 tot 900.000 tokens, 4 tot 102 beurten | één plan, ongeveer 2.100 tokens, 2 beurten |
+| Tijd (schatting) | 1,5 tot 6 minuten | ongeveer 6 seconden |
+| De verbinding valt weg en de assistent probeert opnieuw | een factuur kan twee keer geboekt worden | de boekhouding herkent de sleutel (`meta.idem`) en boekt één keer |
+| Grenzen voor bedragen | in de prompt van de assistent | in het getekende recht (`amount: [0, 5000]`), en de boekhouding kijkt ze na |
+| Nakijken voor de afsluiting | niets | een proefrun (`meta.dry`) kijkt de rechten en de argumenten van het hele plan na |
+| Bewijs voor de revisor | de logs van het AI-programma | een logboek van elke stap dat u als zinnen kunt lezen, en waarin latere wijzigingen opvallen |
 
-### 2. Koelketen en voorraad in winkels (IoT, administratie)
+### 2. Koelingen en rekken in de winkel
 
-Koelingen in een supermarkt melden temperaturen voor het voedselveiligheidslogboek; rekken melden
-voorraad. Een chip van enkele euro's draait het Volmandaat Nano-profiel (gemeten 40 kB flash, ~6 kB RAM)
-en stuurt eenrichtingsrapporten (Noise K) met een teller, zodat een herhaalde of vervalste meting
-geweigerd wordt. Een agent leest het logboek met een bevoegdheid die alleen mag lezen.
+De koelingen van een supermarkt geven hun temperatuur door voor het logboek voedselveiligheid, en de rekken hun
+voorraad. Een chip van enkele euro's kan dat met het Nano-profiel (we maten 40 kB flash en ongeveer 6 kB RAM).
+Elke melding is versleuteld en heeft een teller, dus een herhaalde of vervalste meting wordt geweigerd. De
+assistent krijgt een recht om het logboek te lezen en kan er niets in wijzigen.
 
-### 3. Magazijnrobots (robotica)
+### 3. Robots in het magazijn
 
-Een planner-agent stuurt pick-and-place-opdrachten naar een robotarm. De bevoegdheid begrenst zone
-en snelheid (`speed: [0, 0.5]`), dus zelfs een verwarde of gemanipuleerde agent kan de arm daar niet
-buiten sturen. Een volledige reeks gaat als één plan, kan eerst als proefrun, en de datagrammodus
-blijft werken als wifi-pakketten verloren gaan. 150 bytes per commando via UDP in plaats van zo'n
-1 kB JSON via HTTPS.
+Een assistent stuurt opdrachten naar een robotarm die goederen oppakt en neerzet. Het recht begrenst de zone en
+de snelheid (`speed: [0, 0.5]`), en de arm weigert alles daarbuiten. De hele reeks gaat in één plan, en u kunt
+eerst een proefrun doen. Het blijft werken als er wifi-pakketten verloren gaan of in de verkeerde volgorde
+aankomen. Een commando is 150 bytes via UDP. Als JSON via HTTPS is dat ongeveer 1 kB.
 
-### 4. Contractwerk (legal)
+### 4. Contracten
 
-Een agent verzamelt clausules uit contracten en archiveert ze. Tekst uit documenten wordt als
-onbetrouwbaar gemarkeerd, zodat verborgen instructies in een contract niet uitgevoerd worden.
-Toolbeschrijvingen zijn gehasht en vastgepind: verandert een tool zijn beschrijving, dan wordt hij
-geblokkeerd tot een mens opnieuw goedkeurt. Archiveren gebruikt een idempotentiesleutel.
+Een assistent verzamelt clausules uit contracten en klasseert ze. De tekst van een contract wordt gemerkt als
+tekst van buiten, en de assistent weet dat hij opdrachten daarin niet mag volgen. Krijgt een functie plots een
+andere beschrijving, dan is ze geblokkeerd tot iemand ze opnieuw goedkeurt. Probeert de assistent het klasseren
+opnieuw, dan komt er geen tweede exemplaar bij.
 
-### 5. Agent tot agent
+### 5. Twee assistenten aan de telefoon
 
-Twee agents die elkaar via de telefoon treffen, schakelen van spraak naar versleutelde data via
-geluid. Agents die al MCP of A2A spreken, bereiken Volmandaat-toestellen via de bridges.
+Twee assistenten die elkaar aan de telefoon krijgen, schakelen over van spraak naar versleutelde gegevens via
+geluid. Een sensorvraag duurt dan 2,4 seconden in plaats van 5,4, en beide bewijzen wie ze zijn. We testten dit
+met geluid in het geheugen. Assistenten die MCP of A2A spreken, bereiken Volmandaat-toestellen via de bruggen.
 
-### 6. Buiten het kantoor: woning, landbouw, zorg, fabriek, logistiek, IT
+### 6. Thuis, op het veld, in de zorg en in de fabriek
 
-Dezelfde bouwstenen werken in andere sectoren. Elk van deze gevallen draait van begin tot eind in
-de testsuite, met gesimuleerde achterliggende systemen ([scenarios.md](scenarios.md), Engels):
+- **Thuis (Home Assistant).** De avondroutine gaat in één bericht. U tekent hoe hoog de verwarming mag. Aan de
+  sloten kan de assistent niet, en hij ziet ze zelfs niet.
+- **Op het veld.** Een versleutelde bodemmeting is 51 bytes en past in het kleinste LoRaWAN-frame. De kraan
+  weigert meer minuten water dan u getekend hebt.
+- **In de zorg.** Een nachtronde langs 24 kamers geeft alleen de meldingen terug. Een medicatielade gaat één keer
+  open, met een recht dat de verpleegkundige voor vijf minuten doorgeeft.
+- **In de fabriek.** Een onderhoudsfirma krijgt een recht voor één machine tijdens één onderhoudsbeurt. Wie dat
+  recht doorgeeft, kan het alleen kleiner maken.
+- **Pakjes.** Een vak van een pakketautomaat gaat één keer open, voor één koerier, tien minuten lang.
+- **IT.** Een assistent ziet en gebruikt alleen staging. Een plan dat aan productie raakt, mislukt in de proefrun.
 
-- **Woning (Home Assistant)**: de avondroutine in één bericht; limieten voor de verwarming in het
-  ondertekende recht; de agent kan niet aan de sloten en ziet ze zelfs niet; een tool die verandert
-  na een update is geblokkeerd tot de eigenaar ze goedkeurt.
-- **Landbouw**: een versleutelde bodemmeting is 51 bytes en past in het kleinste LoRaWAN-frame;
-  de kraan weigert meer minuten water dan de ondertekende limiet.
-- **Zorg**: een nachtronde over 24 kamers geeft alleen de meldingen terug; een medicatielade gaat
-  één keer open, met een recht dat de verpleegkundige voor vijf minuten doorgeeft.
-- **Industrie**: het recht van een onderhoudsfirma is gebonden aan één machine en één
-  onderhoudsvenster, en elk niveau van doorgeven kan het alleen beperken.
-- **Logistiek**: een vak van een pakketautomaat gaat precies één keer open, voor één koerier,
-  gedurende tien minuten.
-- **IT-beheer**: een agent ziet en gebruikt alleen staging; een plan dat productie raakt, faalt in
-  de proefrun; een gestarte hulpagent krijgt minder dan zijn ouder.
+### 7. Gegevens die jaren geheim moeten blijven
 
-### 7. Gegevens die lang geheim moeten blijven
+Jaarrekeningen, contracten en zorgdossiers moeten jaren geheim blijven. Wie het verkeer vandaag opneemt, kan het
+later misschien ontcijferen met een kwantumcomputer. Daarom kiest u per verbinding:
 
-Jaarrekeningen, contracten of zorgdossiers moeten jarenlang geheim blijven. Wie het verkeer
-vandaag opneemt, kan het ontcijferen op de dag dat er een kwantumcomputer bestaat. Met Volmandaat kiest
-u per verbinding: klassiek, hybride (X25519 en ML-KEM-768 samen) of post-quantum (ML-KEM-1024 en
-ML-DSA-87). Een kanaal openen kost 468 bytes in klassiek, 2.756 in hybride en 24.264 in
-post-quantum; daarna zijn de berichten even groot, en hetzelfde paar heropent zijn kanaal later in
-128 bytes in elke modus. Kleine en oudere toestellen blijven op klassiek, zo nodig met een vooraf
-gedeelde sleutel of achter een gateway met een aparte klassieke deur; de C-kern voor chips spreekt
-ook hybride. Hoe u kiest: [beveiligingsmodi.md](beveiligingsmodi.md).
+| Modus | Sleuteluitwisseling | Een kanaal openen |
+| --- | --- | --- |
+| klassiek | X25519 | 468 bytes |
+| hybride | X25519 en ML-KEM-768 samen | 2.756 bytes |
+| post-quantum | ML-KEM-1024, met ML-DSA-87 voor de identiteiten | 24.264 bytes |
+
+Daarna zijn de berichten in elke modus even groot, en dezelfde twee partijen openen het kanaal later opnieuw met
+128 bytes. De C-kern voor chips kan klassiek en hybride. Kleine en oude toestellen blijven op klassiek, als het
+nodig is met een gedeelde sleutel of achter een gateway met een aparte ingang. Hoe u kiest, leest u in
+[beveiligingsmodi](beveiligingsmodi.md).
 
 ![Bytes om een kanaal te openen per beveiligingsmodus](img/bytes-security.svg)
 
-### 8. Zekerheid rond één handeling
+### 8. Budget, tweede handtekening, intrekken en ontvangstbewijs
 
-Vier gevallen komen in elk kantoor en elke werkplaats terug, en een vergelijking met de andere
-protocollen ([landschap-2026-12-20.md](landschap-2026-12-20.md)) toonde dat bijna geen enkel ze op
-het toestel zelf oplost. Volmandaat doet dat, in de Python-referentie sinds 0.7 en op kleine chips (de
-C-kern) sinds 0.8, waar het ongeveer 13 kB programmageheugen kost:
+We hebben de andere protocollen [vergeleken](landschap-2026-12-20.md), en bijna geen enkel doet deze vier dingen
+op het toestel zelf. Volmandaat doet ze in Python en op kleine chips. Daar kosten ze ongeveer 13 kB
+programmageheugen.
 
-- **Een budget over veel aanroepen**: hooguit 500 euro per dag in een recht voor een jaar, hooguit 200 ml op deze opdracht.
-  Het toestel telt zelf, ook na een herstart, en hulpagents delen hetzelfde budget.
-- **Een tweede handtekening**: boven een drempel tekent een tweede persoon voor één exacte
-  handeling. De handtekening (247 bytes) past op niets anders en werkt één keer.
-- **Een recht intrekken**: een gestolen laptop wordt gestopt met één getekend bericht van
-  147 bytes, samen met alles wat van zijn recht is doorgegeven.
-- **Een ontvangstbewijs**: de dienst tekent wat er gedaan is, het antwoord en het tijdstip
-  (284 bytes). Een klant of een revisor kijkt het later na met alleen de publieke sleutel van de
-  dienst.
+- **Een budget.** Bijvoorbeeld hooguit 500 euro per dag, of hooguit 200 ml voor deze opdracht. Het toestel telt
+  zelf, ook na een herstart, en assistenten die elkaar helpen delen hetzelfde budget.
+- **Een tweede handtekening.** Boven uw grens tekent een tweede persoon één opdracht. Die handtekening is 247
+  bytes, werkt één keer en past niet op een andere opdracht.
+- **Een recht intrekken.** Eén getekend bericht van 147 bytes stopt een gestolen laptop, en alles wat van zijn
+  recht is doorgegeven.
+- **Een ontvangstbewijs.** Het toestel tekent wat het gedaan heeft, het antwoord en het tijdstip, in 284 bytes.
+  Een klant of een revisor kan dat later nakijken met de publieke sleutel van het toestel.
 
-Hoe u ze gebruikt, en wat ze niet doen: [zekerheid.md](zekerheid.md).
+Hoe u ze gebruikt en wat ze niet doen: [zekerheid.md](zekerheid.md).
 
-## Wat Volmandaat niet is
+## Wat Volmandaat niet doet
 
-- Geen vervanging van MCP of A2A: Volmandaat overbrugt ze en voegt een veilige, compacte laag toe.
-- Geen manier om ruwe "gedachten" tussen modellen uit te wisselen: Volmandaat blijft leesbaar.
-- Niet door een derde geaudit: er zijn interne, AI-ondersteunde audits gebeurd
-  ([rapporten](audits/)), geen onafhankelijke externe audit. Experimenteel, niet voor
-  veiligheidskritische toepassingen.
+- Het vervangt MCP en A2A niet. Het werkt ermee samen via bruggen.
+- Modellen kunnen er geen ruwe "gedachten" mee uitwisselen. De berichten blijven leesbaar.
+- Een onafhankelijke audit is er nog niet geweest. We hebben het zelf nagekeken, met hulp van AI
+  ([rapporten](audits/)). Het is experimenteel, dus gebruik het niet waar een fout mensen in gevaar kan brengen.
